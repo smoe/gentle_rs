@@ -39,7 +39,7 @@ bio = "4.2.2"
 egui = "=0.37.0"
 image = "0.25.10"
 itertools = "0.15.0"
-mlua = "=0.12.2"
+mlua = "=0.12.3"
 rayon = "1.12.0"
 reqwest = "0.13.4"
 rfd = "0.18.0"
@@ -201,7 +201,7 @@ libc = "0.2.189"
 objc2 = { version = "0.6.4", optional = true }
 objc2-foundation = { version = "0.3.2", optional = true }
 objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder", "NSWindow"], optional = true }
-screencapturekit = { version = "11.*", optional = true, features = ["macos_14_0"] }
+screencapturekit = { version = "12.*", optional = true, features = ["macos_14_0"] }
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 winres = "0.1"
