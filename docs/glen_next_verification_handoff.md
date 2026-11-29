@@ -1,5 +1,16 @@
 # Glen: Next Verification And Return
 
+## Internal.14 Local Release Build Parallelism
+
+For a future explicitly authorized `.14` package build in the isolated Ubuntu
+VM (4 vCPUs, 36 GiB guest RAM), set `CARGO_BUILD_JOBS=4` and use
+`cargo build --offline --locked --profile package-opt2 -j4`. Record four jobs
+in the build receipt. Do not inherit Hosted CI's serial `-j1` setting or
+silently retry with it; if the build hits a resource limit, stop and report it.
+Keep `MemoryMax=40G`, `MemorySwapMax=0`, no NIC, and the selected tag and
+lockfile unchanged. This does not change Hosted CI or authorize a new build,
+nor does it change the `.13` attempt or its historical receipts.
+
 ## Termination Scripting Return And V8 Follow-Up, 2026-11-24
 
 Glen reports a clean isolated checkout of
