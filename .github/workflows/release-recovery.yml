@@ -1,0 +1,346 @@
+name: Finalize Recovered Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing prerelease tag to finalize'
+        required: true
+        type: string
+      candidate_sha:
+        description: 'Full candidate commit SHA from the source release run'
+        required: true
+        type: string
+      source_run_id:
+        description: 'Failed source release run retaining macOS/Windows packages'
+        required: true
+        type: string
+      linux_artifact_sha256:
+        description: 'SHA-256 of the recovered Linux tarball already attached to the release'
+        required: true
+        type: string
+      evidence_bundle_sha256:
+        description: 'SHA-256 of the recovery-evidence bundle already attached to the release'
+        required: true
+        type: string
+      publish:
+        description: 'Attach the retained macOS/Windows packages and recovery receipts'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: recovered-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    name: Bind retained source-run evidence
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.identity.outputs.tag }}
+      revision: ${{ steps.identity.outputs.revision }}
+      cargo_lock_sha256: ${{ steps.identity.outputs.cargo_lock_sha256 }}
+      workflow_revision: ${{ steps.identity.outputs.workflow_revision }}
+      source_run_id: ${{ steps.identity.outputs.source_run_id }}
+    steps:
+      - name: Reject ambiguous recovery inputs
+        id: inputs
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          LINUX_SHA256: ${{ inputs.linux_artifact_sha256 }}
+          EVIDENCE_SHA256: ${{ inputs.evidence_bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]]
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SOURCE_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$LINUX_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EVIDENCE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+      - name: Checkout reviewed finalizer
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Checkout immutable release candidate
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Download immutable source candidate receipt
+        uses: actions/download-artifact@v7
+        with:
+          name: release-candidate
+          path: source-candidate
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+      - name: Validate source candidate receipt
+        id: identity
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          from scripts.release_candidate import package_build_recipe
+          from scripts.release_recovery import source_candidate
+
+          path = pathlib.Path("source-candidate/release-candidate.json")
+          record = source_candidate(json.loads(path.read_text(encoding="utf-8")),
+                                    os.environ["RELEASE_TAG"], os.environ["CANDIDATE_SHA"])
+          if hashlib.sha256(pathlib.Path("candidate/Cargo.lock").read_bytes()).hexdigest() != record["cargo_lock_sha256"]:
+              raise ValueError("checked-out Cargo.lock differs from the source candidate")
+          package_build_recipe(pathlib.Path("candidate"))
+          with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+              for key in ("tag", "revision", "cargo_lock_sha256", "workflow_revision"):
+                  output.write(f"{key}={record[key]}\n")
+              output.write(f"source_run_id={int(os.environ['SOURCE_RUN_ID'])}\n")
+          PY
+
+  recover-linux:
+    name: Verify recovered Linux package
+    needs: source
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ needs.source.outputs.tag }}
+      EXPECTED_REVISION: ${{ needs.source.outputs.revision }}
+      EXPECTED_LOCK_SHA256: ${{ needs.source.outputs.cargo_lock_sha256 }}
+      SOURCE_RUN_ID: ${{ needs.source.outputs.source_run_id }}
+      LINUX_SHA256: ${{ inputs.linux_artifact_sha256 }}
+      EVIDENCE_SHA256: ${{ inputs.evidence_bundle_sha256 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout reviewed finalizer
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Checkout immutable release candidate
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Download immutable source candidate receipt
+        uses: actions/download-artifact@v7
+        with:
+          name: release-candidate
+          path: source-candidate
+          run-id: ${{ needs.source.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+      - name: Download the two explicit recovery ingress assets
+        run: |
+          set -euo pipefail
+          mkdir ingress
+          linux="gentle-${RELEASE_TAG}-linux-x64-package-opt2.tar.gz"
+          evidence="gentle-${RELEASE_TAG}-linux-x64-recovery-evidence.tar.gz"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir ingress --pattern "$linux"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir ingress --pattern "$evidence"
+          [[ "$(sha256sum "ingress/$linux" | awk '{print $1}')" == "$LINUX_SHA256" ]]
+          [[ "$(sha256sum "ingress/$evidence" | awk '{print $1}')" == "$EVIDENCE_SHA256" ]]
+      - name: Extract fixed recovery evidence safely
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          python3 - <<'PY'
+          import os, pathlib, tarfile
+          archive = pathlib.Path("ingress") / f"gentle-{os.environ['RELEASE_TAG']}-linux-x64-recovery-evidence.tar.gz"
+          expected = {"MANIFEST.sha256", "recovery-evidence.json", "build.log",
+                      "build-driver.log", "package-SHA256SUMS", "runtime-libraries.txt"}
+          with tarfile.open(archive, "r:gz") as stream:
+              members = stream.getmembers()
+              if {member.name for member in members} != expected:
+                  raise ValueError("recovery evidence inventory mismatch")
+              if any(not member.isfile() or pathlib.PurePosixPath(member.name).name != member.name
+                     for member in members):
+                  raise ValueError("unsafe recovery evidence member")
+              stream.extractall("evidence", filter="data")
+          PY
+          (cd evidence && sha256sum --check --strict MANIFEST.sha256)
+      - name: Extract recovered Linux package safely
+        run: |
+          set -euo pipefail
+          mkdir extracted
+          python3 - <<'PY'
+          import os, pathlib, tarfile
+          package = f"gentle-{os.environ['RELEASE_TAG']}-linux-x64"
+          archive = pathlib.Path("ingress") / f"{package}-package-opt2.tar.gz"
+          with tarfile.open(archive, "r:gz") as stream:
+              members = stream.getmembers()
+              if not members:
+                  raise ValueError("empty recovered package")
+              for member in members:
+                  path = pathlib.PurePosixPath(member.name)
+                  if (path.is_absolute() or ".." in path.parts or not path.parts
+                          or path.parts[0] != package or not (member.isdir() or member.isfile())):
+                      raise ValueError(f"unsafe recovered package member: {member.name}")
+              stream.extractall("extracted", filter="data")
+          PY
+      - name: Smoke all recovered package entrypoints
+        run: |
+          set -euo pipefail
+          package="extracted/gentle-${RELEASE_TAG}-linux-x64"
+          python3 candidate/scripts/package_desktop.py smoke --platform linux --root "$package" \
+            --revision "$EXPECTED_REVISION" --checkout "$GITHUB_WORKSPACE/candidate" \
+            --tag "$RELEASE_TAG" --output "$RUNNER_TEMP/gentle-package-smoke.json"
+      - name: Emit source-compatible build and explicit recovery receipts
+        run: |
+          set -euo pipefail
+          mkdir dist
+          linux="gentle-${RELEASE_TAG}-linux-x64-package-opt2.tar.gz"
+          cp "ingress/$linux" "dist/$linux"
+          python3 scripts/release_recovery.py --root candidate --artifact "dist/$linux" \
+            --recovery-evidence evidence/recovery-evidence.json \
+            --smoke-receipt "$RUNNER_TEMP/gentle-package-smoke.json" \
+            --source-candidate source-candidate/release-candidate.json \
+            --tag "$RELEASE_TAG" --revision "$EXPECTED_REVISION" \
+            --build-log evidence/build.log --build-driver-log evidence/build-driver.log \
+            --source-run-id "$SOURCE_RUN_ID" --evidence-bundle-sha256 "$EVIDENCE_SHA256" \
+            --finalizer-workflow-revision "$GITHUB_WORKFLOW_SHA" \
+            --build-output "dist/gentle-${RELEASE_TAG}-linux-x64.build.json" \
+            --recovery-output "dist/gentle-${RELEASE_TAG}-linux-x64.recovery.json"
+      - name: Retain verified Linux recovery
+        uses: actions/upload-artifact@v6
+        with:
+          name: recovered-linux-${{ needs.source.outputs.revision }}
+          path: dist/*
+          if-no-files-found: error
+
+  collect:
+    name: Collect retained and recovered packages
+    needs: [source, recover-linux]
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ needs.source.outputs.tag }}
+      EXPECTED_REVISION: ${{ needs.source.outputs.revision }}
+      EXPECTED_LOCK_SHA256: ${{ needs.source.outputs.cargo_lock_sha256 }}
+      WORKFLOW_REVISION: ${{ needs.source.outputs.workflow_revision }}
+      CANDIDATE_MODE: validate_only
+    steps:
+      - name: Checkout reviewed finalizer
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Checkout immutable release candidate
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Download retained macOS package
+        uses: actions/download-artifact@v7
+        with:
+          name: gentle-macos-installer-${{ needs.source.outputs.revision }}
+          path: dist/macos
+          run-id: ${{ needs.source.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+      - name: Download retained Windows package
+        uses: actions/download-artifact@v7
+        with:
+          name: gentle-windows-zip-${{ needs.source.outputs.revision }}
+          path: dist/windows
+          run-id: ${{ needs.source.outputs.source_run_id }}
+          github-token: ${{ github.token }}
+      - name: Download verified Linux recovery
+        uses: actions/download-artifact@v7
+        with:
+          name: recovered-linux-${{ needs.source.outputs.revision }}
+          path: dist/linux
+      - name: Validate the complete three-platform release set
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release-meta
+          python3 candidate/scripts/release_candidate.py collect --root candidate --artifacts dist \
+            --output "dist/release-meta/gentle-${RELEASE_TAG}-release-attributes.json"
+      - name: Retain complete recovered release set
+        uses: actions/upload-artifact@v6
+        with:
+          name: recovered-release-${{ needs.source.outputs.revision }}
+          path: |
+            dist/**/*.dmg
+            dist/**/*.zip
+            dist/**/*.tar.gz
+            dist/**/*.build.json
+            dist/**/*.recovery.json
+            dist/**/*-release-attributes.json
+          if-no-files-found: error
+
+  publish:
+    name: Attach finalized recovered release assets
+    needs: [source, collect]
+    if: inputs.publish == true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RELEASE_TAG: ${{ needs.source.outputs.tag }}
+      EXPECTED_REVISION: ${{ needs.source.outputs.revision }}
+      EXPECTED_LOCK_SHA256: ${{ needs.source.outputs.cargo_lock_sha256 }}
+      WORKFLOW_REVISION: ${{ needs.source.outputs.workflow_revision }}
+      CANDIDATE_MODE: validate_only
+      LINUX_SHA256: ${{ inputs.linux_artifact_sha256 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout reviewed finalizer
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Checkout immutable release candidate
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v7
+        with:
+          name: recovered-release-${{ needs.source.outputs.revision }}
+          path: dist
+      - name: Recheck tag, complete receipts, and Linux ingress immediately before publication
+        run: |
+          set -euo pipefail
+          git -C candidate fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          [[ "$(git -C candidate rev-parse FETCH_HEAD^{commit})" == "$EXPECTED_REVISION" ]]
+          python3 candidate/scripts/release_candidate.py collect --root candidate --artifacts dist
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          linux="gentle-${RELEASE_TAG}-linux-x64-package-opt2.tar.gz"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$tmp" --pattern "$linux"
+          [[ "$(sha256sum "$tmp/$linux" | awk '{print $1}')" == "$LINUX_SHA256" ]]
+      - name: Attach retained installers and explicit receipts
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.source.outputs.tag }}
+          files: |
+            dist/**/*.dmg
+            dist/**/*.zip
+            dist/**/*.build.json
+            dist/**/*.recovery.json
+            dist/**/*-release-attributes.json
+          fail_on_unmatched_files: true
+          generate_release_notes: false

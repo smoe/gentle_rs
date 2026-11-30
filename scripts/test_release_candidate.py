@@ -23,6 +23,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import release_candidate as policy
+from scripts import release_recovery as recovery_policy
 from scripts import check_tutorial_checkouts as checkouts
 
 
@@ -749,6 +750,109 @@ class ReleaseCandidateTests(unittest.TestCase):
             policy.collect_installers(folder, candidate)
 
 
+class ReleaseRecoveryTests(unittest.TestCase):
+    TAG = "v0.1.0-internal.13"
+    REVISION = "4" * 40
+    LOCK = "8" * 64
+    WORKFLOW = "a" * 40
+    FINALIZER = "b" * 40
+
+    def fixture(self, directory: str):
+        root = Path(__file__).resolve().parents[1]
+        artifact = Path(directory) / f"gentle-{self.TAG}-linux-x64-package-opt2.tar.gz"
+        artifact.write_bytes(b"recovered-package")
+        identities = {
+            name: {
+                "version": (f"GENtle {self.TAG[1:]}\n"
+                            f"Source revision {self.TAG[1:]}+git.{self.REVISION}"),
+                "sha256": hashlib.sha256(name.encode()).hexdigest(),
+            }
+            for name in recovery_policy.BINARIES
+        }
+        candidate = {
+            "schema": "gentle.release_candidate.v1", "tag": self.TAG,
+            "revision": self.REVISION, "cargo_lock_sha256": self.LOCK,
+            "workflow_revision": self.WORKFLOW, "mode": "validate_only",
+            "publish": False, "native_profile": "package-opt2",
+            "native_target_subdir": "package-opt2",
+        }
+        local = {
+            "schema": "gentle.local_isolated_build_recovery.v1", "tag": self.TAG,
+            "revision": self.REVISION, "cargo_lock_sha256": self.LOCK,
+            "profile": "package-opt2", "jobs": 1, "cargo_exit_status": 0,
+            "recovery_method": "read-only extraction; Cargo was not rerun",
+            "artifact": artifact.name, "artifact_bytes": artifact.stat().st_size,
+            "artifact_sha256": recovery_policy.digest(artifact),
+            "binary_sha256": {name: value["sha256"] for name, value in identities.items()},
+        }
+        smoke = {
+            "schema": "gentle.native_package_smoke.v1", "tag": self.TAG,
+            "revision": self.REVISION, "platform": "linux",
+            "binary_identities": identities,
+        }
+        build_log = (f"revision={self.REVISION} platform=Linux profile=package-opt2 "
+                     "incremental=0 dev_debug=0\n"
+                     "rustc 1.100.0 (synthetic)\ncargo 1.100.0 (synthetic)\n"
+                     "network_interface=lo\n")
+        driver = ("Finished `package-opt2` profile [optimized] target(s)\n"
+                  "Exit status: 0\ncommand_returncode=0\n"
+                  ".tar.gz.partial: Cannot open: Permission denied\n")
+        return root, artifact, candidate, local, smoke, build_log, driver
+
+    def test_recovered_linux_receipts_bind_original_and_finalizer_runs(self) -> None:
+        with TemporaryDirectory() as directory:
+            values = self.fixture(directory)
+            build, recovered = recovery_policy.recovered_linux_receipts(
+                values[0], values[1], values[3], values[4], values[2],
+                values[5], values[6], "45628857779", "c" * 64, self.FINALIZER,
+            )
+        self.assertEqual(build["schema"], "gentle.release_build.v1")
+        self.assertEqual(build["workflow_revision"], self.WORKFLOW)
+        self.assertEqual(build["mode"], "validate_only")
+        self.assertEqual(recovered["schema"], "gentle.release_recovery.v1")
+        self.assertEqual(recovered["source_run_id"], "45628857779")
+        self.assertEqual(recovered["source_workflow_revision"], self.WORKFLOW)
+        self.assertEqual(recovered["finalizer_workflow_revision"], self.FINALIZER)
+        self.assertFalse(recovered["cargo_rerun"])
+
+    def test_recovery_rejects_changed_identity_or_incomplete_evidence(self) -> None:
+        with TemporaryDirectory() as directory:
+            values = self.fixture(directory)
+            for index, key, value in (
+                (3, "cargo_exit_status", 1),
+                (3, "artifact_sha256", "0" * 64),
+                (4, "platform", "windows"),
+            ):
+                changed = copy.deepcopy(values[index])
+                changed[key] = value
+                args = list(values)
+                args[index] = changed
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    recovery_policy.recovered_linux_receipts(
+                        args[0], args[1], args[3], args[4], args[2], args[5], args[6],
+                        "45628857779", "c" * 64, self.FINALIZER,
+                    )
+            with self.assertRaisesRegex(ValueError, "Permission"):
+                recovery_policy.recovered_linux_receipts(
+                    values[0], values[1], values[3], values[4], values[2],
+                    values[5], values[6].replace("Permission denied", "success"),
+                    "45628857779", "c" * 64, self.FINALIZER,
+                )
+
+    def test_source_candidate_requires_validation_only_exact_identity(self) -> None:
+        with TemporaryDirectory() as directory:
+            candidate = self.fixture(directory)[2]
+            self.assertIs(recovery_policy.source_candidate(
+                candidate, self.TAG, self.REVISION), candidate)
+            for key, value in (("tag", "v0.1.0-internal.12"),
+                               ("revision", "0" * 40), ("mode", "publish"),
+                               ("publish", True), ("native_profile", "dev")):
+                changed = copy.deepcopy(candidate)
+                changed[key] = value
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    recovery_policy.source_candidate(changed, self.TAG, self.REVISION)
+
+
 class WorkflowWiringTests(unittest.TestCase):
     def test_retained_tutorial_reports_preserve_historical_provenance_and_hashes(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -1067,6 +1171,28 @@ class WorkflowWiringTests(unittest.TestCase):
                 self.assertIn("ref: ${{ needs.candidate.outputs.revision }}", publication)
                 self.assertIn("scripts/release_candidate.py", publication)
                 self.assertIn("uses: ./.github/workflows/release-candidate.yml", text)
+
+    def test_recovery_finalizer_is_explicit_source_bound_and_fail_closed(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        text = (root / ".github/workflows/release-recovery.yml").read_text()
+        before_jobs = text.split("\njobs:")[0]
+        self.assertIn("permissions:\n  contents: read\n  actions: read", before_jobs)
+        self.assertIn("        default: false", before_jobs)
+        self.assertIn("run-id: ${{ inputs.source_run_id }}", text)
+        self.assertIn("run-id: ${{ needs.source.outputs.source_run_id }}", text)
+        self.assertIn("--source-run-id \"$SOURCE_RUN_ID\"", text)
+        self.assertIn("--finalizer-workflow-revision \"$GITHUB_WORKFLOW_SHA\"", text)
+        self.assertIn("candidate/scripts/package_desktop.py smoke --platform linux", text)
+        self.assertIn("candidate/scripts/release_candidate.py collect --root candidate --artifacts dist", text)
+        self.assertGreaterEqual(text.count("ref: ${{ github.workflow_sha }}"), 4)
+        self.assertGreaterEqual(text.count("path: candidate"), 4)
+        publication = text.split("\n  publish:\n", 1)[1]
+        self.assertIn("if: inputs.publish == true", publication)
+        self.assertIn("contents: write", publication)
+        self.assertIn("git -C candidate fetch --no-tags origin \"refs/tags/$RELEASE_TAG\"", publication)
+        self.assertIn("[[ \"$(git -C candidate rev-parse FETCH_HEAD^{commit})\" == \"$EXPECTED_REVISION\" ]]", publication)
+        self.assertNotIn("dist/**/*.tar.gz", publication.split("uses: softprops/action-gh-release@v3", 1)[1])
+        self.assertIn("dist/**/*.recovery.json", publication)
 
     def test_candidate_checks_run_on_every_push_and_pr(self) -> None:
         root = Path(__file__).resolve().parents[1]
