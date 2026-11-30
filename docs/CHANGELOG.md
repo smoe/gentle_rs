@@ -1,5 +1,18 @@
 # GENtle Changelog
 
+## 2026-11-30 - Add Fail-closed Finalization For A Recovered Release Package
+
+- Add a manual recovery-finalizer workflow that binds an existing release tag,
+  exact candidate, failed source run, retained macOS/Windows artifacts, and two
+  preuploaded Linux recovery assets before doing any release work.
+- Smoke every Linux entrypoint from the downloaded tarball, reconcile the local
+  recovery record with the original validation-only candidate receipt, and
+  issue both a source-compatible build receipt and an explicit recovery receipt.
+- Keep the original failed release run unchanged. Publication remains an
+  explicit false-by-default dispatch and rechecks the tag, all three package
+  receipts, and the Linux asset digest immediately before attaching the
+  retained packages and recovery metadata to the existing prerelease.
+
 ## 2026-11-24 - Record Glen's Actual V8 Pass
 
 - Glen ran the exact registered-operation V8 regression at `e1160a93` on

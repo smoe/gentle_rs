@@ -667,6 +667,44 @@ signing or proof that external tools such as BLAST/Primer3 are installed.
 
 ## Rollback / Recovery
 
+### Finalizing a package recovered from a failed release run
+
+Do not relabel or conceal a failed release run. When compilation and package
+staging completed but export failed, a separately audited read-only recovery
+may be finalized by `.github/workflows/release-recovery.yml`. This is an
+exception path, not a substitute for the normal release workflow.
+
+Before dispatch, attach exactly these two ingress assets to the existing
+prerelease:
+
+- `gentle-<tag>-linux-x64-package-opt2.tar.gz`
+- `gentle-<tag>-linux-x64-recovery-evidence.tar.gz`
+
+The evidence archive has a flat, fixed inventory: `MANIFEST.sha256`,
+`recovery-evidence.json`, `build.log`, `build-driver.log`,
+`package-SHA256SUMS`, and `runtime-libraries.txt`. `MANIFEST.sha256` covers the
+other five files. Record the SHA-256 of both ingress assets and supply them,
+the full candidate SHA, and the numeric source run ID as dispatch inputs.
+
+Run once with `publish=false`. The workflow downloads the original candidate
+receipt and retained macOS/Windows package artifacts from that source run,
+safely extracts the Linux inputs, verifies the evidence manifest, executes the
+normal extracted-package smoke over all five Linux entrypoints, and runs the
+standard three-platform collector. Its Linux build receipt deliberately keeps
+the source run's `workflow_revision` and `validate_only` mode so it can be
+combined with the two retained receipts; a separate
+`gentle.release_recovery.v1` receipt records the source run, finalizer workflow,
+evidence digest, and that Cargo was not rerun.
+
+Only after the validation-only run is green may the owner dispatch the same
+inputs with `publish=true`. The publication job fetches the tag again, requires
+it to resolve to the exact candidate, reruns the three-platform collector, and
+redownloads the Linux release asset to verify its digest immediately before
+attaching macOS, Windows, build, release-attribute, and recovery receipts. It
+does not replace the already verified Linux ingress asset. The source run stays
+red and remains the historical record of the export failure; the finalizer run
+is the green record of recovery verification and publication.
+
 If a release artifact is broken:
 
 1. Fix on `main` and rerun the new candidate's gates.
