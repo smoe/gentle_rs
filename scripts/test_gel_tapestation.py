@@ -270,10 +270,13 @@ class TapeStationFixtureTests(unittest.TestCase):
 
     def test_native_ci_uses_existing_cli_without_an_extra_build(self):
         workflow = (audit.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        for job, suffix, python in (("macos", "", "python3"), ("linux", "", "python3"), ("windows", ".exe", "python")):
+        for job, suffix, python in (("macos", "", "python3"), ("windows", ".exe", "python")):
             block = re.split(r"\n  [a-z][a-z0-9_-]*:\n", workflow.split(f"\n  {job}:\n", 1)[1], maxsplit=1)[0]
             self.assertIn(f"GENTLE_GEL_TEST_CLI: ${{{{ github.workspace }}}}/target/debug/gentle_cli{suffix}", block)
             self.assertIn(f"{python} -m unittest scripts.test_gel_tapestation.TapeStationBinaryTests -v", block)
+        linux = (audit.ROOT / "scripts/linux_release_ci.sh").read_text(encoding="utf-8")
+        self.assertIn('GENTLE_GEL_TEST_CLI="$CARGO_TARGET_DIR/debug/gentle_cli"', linux)
+        self.assertIn("python3 -m unittest scripts.test_gel_tapestation.TapeStationBinaryTests -v", linux)
 
     def test_real_tutorial_pairs_and_vendor_regions_do_not_claim_full_distributions(self):
         summary_path = audit.FIXTURE / "region_summaries.json"

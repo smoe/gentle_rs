@@ -1,5 +1,15 @@
 # Glen: Next Verification And Return
 
+## Linux Release Validation
+
+Routine pushes and PRs require the hosted macOS and Windows suites, not a
+Linux Rust run. Only after the owner selects and authorizes a release candidate,
+run the [Linux recipe](release.md#linux-release-validation) on that exact SHA
+in a clean isolated checkout with an explicit run-owned `CARGO_TARGET_DIR`.
+Return the full log, source/lock identity, host/toolchain and actual result,
+including any skips. This is separate from the Linux package and container
+smokes. Do not start a build or change a tag on the strength of this handoff.
+
 ## Internal.14 Local Release Build Parallelism
 
 For a future explicitly authorized `.14` package build in the isolated Ubuntu

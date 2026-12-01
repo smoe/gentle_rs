@@ -100,9 +100,9 @@ class ReleaseTutorialSourceTests(unittest.TestCase):
                          [["racks", verb] for verb in ("show", "labels-svg", "isometric-svg", "openscad")])
         self.assertIn("`collection_operation` in the direct CLI output", guide)
 
-    def test_ci_replays_with_the_built_cli_on_all_three_platforms(self):
+    def test_cli_replays_are_required_in_hosted_ci_and_linux_release_validation(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        for job in ("macos", "linux", "windows"):
+        for job in ("macos", "windows"):
             # Read the job block up to the next two-space job heading.
             steps = re.split(r"\n  [a-z][a-z0-9_-]*:\n",
                              workflow.split(f"\n  {job}:\n", 1)[1], maxsplit=1)[0]
@@ -110,6 +110,9 @@ class ReleaseTutorialSourceTests(unittest.TestCase):
             self.assertIn("scripts.test_release_workflow_tutorials.ReleaseTutorialBinaryTests -v", steps)
             self.assertLess(steps.index("Tutorial core CLI runtime smoke"),
                             steps.index("Expression and storage tutorial CLI replay"))
+        linux = (ROOT / "scripts/linux_release_ci.sh").read_text(encoding="utf-8")
+        self.assertIn('GENTLE_TUTORIAL_BIN_DIR="$CARGO_TARGET_DIR/debug"', linux)
+        self.assertIn("scripts.test_release_workflow_tutorials.ReleaseTutorialBinaryTests -v", linux)
 
     def test_missing_requested_cli_fails_instead_of_skipping(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -36,7 +36,7 @@ def units(axis, hypotheses=None):
 class BoundaryTests(unittest.TestCase):
     def test_normal_ci_includes_complete_python_scope_on_linux_and_windows(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        release_policy = workflow.split("\n  release-policy:", 1)[1].split("\n  select-platform:", 1)[0]
+        release_policy = workflow.split("\n  release-policy:", 1)[1].split("\n  macos:", 1)[0]
         windows = workflow.split("\n  windows:", 1)[1].split("\n  ci-summary:", 1)[0]
         scope = "-m unittest discover -s tests -p 'test_*rna_read_end*.py' -v"
         self.assertIn("python3 " + scope, release_policy)

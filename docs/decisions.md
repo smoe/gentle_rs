@@ -8,9 +8,10 @@ Starting with `v0.1.0-internal.13`, a manual native Windows GUI acceptance run
 is not required for release. Unrun or failed Windows GUI reviews remain visible
 carry-forward work, not passed checks or a withdrawal of Windows support.
 
-Automated CI remains mandatory across Windows, macOS and full Linux, including
-automated GUI/controller tests. All three native packages, their exact-source
-receipts and extracted-package smokes remain required. No CI failure, package
+Automated acceptance remains mandatory at release across Windows, macOS and
+full Linux, including automated GUI/controller tests. All three native
+packages, their exact-source receipts and extracted-package smokes remain
+required. No CI failure, package
 failure or scientific acceptance requirement is waived by this GUI-only rule.
 See the [acceptance ledger](release_notes/release_notes_v0.1.0-internal.13.md#internal13-acceptance-ledger).
 
@@ -808,6 +809,12 @@ silently certify newer code. No pending gate is waived or marked complete.
 Existing no-local-Rust, no-push-without-request, authentication and publication
 restrictions remain unchanged. Do not issue a new bundle or SHA-sync request
 for routine development; an exceptional transfer requires an owner request.
+
+Owner decision, 2026-12-01: routine GitHub CI requires both macOS and Windows
+on every run; Linux Rust validation moves to Glen at release preparation on
+the exact candidate. Keep the lightweight Python release-policy gate and
+explicit specialist audits separate. This changes neither the Linux support
+boundary nor the requirement for Linux validation and a checked Linux package.
 
 ## Workspace Compiler Compatibility
 

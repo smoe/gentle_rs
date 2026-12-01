@@ -296,12 +296,35 @@ names each job and asset and distinguishes Glen's source-equivalent `f35a58e6`
 review from exact-package acceptance. Keep all tags/assets unchanged; native,
 scientific, live-agent and performance approval is not inferred from publication.
 
+## Linux Release Validation
+
+Routine GitHub CI runs macOS and Windows plus Python release-policy checks.
+It no longer selects a Unix platform or builds Rust on Linux. For a selected
+release SHA, Glen runs the Linux desktop and headless checks with a complete,
+clean checkout and a private, run-owned Cargo target:
+
+```bash
+CARGO_TARGET_DIR=/absolute/run-owned/target \
+  bash scripts/linux_release_ci.sh "$CANDIDATE_SHA"
+```
+
+Set `CANDIDATE_SHA` to the approved full SHA. Use a Linux host with the native
+build prerequisites from the [Linux installer setup](../.github/workflows/release.yml),
+Rust/Cargo and Python with pytest. The script runs locked checks, the headless
+dependency boundary and parity, all-feature compilation checks, the native
+workspace suite and tutorial/CLI replays. Retain the terminal result, complete
+log, exact SHA, lock digest, platform, toolchain and any skipped cases. Do not
+repeat the Linux suite for routine pushes or substitute a container or package
+smoke for it. No build or publication is authorized by this recipe.
+
 ## Build-Only Candidate Verification
 
-For `.13`, follow the ordered [preparation procedure](internal_13_preparation_handoff.md#owner-procedure):
-integrate/push preparation, merge/push the Ubuntu pin, select one candidate,
-full Linux plus Windows/macOS CI, then build-only installers/container and
-Glen's readiness review. Main stays opt2; a separately prepared opt1 fallback
+The historical `.13` [preparation procedure](internal_13_preparation_handoff.md#owner-procedure)
+records the earlier hosted Linux dispatch. For current candidates use
+[Glen's Linux validation](#linux-release-validation) instead. Retain the
+remaining order: select one pushed candidate, obtain Windows/macOS CI plus
+exact-source Linux validation, then verify the build-only installers/container
+and obtain Glen's readiness review. Main stays opt2; a separately prepared opt1 fallback
 requires an owner-selected new candidate after hosted failure, not mixed-profile
 receipts or reuse of `.12` acceptance. The [.13 ledger](release_notes/release_notes_v0.1.0-internal.13.md#internal13-acceptance-ledger)
 starts Pending. These are future approved actions, not executed commands here.

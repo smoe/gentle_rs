@@ -1,8 +1,8 @@
 # GENtle Roadmap
 
-Last session: 2026-11-24. Obtain required updated-lock CI/platform checks;
-manual native Windows GUI acceptance is non-blocking. Do not repeat the scoped
-macOS, termination VM or process checks.
+Last session: 2026-12-01. Routine CI requires macOS and Windows. Glen runs
+Linux validation on selected release candidates only. Manual native Windows
+GUI acceptance remains non-blocking.
 See the [Glen handoff](glen_next_verification_handoff.md).
 
 Purpose: fast session orientation, followed by optional phase and parking-lot
@@ -23,8 +23,8 @@ At actual release preparation, complete the
 
 1. Select one clean, pushed candidate SHA, lockfile and profile; never combine
    different revisions' passes.
-2. Obtain green Windows, macOS and full Linux CI at that SHA, including locked
-   checks, tests and canonical tutorial/parity freshness.
+2. Obtain green Windows/macOS CI and Glen's full Linux validation at that SHA,
+   including locked checks, tests and canonical tutorial/parity freshness.
 3. Build all three native packages with receipts and extracted smokes; retain
    the headless container identity/receipt and no-network CLI/MCP smokes.
 4. Complete rollover/version/tutorial/parity and the A/B/C functional/native
@@ -37,8 +37,9 @@ and [release process](release.md): `package-opt2` first; select the separate
 opt1 fallback only after a retained hosted failure, on a new candidate.
 These instructions authorize no push, dispatch, tag, build or publication.
 
-Only manual Windows GUI acceptance is non-blocking. Windows/macOS/Linux CI and
-all three native packages remain required. See the [owner clarification](decisions.md#windows-gui-acceptance-is-not-a-release-gate).
+Only manual Windows GUI acceptance is non-blocking. Linux validation is
+external at release; all three native packages remain required. See the
+[owner clarification](decisions.md#windows-gui-acceptance-is-not-a-release-gate).
 
 Historical `.10`/`.11` scientific ledgers, native latency, real-reference import
 performance, profile comparisons and live-agent research carry forward without
@@ -50,9 +51,9 @@ remains source-bound, not a current-source pass.
 
 ## Next Session Priorities
 
-1. Obtain the updated lock's required cross-platform acceptance. Keep manual
-   Windows GUI/focus checks non-blocking; do not replay completed focused tests.
-   [Remaining checks](glen_next_verification_handoff.md#native-pcr-safeguards-and-viewports-2026-11-22).
+1. Verify the new routine CI wiring after push: both desktop jobs must run.
+   Reserve full Linux checks for the exact release candidate.
+   [Linux release handoff](glen_next_verification_handoff.md#linux-release-validation).
 2. Prepare A/B/C release evidence only when a candidate is selected; retain
    historical package and scientific receipts without reissuing completed work.
    [Acceptance ledger](release_notes/release_notes_v0.1.0-internal.13.md#internal13-acceptance-ledger).

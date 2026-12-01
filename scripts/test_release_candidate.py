@@ -906,84 +906,104 @@ class WorkflowWiringTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_historical_panel_provenance(mixed)
 
-    def test_windows_is_unconditional_and_unix_jobs_follow_selection(self) -> None:
+    def test_routine_ci_requires_both_desktop_platforms_without_linux_rust_jobs(self) -> None:
         root = Path(__file__).resolve().parents[1]
         text = (root / ".github/workflows/ci.yml").read_text()
-        windows = text.split("\n  windows:\n", 1)[1].split("    steps:\n", 1)[0]
-        self.assertIn("runs-on: windows-latest", windows)
-        self.assertNotIn("needs:", windows)
-        self.assertNotIn("if:", windows)
-        for platform in ("macos", "linux"):
-            job = text.split(f"\n  {platform}:\n", 1)[1].split("    steps:\n", 1)[0]
-            self.assertIn("needs: select-platform", job)
-            self.assertIn(f"if: needs.select-platform.outputs.platform == '{platform}'", job)
+        job_parts = re.split(r"\n  ([a-z][a-z0-9-]*):\n", text.split("\njobs:\n", 1)[1])
+        jobs = dict(zip(job_parts[1::2], job_parts[2::2]))
+        for platform in ("macos", "windows"):
+            header = jobs[platform].split("    steps:\n", 1)[0]
+            self.assertIn(f"runs-on: {platform}-latest", header)
+            self.assertNotRegex(header, r"(?m)^    (needs|if|continue-on-error):")
+        for removed in ("select-platform", "linux", "headless-linux"):
+            self.assertNotIn(removed, jobs)
+        self.assertNotIn("linux_release_ci.sh", text)
+        self.assertNotIn("\n      platform:\n", text.split("\njobs:", 1)[0])
+        for name, job in jobs.items():
+            if "runs-on: ubuntu-24.04" not in job:
+                continue
+            if name in ("release-policy", "ci-summary"):
+                self.assertNotRegex(job, r"(?m)^\s*(?:run:\s*)?cargo\s+(?:build|check|test|run)\b")
+            else:
+                self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.audit_followups", job)
 
-    def _assert_headless_test_gates(self, text: str) -> None:
-        following = text.split("\n  headless-linux:\n", 1)[1]
-        job = re.split(r"\n  [a-z][a-z0-9-]*:\n", following, maxsplit=1)[0]
-        header = job.split("    steps:\n", 1)[0]
-        self.assertNotIn("if:", header)
-        self.assertNotIn("needs:", header)
-        self.assertNotIn("continue-on-error:", job)
-        for name, command in (
-            ("Check headless test targets without desktop features",
-             "cargo check -q --locked --no-default-features -j1 --tests"),
-            ("Headless capability registry parity",
-             "cargo test --locked --no-default-features -j1 "
-             "--test capability_registry_parity -- --test-threads=1"),
-        ):
-            step = f"      - name: {name}\n"
-            self.assertEqual(job.count(step), 1, name)
-            body = job.split(step, 1)[1].split("\n      - ", 1)[0]
-            self.assertEqual(body.strip(), f"run: {command}", name)
-
-    def test_headless_job_compiles_test_targets_and_executes_parity(self) -> None:
+    def test_glen_linux_release_keeps_headless_and_full_checks(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        self._assert_headless_test_gates(
-            (root / ".github/workflows/ci.yml").read_text())
-
-    def test_headless_gate_guard_rejects_removed_or_weakened_steps(self) -> None:
-        root = Path(__file__).resolve().parents[1]
-        text = (root / ".github/workflows/ci.yml").read_text()
-        self._assert_headless_test_gates(text)
-        for name, command in (
-            ("Check headless test targets without desktop features",
-             "cargo check -q --locked --no-default-features -j1 --tests"),
-            ("Headless capability registry parity",
-             "cargo test --locked --no-default-features -j1 "
-             "--test capability_registry_parity -- --test-threads=1"),
+        script = (root / "scripts/linux_release_ci.sh").read_text()
+        for command in (
+            "cargo check --locked --no-default-features --bin gentle_cli --bin gentle_mcp",
+            "cargo tree --locked --no-default-features --edges normal --prefix none",
+            "cargo check --locked --no-default-features --tests",
+            "cargo test --locked --no-default-features --test capability_registry_parity -- --test-threads=1",
+            "cargo check --locked --all-features",
+            "cargo test --locked --workspace",
+            "cargo run --locked --bin gentle_examples_docs -- parity-matrix-check",
         ):
-            step = f"      - name: {name}\n        run: {command}\n"
-            # Synthetic workflow mutations must not silently weaken this gate.
-            replacements = (
-                "",
-                step.replace("--locked ", ""),
-                step.replace("--no-default-features ", ""),
-                step.replace("--no-default-features", "--features desktop-gui"),
-                step.replace("        run:", "        if: false\n        run:"),
-                step.replace("        run:", "        continue-on-error: true\n        run:"),
-                step.replace("--tests", "--lib") if "--tests" in command else
-                step.replace("cargo test ", "cargo test --no-run "),
-                step.replace("--tests", "--bin gentle_cli --bin gentle_mcp")
-                if "--tests" in command else
-                step.replace("--test capability_registry_parity", "--test parity_matrix_freshness"),
-            )
-            for replacement in replacements:
-                with self.subTest(step=name, replacement=replacement):
-                    self.assertIn(step, text)
-                    changed = text.replace(step, replacement, 1)
-                    with self.assertRaises(AssertionError):
-                        self._assert_headless_test_gates(changed)
-        changed = text.replace("  headless-linux:\n", "  headless-linux:\n    if: false\n", 1)
-        with self.assertRaises(AssertionError):
-            self._assert_headless_test_gates(changed)
+            self.assertRegex(script, rf"(?m)^{re.escape(command)}(?: > [^\n]+)?$")
+        self.assertIn('if [[ "$(git rev-parse HEAD)" != "$1"', script)
+        self.assertIn("git diff --exit-code HEAD -- Cargo.lock Cargo.toml", script)
+
+    @unittest.skipUnless(os.name != "nt", "Executes a Unix Bash recipe with stub tools")
+    def test_linux_release_checks_fail_closed_without_running_cargo(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "scripts/linux_release_ci.sh").read_text()
+        stub = r'''
+uname() { printf '%s\n' Linux; }
+git() {
+  case "$*" in
+    'rev-parse --show-toplevel') printf '%s\n' "$PWD" ;;
+    'rev-parse HEAD') printf '%s\n' "$STUB_SHA" ;;
+    'rev-parse --is-shallow-repository') printf '%s\n' false ;;
+    'status --porcelain --untracked-files=no') printf '%s' "$STUB_DIRTY" ;;
+    'diff --exit-code HEAD -- Cargo.lock Cargo.toml') return 0 ;;
+    *) return 97 ;;
+  esac
+}
+sha256sum() { printf '%s\n' 'synthetic lock hash'; }
+rustc() { printf '%s\n' 'synthetic Rust version'; }
+python3() { printf '%s\n' 'synthetic Python check'; }
+cargo() {
+  printf '%s\n' "$*" >>"$STUB_CALLS"
+  case "$1" in
+    tree) printf '%s\n' "$STUB_TREE" ;;
+    test) if [[ "$*" == "test --locked --workspace" ]]; then return "$STUB_WORKSPACE_EXIT"; fi ;;
+    run) if [[ " $* " == *" render-svg "* ]]; then printf '%s' synthetic > "${!#}"; fi ;;
+  esac
+  return 0
+}
+'''
+        sha = "a" * 40
+        cases = (
+            ({}, 0, "test --locked --workspace"),
+            ({"STUB_SHA": "b" * 40}, 2, None),
+            ({"STUB_DIRTY": " M Cargo.lock"}, 2, None),
+            ({"CARGO_TARGET_DIR": "relative"}, 2, None),
+            ({"STUB_TREE": "egui v0.37.0"}, 1, None),
+            ({"STUB_WORKSPACE_EXIT": "17"}, 17, "test --locked --workspace"),
+        )
+        for overrides, expected, workspace in cases:
+            with self.subTest(overrides=overrides), TemporaryDirectory() as directory:
+                calls = Path(directory) / "cargo calls"
+                env = {**os.environ, "STUB_SHA": sha, "STUB_DIRTY": "",
+                       "STUB_TREE": "gentle-protocol v0.1.0", "STUB_WORKSPACE_EXIT": "0",
+                       "STUB_CALLS": str(calls), "CARGO_TARGET_DIR": str(Path(directory) / "a target")}
+                result = subprocess.run(
+                    ["bash", "-c", stub + script, "linux-release-ci", sha],
+                    cwd=directory, env={**env, **overrides},
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                self.assertEqual("Linux release validation passed:" in result.stdout, expected == 0)
+                invoked = calls.read_text().splitlines() if calls.exists() else []
+                self.assertEqual("test --locked --workspace" in invoked, workspace is not None)
+                if expected == 2:
+                    self.assertFalse(invoked)
 
     def test_native_full_suites_keep_default_feature_parity_coverage(self) -> None:
         root = Path(__file__).resolve().parents[1]
         text = (root / ".github/workflows/ci.yml").read_text()
         for platform, command in (
             ("macos", "cargo test -q --locked --workspace"),
-            ("linux", "cargo test --locked --workspace -j1"),
             ("windows", "cargo test -q --locked --workspace"),
         ):
             with self.subTest(platform=platform):
@@ -1013,7 +1033,7 @@ class WorkflowWiringTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         text = (root / ".github/workflows/ci.yml").read_text()
         step = "      - name: Agent tutorial discovery regressions\n"
-        for platform in ("macos", "linux", "windows"):
+        for platform in ("macos", "windows"):
             with self.subTest(platform=platform):
                 following = text.split(f"\n  {platform}:\n", 1)[1]
                 job = re.split(r"\n  [a-z][a-z0-9-]*:\n", following, maxsplit=1)[0]
@@ -1030,7 +1050,7 @@ class WorkflowWiringTests(unittest.TestCase):
     def test_native_jobs_run_primer_and_glossary_regressions_before_full_suite(self) -> None:
         root = Path(__file__).resolve().parents[1]
         text = (root / ".github/workflows/ci.yml").read_text()
-        for platform in ("macos", "linux", "windows"):
+        for platform in ("macos", "windows"):
             with self.subTest(platform=platform):
                 following = text.split(f"\n  {platform}:\n", 1)[1]
                 job = re.split(r"\n  [a-z][a-z0-9-]*:\n", following, maxsplit=1)[0]
@@ -1059,7 +1079,7 @@ class WorkflowWiringTests(unittest.TestCase):
             text,
         )
         step = "      - name: Allele and reporter fixtures without ambient stack override\n"
-        for platform in ("macos", "linux", "windows"):
+        for platform in ("macos", "windows"):
             with self.subTest(platform=platform):
                 following = text.split(f"\n  {platform}:\n", 1)[1]
                 job = re.split(r"\n  [a-z][a-z0-9-]*:\n", following, maxsplit=1)[0]
@@ -1096,28 +1116,6 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertIn(
             "cargo test --locked --no-default-features --features desktop-gui,gui-test-support", job)
         self.assertNotIn("continue-on-error:", job)
-
-    def test_sampled_platform_is_unix_and_manual_selection_is_preserved(self) -> None:
-        root = Path(__file__).resolve().parents[1]
-        text = (root / ".github/workflows/ci.yml").read_text()
-        selection = text.split("\n  select-platform:\n", 1)[1].split("\n  headless-linux:\n", 1)[0]
-        script = textwrap.dedent(selection.split("        run: |\n", 1)[1])
-        cases = [(requested, sha, "macos" if sha % 2 == 0 else "linux")
-                 for requested in ("", "sampled") for sha in (0, 1, 2, 3, 0xffffffff)]
-        cases.extend((platform, 0, platform) for platform in ("macos", "linux", "windows"))
-        with TemporaryDirectory() as directory:
-            output = Path(directory) / "output"
-            for requested, sha, expected in cases:
-                with self.subTest(requested=requested, sha=sha):
-                    output.write_text("")
-                    completed = subprocess.run(
-                        ["bash", "-c", script],
-                        env={**os.environ, "REQUESTED_PLATFORM": requested,
-                             "GITHUB_SHA": f"{sha:08x}" + "0" * 32, "GITHUB_OUTPUT": str(output)},
-                        capture_output=True, text=True, timeout=10,
-                    )
-                    self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-                    self.assertEqual(output.read_text().strip(), f"platform={expected}")
 
     def test_workflows_use_reviewed_node24_compatible_actions(self) -> None:
         # Upstream action.yml runtimes were checked on 2026-09-16. The two
@@ -1213,44 +1211,34 @@ class WorkflowWiringTests(unittest.TestCase):
         for forbidden in ("secrets.", "codex login", "agents ask", "OPENAI_API_KEY", "CODEX_HOME"):
             self.assertNotIn(forbidden, job)
 
-    def test_ci_summary_requires_release_policy_and_build_success(self) -> None:
+    def test_ci_summary_requires_release_policy_and_both_builds(self) -> None:
         root = Path(__file__).resolve().parents[1]
         text = (root / ".github/workflows/ci.yml").read_text()
         summary = text.split("\n  ci-summary:\n", 1)[1]
         dependencies = summary.split("    needs:\n", 1)[1].split("    if:", 1)[0]
-        self.assertIn("      - release-policy\n", dependencies)
-        self.assertIn("      - headless-linux\n", dependencies)
-        self.assertIn("      - windows\n", dependencies)
+        self.assertEqual(dependencies.split(), ["-", "release-policy", "-", "macos", "-", "windows"])
+        self.assertIn("name: CI / selected platform", summary)
         self.assertIn("    if: always()", summary)
-        self.assertIn("RELEASE_POLICY_RESULT: ${{ needs.release-policy.result }}", summary)
-        self.assertIn("HEADLESS_RESULT: ${{ needs.headless-linux.result }}", summary)
         script = textwrap.dedent(summary.split("        run: |\n", 1)[1])
-
-        for platform in ("macos", "linux", "windows"):
-            selected = f"{platform.upper()}_RESULT"
-            results = {
-                "PLATFORM": platform,
-                "RELEASE_POLICY_RESULT": "success",
-                "HEADLESS_RESULT": "success",
-                "MACOS_RESULT": "skipped",
-                "LINUX_RESULT": "skipped",
-                "WINDOWS_RESULT": "success",
-                selected: "success",
-            }
-            cases = [(results, True)]
-            for required in ("RELEASE_POLICY_RESULT", "HEADLESS_RESULT", "WINDOWS_RESULT", selected):
-                for outcome in ("failure", "cancelled", "skipped", ""):
-                    cases.append(({**results, required: outcome}, False))
-            for case, should_pass in cases:
-                with self.subTest(results=case):
-                    completed = subprocess.run(
-                        ["bash", "-c", script], env={**os.environ, **case},
-                        capture_output=True, text=True, timeout=10,
-                    )
-                    self.assertEqual(
-                        completed.returncode == 0, should_pass,
-                        completed.stdout + completed.stderr,
-                    )
+        results = {
+            "RELEASE_POLICY_RESULT": "success",
+            "MACOS_RESULT": "success",
+            "WINDOWS_RESULT": "success",
+        }
+        cases = [(results, True)]
+        for required in results:
+            for outcome in ("failure", "cancelled", "skipped", ""):
+                cases.append(({**results, required: outcome}, False))
+        for case, should_pass in cases:
+            with self.subTest(results=case):
+                completed = subprocess.run(
+                    ["bash", "-c", script], env={**os.environ, **case},
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(
+                    completed.returncode == 0, should_pass,
+                    completed.stdout + completed.stderr,
+                )
 
 
 if __name__ == "__main__":

@@ -157,9 +157,10 @@ the finished focused audit merely to close the stale Windows/four-filter label.
 
 ### One Owner-Approved Dispatch, After Successful Normal CI
 
-Workflow: `.github/workflows/ci.yml`; inputs `platform=linux`,
-`audit_followups=true`, `audit_public_vkorc1=true`. Before approving this
-single run, require the published ref and a completed successful **normal**
+Workflow: `.github/workflows/ci.yml`; inputs `audit_followups=true`,
+`audit_public_vkorc1=true`. These explicitly requested audits are separate
+from routine macOS/Windows CI and Linux release validation at Glen. Before
+approving this single run, require the published ref and a successful **normal**
 push CI run to name the exact prepared SHA. No push, tag creation, model call,
 workflow change, dispatch, live dbSNP/GRCh38 retrieval or authentication probe
 is performed here; the CI evidence recheck above was read-only GitHub access.
@@ -185,7 +186,7 @@ AUDIT_REF=main
 test "$(gh api "repos/$AUDIT_REPO/git/ref/heads/$AUDIT_REF" --jq .object.sha)" = "$AUDIT_SHA" || exit 1
 test "$(gh api "repos/$AUDIT_REPO/actions/runs/$NORMAL_RUN_ID" --jq '[.path,.head_sha,.status,.conclusion,.event] | @tsv')" = "$(printf '.github/workflows/ci.yml\t%s\tcompleted\tsuccess\tpush' "$AUDIT_SHA")" || exit 1
 gh workflow run ci.yml --repo "$AUDIT_REPO" --ref "$AUDIT_REF" \
-  -f platform=linux -f audit_followups=true -f audit_public_vkorc1=true
+  -f audit_followups=true -f audit_public_vkorc1=true
 ```
 
 The workflow has no `candidate_sha` input. A ref check is not an atomic SHA

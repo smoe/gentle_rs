@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-01 - Run Routine CI On macOS And Windows
+
+- Require both native jobs alongside the Python release-policy gate on every
+  routine CI run. Remove Unix platform sampling and routine Linux Rust jobs.
+  Keep the existing required-check name and explicit specialist audits.
+- Move full Linux and headless checks to the exact-source
+  [Glen release recipe](release.md#linux-release-validation). Linux packaging,
+  release recovery, container smokes and publication gates are unchanged.
+
 ## 2026-11-30 - Add Fail-closed Finalization For A Recovered Release Package
 
 - Add a manual recovery-finalizer workflow that binds an existing release tag,

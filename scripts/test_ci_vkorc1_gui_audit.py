@@ -91,7 +91,7 @@ gh() {
                 invoked = calls.read_text() if calls.exists() else ""
                 self.assertEqual("workflow run" in invoked, allowed)
                 if allowed:
-                    self.assertIn("--ref main -f platform=linux -f audit_followups=true -f audit_public_vkorc1=true", invoked)
+                    self.assertIn("--ref main -f audit_followups=true -f audit_public_vkorc1=true", invoked)
                 if name in ("missing SHA", "abbreviated SHA", "invalid SHA", "missing normal run", "invalid normal run"):
                     self.assertEqual(invoked, "", "Invalid input must stop before any GitHub API access")
 
