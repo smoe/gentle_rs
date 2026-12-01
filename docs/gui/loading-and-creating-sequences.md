@@ -471,6 +471,21 @@ is not a mapping target: projection, comparison, and their exports require a
 nucleotide sequence. You can still fetch or import external UniProt/Ensembl
 evidence first, or import an Ensembl protein as a standalone sequence.
 
+- Stored UniProt and Ensembl protein entries appear in the project graph and
+  table even before DNA is loaded. Select the node and use **Review Protein
+  Evidence**. For UniProt, use the reference dropdown under the active entry.
+  A unique Ensembl gene link to the UniProt `Displayed` isoform takes
+  precedence over other links. Among links to that isoform, an exact
+  transcript/protein pair labeled `MANE Select` takes precedence. Without a
+  displayed-isoform link, a unique untagged gene link or a nucleotide record
+  with a known molecule type can be suggested instead. Equal-priority
+  alternatives require a choice. The displayed protein can also be imported
+  directly from the stored record.
+- **Find selected gene in reference genome** prefills **Retrieve Genomic
+  Sequence**; check the assembly and select the gene before retrieving it.
+  **Fetch selected nucleotide** imports the selected linked record, which
+  may be mRNA rather than genomic DNA. These are cross-references, not
+  verified genomic anchors; selecting an option never starts a fetch.
 - `Protein Evidence...` opens a specialist window for:
   - online fetch by accession/ID (`FetchUniprotSwissProt`)
   - offline SWISS-PROT text import (`ImportUniprotSwissProt`)
@@ -480,8 +495,9 @@ evidence first, or import an Ensembl protein as a standalone sequence.
   - online Ensembl protein/transcript fetch (`FetchEnsemblProtein`)
   - Ensembl protein sequence import (`ImportEnsemblProteinSequence`)
 - The dialog shows a compact table of recent imported UniProt entries
-  (entry/accession/source/import timestamp) and `Select` buttons to fill the
-  active `entry_id`/query in the form.
+  (entry/accession/source/import timestamp). **Select** updates the active
+  `entry_id` and query, clears stale mapping fields and scrolls to the
+  reference dropdown.
 - The dialog now also shows recent stored UniProt genome projections for the
   active `entry_id` / `seq_id` context and offers:
   - `Use`

@@ -42,6 +42,62 @@ fn container_pool_export_readiness(
 }
 
 impl GENtleApp {
+    pub(super) fn append_protein_evidence_lineage_rows(
+        engine: &GentleEngine,
+        rows: &mut Vec<LineageRow>,
+    ) {
+        let mut push = |provider: &str, entry_id: String, accession: String, created_at, length| {
+            let artifact_id = format!("{provider}:{entry_id}");
+            rows.push(LineageRow {
+                kind: LineageNodeKind::Analysis,
+                node_id: format!("analysis:protein_evidence:{artifact_id}"),
+                seq_id: String::new(),
+                display_name: format!("{provider} {accession}"),
+                origin: "Protein evidence".into(),
+                created_by_op: "-".into(),
+                created_at,
+                parents: vec![],
+                length,
+                circular: false,
+                pool_size: 0,
+                pool_members: vec![],
+                arrangement_id: None,
+                arrangement_mode: None,
+                lane_container_ids: vec![],
+                ladders: vec![],
+                genome_anchor_summary: None,
+                genome_anchor_display: None,
+                is_full_genome_sequence: false,
+                retrieval_descriptor: None,
+                analysis_kind: Some(LineageAnalysisKind::ProteinEvidence),
+                analysis_artifact_id: Some(artifact_id),
+                analysis_reference_seq_id: None,
+                analysis_mode: None,
+                analysis_status: None,
+                analysis_point_count: None,
+                analysis_bin_count: None,
+                analysis_read_count: None,
+                analysis_trace_count: None,
+                analysis_target_count: None,
+                analysis_variant_count: None,
+                macro_instance_id: None,
+                macro_routine_id: None,
+                macro_template_name: None,
+                macro_status: None,
+                macro_status_message: None,
+                macro_op_ids: vec![],
+                macro_inputs: vec![],
+                macro_outputs: vec![],
+            });
+        };
+        for entry in engine.list_uniprot_entries() {
+            push("UniProt", entry.entry_id, entry.accession, entry.imported_at_unix_ms, entry.sequence_length);
+        }
+        for entry in engine.list_ensembl_protein_entries() {
+            push("Ensembl", entry.entry_id, entry.protein_id, entry.imported_at_unix_ms, entry.sequence_length);
+        }
+    }
+
     pub(super) fn render_lineage_node_rename_window(
         &mut self,
         ctx: &egui::Context,
@@ -1496,6 +1552,9 @@ impl GENtleApp {
                                                             row.analysis_target_count.unwrap_or(0)
                                                         )
                                                     }
+                                                    Some(LineageAnalysisKind::ProteinEvidence) => {
+                                                        format!("{} | protein evidence, {} aa", row.display_name, row.length)
+                                                    }
                                                     Some(LineageAnalysisKind::UniprotProjection) => {
                                                         format!(
                                                             "{} | entry={} | transcripts={}",
@@ -2194,6 +2253,9 @@ impl GENtleApp {
                                                             row.analysis_target_count.unwrap_or(0)
                                                         )
                                                     }
+                                                    Some(LineageAnalysisKind::ProteinEvidence) => {
+                                                        format!("protein evidence={} | {} aa", artifact_id, row.length)
+                                                    }
                                                     Some(LineageAnalysisKind::UniprotProjection) => {
                                                         format!(
                                                             "uniprot_projection={} | entry={} | transcripts={}",
@@ -2499,6 +2561,9 @@ impl GENtleApp {
                                                             row.analysis_variant_count.unwrap_or(0),
                                                             row.analysis_target_count.unwrap_or(0)
                                                         ));
+                                                    }
+                                                    Some(LineageAnalysisKind::ProteinEvidence) => {
+                                                        ui.small("Stored protein evidence. Open it to review linked reference candidates.");
                                                     }
                                                     Some(LineageAnalysisKind::UniprotProjection) => {
                                                         ui.small(format!(
@@ -3250,6 +3315,10 @@ impl GENtleApp {
                                                 "Open Construct Reasoning",
                                                 "Open the sequence window on this persisted construct-reasoning graph",
                                             ),
+                                            Some(LineageAnalysisKind::ProteinEvidence) => (
+                                                "Review Protein Evidence",
+                                                "Open the stored entry and its linked reference candidates",
+                                            ),
                                             Some(LineageAnalysisKind::UniprotProjection) => (
                                                 "Open UniProt Projection",
                                                 "Open the UniProt protein expert on this persisted genome projection",
@@ -3749,6 +3818,7 @@ impl GENtleApp {
                             Some(LineageAnalysisKind::ConstructReasoning) => {
                                 "Open Construct Reasoning"
                             }
+                            Some(LineageAnalysisKind::ProteinEvidence) => "Review Protein Evidence",
                             Some(LineageAnalysisKind::UniprotProjection) => {
                                 "Open UniProt Projection"
                             }
@@ -3759,7 +3829,7 @@ impl GENtleApp {
                         };
                         if ui
                             .button(open_analysis_button_label)
-                            .on_hover_text("Open this analysis artifact view for the sequence")
+                            .on_hover_text("Open this stored analysis or evidence record")
                             .clicked()
                         {
                             if let Some((kind, seq_id, artifact_id)) = analysis_payload.clone() {
@@ -3768,7 +3838,7 @@ impl GENtleApp {
                                 open_seq = Some(selected_row.seq_id.clone());
                             }
                         }
-                        if ui
+                        if !selected_row.seq_id.is_empty() && ui
                             .button("Open Source Sequence")
                             .on_hover_text("Open the analysis source sequence")
                             .clicked()

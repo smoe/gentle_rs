@@ -7,8 +7,182 @@
 //! Engine-backed ingress workers use explicit stacks, not an ambient override.
 
 use super::*;
+use crate::uniprot::UniprotEntry;
 
 const SEQUENCE_INGRESS_WORKER_STACK_SIZE: usize = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum UniprotReferenceCandidate {
+    Genome {
+        gene_id: String,
+        transcript_id: Option<String>,
+        isoform_id: Option<String>,
+        displayed: bool,
+        mane_select: bool,
+    },
+    Nucleotide {
+        accession: String,
+        database: String,
+        molecule_type: Option<String>,
+    },
+}
+
+impl UniprotReferenceCandidate {
+    fn priority(&self) -> u8 {
+        match self {
+            Self::Genome { displayed: true, mane_select: true, .. } => 0,
+            Self::Genome { displayed: true, .. } => 1,
+            Self::Genome { isoform_id: None, .. } => 2,
+            Self::Nucleotide { molecule_type: Some(kind), .. }
+                if kind.eq_ignore_ascii_case("Genomic_DNA") => 3,
+            Self::Nucleotide { molecule_type: Some(kind), .. }
+                if kind.eq_ignore_ascii_case("mRNA") || kind.eq_ignore_ascii_case("cDNA") => 4,
+            _ => 5,
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Genome { gene_id, transcript_id, isoform_id, displayed, mane_select } => {
+                let mut label = format!("Ensembl gene {gene_id}");
+                if let Some(transcript_id) = transcript_id {
+                    label.push_str(&format!(" / {transcript_id}"));
+                }
+                if *displayed && *mane_select {
+                    label.push_str(" (UniProt displayed isoform, MANE Select)");
+                } else if *displayed {
+                    label.push_str(" (UniProt displayed isoform)");
+                } else if let Some(isoform_id) = isoform_id {
+                    label.push_str(&format!(" (UniProt isoform {isoform_id})"));
+                } else {
+                    label.push_str(" (isoform not specified)");
+                }
+                label
+            }
+            Self::Nucleotide { accession, database, molecule_type } => format!(
+                "{database} {accession} ({})",
+                molecule_type.as_deref().unwrap_or("molecule type unknown"),
+            ),
+        }
+    }
+}
+
+pub(super) struct UniprotReferenceSelection {
+    entry_id: String,
+    imported_at: u128,
+    candidate: UniprotReferenceCandidate,
+}
+
+fn uniprot_reference_candidates(entry: &UniprotEntry) -> Vec<UniprotReferenceCandidate> {
+    let inventory = GentleEngine::uniprot_protein_isoform_inventory(entry);
+    let mut displayed = inventory.targets.iter().filter(|target| target.is_canonical);
+    let displayed = displayed.next().filter(|_| displayed.next().is_none());
+    let mane_pairs: HashSet<_> = entry.mane_select_pairs().collect();
+    let mut candidates: Vec<_> = entry.ensembl_xrefs.iter().filter_map(|xref| {
+        let gene_id = GENtleApp::protein_evidence_ensembl_gene_id(xref.gene_id.as_deref()?)?;
+        let transcript_id = xref.transcript_id.as_deref().map(str::trim).filter(|id| {
+            crate::genomes::ensembl_transcript_stable_id(id).is_some()
+        }).map(str::to_owned);
+        let isoform_id = GENtleApp::uniprot_optional_trimmed(xref.isoform_id.as_deref().unwrap_or_default());
+        let displayed = isoform_id.as_deref().is_some_and(|id| {
+            let mut matching = inventory.targets.iter().filter(|target| {
+                target.isoform_id.eq_ignore_ascii_case(id)
+                    || target.isoform_id_aliases.iter().any(|alias| alias.eq_ignore_ascii_case(id))
+            });
+            matching.next().is_some_and(|target| {
+                displayed.is_some_and(|canonical| std::ptr::eq(canonical, target))
+            }) && matching.next().is_none()
+        });
+        let mane_select = transcript_id.as_deref().zip(xref.protein_id.as_deref().map(str::trim))
+            .is_some_and(|pair| mane_pairs.contains(&pair));
+        Some(UniprotReferenceCandidate::Genome { gene_id: gene_id.into(), transcript_id, isoform_id, displayed, mane_select })
+    }).collect();
+    candidates.extend(entry.nucleotide_xrefs.iter().filter_map(|xref| {
+        Some(UniprotReferenceCandidate::Nucleotide {
+            accession: GENtleApp::uniprot_optional_trimmed(&xref.accession)?,
+            database: xref.database.clone(),
+            molecule_type: xref.molecule_type.clone(),
+        })
+    }));
+    candidates.sort_by(|left, right| left.priority().cmp(&right.priority()).then(left.cmp(right)));
+    candidates.dedup();
+    candidates
+}
+
+fn suggested_uniprot_reference(candidates: &[UniprotReferenceCandidate]) -> Option<&UniprotReferenceCandidate> {
+    let first = candidates.first()?;
+    (first.priority() < 5 && candidates.get(1).is_none_or(|next| next.priority() != first.priority()))
+        .then_some(first)
+}
+
+#[cfg(test)]
+mod uniprot_reference_tests {
+    use super::*;
+
+    // Invented SWISS-PROT text: two transcripts for one displayed product,
+    // a separate non-displayed isoform and two different nucleotide molecules.
+    fn synthetic_entry(mane_line: &str) -> UniprotEntry {
+        let text = concat!(
+            "ID   SYN_PROTEIN Reviewed; 3 AA.\n",
+            "AC   SYNPROT;\n",
+            "CC   -!- ALTERNATIVE PRODUCTS:\n",
+            "CC       Event=Alternative splicing; Named isoforms=2;\n",
+            "CC       Name=Displayed product;\n",
+            "CC         IsoId=SYNPROT-8, SYNPROT-9; Sequence=Displayed;\n",
+            "CC       Name=Other product;\n",
+            "CC         IsoId=SYNPROT-1; Sequence=VSP_SYN;\n",
+            "DR   Ensembl; ENST00000000001.1; ENSP00000000001.1; ENSG00000000001.2. [SYNPROT-1]\n",
+            "DR   Ensembl; ENST00000000002.1; ENSP00000000002.1; ENSG00000000001.2. [SYNPROT-8]\n",
+            "DR   Ensembl; ENST00000000003.2; ENSP00000000003.4; ENSG00000000001.2. [SYNPROT-9]\n",
+            "DR   EMBL; SYNC001; SYNPROT; -; mRNA.\n",
+            "DR   EMBL; SYNG001; SYNPROT; -; Genomic_DNA.\n",
+        );
+        let text = format!("{text}{mane_line}SQ   SEQUENCE   3 AA;\n     MKP\n//\n");
+        crate::uniprot::parse_swiss_prot_text(&text, "synthetic", None, None).unwrap()
+    }
+
+    #[test]
+    fn uniprot_reference_suggests_only_exact_mane_pair_for_displayed_isoform() {
+        for mane in [
+            "",
+            "DR   MANE-Select; ENST00000000003.2; ENSP00000000003.3; NM_SYN.1; NP_SYN.1.\n",
+            "DR   MANE-Select; ENST00000000001.1; ENSP00000000001.1; NM_SYN.1; NP_SYN.1.\n",
+        ] {
+            let candidates = uniprot_reference_candidates(&synthetic_entry(mane));
+            assert_eq!(candidates.iter().filter(|candidate| candidate.priority() == 1).count(), 2);
+            assert!(suggested_uniprot_reference(&candidates).is_none());
+        }
+
+        let entry = synthetic_entry(
+            "DR   MANE-Select; ENST00000000003.2; ENSP00000000003.4; NM_SYN.1; NP_SYN.1.\n",
+        );
+        let candidates = uniprot_reference_candidates(&entry);
+        assert_eq!(candidates.len(), 5);
+        assert!(matches!(suggested_uniprot_reference(&candidates),
+            Some(UniprotReferenceCandidate::Genome { transcript_id: Some(id), displayed: true, mane_select: true, .. })
+            if id == "ENST00000000003.2"
+        ));
+        let mut app = GENtleApp::default();
+        app.stage_uniprot_reference(&entry, suggested_uniprot_reference(&candidates).unwrap());
+        assert_eq!(app.uniprot_map_transcript_id, "ENST00000000003.2");
+        assert!(app.uniprot_linked_accession.is_empty());
+        assert!(app.sequence_ingress_task.is_none() && !app.show_reference_genome_retrieve_dialog);
+    }
+
+    #[test]
+    fn uniprot_reference_distinguishes_genomic_and_mrna_fallbacks() {
+        let mut entry = synthetic_entry("");
+        entry.ensembl_xrefs.clear();
+        let candidates = uniprot_reference_candidates(&entry);
+        assert_eq!(candidates.len(), 2);
+        assert!(matches!(suggested_uniprot_reference(&candidates),
+            Some(UniprotReferenceCandidate::Nucleotide { accession, .. }) if accession == "SYNG001"
+        ));
+        assert!(candidates[1].label().contains("(mRNA)"));
+        entry.nucleotide_xrefs.clear();
+        assert!(uniprot_reference_candidates(&entry).is_empty());
+    }
+}
 
 pub(super) fn spawn_dbsnp_fetch_worker(
     work: impl FnOnce() + Send + 'static,
@@ -1086,6 +1260,205 @@ impl GENtleApp {
             as_id: Self::uniprot_optional_trimmed(&self.uniprot_linked_as_id),
         };
         self.start_sequence_ingress_task(SequenceIngressTaskKind::UniProtLinkedGenBank, op);
+    }
+
+    pub(super) fn open_protein_evidence_lineage_entry(&mut self, artifact_id: &str) {
+        let Some((provider, entry_id)) = artifact_id.split_once(':') else {
+            return;
+        };
+        match provider {
+            "UniProt" => {
+                if !self.select_stored_uniprot_entry(entry_id) {
+                    return;
+                }
+            }
+            "Ensembl" => {
+                let entry = self.engine.read().unwrap().get_ensembl_protein_entry(entry_id);
+                let Ok(entry) = entry else { return; };
+                self.ensembl_protein_entry_id = entry.entry_id;
+                self.uniprot_map_transcript_id = entry.transcript_id;
+            }
+            _ => return,
+        }
+        self.open_uniprot_dialog();
+    }
+
+    pub(super) fn select_stored_uniprot_entry(&mut self, entry_id: &str) -> bool {
+        let entry = self.engine.read().unwrap().get_uniprot_entry(entry_id);
+        let Ok(entry) = entry else { return false; };
+        self.uniprot_entry_id = entry.entry_id.clone();
+        self.uniprot_query = if entry.accession.is_empty() {
+            entry.primary_id.clone()
+        } else {
+            entry.accession.clone()
+        };
+        self.clear_uniprot_reference_selection();
+        let candidates = uniprot_reference_candidates(&entry);
+        if let Some(candidate) = suggested_uniprot_reference(&candidates) {
+            self.stage_uniprot_reference(&entry, candidate);
+        }
+        self.uniprot_focus_references = true;
+        self.uniprot_status = format!("Selected stored UniProt entry '{}'. No retrieval started.", entry.entry_id);
+        true
+    }
+
+    fn clear_uniprot_reference_selection(&mut self) {
+        self.uniprot_reference_selection = None;
+        self.uniprot_map_projection_id.clear();
+        self.uniprot_map_transcript_id.clear();
+        self.uniprot_linked_accession.clear();
+        self.uniprot_linked_as_id.clear();
+    }
+
+    fn stage_uniprot_reference(&mut self, entry: &UniprotEntry, candidate: &UniprotReferenceCandidate) {
+        self.clear_uniprot_reference_selection();
+        match candidate {
+            UniprotReferenceCandidate::Genome { transcript_id, .. } => {
+                self.uniprot_map_transcript_id = transcript_id.clone().unwrap_or_default();
+            }
+            UniprotReferenceCandidate::Nucleotide { accession, .. } => {
+                self.uniprot_linked_accession.clone_from(accession);
+            }
+        }
+        self.uniprot_reference_selection = Some(UniprotReferenceSelection {
+            entry_id: entry.entry_id.clone(),
+            imported_at: entry.imported_at_unix_ms,
+            candidate: candidate.clone(),
+        });
+    }
+
+    fn protein_evidence_ensembl_gene_id(raw: &str) -> Option<&str> {
+        // UniProt may append an isoform tag after the gene cross-reference.
+        let token = raw.split_once(" [").map_or(raw, |(gene, _)| gene);
+        crate::genomes::ensembl_gene_stable_id(token.trim().trim_end_matches('.'))
+    }
+
+    pub(super) fn open_protein_evidence_genome_search(&mut self, raw_gene_id: &str) {
+        let Some(gene_id) = Self::protein_evidence_ensembl_gene_id(raw_gene_id) else {
+            return;
+        };
+        self.open_reference_genome_retrieve_dialog();
+        self.genome_gene_filter = format!(r"^(?:gene:)?{}(?:\.[0-9]+)?$", regex::escape(gene_id));
+        self.genome_gene_filter_page = 0;
+        self.genome_selected_gene = None;
+        self.genome_gene_extract_mode = GenomeGeneExtractMode::Gene;
+        self.genome_retrieve_status = format!(
+            "Protein evidence references gene '{gene_id}'. Confirm the reference assembly and select the matching gene before retrieval."
+        );
+        self.genome_retrieve_contig_suggestions.clear();
+    }
+
+    fn render_protein_evidence_reference_candidates(&mut self, ui: &mut Ui) {
+        if !self.uniprot_entry_id.trim().is_empty() {
+            let entry = self.engine.read().unwrap().get_uniprot_entry(&self.uniprot_entry_id);
+            if let Ok(entry) = entry {
+                self.render_uniprot_reference_picker(ui, &entry);
+            }
+        }
+        if !self.ensembl_protein_entry_id.trim().is_empty() {
+            ui.collapsing("Ensembl linked reference", |ui| {
+                let Some(entry) = self.selected_ensembl_protein_entry_for_dialog() else { return; };
+                ui.strong(format!("Ensembl {}", entry.protein_id));
+                if let Some(species) = &entry.species {
+                    ui.small(species);
+                }
+                self.render_protein_evidence_gene_link(
+                    ui, entry.gene_id.as_deref(), Some(&entry.transcript_id),
+                );
+            });
+        }
+    }
+
+    fn render_uniprot_reference_picker(&mut self, ui: &mut Ui, entry: &UniprotEntry) {
+        let title = ui.strong(format!("Active UniProt entry: {}", entry.entry_id));
+        if std::mem::take(&mut self.uniprot_focus_references) {
+            title.scroll_to_me(Some(egui::Align::TOP));
+        }
+        ui.label(format!("{} | UniProt displayed protein sequence ({} aa)", entry.accession, entry.sequence_length));
+        if ui.button("Import displayed protein").clicked() {
+            let op = Operation::ImportUniprotEntrySequence { entry_id: entry.entry_id.clone(), output_id: None };
+            let result = { self.engine.write().unwrap().apply(op) };
+            match result {
+                Ok(result) => {
+                    for seq_id in &result.created_seq_ids {
+                        self.open_sequence_window(seq_id);
+                    }
+                    self.uniprot_status = Self::format_op_result_status(
+                        "UniProt displayed protein import: ok", &result.created_seq_ids, &result.warnings, &result.messages,
+                    );
+                }
+                Err(error) => self.uniprot_status = format!("UniProt protein import failed: {}", error.message),
+            }
+        }
+        let candidates = uniprot_reference_candidates(entry);
+        if candidates.is_empty() {
+            ui.small("This entry has no usable Ensembl gene or linked nucleotide accession.");
+            return;
+        }
+        let suggested = suggested_uniprot_reference(&candidates);
+        let initial = self.uniprot_reference_selection.as_ref().and_then(|choice| {
+            (choice.entry_id == entry.entry_id && choice.imported_at == entry.imported_at_unix_ms)
+                .then(|| candidates.iter().find(|candidate| **candidate == choice.candidate)).flatten()
+        }).or(suggested);
+        let mut selected = initial;
+        ui.label("Linked references");
+        egui::ComboBox::from_id_salt("uniprot_linked_reference_picker")
+            .width(ui.available_width().clamp(180.0, 620.0))
+            .wrap()
+            .selected_text(initial.map_or_else(|| "Choose a linked reference".into(), |candidate| candidate.label()))
+            .show_ui(ui, |ui| {
+                for candidate in &candidates {
+                    let label = if Some(candidate) == suggested {
+                        format!("Suggested: {}", candidate.label())
+                    } else {
+                        candidate.label()
+                    };
+                    ui.selectable_value(&mut selected, Some(candidate), label);
+                }
+            });
+        ui.small("Cross-references are retrieval hints, not verified genomic anchors. Linked mRNA is not genomic DNA.");
+        let Some(candidate) = selected else { return; };
+        if selected != initial {
+            self.stage_uniprot_reference(entry, candidate);
+        }
+        match candidate {
+            UniprotReferenceCandidate::Genome { gene_id, .. } => {
+                if ui.button("Find selected gene in reference genome...").clicked() {
+                    self.stage_uniprot_reference(entry, candidate);
+                    self.open_protein_evidence_genome_search(gene_id);
+                }
+            }
+            UniprotReferenceCandidate::Nucleotide { accession, .. } => {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Output sequence ID (optional)");
+                    ui.text_edit_singleline(&mut self.uniprot_linked_as_id);
+                    if ui.add_enabled(self.sequence_ingress_task.is_none(), egui::Button::new("Fetch selected nucleotide")).clicked() {
+                        self.uniprot_entry_id.clone_from(&entry.entry_id);
+                        self.uniprot_linked_accession.clone_from(accession);
+                        self.fetch_uniprot_linked_genbank_from_dialog();
+                    }
+                });
+            }
+        }
+        ui.separator();
+    }
+
+    fn render_protein_evidence_gene_link(&mut self, ui: &mut Ui, gene_id: Option<&str>, transcript_id: Option<&str>) {
+        ui.horizontal_wrapped(|ui| {
+            if let Some(transcript_id) = transcript_id.filter(|id| !id.is_empty()) {
+                ui.label(format!("Transcript {transcript_id}"));
+            }
+            if let Some(gene_id) = gene_id.filter(|id| !id.trim().is_empty()) {
+                ui.label(format!("Gene {gene_id}"));
+                if Self::protein_evidence_ensembl_gene_id(gene_id).is_some()
+                    && ui.button("Find in reference genome...").clicked()
+                {
+                    self.open_protein_evidence_genome_search(gene_id.trim());
+                }
+            } else {
+                ui.small("No gene ID supplied for genomic retrieval.");
+            }
+        });
     }
 
     pub(super) fn project_uniprot_entry_from_dialog(&mut self) {
@@ -2687,6 +3060,7 @@ impl GENtleApp {
         } else {
             ui.label("Load the matching DNA or transcript sequence to enable comparison and mapping.");
         }
+        self.render_protein_evidence_reference_candidates(ui);
         let sequence_fetch_running = self.sequence_ingress_task.is_some();
         if let Some(task) = self.sequence_ingress_task.as_ref() {
             let label = task.kind.label();
@@ -2707,8 +3081,12 @@ impl GENtleApp {
         }
         ui.horizontal(|ui| {
             ui.label("entry_id");
-            ui.text_edit_singleline(&mut self.uniprot_entry_id)
-                .on_hover_text("Stable entry identifier in this project (used by projection)");
+            if ui.text_edit_singleline(&mut self.uniprot_entry_id)
+                .on_hover_text("Stable entry identifier in this project (used by projection)")
+                .changed()
+            {
+                self.clear_uniprot_reference_selection();
+            }
         });
         ui.small(
             "Optional override for fetch/import. Required for projection; if empty after fetch, query is used.",
@@ -3104,28 +3482,6 @@ impl GENtleApp {
             ));
         }
         ui.separator();
-        ui.label("Linked nucleotide retrieval (EMBL/GenBank crossref)");
-        ui.horizontal(|ui| {
-            ui.label("accession");
-            ui.text_edit_singleline(&mut self.uniprot_linked_accession)
-                .on_hover_text(
-                    "Optional accession override (empty = auto from UniProt DR EMBL/GenBank)",
-                );
-            ui.label("as_id");
-            ui.text_edit_singleline(&mut self.uniprot_linked_as_id)
-                .on_hover_text("Optional project sequence id override");
-            if ui
-                .add_enabled(
-                    !sequence_fetch_running,
-                    egui::Button::new("Fetch Linked GenBank"),
-                )
-                .on_hover_text("Fetch nucleotide entry linked from UniProt and import as sequence")
-                .clicked()
-            {
-                self.fetch_uniprot_linked_genbank_from_dialog();
-            }
-        });
-        ui.separator();
         let recent_entries = self.recent_uniprot_entries_for_dialog(12);
         ui.label(format!(
             "Recent imported entries ({})",
@@ -3160,19 +3516,13 @@ impl GENtleApp {
                                 ui.label(row.sequence_length.to_string());
                                 ui.label(row.imported_at_unix_ms.to_string());
                                 ui.label(&row.source);
-                                if ui
-                                    .small_button("Select")
-                                    .on_hover_text(
-                                        "Use this row as the active entry_id for projection",
-                                    )
+                                let active = row.entry_id == self.uniprot_entry_id.trim();
+                                if ui.add(egui::Button::new(if active { "Selected" } else { "Select" })
+                                    .small().selected(active))
+                                    .on_hover_text("Set the active entry and review its linked reference options")
                                     .clicked()
                                 {
-                                    self.uniprot_entry_id = row.entry_id.clone();
-                                    if self.uniprot_query.trim().is_empty()
-                                        && !row.accession.trim().is_empty()
-                                    {
-                                        self.uniprot_query = row.accession.clone();
-                                    }
+                                    self.select_stored_uniprot_entry(&row.entry_id);
                                 }
                                 ui.end_row();
                             }
@@ -3745,6 +4095,21 @@ impl GENtleApp {
         close_requested
     }
 
+    fn render_uniprot_dialog_body(&mut self, ui: &mut Ui) -> bool {
+        window_backdrop::paint_protein_evidence_backdrop(ui, &self.window_backdrops);
+        egui::ScrollArea::vertical()
+            .id_salt("protein_evidence_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                scroll_input_policy::apply_scrollarea_keyboard_navigation(
+                    ui,
+                    scroll_input_policy::DEFAULT_SCROLLAREA_KEYBOARD_STEP,
+                );
+                self.render_uniprot_dialog_contents(ui)
+            })
+            .inner
+    }
+
     pub(super) fn render_uniprot_dialog(&mut self, ctx: &egui::Context) {
         if !self.show_uniprot_dialog {
             return;
@@ -3762,16 +4127,7 @@ impl GENtleApp {
             let mut open = self.show_uniprot_dialog;
             let mut close_requested = false;
             crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("protein_evidence_embedded_scroll")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        scroll_input_policy::apply_scrollarea_keyboard_navigation(
-                            ui,
-                            scroll_input_policy::DEFAULT_SCROLLAREA_KEYBOARD_STEP,
-                        );
-                        close_requested = self.render_uniprot_dialog_contents(ui);
-                    });
+                close_requested = self.render_uniprot_dialog_body(ui);
             });
             self.clear_viewport_foreground_request_after_render(viewport_id);
             if close_requested {
@@ -3787,16 +4143,7 @@ impl GENtleApp {
                 let mut open = self.show_uniprot_dialog;
                 let mut close_requested = false;
                 crate::egui_compat::show_hosted_window(&mut *ctx, &spec, &mut open, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("protein_evidence_embedded_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            scroll_input_policy::apply_scrollarea_keyboard_navigation(
-                                ui,
-                                scroll_input_policy::DEFAULT_SCROLLAREA_KEYBOARD_STEP,
-                            );
-                            close_requested = self.render_uniprot_dialog_contents(ui);
-                        });
+                    close_requested = self.render_uniprot_dialog_body(ui);
                 });
                 if close_requested {
                     open = false;
@@ -3810,16 +4157,7 @@ impl GENtleApp {
                 &mut *ctx,
                 egui::CentralPanel::default(),
                 |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("protein_evidence_viewport_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            scroll_input_policy::apply_scrollarea_keyboard_navigation(
-                                ui,
-                                scroll_input_policy::DEFAULT_SCROLLAREA_KEYBOARD_STEP,
-                            );
-                            close_requested = self.render_uniprot_dialog_contents(ui);
-                        });
+                    close_requested = self.render_uniprot_dialog_body(ui);
                 },
             );
 

@@ -676,6 +676,44 @@ pub fn paint_window_backdrop(
     }
 }
 
+/// Paint the UniProt watermark behind the fixed Protein Evidence viewport.
+pub fn paint_protein_evidence_backdrop(ui: &Ui, settings: &WindowBackdropSettings) {
+    let alpha = alpha_to_u8(settings.image_opacity * 0.7);
+    if !settings.enabled || !settings.draw_images || alpha == 0 {
+        return;
+    }
+    let rect = ui.max_rect().intersect(ui.clip_rect());
+    if !rect.is_positive() {
+        return;
+    }
+    let logo = egui::Image::new(egui::include_image!(
+        "../../../assets/backgrounds/uniprot-logo.img.0df091.svg"
+    ));
+    match logo.load_for_size(ui.ctx(), backdrop_texture_hint()) {
+        Ok(egui::load::TexturePoll::Ready { texture }) => {
+            if let Some(logo_rect) = protein_evidence_logo_rect(rect, texture.size) {
+                ui.painter_at(rect).image(
+                    texture.id,
+                    logo_rect,
+                    Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                    Color32::from_rgba_unmultiplied(255, 255, 255, alpha),
+                );
+            }
+        }
+        Ok(egui::load::TexturePoll::Pending { .. }) => ui.ctx().request_repaint(),
+        Err(_) => {} // Leave the normal window background intact.
+    }
+}
+
+fn protein_evidence_logo_rect(bounds: Rect, image_size: Vec2) -> Option<Rect> {
+    if image_size.x <= 0.0 || image_size.y <= 0.0 {
+        return None;
+    }
+    let scale = 0.72 * (bounds.width() / image_size.x).min(bounds.height() / image_size.y);
+    (scale.is_finite() && scale > 0.0)
+        .then(|| Rect::from_center_size(bounds.center(), image_size * scale))
+}
+
 fn resolve_window_backdrop_paint_rect(clip_rect: Rect, max_rect: Rect) -> Rect {
     if clip_rect.is_positive()
         && clip_rect.width() <= max_rect.width() + 1.0
@@ -703,7 +741,8 @@ mod tests {
         DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_SEQUENCE_IMAGE_PATH,
         DEFAULT_SPLICING_IMAGE_PATH, WindowBackdropKind, WindowBackdropSettings, cover_uv_rect,
         default_tint_rgb_for_kind, kind_content_veil_opacity, kind_image_opacity_scale,
-        kind_tint_opacity_scale, resolve_runtime_asset_uri, resolve_window_backdrop_paint_rect,
+        kind_tint_opacity_scale, protein_evidence_logo_rect, resolve_runtime_asset_uri,
+        resolve_window_backdrop_paint_rect,
     };
     use egui::{Rect, Vec2};
 
@@ -748,6 +787,19 @@ mod tests {
         assert!(uv.max.y < 1.0);
         assert_eq!(uv.min.x, 0.0);
         assert_eq!(uv.max.x, 1.0);
+    }
+
+    #[test]
+    fn protein_evidence_logo_fits_wide_and_tall_windows_without_cropping() {
+        let intrinsic = Vec2::new(640.0, 293.0);
+        for size in [Vec2::new(1040.0, 680.0), Vec2::new(680.0, 1040.0)] {
+            let bounds = Rect::from_min_size(egui::pos2(20.0, 40.0), size);
+            let logo = protein_evidence_logo_rect(bounds, intrinsic).unwrap();
+            assert!(bounds.contains_rect(logo));
+            assert!((bounds.center() - logo.center()).length() < 0.01);
+            assert!((logo.aspect_ratio() - intrinsic.x / intrinsic.y).abs() < 0.0001);
+        }
+        assert!(protein_evidence_logo_rect(Rect::ZERO, intrinsic).is_none());
     }
 
     #[test]

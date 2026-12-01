@@ -17902,6 +17902,101 @@ fn refresh_lineage_cache_includes_restriction_cloning_pcr_handoff_analysis_nodes
 }
 
 #[test]
+fn protein_evidence_lineage_survives_without_dna_and_reopens_reference_review() {
+    let temp = tempdir().unwrap();
+    let swiss = temp.path().join("synthetic protein evidence.txt");
+    fs::write(&swiss, concat!(
+        "ID   SYN_PROTEIN Reviewed; 3 AA.\n",
+        "AC   SYNPROT;\n",
+        "DR   Ensembl; ENST00000000001; ENSP00000000001; ENSG00000000001.7. [SYNPROT-1]\n",
+        "DR   EMBL; SYNC001; SYNPROT; -; mRNA.\n",
+        "DR   EMBL; SYNG001; SYNPROT; -; Genomic_DNA.\n",
+        "SQ   SEQUENCE   3 AA;\n",
+        "     MKP\n",
+        "//\n",
+    )).unwrap();
+
+    let mut app = GENtleApp::default();
+    app.mark_clean_snapshot();
+    app.refresh_lineage_cache_if_needed();
+    assert!(app.lineage_rows.is_empty());
+    assert!(!app.can_close_project());
+    app.uniprot_swiss_path = swiss.to_str().unwrap().into();
+    app.uniprot_entry_id = "shared".into();
+    app.import_uniprot_swiss_prot_from_dialog();
+    assert!(app.is_project_dirty());
+    assert!(app.can_close_project());
+    app.refresh_lineage_cache_if_needed();
+    let row = app.lineage_rows.first().expect("import appeared in the warm lineage cache").clone();
+    assert_eq!(row.analysis_kind, Some(LineageAnalysisKind::ProteinEvidence));
+    assert!(row.seq_id.is_empty() && row.parents.is_empty());
+    assert!(app.lineage_edges.is_empty());
+    let entry = app.engine.read().unwrap().get_uniprot_entry("shared").unwrap();
+    assert_eq!(entry.nucleotide_xrefs.len(), 2);
+
+    app.engine.write().unwrap().undo_last_operation().unwrap();
+    app.refresh_lineage_cache_if_needed();
+    assert!(app.lineage_rows.is_empty());
+    app.engine.write().unwrap().redo_last_operation().unwrap();
+    app.refresh_lineage_cache_if_needed();
+    assert_eq!(app.lineage_rows[0].node_id, row.node_id);
+
+    app.engine.write().unwrap().upsert_ensembl_protein_entry(EnsemblProteinEntry {
+        entry_id: "shared".into(),
+        protein_id: "ENSP00000000001".into(),
+        transcript_id: "ENST00000000001".into(),
+        gene_id: Some("ENSG00000000001".into()),
+        sequence: "MKP".into(),
+        sequence_length: 3,
+        ..Default::default()
+    }).unwrap();
+    let project = temp.path().join("protein evidence.gentle.json");
+    app.save_project_to_file(project.to_str().unwrap()).unwrap();
+    app.load_project_from_file_with_recent(project.to_str().unwrap(), false).unwrap();
+    app.refresh_lineage_cache_if_needed();
+    assert!(!app.is_project_dirty());
+    assert_eq!(app.lineage_rows.len(), 2);
+    assert!(app.engine.read().unwrap().state().sequences.is_empty());
+    let (positions, _, _) = GENtleApp::compute_lineage_dag_layout(&app.lineage_rows, &app.lineage_edges);
+    assert_eq!(positions.len(), 2);
+
+    app.uniprot_query = "old-query".into();
+    app.uniprot_map_projection_id = "old-projection".into();
+    app.uniprot_map_transcript_id = "old-transcript".into();
+    app.uniprot_linked_accession = "OLD".into();
+    app.uniprot_linked_as_id = "old-output".into();
+    let (kind, seq_id, artifact_id) = GENtleApp::lineage_analysis_open_payload(&row).unwrap();
+    app.open_lineage_analysis_artifact(kind, &seq_id, &artifact_id);
+    assert!(app.show_uniprot_dialog);
+    assert_eq!(app.uniprot_entry_id, entry.entry_id);
+    assert_eq!(app.uniprot_query, entry.accession);
+    assert_eq!(app.uniprot_linked_accession, "SYNG001");
+    assert!(app.uniprot_map_projection_id.is_empty());
+    assert!(app.uniprot_map_transcript_id.is_empty());
+    assert!(app.uniprot_linked_as_id.is_empty());
+    assert!(app.uniprot_focus_references);
+    assert!(app.sequence_ingress_task.is_none());
+
+    app.open_protein_evidence_genome_search("not supplied");
+    assert!(!app.show_reference_genome_retrieve_dialog);
+    app.open_protein_evidence_genome_search(entry.ensembl_xrefs[0].gene_id.as_deref().unwrap());
+    assert!(app.show_reference_genome_retrieve_dialog);
+    let filter = regex::Regex::new(&app.genome_gene_filter).unwrap();
+    assert!(filter.is_match("ENSG00000000001") && filter.is_match("gene:ENSG00000000001.4"));
+    assert!(!filter.is_match("ENSG000000000010"));
+    assert!(app.genome_selected_gene.is_none());
+    assert!(app.engine.read().unwrap().state().sequences.is_empty());
+
+    let (kind, seq_id, artifact_id) = app.lineage_rows.iter()
+        .filter_map(GENtleApp::lineage_analysis_open_payload)
+        .find(|(_, _, id)| id.starts_with("Ensembl:"))
+        .expect("Ensembl evidence node is separate from the UniProt node");
+    app.open_lineage_analysis_artifact(kind, &seq_id, &artifact_id);
+    assert_eq!(app.uniprot_map_transcript_id, "ENST00000000001");
+    assert!(app.sequence_ingress_task.is_none());
+}
+
+#[test]
 fn refresh_lineage_cache_includes_uniprot_projection_analysis_nodes() {
     let temp = tempdir().expect("tempdir");
     let swiss_path = temp.path().join("toy_uniprot.swiss");

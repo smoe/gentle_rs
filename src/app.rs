@@ -951,6 +951,8 @@ pub struct GENtleApp {
     new_sequence_status: String,
     uniprot_query: String,
     uniprot_entry_id: String,
+    uniprot_reference_selection: Option<sequence_ingress_dialogs_ui::UniprotReferenceSelection>,
+    uniprot_focus_references: bool,
     uniprot_swiss_path: String,
     ensembl_protein_query: String,
     ensembl_protein_entry_id: String,
@@ -2337,6 +2339,7 @@ enum LineageAnalysisKind {
     ProteinDerivation,
     ReverseTranslation,
     ConstructReasoning,
+    ProteinEvidence,
     UniprotProjection,
     SequencingConfirmation,
 }
@@ -2354,6 +2357,7 @@ impl LineageAnalysisKind {
             Self::ProteinDerivation => "protein_derivation",
             Self::ReverseTranslation => "reverse_translation",
             Self::ConstructReasoning => "construct_reasoning",
+            Self::ProteinEvidence => "protein_evidence",
             Self::UniprotProjection => "uniprot_projection",
             Self::SequencingConfirmation => "sequencing_confirmation",
         }
@@ -2914,6 +2918,8 @@ impl Default for GENtleApp {
             new_sequence_status: String::new(),
             uniprot_query: String::new(),
             uniprot_entry_id: String::new(),
+            uniprot_reference_selection: None,
+            uniprot_focus_references: false,
             uniprot_swiss_path: String::new(),
             ensembl_protein_query: String::new(),
             ensembl_protein_entry_id: String::new(),
@@ -7133,6 +7139,9 @@ Error: `{err}`"
             LineageAnalysisKind::ConstructReasoning => {
                 self.open_protein_to_dna_handoff_dialog_for_graph(seq_id, artifact_id);
             }
+            LineageAnalysisKind::ProteinEvidence => {
+                self.open_protein_evidence_lineage_entry(artifact_id);
+            }
             LineageAnalysisKind::UniprotProjection => {
                 self.open_sequence_window_for_uniprot_projection_expert(
                     seq_id,
@@ -7475,6 +7484,7 @@ Error: `{err}`"
         !state.sequences.is_empty()
             || !state.gel_images.is_empty()
             || !state.lineage.nodes.is_empty()
+            || engine.has_stored_protein_evidence()
             || !state.container_state.containers.is_empty()
             || !state.container_state.arrangements.is_empty()
             || !state.container_state.racks.is_empty()
@@ -19297,6 +19307,7 @@ Error: `{err}`"
                 }
             }
 
+            Self::append_protein_evidence_lineage_rows(&engine, &mut out);
             let uniprot_projection_summaries = engine.list_uniprot_genome_projections(None);
             for summary in uniprot_projection_summaries {
                 let node_id = format!("analysis:uniprot:{}", summary.projection_id);

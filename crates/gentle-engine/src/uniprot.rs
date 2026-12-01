@@ -105,6 +105,19 @@ pub struct UniprotEntry {
     pub raw_swiss_prot_text: String,
 }
 
+impl UniprotEntry {
+    /// Versioned Ensembl transcript/protein pairs declared as MANE Select.
+    /// The retained text also carries these links in older project files.
+    pub fn mane_select_pairs(&self) -> impl Iterator<Item = (&str, &str)> + '_ {
+        self.raw_swiss_prot_text.lines().filter_map(|line| {
+            let mut fields = line.strip_prefix("DR   MANE-Select;")?.split(';').map(str::trim);
+            let transcript = fields.next().filter(|value| !value.is_empty())?;
+            let protein = fields.next().filter(|value| !value.is_empty())?;
+            Some((transcript, protein))
+        })
+    }
+}
+
 /// Summary row for UniProt entry listing.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]

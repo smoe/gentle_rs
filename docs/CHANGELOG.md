@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-01 - Show Stored Protein Evidence In Project Lineage
+
+- Show UniProt and Ensembl evidence as project nodes before DNA is imported.
+  Treat evidence-only projects as unsaved content after acquisition.
+- Reopen the stored entry from the node and review its explicit reference
+  candidates. Stage a reference-genome gene search or fetch a selected
+  linked nucleotide record without asserting a genomic anchor.
+
 ## 2026-12-01 - Separate Manual Contents From Protein Evidence Help
 
 - Keep the topic tree and manual text in independently clipped columns in wide

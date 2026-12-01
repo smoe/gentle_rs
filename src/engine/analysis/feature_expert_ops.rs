@@ -1783,6 +1783,21 @@ impl GentleEngine {
         })
     }
 
+    /// Protein evidence is project content even before a sequence is imported.
+    #[cfg(feature = "desktop-gui")]
+    pub(crate) fn has_stored_protein_evidence(&self) -> bool {
+        [UNIPROT_ENTRIES_METADATA_KEY, ENSEMBL_PROTEIN_ENTRIES_METADATA_KEY]
+            .iter()
+            .any(|key| {
+                self.state
+                    .metadata
+                    .get(*key)
+                    .and_then(|store| store.get("entries"))
+                    .and_then(serde_json::Value::as_object)
+                    .is_some_and(|entries| !entries.is_empty())
+            })
+    }
+
     pub fn list_ensembl_protein_entries(&self) -> Vec<EnsemblProteinEntrySummary> {
         let store = self.read_ensembl_protein_entry_store();
         let mut rows = store
@@ -2869,7 +2884,7 @@ impl GentleEngine {
         }
     }
 
-    fn uniprot_protein_isoform_inventory(entry: &UniprotEntry) -> UniprotProteinIsoformInventory {
+    pub(crate) fn uniprot_protein_isoform_inventory(entry: &UniprotEntry) -> UniprotProteinIsoformInventory {
         let parsed = if entry.alternative_products == Default::default()
             && !entry.raw_swiss_prot_text.trim().is_empty()
         {
