@@ -12900,6 +12900,40 @@ fn reverse_translation_speed_resolution_summary_mentions_source_and_reference() 
 }
 
 #[test]
+fn protein_evidence_dialog_does_not_select_a_protein_as_comparison_dna() {
+    let mut protein = DNAsequence::from_sequence("MKP").expect("synthetic protein");
+    protein.set_molecule_type("protein");
+    let mut state = ProjectState::default();
+    state.sequences.insert("a-protein".into(), protein);
+    let mut app = GENtleApp::default();
+    let ctx = egui::Context::default();
+    let render = |app: &mut GENtleApp| {
+        ctx.begin_pass(egui::RawInput::default());
+        crate::egui_compat::show_central_panel_for_test_context(
+            &ctx,
+            egui::CentralPanel::default(),
+            |ui| { app.render_uniprot_dialog_contents(ui); },
+        );
+        crate::egui_compat::end_test_pass(&ctx).drop_without_applying_deltas();
+    };
+
+    app.engine = Arc::new(RwLock::new(GentleEngine::from_state(state.clone())));
+    app.uniprot_map_seq_id = "a-protein".into();
+    render(&mut app);
+    assert!(app.uniprot_map_seq_id.is_empty());
+    assert_eq!(app.reverse_translate_protein_seq_id, "a-protein");
+
+    state.sequences.insert(
+        "z-dna".into(),
+        DNAsequence::from_sequence("ATGAAATAG").expect("synthetic DNA"),
+    );
+    app.engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    render(&mut app);
+    assert_eq!(app.uniprot_map_seq_id, "z-dna");
+    assert_eq!(app.reverse_translate_protein_seq_id, "a-protein");
+}
+
+#[test]
 fn reverse_translate_protein_from_dialog_sets_report_and_status() {
     let mut protein = DNAsequence::from_sequence("MKP").expect("protein");
     protein.set_name("Toy protein");

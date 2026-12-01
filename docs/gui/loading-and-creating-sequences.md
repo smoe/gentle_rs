@@ -466,6 +466,11 @@ Comparison...` and from the command palette under that explicit name. This is
 the shortest route when the goal is the coordinate-linked comparison rather
 than importing external evidence.
 
+For comparison, load the matching DNA or transcript first. A standalone protein
+is not a mapping target: projection, comparison, and their exports require a
+nucleotide sequence. You can still fetch or import external UniProt/Ensembl
+evidence first, or import an Ensembl protein as a standalone sequence.
+
 - `Protein Evidence...` opens a specialist window for:
   - online fetch by accession/ID (`FetchUniprotSwissProt`)
   - offline SWISS-PROT text import (`ImportUniprotSwissProt`)

@@ -178,18 +178,36 @@ impl GENtleApp {
             let mut selected = self.manual_page(doc);
             let reveal = self.help_scroll_to_top;
             if size.x >= 720.0 {
-                ui.horizontal_top(|ui| {
-                    let tree_width = (size.x * 0.28).clamp(180.0, 280.0);
-                    ui.allocate_ui_with_layout(Vec2::new(tree_width, size.y), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_max_width(tree_width);
-                        egui::ScrollArea::vertical().id_salt("manual_tree_scroll").max_height(size.y).show(ui, |ui| {
-                            Self::render_manual_groups(ui, &pages, &mut selected, reveal);
-                        });
+                let (_, bounds) = ui.allocate_space(size);
+                let tree_width = (bounds.width() * 0.28).clamp(180.0, 280.0);
+                let tree_bounds = egui::Rect::from_min_size(bounds.min, Vec2::new(tree_width, bounds.height()));
+                let gap = ui.spacing().item_spacing.x.max(6.0);
+                let body_bounds = egui::Rect::from_min_max(
+                    Pos2::new(tree_bounds.right() + gap, bounds.top()),
+                    bounds.max,
+                );
+                let divider_x = tree_bounds.right() + gap * 0.5;
+                ui.painter().line_segment(
+                    [Pos2::new(divider_x, bounds.top()), Pos2::new(divider_x, bounds.bottom())],
+                    ui.visuals().widgets.noninteractive.bg_stroke,
+                );
+                // Neither scroll area may grow into or paint over its neighbor.
+                let mut tree = ui.new_child(egui::UiBuilder::new()
+                    .id_salt("manual_tree_pane")
+                    .max_rect(tree_bounds)
+                    .layout(egui::Layout::top_down(egui::Align::Min)));
+                tree.shrink_clip_rect(tree_bounds);
+                egui::ScrollArea::vertical().id_salt("manual_tree_scroll")
+                    .max_height(tree_bounds.height()).show(&mut tree, |ui| {
+                        Self::render_manual_groups(ui, &pages, &mut selected, reveal);
                     });
-                    ui.separator();
-                    self.select_manual_location(doc, selected, true);
-                    self.render_help_page(ui, Vec2::new(ui.available_width(), size.y));
-                });
+                self.select_manual_location(doc, selected, true);
+                let mut body = ui.new_child(egui::UiBuilder::new()
+                    .id_salt("manual_body_pane")
+                    .max_rect(body_bounds)
+                    .layout(egui::Layout::top_down(egui::Align::Min)));
+                body.shrink_clip_rect(body_bounds);
+                self.render_help_page(&mut body, body_bounds.size());
                 return;
             }
             egui::CollapsingHeader::new("Contents").id_salt("manual_tree_compact").default_open(true).show(ui, |ui| {

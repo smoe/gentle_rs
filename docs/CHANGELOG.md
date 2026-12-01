@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-01 - Separate Manual Contents From Protein Evidence Help
+
+- Keep the topic tree and manual text in independently clipped columns in wide
+  Help windows. Keep the compact contents layout on narrow windows.
+- Explain the nucleotide prerequisite in Protein Evidence; leave external
+  evidence acquisition available before loading DNA, but disable
+  coordinate-linked actions until a nucleotide target exists.
+
 ## 2026-12-01 - Reject Dirty Linux Release Checkouts
 
 - Check the exact candidate and full Git status before and after Linux release

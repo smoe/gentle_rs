@@ -342,6 +342,30 @@ fn gui_manual_cross_document_anchor_and_reload_use_current_index() {
 }
 
 #[test]
+fn gui_manual_contents_and_page_paint_in_separate_panes() {
+    let mut app = GENtleApp::default();
+    app.help_gui_markdown =
+        "# Manual\n\n## Current topic\n\nPage content marker\n\n## Sidebar only\n\nOther page\n".into();
+    app.select_gui_manual_page(1);
+    let ctx = egui::Context::default();
+    help_link_frame(&mut app, &ctx, vec![]).drop_without_applying_deltas();
+    let output = help_link_frame(&mut app, &ctx, vec![]);
+    let painted_text = |label| {
+        output.shapes.iter().find_map(|shape| {
+            let center = help_link_text_center(&shape.shape, label)?;
+            shape.clip_rect.contains(center).then_some((center, shape.clip_rect))
+        }).expect(label)
+    };
+    let (tree_text, tree_clip) = painted_text("Sidebar only");
+    let (body_text, body_clip) = painted_text("Page content marker");
+    assert!(tree_text.x < tree_clip.right());
+    assert!(tree_clip.right() <= body_clip.left());
+    assert!(body_text.x >= body_clip.left());
+    assert!(tree_clip.top() <= body_text.y && body_text.y < tree_clip.bottom());
+    output.drop_without_applying_deltas();
+}
+
+#[test]
 fn gui_manual_pages_real_help_wheel_moves_content_without_rendering_other_sections() {
     let mut app = GENtleApp::default();
     app.help_gui_markdown = format!(

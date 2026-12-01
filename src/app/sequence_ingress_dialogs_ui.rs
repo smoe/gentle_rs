@@ -2655,13 +2655,12 @@ impl GENtleApp {
 
     pub(super) fn render_uniprot_dialog_contents(&mut self, ui: &mut Ui) -> bool {
         let mut close_requested = false;
-        let seq_ids = self.project_sequence_ids_for_blast();
         let protein_seq_ids = self.protein_sequence_ids_for_dialog();
-        if !seq_ids.is_empty() {
-            let selected = self.uniprot_map_seq_id.trim();
-            if selected.is_empty() || !seq_ids.iter().any(|candidate| candidate == selected) {
-                self.uniprot_map_seq_id = seq_ids[0].clone();
-            }
+        let mut seq_ids = self.project_sequence_ids_for_blast();
+        seq_ids.retain(|seq_id| protein_seq_ids.binary_search(seq_id).is_err());
+        let has_nucleotide_target = !seq_ids.is_empty();
+        if !seq_ids.iter().any(|candidate| candidate == self.uniprot_map_seq_id.trim()) {
+            self.uniprot_map_seq_id = seq_ids.first().cloned().unwrap_or_default();
         }
         if !protein_seq_ids.is_empty() {
             let selected = self.reverse_translate_protein_seq_id.trim();
@@ -2682,9 +2681,12 @@ impl GENtleApp {
         ) {
             close_requested = true;
         }
-        ui.label(
-            "Fetch/import UniProt or Ensembl protein evidence and compare it against transcript-native protein derivation.",
-        );
+        ui.label("Genome / Transcript / Protein Comparison");
+        if has_nucleotide_target {
+            ui.small("Select the matching nucleotide sequence below. External protein evidence is optional.");
+        } else {
+            ui.label("Load the matching DNA or transcript sequence to enable comparison and mapping.");
+        }
         let sequence_fetch_running = self.sequence_ingress_task.is_some();
         if let Some(task) = self.sequence_ingress_task.as_ref() {
             let label = task.kind.label();
@@ -2712,7 +2714,7 @@ impl GENtleApp {
             "Optional override for fetch/import. Required for projection; if empty after fetch, query is used.",
         );
         ui.small(
-            "UniProt evidence in this window stays compare/projection-oriented; the Ensembl section below can also import one standalone protein sequence into the project.",
+            "Fetch or import external evidence independently of DNA. Ensembl entries can also be imported as standalone protein sequences.",
         );
         ui.separator();
         ui.label("Online fetch");
@@ -2758,16 +2760,8 @@ impl GENtleApp {
         });
         ui.separator();
         ui.label("UniProt projection to sequence");
-        if seq_ids.is_empty() {
-            ui.colored_label(
-                egui::Color32::from_rgb(190, 70, 70),
-                "No project sequence available. Load/import one first.",
-            );
-            ui.horizontal(|ui| {
-                ui.label("seq_id");
-                ui.text_edit_singleline(&mut self.uniprot_map_seq_id)
-                    .on_hover_text("Target sequence ID for projection (must exist in project)");
-            });
+        if !has_nucleotide_target {
+            ui.small("No nucleotide sequence is loaded in this project.");
         } else {
             egui::ComboBox::from_label("seq_id")
                 .selected_text(self.uniprot_map_seq_id.clone())
@@ -2789,7 +2783,7 @@ impl GENtleApp {
         });
         ui.horizontal(|ui| {
             if ui
-                .button("Project To Sequence")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Project To Sequence"))
                 .on_hover_text(
                     "Map UniProt feature intervals through transcript/CDS onto genomic coordinates",
                 )
@@ -2798,7 +2792,7 @@ impl GENtleApp {
                 self.project_uniprot_entry_from_dialog();
             }
             if ui
-                .button("Open Protein Expert")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Open Protein Expert"))
                 .on_hover_text(
                     "Open the Protein Expert with transcript-native translation as primary and the stored UniProt projection as optional external evidence",
                 )
@@ -2815,7 +2809,7 @@ impl GENtleApp {
                 }
             }
             if ui
-                .button("Open Genome / Transcript / Protein View")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Open Genome / Transcript / Protein View"))
                 .on_hover_text(
                     "Open the same Protein Expert without requiring any external UniProt projection; optional transcript filter uses the current transcript field",
                 )
@@ -2828,7 +2822,7 @@ impl GENtleApp {
                 );
             }
             if ui
-                .button("Render Derived Protein SVG...")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Render Derived Protein SVG..."))
                 .on_hover_text(
                     "Export the transcript-native Protein Expert directly as SVG without requiring any stored UniProt projection; optional transcript filter uses the current transcript field",
                 )
@@ -2843,7 +2837,7 @@ impl GENtleApp {
                 );
             }
             if ui
-                .button("Render Protein Mapping SVG...")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Render Protein Mapping SVG..."))
                 .on_hover_text(
                     "Export the current stored UniProt projection directly as an SVG from the shared protein-mapping expert route",
                 )
@@ -2889,7 +2883,7 @@ impl GENtleApp {
                 "Case-insensitive substring against mapped feature key/note (for example DOMAIN, DNA-binding, activation)",
             );
             if ui
-                .button("Query Coding DNA")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Query Coding DNA"))
                 .on_hover_text(
                     "Look up coding DNA and exon attribution for the selected mapped UniProt feature",
                 )
@@ -2970,7 +2964,7 @@ impl GENtleApp {
             ui.text_edit_singleline(&mut self.uniprot_audit_report_id)
                 .on_hover_text("Optional stored audit report id override");
             if ui
-                .button("Audit Mapped Isoforms")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Audit Mapped Isoforms"))
                 .on_hover_text("Run the high-level UniProt projection audit and store its report")
                 .clicked()
             {
@@ -2982,7 +2976,7 @@ impl GENtleApp {
             ui.text_edit_singleline(&mut self.uniprot_audit_parity_report_id)
                 .on_hover_text("Optional stored audit parity report id override");
             if ui
-                .button("Audit Parity")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Audit Parity"))
                 .on_hover_text(
                     "Compare the direct integrated audit against the same result reconstructed from the reusable primitives",
                 )
@@ -3186,14 +3180,15 @@ impl GENtleApp {
                 });
         }
         ui.separator();
-        let recent_projections = self.recent_uniprot_projections_for_dialog(12);
+        let mut recent_projections = self.recent_uniprot_projections_for_dialog(12);
+        recent_projections.retain(|row| seq_ids.binary_search(&row.seq_id).is_ok());
         ui.label(format!(
             "Recent projections for current context ({})",
             recent_projections.len()
         ));
         if recent_projections.is_empty() {
             ui.small(
-                "No stored projections match the current seq_id/entry_id filter yet. Project an entry to unlock the protein expert view.",
+                "No stored UniProt projections match the current seq_id/entry_id filter.",
             );
         } else {
             egui::ScrollArea::vertical()
@@ -3307,7 +3302,7 @@ impl GENtleApp {
         });
         ui.horizontal(|ui| {
             if ui
-                .button("Open Ensembl Protein Expert")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Open Ensembl Protein Expert"))
                 .on_hover_text(
                     "Open the shared Protein Expert with the selected Ensembl protein entry as optional external evidence",
                 )
@@ -3324,7 +3319,7 @@ impl GENtleApp {
                 );
             }
             if ui
-                .button("Render Ensembl Protein SVG...")
+                .add_enabled(has_nucleotide_target, egui::Button::new("Render Ensembl Protein SVG..."))
                 .on_hover_text(
                     "Export the Ensembl-backed Protein Expert directly as an SVG through the shared feature-expert route",
                 )
