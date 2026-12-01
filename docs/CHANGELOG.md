@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-01 - Reject Dirty Linux Release Checkouts
+
+- Check the exact candidate and full Git status before and after Linux release
+  validation. Reject untracked or ignored Cargo configuration and source drift.
+- Keep Cargo output, temporary files and CLI workflow state outside the checkout.
+  Cover refusal and clean completion using disposable Git checkouts without
+  building Rust.
+
 ## `v0.1.0-internal.14` - Development Rollover, 2026-12-01
 
 - Advance the workspace version and its seven inherited lockfile entries.

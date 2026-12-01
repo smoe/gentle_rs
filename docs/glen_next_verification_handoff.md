@@ -5,7 +5,9 @@
 Routine pushes and PRs require the hosted macOS and Windows suites, not a
 Linux Rust run. Only after the owner selects and authorizes a release candidate,
 run the [Linux recipe](release.md#linux-release-validation) on that exact SHA
-in a clean isolated checkout with an explicit run-owned `CARGO_TARGET_DIR`.
+in a clean isolated checkout. Keep the run-owned `CARGO_TARGET_DIR`, `TMPDIR`
+and log outside it. The recipe rejects even ignored files before and after
+the run, including any local Cargo configuration not tracked by the candidate.
 Return the full log, source/lock identity, host/toolchain and actual result,
 including any skips. This is separate from the Linux package and container
 smokes. Do not start a build or change a tag on the strength of this handoff.

@@ -310,7 +310,11 @@ CARGO_TARGET_DIR=/absolute/run-owned/target \
 
 Set `CANDIDATE_SHA` to the approved full SHA. Use a Linux host with the native
 build prerequisites from the [Linux installer setup](../.github/workflows/release.yml),
-Rust/Cargo and Python with pytest. The script runs locked checks, the headless
+Rust/Cargo and Python with pytest. The script verifies the exact SHA and rejects
+tracked changes, untracked files and ignored files before and after the checks.
+Keep `CARGO_TARGET_DIR`, `TMPDIR` (default `/tmp`) and any redirected log outside
+the checkout. Workflow state and temporary outputs go into the run's scratch
+directory. The script runs locked checks, the headless
 dependency boundary and parity, all-feature compilation checks, the native
 workspace suite and tutorial/CLI replays. Retain the terminal result, complete
 log, exact SHA, lock digest, platform, toolchain and any skipped cases. Do not

@@ -12,25 +12,59 @@ if [[ "$(uname -s)" != Linux ]]; then
   exit 2
 fi
 
-cd "$(git rev-parse --show-toplevel)"
-if [[ "$(git rev-parse HEAD)" != "$1" || "$(git rev-parse --is-shallow-repository)" != false ]]; then
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+checkout="$(pwd -P)"
+candidate="$1"
+if [[ "$(git rev-parse --is-shallow-repository)" != false ]]; then
   echo "Use a full checkout at the exact candidate SHA" >&2
   exit 2
 fi
-if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
-  echo "Use a clean candidate checkout" >&2
-  exit 2
-fi
+
+require_clean_candidate() {
+  local head status
+  head="$(git rev-parse HEAD)" || return 2
+  status="$(git status --porcelain --untracked-files=all --ignored=matching --ignore-submodules=none)" || return 2
+  if [[ "$head" != "$candidate" ]]; then
+    echo "Use a full checkout at the exact candidate SHA" >&2
+    return 2
+  fi
+  if [[ -n "$status" ]]; then
+    printf 'Candidate checkout is not clean:\n%s\n' "$status" >&2
+    return 2
+  fi
+}
+require_clean_candidate
+
+canonical_path() {
+  python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1"
+}
+
+require_external_path() {
+  case "$1" in
+    "$checkout"|"$checkout"/*)
+      printf '%s must point outside the candidate checkout\n' "$2" >&2
+      return 2
+      ;;
+  esac
+}
 
 : "${CARGO_TARGET_DIR:?Set CARGO_TARGET_DIR to an absolute, run-owned target directory}"
 if [[ "$CARGO_TARGET_DIR" != /* ]]; then
   echo "CARGO_TARGET_DIR must be absolute" >&2
   exit 2
 fi
+CARGO_TARGET_DIR="$(canonical_path "$CARGO_TARGET_DIR")"
+temp_root="$(canonical_path "${TMPDIR:-/tmp}")"
+require_external_path "$CARGO_TARGET_DIR" CARGO_TARGET_DIR
+require_external_path "$temp_root" TMPDIR
 export CARGO_TARGET_DIR
+export CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
 export RUST_MIN_STACK=16777216
-work="$(mktemp -d)"
+export PYTHONDONTWRITEBYTECODE=1
+work="$(mktemp -d "$temp_root/gentle-linux-release.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work"
 
 printf 'Linux release candidate: %s\n' "$1"
 uname -a
@@ -69,11 +103,12 @@ cargo run --locked --bin gentle_examples_docs -- parity-matrix-check
 python3 scripts/check_tutorial_checkouts.py --binary "$CARGO_TARGET_DIR/debug/gentle_examples_docs"
 python3 scripts/generate_clawbio_trigger_keywords.py --check
 python3 scripts/generate_capability_maturity.py --check
-python3 -m pytest integrations/clawbio/skills/gentle-cloning/tests/ -q
+python3 -m pytest -o "cache_dir=$work/pytest-cache" integrations/clawbio/skills/gentle-cloning/tests/ -q
 
 for workflow in load_branch_reverse_complement_pgex_fasta load_and_digest_pgex \
   guides_filter_and_generate_oligos digest_ligation_extract_region_minimal; do
-  cargo run --locked --bin gentle_cli -- workflow "@docs/examples/workflows/$workflow.json"
+  cargo run --locked --bin gentle_cli -- --state "$work/workflow_state.json" \
+    workflow "@docs/examples/workflows/$workflow.json"
 done
 GENTLE_TUTORIAL_BIN_DIR="$CARGO_TARGET_DIR/debug" \
   python3 -m unittest scripts.test_release_workflow_tutorials.ReleaseTutorialBinaryTests -v
@@ -89,5 +124,5 @@ cli=(cargo run --locked --bin gentle_cli -- --state "$work/gentle_state.json")
 test -s "$work/pgex.linear.svg"
 test -s "$work/pgex.circular.svg"
 
-git diff --exit-code HEAD -- Cargo.lock Cargo.toml
+require_clean_candidate
 printf 'Linux release validation passed: %s\n' "$1"

@@ -940,8 +940,9 @@ class WorkflowWiringTests(unittest.TestCase):
             "cargo run --locked --bin gentle_examples_docs -- parity-matrix-check",
         ):
             self.assertRegex(script, rf"(?m)^{re.escape(command)}(?: > [^\n]+)?$")
-        self.assertIn('if [[ "$(git rev-parse HEAD)" != "$1"', script)
-        self.assertIn("git diff --exit-code HEAD -- Cargo.lock Cargo.toml", script)
+        self.assertIn('if [[ "$head" != "$candidate" ]]', script)
+        self.assertIn("git status --porcelain --untracked-files=all --ignored=matching", script)
+        self.assertEqual(script.count("\nrequire_clean_candidate\n"), 2)
 
     @unittest.skipUnless(os.name != "nt", "Executes a Unix Bash recipe with stub tools")
     def test_linux_release_checks_fail_closed_without_running_cargo(self) -> None:
@@ -949,55 +950,111 @@ class WorkflowWiringTests(unittest.TestCase):
         script = (root / "scripts/linux_release_ci.sh").read_text()
         stub = r'''
 uname() { printf '%s\n' Linux; }
-git() {
-  case "$*" in
-    'rev-parse --show-toplevel') printf '%s\n' "$PWD" ;;
-    'rev-parse HEAD') printf '%s\n' "$STUB_SHA" ;;
-    'rev-parse --is-shallow-repository') printf '%s\n' false ;;
-    'status --porcelain --untracked-files=no') printf '%s' "$STUB_DIRTY" ;;
-    'diff --exit-code HEAD -- Cargo.lock Cargo.toml') return 0 ;;
-    *) return 97 ;;
-  esac
-}
 sha256sum() { printf '%s\n' 'synthetic lock hash'; }
 rustc() { printf '%s\n' 'synthetic Rust version'; }
-python3() { printf '%s\n' 'synthetic Python check'; }
+python3() {
+  if [[ "$1" == "-c" ]]; then command python3 "$@"; else printf '%s\n' 'synthetic Python check'; fi
+}
 cargo() {
   printf '%s\n' "$*" >>"$STUB_CALLS"
+  [[ "$CARGO_TARGET_DIR" == "$CARGO_BUILD_BUILD_DIR" && "$PYTHONDONTWRITEBYTECODE" == 1 ]] || return 96
+  case "$TMPDIR" in "$PWD"|"$PWD"/*) return 98 ;; esac
   case "$1" in
     tree) printf '%s\n' "$STUB_TREE" ;;
-    test) if [[ "$*" == "test --locked --workspace" ]]; then return "$STUB_WORKSPACE_EXIT"; fi ;;
-    run) if [[ " $* " == *" render-svg "* ]]; then printf '%s' synthetic > "${!#}"; fi ;;
+    test)
+      if [[ "$*" == "test --locked --workspace" ]]; then
+        if [[ "$STUB_SCENARIO" == "source drift" ]]; then
+          printf '%s\n' changed > candidate.txt
+        elif [[ "$STUB_SCENARIO" == "untracked drift" ]]; then
+          printf '%s\n' generated > after-build.txt
+        fi
+        return "$STUB_WORKSPACE_EXIT"
+      fi
+      ;;
+    run)
+      case " $* " in
+        *" workflow "*)
+          [[ "$6" == "--state" && "$7" == "$TMPDIR/workflow_state.json" ]] || return 97
+          printf '%s\n' 'synthetic workflow state' > "$7"
+          ;;
+        *" render-svg "*) printf '%s' synthetic > "${!#}" ;;
+      esac
+      ;;
   esac
   return 0
 }
 '''
-        sha = "a" * 40
         cases = (
-            ({}, 0, "test --locked --workspace"),
-            ({"STUB_SHA": "b" * 40}, 2, None),
-            ({"STUB_DIRTY": " M Cargo.lock"}, 2, None),
-            ({"CARGO_TARGET_DIR": "relative"}, 2, None),
-            ({"STUB_TREE": "egui v0.37.0"}, 1, None),
-            ({"STUB_WORKSPACE_EXIT": "17"}, 17, "test --locked --workspace"),
+            ("clean", 0, True, True),
+            ("wrong SHA", 2, False, False),
+            ("modified lock", 2, False, False),
+            ("untracked config", 2, False, False),
+            ("ignored config", 2, False, False),
+            ("relative target", 2, False, False),
+            ("internal target", 2, False, False),
+            ("symlink target", 2, False, False),
+            ("internal temp", 2, False, False),
+            ("desktop leak", 1, True, False),
+            ("workspace failure", 17, True, True),
+            ("source drift", 2, True, True),
+            ("untracked drift", 2, True, True),
         )
-        for overrides, expected, workspace in cases:
-            with self.subTest(overrides=overrides), TemporaryDirectory() as directory:
-                calls = Path(directory) / "cargo calls"
-                env = {**os.environ, "STUB_SHA": sha, "STUB_DIRTY": "",
+        for scenario, expected, cargo_expected, workspace_expected in cases:
+            with self.subTest(scenario=scenario), TemporaryDirectory() as directory:
+                work = Path(directory)
+                checkout = work / "checkout"
+                checkout.mkdir()
+                calls = work / "cargo calls"
+                temp = work / "scratch temp"
+                temp.mkdir()
+                git = ["git", "-C", str(checkout), "-c", "user.name=Test Fixture",
+                       "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null",
+                       "-c", "commit.gpgsign=false"]
+                subprocess.run([*git, "init", "-q"], check=True, capture_output=True)
+                (checkout / "candidate.txt").write_text("original\n")
+                (checkout / "Cargo.lock").write_text("synthetic\n")
+                subprocess.run([*git, "add", "candidate.txt", "Cargo.lock"], check=True)
+                subprocess.run([*git, "commit", "-qm", "Synthetic candidate"], check=True)
+                sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+                env = {**os.environ, "STUB_SCENARIO": scenario,
                        "STUB_TREE": "gentle-protocol v0.1.0", "STUB_WORKSPACE_EXIT": "0",
-                       "STUB_CALLS": str(calls), "CARGO_TARGET_DIR": str(Path(directory) / "a target")}
+                       "STUB_CALLS": str(calls), "TMPDIR": str(temp),
+                       "CARGO_TARGET_DIR": str(work / "a target")}
+                if scenario == "wrong SHA":
+                    sha = "0" * 40
+                elif scenario == "modified lock":
+                    (checkout / "Cargo.lock").write_text("changed\n")
+                elif scenario in ("untracked config", "ignored config"):
+                    if scenario == "ignored config":
+                        exclude = checkout / ".git/info/exclude"
+                        exclude.parent.mkdir(parents=True, exist_ok=True)
+                        exclude.write_text(".cargo/\n")
+                    (checkout / ".cargo").mkdir()
+                    (checkout / ".cargo/config.toml").write_text('[build]\nrustflags = ["--cfg", "test"]\n')
+                elif scenario == "relative target":
+                    env["CARGO_TARGET_DIR"] = "relative"
+                elif scenario == "internal target":
+                    env["CARGO_TARGET_DIR"] = str(checkout / "target")
+                elif scenario == "symlink target":
+                    (work / "alias").symlink_to(checkout, target_is_directory=True)
+                    env["CARGO_TARGET_DIR"] = str(work / "alias" / "target")
+                elif scenario == "internal temp":
+                    (checkout / "temp").mkdir()
+                    env["TMPDIR"] = str(checkout / "temp")
+                elif scenario == "desktop leak":
+                    env["STUB_TREE"] = "egui v0.37.0"
+                elif scenario == "workspace failure":
+                    env["STUB_WORKSPACE_EXIT"] = "17"
                 result = subprocess.run(
                     ["bash", "-c", stub + script, "linux-release-ci", sha],
-                    cwd=directory, env={**env, **overrides},
+                    cwd=checkout, env=env,
                     capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                 self.assertEqual("Linux release validation passed:" in result.stdout, expected == 0)
                 invoked = calls.read_text().splitlines() if calls.exists() else []
-                self.assertEqual("test --locked --workspace" in invoked, workspace is not None)
-                if expected == 2:
-                    self.assertFalse(invoked)
+                self.assertEqual(bool(invoked), cargo_expected)
+                self.assertEqual("test --locked --workspace" in invoked, workspace_expected)
 
     def test_native_full_suites_keep_default_feature_parity_coverage(self) -> None:
         root = Path(__file__).resolve().parents[1]
