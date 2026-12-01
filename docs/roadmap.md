@@ -13,13 +13,13 @@ and contracts in [protocol.md](protocol.md).
 
 ## Release Gate
 
-Published baseline: `v0.1.0-internal.12`; retain its
-[publication ledger](release_notes/release_notes_v0.1.0-internal.12.md#publication-evidence).
-Current candidate: `v0.1.0-internal.13` (development version only), with **no
+Published baseline: `v0.1.0-internal.13`; retain its
+[publication ledger](release_notes/release_notes_v0.1.0-internal.13.md#publication-evidence).
+Current candidate: `v0.1.0-internal.14` (development version only), with **no
 selected release SHA or publication**. Development continues without interim freezes.
 
 At actual release preparation, complete the
-[nine-gate acceptance ledger](release_notes/release_notes_v0.1.0-internal.13.md#internal13-acceptance-ledger):
+[acceptance ledger](release_notes/release_notes_v0.1.0-internal.14.md#acceptance-ledger):
 
 1. Select one clean, pushed candidate SHA, lockfile and profile; never combine
    different revisions' passes.
@@ -32,8 +32,8 @@ At actual release preparation, complete the
 5. Obtain explicit owner tag/publication approval. After confirmed release,
    perform the next development-version rollover.
 
-Use the [owner procedure](internal_13_preparation_handoff.md#owner-procedure)
-and [release process](release.md): `package-opt2` first; select the separate
+Use the [release procedure](release.md#build-only-candidate-verification):
+`package-opt2` first; select the separate
 opt1 fallback only after a retained hosted failure, on a new candidate.
 These instructions authorize no push, dispatch, tag, build or publication.
 
@@ -56,7 +56,7 @@ remains source-bound, not a current-source pass.
    [Linux release handoff](glen_next_verification_handoff.md#linux-release-validation).
 2. Prepare A/B/C release evidence only when a candidate is selected; retain
    historical package and scientific receipts without reissuing completed work.
-   [Acceptance ledger](release_notes/release_notes_v0.1.0-internal.13.md#internal13-acceptance-ledger).
+   [Acceptance ledger](release_notes/release_notes_v0.1.0-internal.14.md#acceptance-ledger).
 3. Carry only remaining read-end/exon-locus, C1-C4, RNA and native-platform gaps;
    do not repeat the completed reader, barcode, VM or bound-artifact campaigns.
    [Detailed boundaries](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
@@ -73,7 +73,8 @@ remains source-bound, not a current-source pass.
 ## .13 Priorities
 
 Owner-selected aim, 2026-10-15: minimal working paths, not feature breadth.
-Use the ledger above for candidate-bound acceptance and responsibility.
+Retain the [.13 ledger](release_notes/release_notes_v0.1.0-internal.13.md#internal13-acceptance-ledger)
+for historical status; carry unresolved requirements into the next review.
 
 - A: review early containers, pools/aliquots, arrangements/gels, racks/plates
   and 3D exports. Check fresh GENtle-exported SCAD, nine legacy baselines and

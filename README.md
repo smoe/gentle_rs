@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/smoe/gentle_rs/actions/workflows/ci.yml"><img src="https://github.com/smoe/gentle_rs/actions/workflows/ci.yml/badge.svg" alt="Build and test status"></a>
   <img src="https://img.shields.io/badge/status-internal%20preview-d18b3f" alt="Status: internal preview">
-  <img src="https://img.shields.io/badge/version-0.1.0--internal.13-4e91a0" alt="Version 0.1.0-internal.13">
+  <img src="https://img.shields.io/badge/version-0.1.0--internal.14-4e91a0" alt="Version 0.1.0-internal.14">
   <a href="copyright"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-0f5964" alt="License: GPL-2.0-or-later"></a>
 </p>
 
@@ -130,12 +130,11 @@ candidate acceptance. [Capture and generation provenance](docs/figures/README.md
 
 ## Project Status
 
-- Current package version: `0.1.0-internal.13`. The [published `.12` release](https://github.com/smoe/gentle_rs/releases/tag/v0.1.0-internal.12)
-  provides Linux, macOS and Windows packages; its [evidence ledger](docs/release_notes/release_notes_v0.1.0-internal.12.md#publication-evidence)
-  does not certify later source or scientific results.
-- `.13` focuses on early containers/racks/3D review, provider-neutral expression
-  drafts and explicit storage projection. Candidate acceptance remains pending;
-  see the [release draft](docs/release_notes/release_notes_v0.1.0-internal.13.md).
+- Current package version: `0.1.0-internal.14`. This is a development version;
+  no release candidate has been selected. See the [release draft](docs/release_notes/release_notes_v0.1.0-internal.14.md).
+- The [published `.13` prerelease](https://github.com/smoe/gentle_rs/releases/tag/v0.1.0-internal.13)
+  has a headless container; native installer publication remains incomplete.
+  See its [publication evidence](docs/release_notes/release_notes_v0.1.0-internal.13.md#publication-evidence).
 - Desktop builds include GUI, CLI and MCP. JavaScript/Lua are optional features;
   Python uses a separate CLI-backed wrapper. [Builds and optional tools](INSTALL.md).
 

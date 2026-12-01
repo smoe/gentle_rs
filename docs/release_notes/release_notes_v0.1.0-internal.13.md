@@ -1,12 +1,14 @@
 # GENtle `v0.1.0-internal.13` Release Notes
 
-Status: development draft after the owner-published
+Status: published prerelease at `42b92fae` with incomplete native packaging;
+see [publication evidence](#publication-evidence). The preparation record
+below followed the owner-published
 [`.12` prerelease](release_notes_v0.1.0-internal.12.md#publication-evidence)
 at `5e6201a69a599cba87491c86cfd7311cb6fee173` on 2026-10-13.
 **Release aim (owner, 2026-10-15):** review early containers, pools, arrangements,
 racks/plates and 3D exports; finish minimal provider-neutral protein-expression
 drafts and explicit collection-to-storage projection, each with a tutorial.
-No `.13` candidate SHA, tag, package, publication or acceptance is claimed.
+The preparation record does not establish exact-candidate acceptance.
 The thin expression inspector is a stretch goal; ranking and broad storage
 expansion remain later work. Native latency, real-reference primer-import
 performance, profile comparisons, live-agent and the historical scientific
@@ -21,6 +23,24 @@ packages and extracted-package smokes remain mandatory. Pending/failed manual
 Windows GUI reviews stay visible without being marked passed.
 Try `package-opt2` first; if hosted builds fail, select a new candidate containing
 the separately prepared `package-opt1` fallback and repeat the gates.
+
+## Publication Evidence
+
+The [owner-published prerelease](https://github.com/smoe/gentle_rs/releases/tag/v0.1.0-internal.13)
+was published on 2026-11-25 at 13:57:22 UTC. Its tag points to
+`42b92faefab6180bc1adc69aaeb0f1c3077435f5`.
+
+- [Container run 45628864986](https://github.com/smoe/gentle_rs/actions/runs/45628864986)
+  passed its build check and published the headless GHCR image.
+- [Installer run 45628857779](https://github.com/smoe/gentle_rs/actions/runs/45628857779)
+  passed the macOS and Windows package smokes, but the Linux build was
+  interrupted by runner shutdown. Aggregate package validation and native
+  publication were skipped. The prerelease had no attached assets when
+  checked on 2026-12-01.
+
+The `.14` development rollover does not close `.13` recovery or backfill any
+acceptance gate. Keep the tag, original run results and source-bound receipts
+unchanged.
 
 ## Changes Since Internal.12
 
@@ -140,8 +160,9 @@ the owner's 2026-10-15 decision. The release blockers are in the table below.
 
 ## Internal.13 Acceptance Ledger
 
-No candidate has been selected. Every row is **Pending**, even where an older
-source has narrower passing evidence. Record exact source, lockfile, toolchain,
+The pre-publication ledger below is retained as a historical checklist. Its
+**Pending** rows are not replaced with passes by the tag or partial artifact
+publication above. Record exact source, lockfile, toolchain,
 profile, run URLs, binary/artifact hashes and reviewer in the final receipts.
 All nine rows remain required. Only manual native Windows GUI acceptance is
 non-blocking, including that portion of linked functional/native handoffs.
@@ -187,5 +208,5 @@ are **not run**. The [rollover handoff](../internal_13_rollover_glen_handoff.md)
 names the required external commands and receipt boundaries. Historical `.11`
 tutorial bytes/hashes remain intact; do not regenerate merely to print `.13`.
 
-All existing tags/assets stay unchanged. No push, workflow dispatch, benchmark
-run or publication follows from this draft.
+All existing tags/assets stay unchanged. This record triggers no push,
+workflow dispatch, benchmark run or publication.

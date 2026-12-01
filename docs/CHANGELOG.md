@@ -1,5 +1,15 @@
 # GENtle Changelog
 
+## `v0.1.0-internal.14` - Development Rollover, 2026-12-01
+
+- Advance the workspace version and its seven inherited lockfile entries.
+  Keep the private `gentle-sequence-design` version, dependency resolutions
+  and build profiles unchanged.
+- Synchronize README, embedded reviewer quickstart, roadmap and the
+  [new release draft](release_notes/release_notes_v0.1.0-internal.14.md).
+  Preserve historical tutorial provenance and the incomplete native package
+  status of the published `.13` prerelease. This selects no `.14` candidate.
+
 ## 2026-12-01 - Run Routine CI On macOS And Windows
 
 - Require both native jobs alongside the Python release-policy gate on every

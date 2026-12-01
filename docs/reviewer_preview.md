@@ -1,7 +1,7 @@
 # Reviewer Quickstart (Internal Preview)
 
 This page is embedded in `Help -> Reviewer Quickstart` and is for colleagues
-evaluating GENtle `0.1.0-internal.13`. Reconciled 2026-10-15; it is an inspection
+evaluating GENtle `0.1.0-internal.14`. Reconciled 2026-12-01; it is an inspection
 guide, not an acceptance result. Use `Help -> About GENtle` to retain the exact
 source revision and build identity of the executable you actually test.
 
