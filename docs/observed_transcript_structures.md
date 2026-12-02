@@ -4,6 +4,10 @@ Source-relative near offsets, motif context and explicit sample recurrence use
 the separate [J1 assessment](observed_splice_junction_assessment.md). It consumes
 saved S1 evidence without changing this v1 contract.
 
+Independent isoform accuracy is **not yet validated**. The
+[bounded validation design below](#independent-isoform-validation-design)
+separates known mixture composition from independently labelled reads.
+
 Interpret **saved genomic Phase 2 evidence**, not raw reads. Ask which exact
 splice patterns were observed and which supplied gene/transcript models remain
 compatible. A compatible RNA pattern does not establish a complete transcript,
@@ -232,3 +236,136 @@ guards after integration or source changes, without repeating unchanged passes
 as new evidence. Native/platform/scientific review remains separate;
 SAM-text/BAM ingress, observed-lane GUI/rendering and protein consequences are
 later slices, not implied by this delivery.
+
+## Independent Isoform Validation Design
+
+Status, 2026-12-02: source reconnaissance and a prospective design only.
+No independent read-accuracy result, benchmark percentage or biological
+validation is claimed. Existing TP53/TP73 examples and hand-crafted unit tests
+check software behavior, not independently established isoform origins.
+
+### Reference Material And Permission Boundary
+
+The concrete candidate is Prjibelski and colleagues' [IsoQuant deposit,
+version 3, DOI 10.5281/zenodo.7611877](https://zenodo.org/records/7611877).
+It declares CC BY 4.0 and supplies real SIRV-Set4 Nanopore cDNA data:
+`Lexogen.SIRVs.Set4.ONT_cDNA.R10.4.sorted.bam` (201.6 MB, provider MD5
+`1baddc71c3d4fa80c191922c7c54b7ac`) and a 5.7-kB index. Pin this version,
+not `/latest`; version 2 misleadingly named its R9.4 file R10.4.
+The deposit also includes a small reference archive and deliberately reduced
+annotations. Its mouse simulations are a separate software-control resource,
+not experimental read truth. These are potential materials, not GENtle results.
+
+Only the 80,097-byte `Lexogen.SIRV_Set4.reference.zip` was downloaded to a
+temporary directory for inspection; no external file was committed. Its SHA-256
+is `9b0d4002a2050e11973c1fcb9d3f4a1a6f71879044bbb518f396dcbca033f8f3`.
+The contained `SIRV_isoforms_multi-fasta-annotation.expressed.gtf` has 69
+transcript IDs (SHA-256
+`46bfd8d2f709832a5b87c54d818ba7ec7a5983e3934186b7fa1c5e032114854f`).
+Do not substitute `expressed_kept.gtf` or `reduced.gtf` as a complete competitor
+set. Their omission of models can create spurious uniqueness.
+
+This reference covers the seven short-control loci `SIRV1` through `SIRV7`,
+not every long SIRV, ERCC or native-background transcript in a Set4 experiment.
+Keep those out-of-reference reads and their denominator visible; never call
+their lack of a model a negative finding. Completeness is relative to the
+declared short-control universe, not the entire experimental transcriptome.
+
+[Lexogen's reference page](https://www.lexogen.com/sirvs/download/) distinguishes
+normal, deliberately altered and lot-specific annotations. Freeze the actual
+mixture/lot certificate and matching reference before analysis; a modern
+annotation package must not silently replace the deposit's older reference.
+Credit the deposit authors and retain its declared license and vendor notices.
+Experimental SIRV controls test technical discrimination of designed RNAs;
+they do not establish accuracy on native human alternative splicing.
+
+The BAM/index, library/lot metadata and a suitable truth-labelled read subset
+are not present locally. Obtain owner approval before the 201.6-MB download,
+SAM expansion or extraction, naming an external cache path and disk budget;
+do not place raw reads in Git. The reference download does not authorize that
+larger acquisition. Keep the candidate annotation's completeness/lot match and
+the read-truth gap explicit even though the deposit declares a reuse license.
+
+### Freeze What Each Arm Can Test Before Running GENtle
+
+- **Mixture arm:** the independent certificate defines which RNAs were mixed
+  and their input ratios. It does not label each sequenced read, guarantee that
+  every input RNA was sampled, or turn read counts into input concentrations.
+  Report supported, compatible-only, absent-evidence and unavailable models
+  separately, with denominators for expected isoforms, evaluable loci and input
+  libraries. Do not compute per-read assignment accuracy from mixture ratios.
+- **Read-truth arm:** require blinded read labels from independently verified,
+  separately prepared single-isoform material or molecule-linked barcodes with
+  measured cross-contamination. Bind each label to original file hash and
+  record index, not QNAME alone. A label inferred from GENtle or from the very
+  alignment being assessed is not independent truth. Retain unlabelled reads.
+- **Resolvability arm:** preselect genuinely distinguishing and shared-only
+  intervals using the frozen reference and an independent reviewer. Initial
+  candidates are SIRV101/SIRV103: the inspected annotation shares early exons
+  but differs in its last exon/junction. Check **all** relevant competing models,
+  not just this pair, before declaring any region unique. Shared-only evidence
+  must retain both compatible models, potentially more. A unique source label
+  does not make a shared-only observation discriminating.
+- **Derived controls:** crops/masked views and simulated reads can test these
+  distinctions deterministically; keep parent-read bindings and mark derivation.
+  They are software/resolvability controls, not additional independent samples
+  or a new biological validation dataset.
+
+### Existing Analysis Path And Required Receipt
+
+Use the shared `rna-reads transcript-annotation-prepare` and
+`rna-reads transcript-structures-from-sam` boundaries, not a second isoform
+classifier. Pin the external aligner/version/arguments; retain alternative
+alignments, declared caps, selection scope and limitations. Convert BAM to SAM
+without losing relevant rows; bind conversion, exact SAM bytes, contig dictionary,
+row-to-unit manifest, annotation and explicit gene/source selectors. Do not
+invent complete-search declarations or promote possible-only aligner evidence
+to definite support. GENtle's model compatibility is conditional on this input,
+not a claim of full-length RNA identity.
+
+The following are command templates, **not an executed benchmark**. The request
+files must first contain reviewed actual hashes, selector, transcript-row/gap
+policies, budgets and fresh output directories, as documented in the
+[existing preparation/intake guide](cli/observed-transcripts.md).
+
+```sh
+gentle_cli rna-reads transcript-annotation-prepare @sirv-annotation-request.json
+gentle_cli rna-reads transcript-structures-from-sam @sirv-sam-request.json
+gentle_cli rna-reads transcript-structures-from-sam-show OUTPUT/report.json --verify-artifacts
+```
+
+Record software/source/lock/tool versions, raw and semantic hashes, all policies,
+sampling seed, complete original-record manifest and counts before filtering.
+Choose a bounded subset by original record identity **before** seeing GENtle's
+calls. Evaluate the union of compatible models across every retained eligible
+hypothesis; missing annotation or an unresolved alternative withholds uniqueness.
+Freeze the precise relation-to-compatibility interpretation before unblinding.
+
+### Counts And Prospective Acceptance
+
+For `N_input`, report predeclared exclusions with reasons; retain separate
+`N_known_truth` and `N_unknown_truth`. Within known truth, partition every read
+exactly once into correct unique, incorrect unique, ambiguous, no compatible
+model, or unavailable. Split ambiguous sets into truth included/excluded.
+Report every count as `n/N_known_truth`, and repeat by distinguishing/shared-only
+stratum with its own denominator. Also report unique-call error
+`incorrect_unique/(correct_unique + incorrect_unique)`; a zero denominator is
+not evaluable, not 0%. Never drop unavailable reads to inflate accuracy.
+Unknown-truth reads can report call/ambiguity/availability rates, not correctness.
+
+The initial, deliberately small acceptance proposal is at least 200 independently
+labelled distinguishing reads and 200 shared-only observations, balanced across
+the two source isoforms and selected without looking at GENtle. Require no
+incorrect unique call in this pilot and no forced unique call from a shared-only
+view while its competitors remain compatible; publish all abstentions and all
+denominators regardless of outcome. Zero observed errors is not perfect accuracy.
+This size/error rule is a **proposal requiring owner sign-off before unblinding**,
+not a calibrated performance threshold. Incomplete/unknown truth cannot pass
+the accuracy arm; insufficient distinguishing coverage is inconclusive, not
+failure of the biological model. Repeating the same inputs must preserve the
+semantic result, independently of rendering bytes.
+
+The next action is therefore acquisition/truth approval, not a claim that the
+existing examples have validated isoform accuracy. No large read download,
+reference import, biological threshold change or benchmark execution occurred
+in this documentation slice.

@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-02 - Specify Independent Isoform Validation Without Claiming Accuracy
+
+- Identify a version-pinned SIRV experimental dataset and inspect only its
+  80-kB reference archive. Document annotation hashes, complete competitor
+  models, license attribution and the unapproved 201.6-MB read acquisition.
+- Separate mixture-level composition from independently labelled read truth,
+  distinguishing/shared-only views, unavailable evidence and all denominators.
+  Record prospective acceptance and needed owner decisions in the
+  [validation design](observed_transcript_structures.md#independent-isoform-validation-design).
+  No raw reads were imported, benchmark run, biological accuracy established
+  or manuscript/submodule changed.
+
 ## 2026-12-02 - Clarify Which Planning Time Controls The Rank
 
 - Reuse the existing shared CLI/Routine Assistant display and

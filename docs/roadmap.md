@@ -1,6 +1,6 @@
 # GENtle Roadmap
 
-Last session: 2026-12-01. Routine CI requires macOS and Windows. Glen runs
+Last session: 2026-12-02. Routine CI requires macOS and Windows. Glen runs
 Linux validation on selected release candidates only. Manual native Windows
 GUI acceptance remains non-blocking.
 See the [Glen handoff](glen_next_verification_handoff.md).
@@ -69,6 +69,9 @@ remains source-bound, not a current-source pass.
 6. Review authentic-reference primer-PAIR studies and specificity imports,
    retaining ambiguity, source bindings and separate order readiness.
    [Specialist scope](primer_design_specialist_plan.md).
+7. Approve bounded SIRV data acquisition and independently labelled read truth
+   before claiming isoform accuracy; mixture membership alone is insufficient.
+   [Prospective validation](observed_transcript_structures.md#independent-isoform-validation-design).
 
 ## .13 Priorities
 
