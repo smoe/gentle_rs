@@ -50,6 +50,7 @@ help_topics! {
     MicroRna => ("microrna-target-scan", ""),
     ClawBio => ("gentle-shell-gui", "clawbio-window"),
     NewSequence => ("loading-and-creating-sequences", ""),
+    SequencePreview => ("loading-and-creating-sequences", "preview-a-sequence-file"),
     Genbank => ("loading-and-creating-sequences", "genbank-and-dbsnp-fetch"),
     ProteinEvidence => ("loading-and-creating-sequences", "protein-evidence-window"),
     Jaspar => ("loading-and-creating-sequences", "jaspar-expert-window"),

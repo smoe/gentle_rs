@@ -42110,6 +42110,7 @@ fn parse_ui_command(tokens: &[String]) -> Result<ShellCommand, String> {
                     | UiIntentTarget::TssView
                     | UiIntentTarget::ProteinExpressionHandoff
                     | UiIntentTarget::RnaReadPanel
+                    | UiIntentTarget::SequencePreview
             ) && tokens.len() != 3
             {
                 return Err(format!(
@@ -69032,6 +69033,7 @@ fn execute_ui_command(
                         "ui open TARGET [--genome-id GENOME_ID] [--helpers] [--catalog PATH] [--cache-dir PATH] [--filter TEXT] [--species TEXT] [--latest]",
                         "ui focus TARGET [--genome-id GENOME_ID] [--helpers] [--catalog PATH] [--cache-dir PATH] [--filter TEXT] [--species TEXT] [--latest]",
                         "ui close TARGET",
+                        "ui open sequence-preview",
                         "ui open recent-project ITEM_ID",
                         "ui open tutorial-project CHAPTER_ID",
                         "ui open tutorial-guide TUTORIAL_ID",
@@ -69337,6 +69339,8 @@ fn execute_ui_intent_command(
         "UI close intent recorded; requires GUI host integration to apply and does not delete project data."
     } else if matches!(target, UiIntentTarget::OpenSequence) {
         "UI intent recorded; opening a sequence file requires GUI host file-picker integration."
+    } else if matches!(target, UiIntentTarget::SequencePreview) {
+        "UI intent recorded; a local sequence preview requires file selection in a GUI host."
     } else if matches!(target, UiIntentTarget::PreparedReferences) {
         if selected_genome_id.is_some() {
             "UI intent recorded; prepared-references selection resolved deterministically."

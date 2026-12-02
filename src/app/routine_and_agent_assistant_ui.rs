@@ -4047,6 +4047,7 @@ impl GENtleApp {
             UiIntentTarget::RnaReadPanel => self.open_rna_panel_dialog(),
             UiIntentTarget::SplicingExpert => return Some("Splicing Expert requires explicit SEQ_ID FEATURE_ID; use ui open splicing-expert SEQ_ID FEATURE_ID".into()),
             UiIntentTarget::OpenSequence => self.prompt_open_sequence(),
+            UiIntentTarget::SequencePreview => return Some(self.prompt_sequence_preview()),
             UiIntentTarget::TssView => return Some(self.apply_tss_view_intent(true)),
             UiIntentTarget::RecentProject => {
                 self.app_status =
@@ -4389,6 +4390,9 @@ impl GENtleApp {
             }
             UiIntentTarget::OpenSequence => {
                 return "ui intent close 'open-sequence' is not applicable; use ui close sequence-window SEQ_ID for DNA viewers".to_string();
+            }
+            UiIntentTarget::SequencePreview => {
+                return "Close the sequence preview in its own window".into();
             }
             UiIntentTarget::RecentProject
             | UiIntentTarget::TutorialProject

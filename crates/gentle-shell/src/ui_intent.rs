@@ -122,6 +122,7 @@ impl UiConfigurationSection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UiIntentTarget {
     OpenSequence,
+    SequencePreview,
     RecentProject,
     TutorialProject,
     TutorialGuide,
@@ -148,6 +149,7 @@ pub enum UiIntentTarget {
 
 const UI_INTENT_TARGETS: [UiIntentTarget; UiIntentTarget::COUNT] = [
     UiIntentTarget::OpenSequence,
+    UiIntentTarget::SequencePreview,
     UiIntentTarget::RecentProject,
     UiIntentTarget::TutorialProject,
     UiIntentTarget::TutorialGuide,
@@ -309,7 +311,7 @@ pub struct UiIntentTargetCatalogRow {
 
 impl UiIntentTarget {
     /// Number of stable UI-intent destinations.
-    pub const COUNT: usize = 23;
+    pub const COUNT: usize = 24;
 
     /// Stable catalog order used by shell, MCP, and GUI discoverability.
     pub fn all() -> &'static [Self] {
@@ -326,6 +328,7 @@ impl UiIntentTarget {
             "gel-image-editor" | "gel_image_editor" => Some(Self::GelImageEditor),
             "tss-view" | "tss_view" => Some(Self::TssView),
             "splicing-expert" | "splicing_expert" => Some(Self::SplicingExpert),
+            "sequence-preview" => Some(Self::SequencePreview),
             "open-sequence" | "open_sequence" | "sequence-file" | "sequence_file" => {
                 Some(Self::OpenSequence)
             }
@@ -396,6 +399,7 @@ impl UiIntentTarget {
             Self::TssView => "tss-view",
             Self::SplicingExpert => "splicing-expert",
             Self::OpenSequence => "open-sequence",
+            Self::SequencePreview => "sequence-preview",
             Self::RecentProject => "recent-project",
             Self::TutorialProject => "tutorial-project",
             Self::TutorialGuide => "tutorial-guide",
@@ -425,6 +429,7 @@ impl UiIntentTarget {
             Self::TssView => "TSS / Regulatory View",
             Self::SplicingExpert => "Splicing Expert",
             Self::OpenSequence => "Open Sequence",
+            Self::SequencePreview => "Preview Sequence File",
             Self::RecentProject => "Open Recent Project",
             Self::TutorialProject => "Open Tutorial Project",
             Self::TutorialGuide => "Open Tutorial Guide",
@@ -469,6 +474,9 @@ impl UiIntentTarget {
                 "Inspect the active annotated TSS DNA window, use --report REPORT_JSON to attach its bound score/evidence profile, or use --collection ID to open/focus/close up to 32 materialized TSS windows without active-viewer dependence. Argument-free close returns to Standard map; collection-close retains sequence records; report attachment does no rescoring."
             }
             Self::OpenSequence => "Open a FASTA, GenBank, EMBL, SnapGene, or XML sequence file.",
+            Self::SequencePreview => {
+                "Choose one local SnapGene, GenBank, or EMBL file to inspect without importing it into a project."
+            }
             Self::RecentProject => {
                 "Open one project from the GUI host's bounded recent-project list."
             }
@@ -525,6 +533,7 @@ impl UiIntentTarget {
                 "tss transcript starts collection promoter regulatory cutrun chromatin motif profile report annotated sequence viewer Transkriptionsstartstellen"
             }
             Self::OpenSequence => "open sequence import file fasta genbank snapgene embl xml",
+            Self::SequencePreview => "preview sequence file read-only map features dna genbank snapgene embl",
             Self::RecentProject => "open recent previous saved project continue",
             Self::TutorialProject => "open tutorial example demo chapter project",
             Self::TutorialGuide => "open tutorial guide walkthrough reference learn help",
@@ -564,6 +573,7 @@ impl UiIntentTarget {
             Self::ProteinExpressionHandoff => "Services",
             Self::RnaReadPanel => "Genome",
             Self::OpenSequence
+            | Self::SequencePreview
             | Self::RecentProject
             | Self::TutorialProject
             | Self::AgentAssistant => "File",
@@ -588,9 +598,10 @@ impl UiIntentTarget {
     pub fn actions(self) -> &'static [&'static str] {
         match self {
             Self::OpenSequence => &UI_INTENT_FILE_PICKER_ACTION_NAMES,
-            Self::RecentProject | Self::TutorialProject | Self::TutorialGuide => {
-                &UI_INTENT_OPEN_ACTION_NAMES
-            }
+            Self::SequencePreview
+            | Self::RecentProject
+            | Self::TutorialProject
+            | Self::TutorialGuide => &UI_INTENT_OPEN_ACTION_NAMES,
             Self::Configuration
             | Self::GelImageEditor
             | Self::TssView
@@ -624,6 +635,7 @@ impl UiIntentTarget {
             Self::PreparedReferences => &UI_INTENT_OPTIONAL_ARGUMENTS_PREPARED_REFERENCES,
             Self::Configuration => &UI_INTENT_OPTIONAL_ARGUMENTS_CONFIGURATION,
             Self::RecentProject
+            | Self::SequencePreview
             | Self::TutorialProject
             | Self::TutorialGuide
             | Self::GelImageEditor => &UI_INTENT_OPTIONAL_ARGUMENTS_NONE,
@@ -637,7 +649,9 @@ impl UiIntentTarget {
     /// Structured argument contract accepted by this target.
     pub fn arguments(self) -> &'static [UiIntentArgument] {
         match self {
-            Self::ProteinExpressionHandoff | Self::RnaReadPanel => &UI_INTENT_ARGUMENTS_NONE,
+            Self::ProteinExpressionHandoff | Self::RnaReadPanel | Self::SequencePreview => {
+                &UI_INTENT_ARGUMENTS_NONE
+            }
             Self::SplicingExpert => &UI_INTENT_ARGUMENTS_SPLICING,
             Self::TssView => &UI_INTENT_ARGUMENTS_TSS,
             Self::PreparedReferences => &UI_INTENT_ARGUMENTS_PREPARED_REFERENCES,
@@ -704,6 +718,7 @@ mod tests {
             UiIntentTarget::ProteinExpressionHandoff,
         ),
         ("open-sequence", UiIntentTarget::OpenSequence),
+        ("sequence-preview", UiIntentTarget::SequencePreview),
         ("splicing-expert", UiIntentTarget::SplicingExpert),
         ("splicing_expert", UiIntentTarget::SplicingExpert),
         ("open_sequence", UiIntentTarget::OpenSequence),
@@ -833,6 +848,7 @@ mod tests {
             | UiIntentTarget::TssView
             | UiIntentTarget::SplicingExpert
             | UiIntentTarget::OpenSequence
+            | UiIntentTarget::SequencePreview
             | UiIntentTarget::RecentProject
             | UiIntentTarget::TutorialProject
             | UiIntentTarget::TutorialGuide
@@ -872,6 +888,7 @@ mod tests {
     fn ui_intent_targets_match_explicit_variant_list() {
         let expected = [
             UiIntentTarget::OpenSequence,
+            UiIntentTarget::SequencePreview,
             UiIntentTarget::RecentProject,
             UiIntentTarget::TutorialProject,
             UiIntentTarget::TutorialGuide,

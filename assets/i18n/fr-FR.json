@@ -383,6 +383,8 @@
   "menu.file.open_recent_project": "Ouvrir un projet récent...",
   "menu.file.open_sequence": "Ouvrir une séquence...",
   "menu.file.open_sequence.hover": "Importer un ou plusieurs fichiers de séquence dans le projet actuel",
+  "menu.file.preview_sequence": "Prévisualiser un fichier de séquence...",
+  "menu.file.preview_sequence.hover": "Examiner un fichier de séquence sans l'importer dans un projet",
   "menu.file.open_tutorial_project": "Ouvrir un projet tutoriel...",
   "menu.file.opening_tutorial": "Ouverture",
   "menu.file.protein_evidence": "Preuves protéiques...",

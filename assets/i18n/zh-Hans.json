@@ -383,6 +383,8 @@
   "menu.file.open_recent_project": "打开最近项目...",
   "menu.file.open_sequence": "打开序列...",
   "menu.file.open_sequence.hover": "将一个或多个序列文件导入当前项目",
+  "menu.file.preview_sequence": "预览序列文件...",
+  "menu.file.preview_sequence.hover": "查看一个序列文件而不将其导入项目",
   "menu.file.open_tutorial_project": "打开教程项目...",
   "menu.file.opening_tutorial": "正在打开",
   "menu.file.protein_evidence": "蛋白证据...",

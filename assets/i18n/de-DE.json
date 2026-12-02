@@ -198,6 +198,8 @@
   "menu.file.open_recent_project": "Zuletzt geöffnetes Projekt öffnen...",
   "menu.file.open_sequence": "Sequenz öffnen...",
   "menu.file.open_sequence.hover": "Eine oder mehrere Sequenzdateien in das aktuelle Projekt importieren",
+  "menu.file.preview_sequence": "Sequenzdatei ansehen...",
+  "menu.file.preview_sequence.hover": "Eine Sequenzdatei prüfen, ohne sie in ein Projekt zu importieren",
   "menu.file.open_tutorial_project": "Tutorial-Projekt öffnen...",
   "menu.file.opening_tutorial": "Öffne",
   "menu.file.protein_evidence": "Proteinevidenz...",

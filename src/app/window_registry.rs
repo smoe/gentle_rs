@@ -451,6 +451,11 @@ impl GENtleApp {
         if viewport_id == Self::command_palette_viewport_id() {
             return Some(Self::embedded_window_layer_from_title("Command Palette"));
         }
+        if viewport_id == Self::sequence_preview_viewport_id() {
+            return Some(Self::embedded_window_layer_from_window_id(
+                Self::hosted_sequence_preview_id(),
+            ));
+        }
         if viewport_id == Self::protein_expression_viewport_id() {
             return Some(Self::embedded_window_layer_from_window_id(
                 Self::hosted_protein_expression_window_id(),
@@ -593,6 +598,7 @@ impl GENtleApp {
             self.active_help_title().hash(&mut hasher);
         }
         self.show_command_palette_dialog.hash(&mut hasher);
+        self.sequence_preview.is_visible().hash(&mut hasher);
         self.external_services_ui.show_panel.hash(&mut hasher);
         self.protein_expression_ui.open.hash(&mut hasher);
         self.rna_panel_ui.open.hash(&mut hasher);
@@ -700,6 +706,16 @@ impl GENtleApp {
                 help_topic: HelpTopic::ProteinExpression,
                 title: "Protein Expression Handoff".into(),
                 detail: "Read-only product, requirements and provider-binding review".into(),
+            });
+        }
+        if self.sequence_preview.is_visible() {
+            let viewport_id = Self::sequence_preview_viewport_id();
+            entries.push(OpenWindowEntry {
+                native_menu_key: Self::native_menu_key_for_viewport(viewport_id),
+                viewport_id,
+                help_topic: HelpTopic::SequencePreview,
+                title: super::sequence_preview::PREVIEW_TITLE.into(),
+                detail: "Read-only local file preview".into(),
             });
         }
         if self.rna_panel_ui.open {

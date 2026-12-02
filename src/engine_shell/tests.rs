@@ -43709,6 +43709,28 @@ fn splicing_expert_ui_intents_are_explicit_non_mutating_and_headless() {
 }
 
 #[test]
+fn sequence_preview_ui_intent_is_path_free_and_headless() {
+    let mut engine = GentleEngine::new();
+    let command = parse_shell_line("ui open sequence-preview").expect("preview intent");
+    let revision = engine.mutation_revision();
+    let journal_len = engine.operation_log().len();
+    let out = execute_shell_command(&mut engine, &command).expect("headless preview intent");
+    assert!(!out.state_changed);
+    assert_eq!(out.output["applied"], false);
+    assert_eq!(out.output["ui_intent"]["target"], "sequence-preview");
+    assert_eq!(engine.mutation_revision(), revision);
+    assert_eq!(engine.operation_log().len(), journal_len);
+    for invalid in [
+        "ui open sequence-preview 'a file.gb'",
+        "ui open sequence-preview --genome-id pretend",
+        "ui focus sequence-preview",
+        "ui close sequence-preview",
+    ] {
+        assert!(parse_shell_line(invalid).is_err(), "must reject {invalid}");
+    }
+}
+
+#[test]
 fn execute_ui_sequence_window_records_non_mutating_intent() {
     let mut engine = GentleEngine::new();
     let out = execute_shell_command(

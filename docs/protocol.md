@@ -8580,6 +8580,9 @@ Agent command-scope declaration:
   - `/open` and `/import` request the GUI sequence-file picker. In headless
     shell execution they return a structured UI-intent payload explaining that
     a GUI host is required.
+  - `ui open sequence-preview` requests the GUI's read-only local file picker.
+    It accepts no path or options. Headless `gentle.ui_intent.v1` reports
+    `applied=false`; it does not read a file or change project state.
   - `ui open sequence-window SEQ_ID`,
     `ui focus sequence-window SEQ_ID`, and
     `ui close sequence-window SEQ_ID` control the viewer for an already-loaded

@@ -3,37 +3,18 @@
 //! The native picker is polled, never synchronously awaited, on the GUI thread.
 //! In particular, macOS must not enter `runModal` from a winit event callback.
 
-use super::{GENtleApp, ProjectAction};
-use eframe::egui;
-use std::{
-    future::Future,
-    path::PathBuf,
-    pin::Pin,
-    sync::Arc,
-    task::{Context, Poll, Wake, Waker},
+use super::{
+    GENtleApp, ProjectAction,
+    native_file_picker::{
+        FileSelection, FileSelectionResult, native_file_sheet_available, poll_file_selection,
+    },
 };
-
-type ProjectSelectionResult = Result<Option<PathBuf>, &'static str>;
-type ProjectSelection = Pin<Box<dyn Future<Output = ProjectSelectionResult> + Send>>;
+use eframe::egui;
+use std::task::Poll;
 
 const PROJECT_PICKER_UNAVAILABLE: &str = "Cannot open the project picker without a native window";
 
-#[cfg(target_os = "macos")]
-fn project_sheet_available() -> bool {
-    let Some(main_thread) = objc2::MainThreadMarker::new() else {
-        return false;
-    };
-    let app = objc2_app_kit::NSApplication::sharedApplication(main_thread);
-    // rfd 0.18 falls back to runModal unless both conditions hold.
-    app.isRunning() && (app.mainWindow().is_some() || app.windows().firstObject().is_some())
-}
-
-#[cfg(not(target_os = "macos"))]
-fn project_sheet_available() -> bool {
-    true
-}
-
-async fn pick_project_file(sheet_available: bool) -> ProjectSelectionResult {
+async fn pick_project_file(sheet_available: bool) -> FileSelectionResult {
     if !sheet_available {
         return Err(PROJECT_PICKER_UNAVAILABLE);
     }
@@ -47,29 +28,17 @@ async fn pick_project_file(sheet_available: bool) -> ProjectSelectionResult {
 pub(super) struct PendingProjectOpenDialog {
     owner_instance_id: u64,
     approved_mutation_revision: u64,
-    selection: ProjectSelection,
-}
-
-struct RepaintProjectDialog(egui::Context);
-
-impl Wake for RepaintProjectDialog {
-    fn wake(self: Arc<Self>) {
-        self.wake_by_ref();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.0.request_repaint_of(egui::ViewportId::ROOT);
-    }
+    selection: FileSelection,
 }
 
 impl GENtleApp {
     pub(super) fn prompt_open_project(&mut self) {
         self.begin_project_open_dialog_with(|| {
-            Box::pin(async { pick_project_file(project_sheet_available()).await })
+            Box::pin(async { pick_project_file(native_file_sheet_available()).await })
         });
     }
 
-    fn begin_project_open_dialog_with(&mut self, select: impl FnOnce() -> ProjectSelection) {
+    fn begin_project_open_dialog_with(&mut self, select: impl FnOnce() -> FileSelection) {
         if self.pending_project_open_dialog.is_some() {
             self.app_status = "A project file dialog is already open".into();
             return;
@@ -90,9 +59,7 @@ impl GENtleApp {
         let Some(pending) = self.pending_project_open_dialog.as_mut() else {
             return;
         };
-        let waker = Waker::from(Arc::new(RepaintProjectDialog(ctx.clone())));
-        let mut context = Context::from_waker(&waker);
-        let Poll::Ready(selection) = pending.selection.as_mut().poll(&mut context) else {
+        let Poll::Ready(selection) = poll_file_selection(ctx, &mut pending.selection) else {
             return;
         };
         let owner_instance_id = pending.owner_instance_id;
@@ -143,10 +110,12 @@ mod tests {
     };
     use std::{
         fs,
+        path::PathBuf,
         sync::{
-            Mutex,
+            Arc, Mutex,
             atomic::{AtomicUsize, Ordering},
         },
+        task::Waker,
     };
 
     // All project bytes are generated from hand-crafted, synthetic state.
@@ -213,7 +182,7 @@ mod tests {
             Box::pin(std::future::poll_fn(move |cx| {
                 observed_polls.fetch_add(1, Ordering::Relaxed);
                 *observed_wake.lock().unwrap() = Some(cx.waker().clone());
-                Poll::<ProjectSelectionResult>::Pending
+                Poll::<FileSelectionResult>::Pending
             }))
         });
         app.poll_project_open_dialog(&ctx);

@@ -22,6 +22,9 @@ use std::{
     path::Path,
 };
 
+#[cfg(any(feature = "desktop-gui", test))]
+pub(crate) mod preview;
+
 type DNAstring = Vec<u8>;
 
 pub fn load_from_file(path: &str) -> Result<DNAsequence> {
@@ -291,7 +294,11 @@ impl DNAsequence {
 
     pub fn from_snapgene_file(filename: &str) -> Result<Vec<DNAsequence>> {
         let parsed = snapgene_reader::parse_path(filename)?;
-        let mut seq = gb_io::seq::Seq::try_from(&parsed)
+        Ok(vec![Self::from_parsed_snapgene(&parsed, filename)?])
+    }
+
+    fn from_parsed_snapgene(parsed: &snapgene_reader::SnapGeneFile, filename: &str) -> Result<Self> {
+        let mut seq = gb_io::seq::Seq::try_from(parsed)
             .map_err(|e| anyhow::anyhow!("Could not adapt SnapGene file '{filename}': {e}"))?;
         for feature in &mut seq.features {
             feature.location = canonicalize_location(feature.location.clone()).map_err(|e| {
@@ -300,7 +307,7 @@ impl DNAsequence {
                 )
             })?;
         }
-        Ok(vec![DNAsequence::from_genbank_seq(seq)])
+        Ok(Self::from_genbank_seq(seq))
     }
 
     pub fn to_genbank_string(&self) -> Result<String> {

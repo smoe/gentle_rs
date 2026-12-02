@@ -7593,6 +7593,7 @@ fn assert_command_palette_ui_intent_side_effect(app: &GENtleApp, target: UiInten
             assert!(app.show_configuration_dialog);
         }
         UiIntentTarget::OpenSequence
+        | UiIntentTarget::SequencePreview
         | UiIntentTarget::TssView
         | UiIntentTarget::SplicingExpert
         | UiIntentTarget::RecentProject

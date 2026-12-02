@@ -1,5 +1,20 @@
 # Glen: Next Verification And Return
 
+## Read-Only Sequence File Preview
+
+On the integrated SHA, the regular Windows/macOS Rust suites should exercise
+`sequence_preview` (loader, shell intent and GUI-host tests) and the existing
+`project_open_dialog` tests (shared native-picker poll helper). Report the
+actual test counts. No local Rust build is claimed for this change.
+
+For native GUI acceptance, use the synthetic import-parity fixtures and a
+path with spaces, apostrophes, and Unicode. Cancel the picker, preview each
+format, and check feature focus in the map and bases. Close the preview and
+confirm the project path, unsaved marker, lineage and History are unchanged.
+Then use **Open Sequence...** to import separately. Check native and embedded
+window layouts on macOS, and source rename/delete on Windows while the
+preview stays open. Do not treat headless checks as native acceptance.
+
 ## Linux Release Validation
 
 Routine pushes and PRs require the hosted macOS and Windows suites, not a

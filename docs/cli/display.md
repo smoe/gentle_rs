@@ -7,6 +7,10 @@ These topic links do not imply identical feature coverage across interfaces.
 
 Shared GUI/display control routes:
 
+- `ui open sequence-preview`
+  - asks the GUI host to open its local, read-only sequence picker. The intent
+    takes no path or options. Headless execution records `applied=false` and
+    does not read a file or import into a project.
 - `gentle_cli shell 'ui open sequence-window SEQ_ID'`
   - records a non-mutating request to open/focus a DNA sequence viewer for an
     already-loaded sequence record when a GUI host applies the intent.

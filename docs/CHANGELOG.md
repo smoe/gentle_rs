@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-02 - Preview Local Sequence Files Without Import
+
+- Preview one local SnapGene, GenBank, or EMBL record with its map, bases,
+  and synchronized feature selection. Keep the picker and bounded file read
+  nonblocking; refuse multi-record files rather than selecting one silently.
+- Keep the preview independent of project state and History. The existing
+  **Open Sequence...** action remains the separate import path.
+
 ## 2026-12-01 - Show Stored Protein Evidence In Project Lineage
 
 - Show UniProt and Ensembl evidence as project nodes before DNA is imported.

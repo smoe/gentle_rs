@@ -20,6 +20,9 @@ Use the top application menu:
     until `Create Sequence` is clicked
   - empty, non-text, or invalid clipboard contents leave the dialog open with a
     status message
+- `File -> Preview Sequence File...`
+  - inspect a local annotated sequence without importing it into a project
+  - see [Preview a sequence file](#preview-a-sequence-file) for formats and limits
 - `File -> Open Sequence...`
   - the file picker supports selecting multiple sequence files at once
   - selected files are imported sequentially through the normal per-file import path
@@ -110,6 +113,26 @@ Tutorial projects:
   - shared engine operations inside the tutorial workflow contribute their own
     progress when they support it
   - some remote/network waits still only expose the coarse phase label
+### Preview a sequence file
+
+Use **File > Preview Sequence File...** or the matching Command Palette
+entry to inspect one local SnapGene `.dna`, GenBank (`.gb`, `.gbk`, `.gbff`,
+`.genbank`), or EMBL (`.embl`, `.emb`) file. The picker and read do not block
+the main window. On macOS, if no window can host the picker, activate the main
+GENtle window and retry.
+
+The preview shows the file name, format, length, topology, map, annotated
+features, and bases. Pick a feature on the map or in the list to focus its
+bases; for a compound location the bases pane focuses the first local segment,
+not an invented continuous interval. Hover a list entry to see its full location.
+**Full map** resets the linear map's zoom.
+
+The preview accepts one complete nucleotide record in a file of at most
+32 MiB. It refuses multi-record files instead of choosing one silently.
+It neither edits the source file nor adds a sequence, lineage entry, or
+History event to the project. Close it to discard the preview. To import the
+file, choose it separately in **File > Open Sequence...**.
+
 ### Promoter Design Window
 
 - Additional GUI-first manual tutorial:

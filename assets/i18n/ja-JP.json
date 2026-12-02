@@ -383,6 +383,8 @@
   "menu.file.open_recent_project": "最近のプロジェクトを開く...",
   "menu.file.open_sequence": "配列を開く...",
   "menu.file.open_sequence.hover": "1つ以上の配列ファイルを現在のプロジェクトへインポートします",
+  "menu.file.preview_sequence": "配列ファイルのプレビュー...",
+  "menu.file.preview_sequence.hover": "プロジェクトにインポートせずに配列ファイルを確認します",
   "menu.file.open_tutorial_project": "チュートリアルプロジェクトを開く...",
   "menu.file.opening_tutorial": "開いています",
   "menu.file.protein_evidence": "タンパク質エビデンス...",

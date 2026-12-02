@@ -146,16 +146,15 @@ derivatives and parent-overview polish remain separate. Keep cryptic-splicing
 v2, persisted report selectors and richer provider GUI refinements deferred.
 See [contextual availability](contextual_action_availability_plan.md).
 
-### Viewer-First Review (Proposed)
+### Viewer-First Review Follow-Ups
 
 Inspiration: the [SnapGene Viewer description](https://www.snapgene.com/snapgene-viewer)
 and the captioned [SnapGene Academy demo](https://www.snapgene.com/series/snapgene-tour).
 Review existing workflows first; this is not a parity target or release gate.
 
-- Start with a read-only local file preview for supported `.dna`, GenBank and
-  EMBL records. Keep the map, bases and feature selection synchronized; add to
-  the project only on request. For sharing, preview the selected map and export
-  it with the annotated sequence using the [existing formats](sequence_format_parity.md).
+- Verify the [read-only preview](glen_next_verification_handoff.md#read-only-sequence-file-preview)
+  on native hosts. A separate sharing step may export the selected map and
+  annotated sequence using the [existing formats](sequence_format_parity.md).
 - Make assembly history visible from the product map. Link recorded fragment
   spans back to the existing [Gibson lineage](gui/gibson-workspace.md); mark
   missing provenance rather than guessing it. Keep simulated products and gels

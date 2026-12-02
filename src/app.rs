@@ -76,6 +76,11 @@ mod root_ui;
 #[path = "app/project_open_dialog.rs"]
 mod project_open_dialog;
 
+#[path = "app/native_file_picker.rs"]
+mod native_file_picker;
+#[path = "app/sequence_preview.rs"]
+mod sequence_preview;
+
 #[path = "app/splash_ui.rs"]
 mod splash_ui;
 
@@ -874,6 +879,7 @@ pub struct GENtleApp {
     pending_viewport_focus_timestamps: HashMap<ViewportId, Instant>,
     pending_project_action: Option<ProjectAction>,
     pending_project_open_dialog: Option<project_open_dialog::PendingProjectOpenDialog>,
+    sequence_preview: sequence_preview::SequencePreview,
     pending_app_quit: bool,
     pending_prepared_genome_reinstall: Option<PreparedGenomeReinstallRequest>,
     pending_ensembl_catalog_update: Option<PendingEnsemblCatalogUpdateDialog>,
@@ -2842,6 +2848,7 @@ impl Default for GENtleApp {
             pending_viewport_focus_timestamps: HashMap::new(),
             pending_project_action: None,
             pending_project_open_dialog: None,
+            sequence_preview: sequence_preview::SequencePreview::default(),
             pending_app_quit: false,
             pending_prepared_genome_reinstall: None,
             pending_ensembl_catalog_update: None,
@@ -17098,6 +17105,17 @@ Error: `{err}`"
                 }
                 ui.separator();
                 if ui
+                    .button(self.tr("menu.file.preview_sequence"))
+                    .on_hover_text(self.tr("menu.file.preview_sequence.hover"))
+                    .clicked()
+                {
+                    self.execute_command_palette_action_bound(
+                        ui.ctx(),
+                        CommandPaletteAction::UiIntent(UiIntentTarget::SequencePreview),
+                    );
+                    ui.close();
+                }
+                if ui
                     .button(self.tr("menu.file.open_sequence"))
                     .on_hover_text(self.tr("menu.file.open_sequence.hover"))
                     .clicked()
@@ -25999,6 +26017,7 @@ impl GENtleApp {
                 self.dismiss_splash_screen();
                 self.render_root_workspace(ctx, project_dirty);
                 workspace_rendered = true;
+                self.render_sequence_preview(ctx);
                 self.render_reference_genome_prepare_dialog(ctx);
                 self.render_reference_genome_retrieve_dialog(ctx);
                 self.render_new_sequence_dialog(ctx);

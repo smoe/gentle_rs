@@ -383,6 +383,8 @@
   "menu.file.open_recent_project": "Proiectum recens aperire...",
   "menu.file.open_sequence": "Sequentiam aperire...",
   "menu.file.open_sequence.hover": "Unum vel plura fascicula sequentiarum in proiectum currens importare",
+  "menu.file.preview_sequence": "Praevisio fasciculi sequentiae...",
+  "menu.file.preview_sequence.hover": "Fasciculum sequentiae inspicere sine importatione",
   "menu.file.open_tutorial_project": "Proiectum institutionis aperire...",
   "menu.file.opening_tutorial": "Aperitur",
   "menu.file.protein_evidence": "Evidentia proteini...",
