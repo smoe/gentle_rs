@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-02 - Clarify Which Planning Time Controls The Rank
+
+- Reuse the existing shared CLI/Routine Assistant display and
+  `explanation.time_policy`; no ranking, time limit, schema or bench model is
+  changed. Explicitly label the family proxy as the input for ranking and the
+  time limit, retain failure reasons, and display missing step-model durations
+  as `not modeled` rather than presenting the family scalar as modeled elapsed time.
+- Add a real consultation regression with 3.2-hour modeled elapsed time versus
+  the 6-hour policy proxy: the five-hour limit still fails and scoring retains
+  the proxy. The same display lines occur immediately below its rank. Existing
+  counterfactual ranking/guardrail tests are retained, not reimplemented.
+
 ## 2026-12-02 - Keep Standalone Proteins Out Of The DNA Viewer
 
 - UniProt and Ensembl protein imports still create project and lineage

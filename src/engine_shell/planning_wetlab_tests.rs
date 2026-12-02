@@ -875,7 +875,9 @@ fn planning_wetlab_unmodeled_ranges_remain_unknown_and_legacy_scalar_unchanged()
         assert!(value.get(field).is_none_or(Value::is_null));
     }
     let text = planning_estimate_display_lines(&estimate).join("\n");
-    assert!(text.contains("Hands-on: unknown"));
+    assert!(text.contains("Elapsed: not modeled"));
+    assert!(text.contains("Hands-on: not modeled"));
+    assert!(!text.contains("Elapsed: 0.00 h"));
     assert!(text.contains("legacy family scalar"));
     let mut zero = estimate.clone();
     zero.hands_on_hours = Some(crate::engine::TimeRange::default());
@@ -907,7 +909,7 @@ fn planning_wetlab_unmodeled_ranges_remain_unknown_and_legacy_scalar_unchanged()
         .remove("time_policy");
     let restored: PlanningEstimate = serde_json::from_value(legacy).unwrap();
     let lines = planning_estimate_display_lines(&restored).join("\n");
-    assert!(lines.contains("Hands-on: unknown"));
+    assert!(lines.contains("Hands-on: not modeled"));
     assert!(lines.contains("Cost components: unknown"));
     assert!(lines.contains("Ranking/time-guardrail proxy: unknown"));
     let axes = planning_wetlab::comparison_axes(&restored, &estimate);
@@ -1107,6 +1109,62 @@ fn planning_wetlab_catalog_rejects_unknown_routines_cycles_and_invalid_ranges() 
         planning_wetlab_test_parse(&value).unwrap_err().code,
         "duplicate_wetlab_step"
     );
+}
+
+#[test]
+fn planning_wetlab_consultation_displays_distinct_elapsed_and_ranking_time() {
+    let mut engine = GentleEngine::from_state(ProjectState::default());
+    let result = execute_shell_command(
+        &mut engine,
+        &ShellCommand::PlanningConsultCloning {
+            seq_id: None,
+            objective_json: Some(
+                json!({
+                    "schema": "gentle.planning_objective.v1",
+                    "preferred_routine_families": ["restriction"],
+                    "weight_time": 0.01, "weight_cost": 0.0, "weight_local_fit": 0.0,
+                    "max_time_hours": 5.0, "enforce_guardrails": true
+                })
+                .to_string(),
+            ),
+            profile_scope: PlanningProfileScope::Effective,
+            output_format: "text".into(),
+        },
+    )
+    .unwrap();
+    let report: PlanningCloningConsultation = serde_json::from_value(result.output).unwrap();
+    let candidate = &report.strategy_candidates[0];
+    assert_eq!(candidate.family, "restriction");
+    let estimate = &candidate.estimate;
+    let elapsed = estimate.elapsed_hours.unwrap().typical;
+    assert!(elapsed < 5.0);
+    assert_eq!(estimate.explanation["time_policy"]["hours"], 6.0);
+    assert!(!estimate.passes_guardrails);
+    assert!(
+        estimate
+            .guardrail_failures
+            .iter()
+            .any(|row| row.contains("max_time_hours_exceeded"))
+    );
+    let bonus = estimate.explanation["routine_family_alignment_bonus"]
+        .as_f64()
+        .unwrap();
+    assert!((estimate.composite_meta_score - (bonus - 0.01 * 6.0)).abs() < 1e-12);
+    let shared = planning_estimate_display_lines(estimate);
+    let text = report.text_report.unwrap();
+    let candidate_text = text.split("\n2. ").next().unwrap();
+    for line in shared {
+        assert!(
+            candidate_text.contains(&line),
+            "Shared GUI/CLI line missing beside rank: {line}"
+        );
+    }
+    assert!(candidate_text.contains(&format!("Elapsed: {elapsed:.2} h")));
+    assert!(candidate_text.contains("Ranking/time-guardrail proxy: 6.00 h"));
+    assert!(candidate_text.contains("used for ranking and time limit"));
+    assert!(candidate_text.contains("summed machine/procurement delays"));
+    assert!(candidate_text.contains("max_time_hours_exceeded (6.0 > 5.0)"));
+    assert!(!result.state_changed);
 }
 
 #[test]

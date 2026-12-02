@@ -19,14 +19,16 @@ These topic links do not imply identical feature coverage across interfaces.
     helper-aware planning context strip plus candidate planning metrics
     (guardrail pass state, score/fit/time/cost, family-alignment bonus).
     Goal and comparison stages display the shared estimate's hands-on,
-    unattended and elapsed ranges, with unknown breakdowns for unmodeled
-    routines and an explicit legacy-scalar label. Stock-draw value,
+    unattended and elapsed ranges, with `not modeled` instead of a duration
+    for routines without a step model. Stock-draw value,
     missing-material purchasing proxy, machine/base cost and known-unit total
     are separately labelled. Only the restriction/ligation routine has a
     synthetic step model; none of these figures is a validated protocol time
     or an orderable quote. The GUI derives no second estimate.
     A separate shared label shows the legacy ranking/time-guardrail proxy
-    (family/base duration plus delays). Bench-model availability/duration does
+    (family/base duration plus summed machine/procurement delays), explicitly
+    identifying the value used for ranking and the time limit. Failed limits
+    show their existing reasons. Bench-model availability/duration does
     not change ranking or guardrails, and the proxy is not measured lab time.
     Missing historical policy metadata displays as unknown, not reconstructed.
   - comparison has `Explanation` / `Protocol Overview` tabs. The latter is a

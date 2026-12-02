@@ -7468,6 +7468,10 @@ Adapter-equivalence guarantee for UI-intent tools:
     not measured laboratory durations. Missing historical policy metadata is
     unknown, never inferred from `estimated_time_hours`. A policy guardrail
     pass does not bound real elapsed time or the displayed scenario ranges.
+    The shared CLI/GUI display places the elapsed/active/unattended estimates
+    beside the rank, explicitly says that the family proxy controls ranking
+    and the time limit, and labels missing step models `not modeled`. It does
+    not display the family proxy as a modeled elapsed duration in that case.
   - `hands_on_hours`, `unattended_hours`, `elapsed_hours` are optional
     `TimeRange { min, typical, max }`, with finite nonnegative ordered values.
     Minimum, typical and maximum are separate scenarios, not confidence

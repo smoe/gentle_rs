@@ -2,7 +2,8 @@
 
 use super::CloningRoutineCatalog;
 use crate::engine::{
-    PlanningBenchStepSource, PlanningEstimate, PlanningTimeBasis, ScheduledStep, TimeRange,
+    PlanningBenchStepSource, PlanningEstimate, PlanningStepModel, PlanningTimeBasis, ScheduledStep,
+    TimeRange,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -343,26 +344,35 @@ fn policy_time_hours(estimate: &PlanningEstimate) -> Option<f64> {
 
 /// Thin adapters display these shared labels without deriving another estimate.
 pub(crate) fn estimate_display_lines(estimate: &PlanningEstimate) -> Vec<String> {
-    let basis = match estimate.estimated_time_hours_basis {
-        PlanningTimeBasis::StepModelCriticalPath => "synthetic step-model critical path",
-        PlanningTimeBasis::LegacyFamilyScalar => "legacy family scalar; breakdown unknown",
+    let mut lines = if estimate.step_model == PlanningStepModel::Present {
+        vec![
+            format!(
+                "Elapsed: {:.2} h (synthetic step-model critical path); range {}",
+                estimate.estimated_time_hours,
+                range_text(estimate.elapsed_hours)
+            ),
+            format!(
+                "Hands-on: {} | Unattended work total (may overlap): {}",
+                range_text(estimate.hands_on_hours),
+                range_text(estimate.unattended_hours)
+            ),
+        ]
+    } else {
+        vec![
+            "Elapsed: not modeled (no step model recorded)".into(),
+            "Hands-on: not modeled | Unattended work total: not modeled".into(),
+        ]
     };
-    let mut lines = vec![
-        format!(
-            "Elapsed: {:.2} h ({basis}); range {}",
-            estimate.estimated_time_hours,
-            range_text(estimate.elapsed_hours)
-        ),
-        format!(
-            "Hands-on: {} | Unattended work total (may overlap): {}",
-            range_text(estimate.hands_on_hours),
-            range_text(estimate.unattended_hours)
-        ),
-    ];
     lines.push(match policy_time_hours(estimate) {
-        Some(hours) => format!("Ranking/time-guardrail proxy: {hours:.2} h (legacy family/base scalar + delays; not measured laboratory time)"),
+        Some(hours) => format!("Ranking/time-guardrail proxy: {hours:.2} h (used for ranking and time limit; legacy family scalar + summed machine/procurement delays; not measured laboratory time)"),
         None => "Ranking/time-guardrail proxy: unknown (not recorded)".into(),
     });
+    if !estimate.passes_guardrails {
+        lines.push(format!(
+            "Planning limits not satisfied: {}",
+            estimate.guardrail_failures.join("; ")
+        ));
+    }
     if estimate.schema != crate::engine::PLANNING_ESTIMATE_SCHEMA {
         lines.push(format!(
             "Legacy total cost: {:.2} (currency and assumptions as recorded)",
