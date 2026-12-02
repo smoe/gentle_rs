@@ -361,9 +361,11 @@ Native behavior is documented by [Rust's Windows path normalization rules](https
 the [component parser](https://doc.rust-lang.org/src/std/path.rs.html), and
 [Microsoft's flush access-right requirement](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers).
 Source inspection establishes the mechanism; it does not replace executing the
-regression on Windows. Before release, use the existing `ci.yml` manual platform
-selector for Windows, macOS and Linux at one frozen SHA, with explicit dispatch
-approval. The default push covers Windows and one Unix platform, not all three.
+regression on Windows. Before release, require green macOS and Windows routine
+CI for the frozen candidate SHA. At the same SHA, run the separate
+[Linux release validation](release.md#linux-release-validation) with
+`scripts/linux_release_ci.sh` in a clean checkout. Set `CARGO_TARGET_DIR` to an
+absolute, run-owned directory outside that checkout.
 
 #### September 2026 Failure Analysis
 
