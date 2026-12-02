@@ -1,5 +1,29 @@
 # GENtle Changelog
 
+## 2026-12-02 - Test Semantic Gibson Replay And Actual Result Serialization
+
+- Replay the existing Gibson plan twice in independent temporary projects:
+  preserve both inputs, two primer sequences/roles, the 5266-bp circular product,
+  six source/output lineage edges and vector/insert/product sample lanes.
+  Parse fresh SVGs without requiring identical rendering bytes; preserve the
+  archived SVG/PNG and correct the regeneration instructions to avoid overwriting them.
+- Reproduce the failing four-consecutive-source-lines assertion, then replace
+  that assertion with a real `OpResult` serializer regression covering all four
+  optional observed transcript/SAM fields, nested report/inspection payloads,
+  omission rather than null, round trips and unchanged Phase 2 evidence.
+  Strengthen the existing actual CLI/MCP process fixture with public JSON checks.
+- The 38 focused Python checks, including both actual process fixtures, pass
+  using owner-built CLI/MCP source `04660d43` (these analysis paths are unchanged
+  through baseline `d58e1746`). This does not certify new display code, native
+  GUI behavior, another platform or biological outcomes.
+- At `d58e1746` plus this working diff, 21 planning and 17 observed-transcript
+  headless Rust tests pass; the latter includes the new serializer regression
+  (also run separately, 1/1). Locked/offline default-feature `cargo check -q`
+  passes after granting the local Swift compiler cache access. Existing
+  headless dead-code and large `__eh_frame` linker warnings remain; none are
+  suppressed. No full-suite, native-GUI, Windows/Linux or scientific pass is
+  inferred. The task-owned temporary build directory is removed after checking.
+
 ## 2026-12-02 - Specify Independent Isoform Validation Without Claiming Accuracy
 
 - Identify a version-pinned SIRV experimental dataset and inspect only its

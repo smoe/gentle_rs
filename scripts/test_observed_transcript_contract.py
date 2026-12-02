@@ -133,6 +133,10 @@ class ObservedTranscriptContractTests(unittest.TestCase):
 
             result = run_cli("rna-reads", "transcript-structures-from-sam", "@" + request_file["path"])
             report = result["result"]["observed_sam_structures"]
+            for absent in ("observed_transcript_structures", "observed_transcript_structures_inspection", "observed_sam_inspection"):
+                self.assertNotIn(absent, result["result"])
+            self.assertEqual(report["schema"], "gentle.observed_sam_structures_report.v1")
+            self.assertIsInstance(report["counts"], dict)
             self.assertEqual(report["status"], "completed")
             self.assertEqual(report["counts"]["query_units"], 1)
             self.assertEqual(report["coordinate_authority"], "declared")
@@ -179,6 +183,10 @@ class ObservedTranscriptContractTests(unittest.TestCase):
                 "path": multi_binding["report_path"], "expected_result": multi_binding,
                 "table": "junction_catalog.tsv", "rows": 1, "verify_artifacts": True}})
             multi_rows = inspected["result"]["observed_sam_inspection"]["rows"]
+            for absent in ("observed_transcript_structures", "observed_transcript_structures_inspection", "observed_sam_structures"):
+                self.assertNotIn(absent, inspected["result"])
+            self.assertEqual(inspected["result"]["observed_sam_inspection"]["report"]["schema"],
+                             "gentle.observed_sam_structures_report.v1")
             self.assertEqual(len(multi_rows), 1)
             self.assertEqual(multi_rows[0]["counts"]["definite"]["qualified_only"], 1)
             self.assertFalse(state.exists())
@@ -187,20 +195,9 @@ class ObservedTranscriptContractTests(unittest.TestCase):
         source = (ROOT / "src/engine/protocol/observed_transcripts.rs").read_text()
         self.assertEqual(source.count("pub struct "), source.count("#[serde(deny_unknown_fields)]"))
         self.assertNotIn("ObservedTranscript", (ROOT / "src/engine/protocol/primer_payload.rs").read_text())
-        result = (ROOT / "src/engine/protocol.rs").read_text()
-        for field in ("observed_transcript_structures", "observed_transcript_structures_inspection"):
-            self.assertRegex(result, r'#\[serde\(default, skip_serializing_if = "Option::is_none"\)\]\s+pub ' + field + r':')
-        for path in ("src/engine/ops/operation_handlers.rs", "src/engine/analysis/rna_reads.rs",
-                     "src/app.rs", "src/app/tests.rs", "src/main_area_dna/tests.rs"):
-            lines = [line.strip() for line in (ROOT / path).read_text().splitlines()]
-            for index, line in enumerate(lines):
-                if line == "primer_payload_inspection: None,":
-                    self.assertEqual(lines[index + 1:index + 5], [
-                        "observed_transcript_structures: None,",
-                        "observed_sam_structures: None,",
-                        "observed_sam_inspection: None,",
-                        "observed_transcript_structures_inspection: None,",
-                    ], path)
+        # OpResult omission, presence and round-trip behavior are tested with the
+        # actual Rust serializer in observed_transcripts_public_op_result_json_contract.
+        # Constructor field order is not part of the public JSON contract.
 
     def test_shared_routes_have_explicit_effect_and_lifecycle_metadata(self):
         commands = {c["path"]: c for c in json.loads((ROOT / "docs/glossary.json").read_text())["commands"]}

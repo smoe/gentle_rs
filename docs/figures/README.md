@@ -422,34 +422,55 @@ it reuses the same tutorial destination/insert pair and the same `SmaI`
 cutpoint (`941..941`) used in the Gibson specialist walkthrough.
 
 `gibson_single_insert_lineage.svg` and `gibson_single_insert_lineage.png` are
-the corresponding project-level lineage graph exports after applying that
+archived project-level lineage graph exports after applying that
 single-insert Gibson plan. They show one Gibson operation with two inputs and
 three concrete outputs (left primer, right primer, assembled product). This is
 the same visible DALG/lineage graph users can export in the GUI with
 `File -> Export DALG SVG...` or the graph-canvas context menu item
 `Save Graph as SVG...`; it is not a screenshot.
 
-Regenerate the lineage assets from the repository root with:
+These publication assets retain their historical bytes and checksums. A current
+replay also creates a serial arrangement with the vector, insert and product
+on three sample lanes; the current lineage export can therefore differ from
+the archived picture. Reproducibility here means the same two input sequences,
+Gibson operation, two primers, product and lane membership, not identical pixels
+or SVG bytes across renderer versions.
+
+Replay from the repository root into a fresh temporary state and export new
+comparison files, **not over the archived assets**:
 
 ```sh
+REPLAY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/gentle-gibson.XXXXXX")
 cargo run --quiet --bin gentle_cli -- \
-  --state /tmp/gibson_readme_lineage.state.json \
+  --state "$REPLAY_DIR/project.json" \
   workflow @docs/examples/workflows/gibson_specialist_testing_baseline.json
 
 cargo run --quiet --bin gentle_cli -- \
-  --state /tmp/gibson_readme_lineage.state.json \
+  --state "$REPLAY_DIR/project.json" \
   gibson apply @docs/figures/gibson_single_insert_readme.plan.json
 
 cargo run --quiet --bin gentle_cli -- \
-  --state /tmp/gibson_readme_lineage.state.json \
-  render-lineage-svg docs/figures/gibson_single_insert_lineage.svg
+  --state "$REPLAY_DIR/project.json" \
+  render-lineage-svg "$REPLAY_DIR/current-lineage.svg"
 
 cargo run --quiet --bin gentle_examples_docs -- \
   svg-png \
-  docs/figures/gibson_single_insert_lineage.svg \
-  docs/figures/gibson_single_insert_lineage.png \
+  "$REPLAY_DIR/current-lineage.svg" \
+  "$REPLAY_DIR/current-lineage.png" \
   --scale 2
 ```
+
+Run the two-fresh-project semantic regression with a chosen built CLI:
+
+```sh
+GENTLE_CONTRACT_CLI=/absolute/path/to/gentle_cli \
+  python3 -m unittest scripts.test_early_feature_review.GibsonReplayTests -v
+```
+
+Record that binary's `--version` source revision. The test compares sequences,
+lineage edges and sample-lane identities, verifies both new SVGs parse, and
+checks that the archived SVG/PNG remain unchanged; it does not compare the two
+renderings byte-for-byte or establish experimental assembly success.
 
 `gibson_single_insert_rack_isometric.svg` is the physical-rack companion
 figure for the same single-insert Gibson tutorial baseline. It is exported

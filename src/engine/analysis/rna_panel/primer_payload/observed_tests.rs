@@ -93,6 +93,129 @@ impl GentleEngine {
 }
 
 #[test]
+fn observed_transcripts_public_op_result_json_contract() {
+    // Real serializers and existing hand-crafted producer fixtures, not a
+    // source-field-order assertion or an independent biological benchmark.
+    let root = tempfile::tempdir().unwrap();
+    let (mut engine, request) = fixture(root.path());
+    let phase_two_before = fs::read(&request.source_report.path).unwrap();
+    let base = engine
+        .apply(Operation::InspectPrimerPayload {
+            path: request.source_report.path.clone(),
+            expected_result: Some(Box::new(request.source.clone())),
+            rows: 0,
+            verify_artifacts: true,
+        })
+        .unwrap();
+    let fields = [
+        "observed_transcript_structures",
+        "observed_transcript_structures_inspection",
+        "observed_sam_structures",
+        "observed_sam_inspection",
+    ];
+    let empty = serde_json::to_value(&base).unwrap();
+    for field in fields {
+        assert!(
+            empty.get(field).is_none(),
+            "Absent {field} must be omitted, not null"
+        );
+    }
+    let report = engine
+        .summarize_observed_transcript_structures(request.clone(), &mut |_| true)
+        .unwrap();
+    let binding =
+        GentleEngine::observed_transcript_structures_result_binding(&request, &report).unwrap();
+    let inspection = GentleEngine::inspect_observed_transcript_structures(
+        &binding.report_path,
+        Some(&binding),
+        "read_structures.tsv",
+        1,
+        true,
+    )
+    .unwrap();
+    let (_sam_root, sam_request) = GentleEngine::observed_sam_test_fixture();
+    let sam = engine
+        .summarize_observed_transcript_structures_from_sam(sam_request.clone(), &mut |_| true)
+        .unwrap();
+    let sam_binding = GentleEngine::observed_sam_result_binding(&sam_request, &sam).unwrap();
+    let sam_inspection = GentleEngine::inspect_observed_transcript_structures_from_sam(
+        &sam_binding.report_path,
+        Some(&sam_binding),
+        "query_structures.tsv",
+        1,
+        true,
+    )
+    .unwrap();
+    let mut cases = Vec::new();
+    let mut result = base.clone();
+    result.observed_transcript_structures = Some(Box::new(report.clone()));
+    cases.push((fields[0], serde_json::to_value(&report).unwrap(), result));
+    let mut result = base.clone();
+    result.observed_transcript_structures_inspection = Some(Box::new(inspection.clone()));
+    cases.push((
+        fields[1],
+        serde_json::to_value(&inspection).unwrap(),
+        result,
+    ));
+    let mut result = base.clone();
+    result.observed_sam_structures = Some(Box::new(sam.clone()));
+    cases.push((fields[2], serde_json::to_value(&sam).unwrap(), result));
+    let mut result = base;
+    result.observed_sam_inspection = Some(Box::new(sam_inspection.clone()));
+    cases.push((
+        fields[3],
+        serde_json::to_value(&sam_inspection).unwrap(),
+        result,
+    ));
+    for (present, expected, result) in cases {
+        let value = serde_json::to_value(&result).unwrap();
+        assert_eq!(
+            value[present], expected,
+            "Nested public {present} payload changed"
+        );
+        let payload = if present.ends_with("inspection") {
+            assert!(value[present]["rows"].is_array());
+            assert_eq!(value[present]["artifacts_verified"], true);
+            &value[present]["report"]
+        } else {
+            &value[present]
+        };
+        assert_eq!(payload["status"], "completed");
+        assert!(payload["counts"].is_object());
+        assert!(
+            payload["request_sha256"]
+                .as_str()
+                .unwrap()
+                .starts_with("sha256:")
+        );
+        assert_eq!(
+            payload["schema"],
+            if present.starts_with("observed_sam") {
+                "gentle.observed_sam_structures_report.v1"
+            } else {
+                "gentle.observed_transcript_structures_report.v1"
+            }
+        );
+        for field in fields.into_iter().filter(|field| *field != present) {
+            assert!(
+                value.get(field).is_none(),
+                "Unexpected public field {field}"
+            );
+        }
+        assert_eq!(
+            value["primer_payload_inspection"],
+            empty["primer_payload_inspection"]
+        );
+        let restored: OpResult = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(restored).unwrap(), value);
+    }
+    assert_eq!(
+        fs::read(&request.source_report.path).unwrap(),
+        phase_two_before
+    );
+}
+
+#[test]
 fn observed_transcripts_raw_lifecycle_preserves_unreconciled_content_and_history() {
     let td = tempfile::tempdir().unwrap();
     let (_, request) = fixture(td.path());
