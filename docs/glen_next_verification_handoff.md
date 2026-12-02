@@ -2,18 +2,31 @@
 
 ## Read-Only Sequence File Preview
 
-On the integrated SHA, the regular Windows/macOS Rust suites should exercise
-`sequence_preview` (loader, shell intent and GUI-host tests) and the existing
-`project_open_dialog` tests (shared native-picker poll helper). Report the
-actual test counts. No local Rust build is claimed for this change.
+Glen verified published SHA `d58e17466d6b8c1b5d431833c290c40fdee0fb3d`.
+Only `docs/testing.md` changed from `6255a824` (5 insertions, 3 deletions).
+[GitHub Actions run 46931762102](https://github.com/smoe/gentle_rs/actions/runs/46931762102)
+and its summary succeeded:
 
-For native GUI acceptance, use the synthetic import-parity fixtures and a
-path with spaces, apostrophes, and Unicode. Cancel the picker, preview each
-format, and check feature focus in the map and bases. Close the preview and
-confirm the project path, unsaved marker, lineage and History are unchanged.
-Then use **Open Sequence...** to import separately. Check native and embedded
-window layouts on macOS, and source rename/delete on Windows while the
-preview stays open. Do not treat headless checks as native acceptance.
+- [Windows](https://github.com/smoe/gentle_rs/actions/runs/46931762102/job/143642062214):
+  main library 5,144 passed, 0 failed, 18 ignored.
+- [macOS](https://github.com/smoe/gentle_rs/actions/runs/46931762102/job/143642062402):
+  main library 5,209 passed, 0 failed, 18 ignored.
+
+Each full suite included 23 relevant tests: 6 preview loader, 4 GUI-host,
+1 shell-intent, and 12 `project_open_dialog` controller tests. These scoped
+counts come from the exact source inventory; the quiet CI logs report the full
+suite, not 23 individually named results. Do not rerun these completed checks
+for this handoff. This result does not cover the later protein-import fix
+`c56d76c1`.
+
+**Native GUI acceptance: `not_run`.** Use the synthetic import-parity fixtures
+and a path with spaces, apostrophes, and Unicode. Cancel the picker, preview
+SnapGene, GenBank, and EMBL, and check feature focus in the map and bases.
+Close the preview and confirm the project path, unsaved marker, lineage and
+History are unchanged. Then use **Open Sequence...** to import separately.
+Check native and embedded window layouts on macOS, and source rename/delete
+on Windows while the preview stays open. The automated CI pass does not
+replace these native checks.
 
 ## Linux Release Validation
 
