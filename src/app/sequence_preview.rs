@@ -19,7 +19,7 @@ use crate::{
 use eframe::egui;
 use gb_io::seq::Location;
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, RwLock, mpsc},
     task::Poll,
 };
