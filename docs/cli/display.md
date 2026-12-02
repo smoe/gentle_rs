@@ -13,7 +13,8 @@ Shared GUI/display control routes:
     does not read a file or import into a project.
 - `gentle_cli shell 'ui open sequence-window SEQ_ID'`
   - records a non-mutating request to open/focus a DNA sequence viewer for an
-    already-loaded sequence record when a GUI host applies the intent.
+    already-loaded nucleotide record when a GUI host applies the intent.
+    Standalone protein records cannot open in this viewer.
 - `gentle_cli shell 'ui selection sequence-window SEQ_ID --range START..END'`
   - records a non-mutating request to set the DNA-window selection in 0-based,
     end-exclusive coordinates.

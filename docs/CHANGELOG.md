@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-02 - Keep Standalone Proteins Out Of The DNA Viewer
+
+- UniProt and Ensembl protein imports still create project and lineage
+  records, but do not open a DNA window. The project opener and GUI Shell
+  also refuse to display standalone proteins as DNA.
+
 ## 2026-12-02 - Preview Local Sequence Files Without Import
 
 - Preview one local SnapGene, GenBank, or EMBL record with its map, bases,

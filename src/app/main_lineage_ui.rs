@@ -584,6 +584,14 @@ impl GENtleApp {
                 }
             }
             LineageNodeKind::Sequence => {
+                let is_protein = self
+                    .engine
+                    .try_read()
+                    .is_ok_and(|engine| engine.sequence_kind(&row.seq_id) == Some("protein"));
+                if is_protein {
+                    ui.small("Standalone proteins have no sequence viewer yet");
+                    return;
+                }
                 if ui.button("Open sequence")
                     .on_hover_text("Open or focus this sequence's viewer without running an analysis")
                     .clicked()

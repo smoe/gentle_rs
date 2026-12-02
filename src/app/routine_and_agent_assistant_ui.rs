@@ -4637,6 +4637,9 @@ impl GENtleApp {
                 action.as_str()
             );
         }
+        if let Some(reason) = self.dna_window_protein_refusal(seq_id) {
+            return reason;
+        }
         let sequence_loaded = self
             .engine
             .read()
@@ -4772,6 +4775,9 @@ impl GENtleApp {
         let seq_id = seq_id.trim();
         if seq_id.is_empty() {
             return "ui selection 'sequence-window' requires seq_id".to_string();
+        }
+        if let Some(reason) = self.dna_window_protein_refusal(seq_id) {
+            return reason;
         }
         match (start_0based, end_0based_exclusive) {
             (Some(start), Some(end)) => {

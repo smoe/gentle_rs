@@ -8586,8 +8586,8 @@ Agent command-scope declaration:
   - `ui open sequence-window SEQ_ID`,
     `ui focus sequence-window SEQ_ID`, and
     `ui close sequence-window SEQ_ID` control the viewer for an already-loaded
-    sequence record. These are non-mutating GUI intents and do not refetch,
-    reimport, or delete sequence data.
+    nucleotide record. The GUI refuses to open or select ranges in standalone
+    protein records. These intents do not refetch, reimport, or delete data.
   - `/open sequence-window SEQ_ID` is a GENtle-local slash alias for
     `ui open sequence-window SEQ_ID`.
   - `ui close TARGET` requests closing a catalogued GUI tool/dialog target

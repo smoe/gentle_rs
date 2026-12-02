@@ -6439,6 +6439,14 @@ Error: `{err}`"
             .push(Window::new_dna(dna, seq_id, self.engine.clone()));
     }
 
+    fn dna_window_protein_refusal(&self, seq_id: &str) -> Option<String> {
+        (self.engine.read().unwrap().sequence_kind(seq_id) == Some("protein")).then(|| {
+            format!(
+                "'{seq_id}' is a protein and remains in the project. No standalone protein viewer is available."
+            )
+        })
+    }
+
     fn find_open_sequence_viewport_id(&self, seq_id: &str) -> Option<ViewportId> {
         self.windows.iter().find_map(|(viewport_id, window)| {
             let Ok(guard) = window.read() else {
@@ -6606,6 +6614,10 @@ Error: `{err}`"
         crate::gui_profiler::startup_trace::measure(
             crate::gui_profiler::startup_trace::Phase::DnaOpenDispatch,
             || {
+                if let Some(reason) = self.dna_window_protein_refusal(seq_id) {
+                    self.app_status = reason;
+                    return;
+                }
                 if let Some(viewport_id) = self.find_open_sequence_viewport_id(seq_id) {
                     if compact_lane_layout
                         && let Some(window) = self.windows.get(&viewport_id)
@@ -17733,8 +17745,15 @@ Error: `{err}`"
             Self::request_root_regular_window_for_native_child_viewports(ctx);
             return;
         }
-        let mut new_windows: Vec<Window> = self.new_windows.drain(..).collect();
-        for window in new_windows.drain(..) {
+        for window in std::mem::take(&mut self.new_windows) {
+            // Specialist actions can queue windows without the generic opener.
+            if let Some(seq_id) = window.sequence_id()
+                && let Some(reason) = self.dna_window_protein_refusal(&seq_id)
+            {
+                self.sequence_window_open_runtime_frames.remove(&seq_id);
+                self.app_status = reason;
+                continue;
+            }
             self.register_window(window);
         }
         if let Some(seq_id) = self.pending_sequence_focus_after_open.take()

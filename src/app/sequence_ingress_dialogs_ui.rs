@@ -1228,24 +1228,28 @@ impl GENtleApp {
             entry_id,
             output_id: Self::uniprot_optional_trimmed(&self.ensembl_protein_output_id),
         };
+        self.import_evidence_protein_without_viewer(op, "Ensembl protein sequence import");
+    }
+
+    pub(super) fn import_uniprot_displayed_protein_from_dialog(&mut self, entry_id: &str) {
+        let op = Operation::ImportUniprotEntrySequence {
+            entry_id: entry_id.to_owned(),
+            output_id: None,
+        };
+        self.import_evidence_protein_without_viewer(op, "UniProt displayed protein import");
+    }
+
+    fn import_evidence_protein_without_viewer(&mut self, op: Operation, label: &str) {
         let result = { self.engine.write().unwrap().apply(op) };
-        match result {
-            Ok(result) => {
-                for seq_id in &result.created_seq_ids {
-                    self.open_sequence_window(seq_id);
-                }
-                self.uniprot_status = Self::format_op_result_status(
-                    "Ensembl protein sequence import: ok",
-                    &result.created_seq_ids,
-                    &result.warnings,
-                    &result.messages,
-                );
-            }
-            Err(err) => {
-                self.uniprot_status =
-                    format!("Ensembl protein sequence import failed: {}", err.message);
-            }
-        }
+        self.uniprot_status = match result {
+            Ok(result) => Self::format_op_result_status(
+                &format!("{label}: added to the project. No standalone protein viewer is available"),
+                &result.created_seq_ids,
+                &result.warnings,
+                &result.messages,
+            ),
+            Err(error) => format!("{label} failed: {}", error.message),
+        };
     }
 
     pub(super) fn fetch_uniprot_linked_genbank_from_dialog(&mut self) {
@@ -1375,20 +1379,12 @@ impl GENtleApp {
             title.scroll_to_me(Some(egui::Align::TOP));
         }
         ui.label(format!("{} | UniProt displayed protein sequence ({} aa)", entry.accession, entry.sequence_length));
-        if ui.button("Import displayed protein").clicked() {
-            let op = Operation::ImportUniprotEntrySequence { entry_id: entry.entry_id.clone(), output_id: None };
-            let result = { self.engine.write().unwrap().apply(op) };
-            match result {
-                Ok(result) => {
-                    for seq_id in &result.created_seq_ids {
-                        self.open_sequence_window(seq_id);
-                    }
-                    self.uniprot_status = Self::format_op_result_status(
-                        "UniProt displayed protein import: ok", &result.created_seq_ids, &result.warnings, &result.messages,
-                    );
-                }
-                Err(error) => self.uniprot_status = format!("UniProt protein import failed: {}", error.message),
-            }
+        if ui
+            .button("Import displayed protein")
+            .on_hover_text("Add the amino-acid sequence to the project without opening a DNA viewer")
+            .clicked()
+        {
+            self.import_uniprot_displayed_protein_from_dialog(&entry.entry_id);
         }
         let candidates = uniprot_reference_candidates(entry);
         if candidates.is_empty() {
@@ -3092,7 +3088,7 @@ impl GENtleApp {
             "Optional override for fetch/import. Required for projection; if empty after fetch, query is used.",
         );
         ui.small(
-            "Fetch or import external evidence independently of DNA. Ensembl entries can also be imported as standalone protein sequences.",
+            "Fetch or import external evidence independently of DNA. Imported protein sequences stay in the project without opening a DNA viewer.",
         );
         ui.separator();
         ui.label("Online fetch");
@@ -3643,7 +3639,7 @@ impl GENtleApp {
             if ui
                 .button("Import Sequence")
                 .on_hover_text(
-                    "Import the selected Ensembl protein entry as a first-class protein sequence in the project",
+                    "Add the selected protein sequence to the project without opening a DNA viewer",
                 )
                 .clicked()
             {
@@ -3766,7 +3762,7 @@ impl GENtleApp {
                                     if ui
                                         .small_button("Import Sequence")
                                         .on_hover_text(
-                                            "Import this Ensembl protein entry as a standalone sequence",
+                                            "Add this protein sequence to the project without opening a DNA viewer",
                                         )
                                         .clicked()
                                     {

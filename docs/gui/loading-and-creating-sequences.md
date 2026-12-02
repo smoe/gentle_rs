@@ -492,7 +492,10 @@ than importing external evidence.
 For comparison, load the matching DNA or transcript first. A standalone protein
 is not a mapping target: projection, comparison, and their exports require a
 nucleotide sequence. You can still fetch or import external UniProt/Ensembl
-evidence first, or import an Ensembl protein as a standalone sequence.
+evidence first. **Import displayed protein** (UniProt) and **Import Sequence**
+(Ensembl) add a protein sequence to the project and its lineage. They do not
+open the DNA Sequence Viewer. Standalone proteins have no dedicated sequence
+view yet; their records remain available for protein-specific operations.
 
 - Stored UniProt and Ensembl protein entries appear in the project graph and
   table even before DNA is loaded. Select the node and use **Review Protein
@@ -604,10 +607,10 @@ evidence first, or import an Ensembl protein as a standalone sequence.
     - `Open Ensembl Protein Expert`
     - `Render Ensembl Protein SVG...`
     - `Import Sequence`
-    - a recent-entry table whose `Select`, `Open Protein Expert`,
-      `Render SVG...`, and `Import Sequence` actions all reuse the same
-      transcript-first Protein Expert path and current `seq_id`/transcript
-      selection
+    - a recent-entry table with `Select`, `Open Protein Expert`,
+      `Render SVG...`, and `Import Sequence`. The comparison and export use
+      the current nucleotide `seq_id` and transcript selection. Import adds
+      the standalone protein record without opening a viewer.
     - the currently selected Ensembl entry now also shows an inline detail
       panel with transcript/gene/species context, feature-key summary, alias
       preview, and a one-click `Use entry transcript` affordance when the

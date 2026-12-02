@@ -17998,6 +17998,121 @@ fn protein_evidence_lineage_survives_without_dna_and_reopens_reference_review() 
 }
 
 #[test]
+fn protein_evidence_imports_keep_proteins_without_opening_dna_windows() {
+    // Hand-crafted three-residue provider entries, with no network or genomic reference.
+    let temp = tempdir().unwrap();
+    let swiss = temp.path().join("synthetic protein.txt");
+    fs::write(
+        &swiss,
+        "ID   SYN_PROTEIN Reviewed; 3 AA.\nAC   SYNPROT;\nSQ   SEQUENCE   3 AA;\n     MKP\n//\n",
+    )
+    .unwrap();
+    let mut app = GENtleApp::default();
+    app.uniprot_swiss_path = swiss.to_str().unwrap().into();
+    app.uniprot_entry_id = "synthetic_uniprot".into();
+    app.import_uniprot_swiss_prot_from_dialog();
+    app.import_uniprot_displayed_protein_from_dialog("synthetic_uniprot");
+    assert!(app.uniprot_status.contains("added to the project"));
+    assert!(app.uniprot_status.contains("No standalone protein viewer"));
+    assert!(app.new_windows.is_empty());
+
+    app.engine
+        .write()
+        .unwrap()
+        .upsert_ensembl_protein_entry(EnsemblProteinEntry {
+            entry_id: "synthetic_ensembl".into(),
+            protein_id: "ENSP00000000001".into(),
+            transcript_id: "ENST00000000001".into(),
+            sequence: "MWL".into(),
+            sequence_length: 3,
+            ..Default::default()
+        })
+        .unwrap();
+    app.ensembl_protein_entry_id = "synthetic_ensembl".into();
+    app.ensembl_protein_output_id = "toy_ensembl".into();
+    app.import_ensembl_protein_sequence_from_dialog();
+    assert!(app.uniprot_status.contains("added to the project"));
+    assert!(app.uniprot_status.contains("No standalone protein viewer"));
+    assert!(app.new_windows.is_empty());
+    assert!(app.windows.is_empty());
+
+    let engine = app.engine.read().unwrap();
+    let state = engine.state();
+    assert_eq!(state.sequences.len(), 2);
+    assert_eq!(state.sequences["toy_ensembl"].forward_bytes(), b"MWL");
+    assert!(
+        state
+            .sequences
+            .values()
+            .any(|seq| seq.forward_bytes() == b"MKP")
+    );
+    for (seq_id, seq) in &state.sequences {
+        assert!(seq.is_protein_sequence());
+        assert!(state.lineage.seq_to_node.contains_key(seq_id));
+    }
+}
+
+#[test]
+fn protein_sequences_do_not_open_dna_windows_from_project_or_ui_intents() {
+    // The amino-acid letters deliberately overlap IUPAC nucleotide symbols.
+    // Only the engine's declared molecule type may decide which viewer opens.
+    let mut state = ProjectState::default();
+    for (id, kind, letters) in [
+        ("toy_peptide", "peptide", "ACGT"),
+        ("toy_dna", "dsDNA", "ACGT"),
+        ("toy_rna", "rna", "ACGU"),
+    ] {
+        let mut sequence = DNAsequence::from_sequence(letters).unwrap();
+        sequence.set_molecule_type(kind);
+        state.sequences.insert(id.into(), sequence);
+    }
+    let mut app = GENtleApp {
+        engine: Arc::new(RwLock::new(GentleEngine::from_state(state))),
+        ..Default::default()
+    };
+    let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+    app.open_sequence_window("toy_peptide");
+    assert!(app.app_status.contains("No standalone protein viewer"));
+    for command in [
+        "ui open sequence-window toy_peptide",
+        "ui focus sequence-window toy_peptide",
+        "ui selection sequence-window toy_peptide --range 0..2",
+    ] {
+        let command = parse_shell_line(command).unwrap();
+        let status = app.try_apply_shell_ui_intent(&command).unwrap();
+        assert!(status.contains("No standalone protein viewer"), "{status}");
+    }
+    assert!(app.new_windows.is_empty());
+
+    // A specialist can bypass the generic opener, but not viewport admission.
+    app.new_windows.push(Window::new_dna_lazy(
+        "toy_peptide".into(),
+        app.engine.clone(),
+    ));
+    let ctx = egui::Context::default();
+    let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        app.open_pending_sequence_windows(ui.ctx());
+    });
+    output.drop_without_applying_deltas();
+    assert!(app.windows.is_empty() && app.new_windows.is_empty());
+    assert_eq!(
+        serde_json::to_value(app.engine.read().unwrap().state()).unwrap(),
+        before
+    );
+
+    app.open_sequence_window("toy_dna");
+    app.open_sequence_window("toy_rna");
+    assert_eq!(app.new_windows.len(), 2);
+    for id in ["toy_dna", "toy_rna"] {
+        assert!(
+            app.new_windows
+                .iter()
+                .any(|window| window.sequence_id().as_deref() == Some(id))
+        );
+    }
+}
+
+#[test]
 fn refresh_lineage_cache_includes_uniprot_projection_analysis_nodes() {
     let temp = tempdir().expect("tempdir");
     let swiss_path = temp.path().join("toy_uniprot.swiss");
