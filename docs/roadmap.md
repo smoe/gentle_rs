@@ -146,6 +146,21 @@ derivatives and parent-overview polish remain separate. Keep cryptic-splicing
 v2, persisted report selectors and richer provider GUI refinements deferred.
 See [contextual availability](contextual_action_availability_plan.md).
 
+### Viewer-First Review (Proposed)
+
+Inspiration: the [SnapGene Viewer description](https://www.snapgene.com/snapgene-viewer)
+and the captioned [SnapGene Academy demo](https://www.snapgene.com/series/snapgene-tour).
+Review existing workflows first; this is not a parity target or release gate.
+
+- Start with a read-only local file preview for supported `.dna`, GenBank and
+  EMBL records. Keep the map, bases and feature selection synchronized; add to
+  the project only on request. For sharing, preview the selected map and export
+  it with the annotated sequence using the [existing formats](sequence_format_parity.md).
+- Make assembly history visible from the product map. Link recorded fragment
+  spans back to the existing [Gibson lineage](gui/gibson-workspace.md); mark
+  missing provenance rather than guessing it. Keep simulated products and gels
+  distinct from measured verification.
+
 ## Phase E: Integration Polish And Deferred Policy Items
 
 Reduce distribution risk through reproducible native/container receipts,
@@ -185,6 +200,10 @@ Existing implementations retain their own verification ledgers.
   rollback, never inherited Assistant execution authority.
 - Opt-in Mistral conformance without implicit model calls.
 - Restriction cut-offset/usage audit, detail popovers and linear-SVG clipping.
+- Named, reusable enzyme display sets over the existing preferred-enzyme filter.
+- Review a delimited primer list against selected sequences, showing unmatched
+  and ambiguous hits before applying annotations. The existing external-pair
+  import is a [different contract](cli/primers.md).
 - Portable report/finding inspection and exhaustive operation-effect metadata.
 - Larger cohort/locus navigation without collapsing reads or hard-coded genes.
 - Explicit observed-junction `relative_to`; separate spliced-view conflicts.
@@ -229,8 +248,9 @@ Existing implementations retain their own verification ledgers.
 - Observed-structure/J1 affected-source verification; J2/J3 stay owner-gated:
   [junction plan](observed_junction_consequences_plan.md).
 - Synonymous restriction-site introduction with verification-digest proof.
-- Report-first feature-library annotation; termination catalogs/calibration,
-  circular-complete scans and dedicated GUI remain separate:
+- Report-first feature-library annotation: preview matches to versioned common
+  or reusable local features; apply reviewed matches explicitly, not on paste.
+- Termination catalogs/calibration, circular-complete scans and dedicated GUI:
   [termination plan](transcription_termination_annotation_plan.md).
 - Glossary/help inversion from typed descriptors:
   [remaining discovery work](introspection.md#12-deferred-follow-up).
