@@ -7469,9 +7469,13 @@ Adapter-equivalence guarantee for UI-intent tools:
     unknown, never inferred from `estimated_time_hours`. A policy guardrail
     pass does not bound real elapsed time or the displayed scenario ranges.
     The shared CLI/GUI display places the elapsed/active/unattended estimates
-    beside the rank, explicitly says that the family proxy controls ranking
+    beside the candidate, explicitly says that the family proxy controls ranking
     and the time limit, and labels missing step models `not modeled`. It does
     not display the family proxy as a modeled elapsed duration in that case.
+    Partial or inconsistent step-model metadata is labelled unknown, with valid
+    recorded ranges retained rather than relabelling a family scalar. A missing
+    failure reason is unknown, not an empty diagnosis. The GUI difference matrix
+    displays the existing `comparable` flag (or `Not specified` if absent).
   - `hands_on_hours`, `unattended_hours`, `elapsed_hours` are optional
     `TimeRange { min, typical, max }`, with finite nonnegative ordered values.
     Minimum, typical and maximum are separate scenarios, not confidence

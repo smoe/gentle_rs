@@ -1,7 +1,8 @@
 """Offline semantic checks for the existing synthetic rack documentation figures.
 
 Default tests run no Rust, renderer, network or native GUI. The opt-in Gibson
-replay uses GENTLE_CONTRACT_CLI without building Rust. Existing provenance and
+replay uses GENTLE_CONTRACT_CLI without building Rust; native CI jobs supply it.
+Missing explicitly configured executables fail rather than skip. Existing provenance and
 regeneration commands live in docs/figures/README.md. Temporary hero outputs
 exercise the Python presentation transform, not current Rust-export freshness.
 """
@@ -19,6 +20,43 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 FIGURES = ROOT / "docs/figures"
+# Historical publication bytes, verified against Git blobs at d58e1746.
+GIBSON_ARCHIVE_SHA256 = {
+    "gibson_single_insert_lineage.svg": "02fc3a82e6d24313ef91929581f359147e926010c5adcbc51543ce316f087461",
+    "gibson_single_insert_lineage.png": "f3011dde0609348a9e98e2e5d0fd6af491751e92b4739d589869968204ba5e68",
+}
+
+
+def verify_gibson_archives(directory):
+    for name, expected in GIBSON_ARCHIVE_SHA256.items():
+        if hashlib.sha256((directory / name).read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Historical Gibson asset changed: {name}")
+
+
+def fixture_reverse_complement(sequence):
+    if set(sequence) - set("ACGT"):
+        raise ValueError("Gibson replay fixture requires unambiguous A/C/G/T")
+    return sequence.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+
+
+class GibsonArchiveTests(unittest.TestCase):
+    def test_pinned_publication_hashes_reject_preexisting_drift(self):
+        verify_gibson_archives(FIGURES)
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for name in GIBSON_ARCHIVE_SHA256:
+                (directory / name).write_bytes((FIGURES / name).read_bytes())
+            for name in GIBSON_ARCHIVE_SHA256:
+                original = (directory / name).read_bytes()
+                (directory / name).write_bytes(original + b"drift")
+                with self.assertRaisesRegex(ValueError, name):
+                    verify_gibson_archives(directory)
+                (directory / name).write_bytes(original)
+
+    def test_replay_reverse_complement_refuses_ambiguous_fixture_bases(self):
+        self.assertEqual(fixture_reverse_complement("ACGTAC"), "GTACGT")
+        with self.assertRaisesRegex(ValueError, "unambiguous"):
+            fixture_reverse_complement("ACNT")
 
 
 class RackFigureReviewTests(unittest.TestCase):
@@ -65,8 +103,7 @@ class RackFigureReviewTests(unittest.TestCase):
 class GibsonReplayTests(unittest.TestCase):
     def test_two_fresh_replays_preserve_scientific_lineage_and_lanes_not_image_bytes(self):
         cli = str(Path(os.environ["GENTLE_CONTRACT_CLI"]).resolve())
-        archives = {name: hashlib.sha256((FIGURES / name).read_bytes()).hexdigest()
-                    for name in ("gibson_single_insert_lineage.svg", "gibson_single_insert_lineage.png")}
+        verify_gibson_archives(FIGURES)
         destination = "gibson_destination_pgex"
         insert = "gibson_insert_demo"
         product = "gibson_destination_pgex_with_gibson_insert_demo"
@@ -95,11 +132,13 @@ class GibsonReplayTests(unittest.TestCase):
                     return bytes(data["sequences"][seq_id]["seq"]["seq"]).decode("ascii").upper()
 
                 vector, fragment = bases(before, destination), bases(before, insert)
+                fixture_reverse_complement(vector)
+                fixture_reverse_complement(fragment)
                 for seq_id in (destination, insert):
                     self.assertEqual(after["sequences"][seq_id]["seq"], before["sequences"][seq_id]["seq"])
                 self.assertEqual(bases(after, product), vector[:941] + fragment + vector[941:])
                 self.assertEqual(after["sequences"][product]["seq"]["topology"], "Circular")
-                reverse = lambda sequence: sequence.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+                reverse = fixture_reverse_complement
                 self.assertTrue(bases(after, left).startswith(vector[911:941]))
                 self.assertTrue(fragment.startswith(bases(after, left)[30:]))
                 self.assertTrue(bases(after, right).startswith(reverse(vector[941:971])))
@@ -128,8 +167,7 @@ class GibsonReplayTests(unittest.TestCase):
                                   "edges": edges, "lanes": lanes})
                 print(f"Gibson replay {replay + 1}: two inputs, two primers, product {len(bases(after, product))} bp, three lanes")
         self.assertEqual(snapshots[0], snapshots[1])
-        for name, digest in archives.items():
-            self.assertEqual(hashlib.sha256((FIGURES / name).read_bytes()).hexdigest(), digest)
+        verify_gibson_archives(FIGURES)
 
 
 if __name__ == "__main__":

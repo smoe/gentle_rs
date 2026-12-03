@@ -344,7 +344,16 @@ fn policy_time_hours(estimate: &PlanningEstimate) -> Option<f64> {
 
 /// Thin adapters display these shared labels without deriving another estimate.
 pub(crate) fn estimate_display_lines(estimate: &PlanningEstimate) -> Vec<String> {
-    let mut lines = if estimate.step_model == PlanningStepModel::Present {
+    let modeled_elapsed = estimate.elapsed_hours.filter(|range| valid_range(*range));
+    let consistent_model = estimate.step_model == PlanningStepModel::Present
+        && estimate.estimated_time_hours_basis == PlanningTimeBasis::StepModelCriticalPath
+        && modeled_elapsed.is_some_and(|range| range.typical == estimate.estimated_time_hours);
+    let no_model = estimate.step_model == PlanningStepModel::Absent
+        && estimate.estimated_time_hours_basis == PlanningTimeBasis::LegacyFamilyScalar
+        && estimate.elapsed_hours.is_none()
+        && estimate.hands_on_hours.is_none()
+        && estimate.unattended_hours.is_none();
+    let mut lines = if consistent_model {
         vec![
             format!(
                 "Elapsed: {:.2} h (synthetic step-model critical path); range {}",
@@ -357,10 +366,26 @@ pub(crate) fn estimate_display_lines(estimate: &PlanningEstimate) -> Vec<String>
                 range_text(estimate.unattended_hours)
             ),
         ]
-    } else {
+    } else if no_model {
         vec![
             "Elapsed: not modeled (no step model recorded)".into(),
             "Hands-on: not modeled | Unattended work total: not modeled".into(),
+        ]
+    } else {
+        vec![
+            format!(
+                "Elapsed: unknown (incomplete or inconsistent step-model metadata); recorded range {}",
+                range_text(modeled_elapsed)
+            ),
+            format!(
+                "Recorded hands-on: {} | Recorded unattended work total (may overlap): {}",
+                range_text(estimate.hands_on_hours.filter(|range| valid_range(*range))),
+                range_text(
+                    estimate
+                        .unattended_hours
+                        .filter(|range| valid_range(*range))
+                )
+            ),
         ]
     };
     lines.push(match policy_time_hours(estimate) {
@@ -370,7 +395,11 @@ pub(crate) fn estimate_display_lines(estimate: &PlanningEstimate) -> Vec<String>
     if !estimate.passes_guardrails {
         lines.push(format!(
             "Planning limits not satisfied: {}",
-            estimate.guardrail_failures.join("; ")
+            if estimate.guardrail_failures.is_empty() {
+                "unknown (not recorded)".into()
+            } else {
+                estimate.guardrail_failures.join("; ")
+            }
         ));
     }
     if estimate.schema != crate::engine::PLANNING_ESTIMATE_SCHEMA {

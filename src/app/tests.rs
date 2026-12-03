@@ -4167,18 +4167,22 @@ fn collect_rendered_text_from_shape(shape: &egui::epaint::Shape, out: &mut Vec<S
 
 fn render_routine_assistant_contents_texts(app: &mut GENtleApp) -> Vec<String> {
     let ctx = egui::Context::default();
-    ctx.begin_pass(egui::RawInput::default());
-    crate::egui_compat::show_central_panel_for_test_context(
-        &ctx,
-        egui::CentralPanel::default(),
-        |ui| {
-            app.render_routine_assistant_contents(ui);
-        },
-    );
-    let full_output = crate::egui_compat::end_test_pass(&ctx);
     let mut texts = Vec::new();
-    for clipped in full_output.shapes {
-        collect_rendered_text_from_shape(&clipped.shape, &mut texts);
+    // Grids measure columns during the first pass before painting their rows.
+    for _ in 0..2 {
+        ctx.begin_pass(egui::RawInput::default());
+        crate::egui_compat::show_central_panel_for_test_context(
+            &ctx,
+            egui::CentralPanel::default(),
+            |ui| {
+                app.render_routine_assistant_contents(ui);
+            },
+        );
+        let full_output = crate::egui_compat::end_test_pass(&ctx);
+        texts.clear();
+        for clipped in full_output.shapes {
+            collect_rendered_text_from_shape(&clipped.shape, &mut texts);
+        }
     }
     texts
 }
@@ -4756,8 +4760,8 @@ fn routine_assistant_compare_stage_renders_sequence_aware_planning_summary() {
         "rendered texts: {texts:?}"
     );
     for label in [
-        "Elapsed: 4.50 h (legacy family scalar",
-        "Hands-on: unknown",
+        "Elapsed: not modeled",
+        "Hands-on: not modeled",
         "Cost components: unknown (legacy estimate)",
     ] {
         assert!(
@@ -4796,6 +4800,77 @@ fn routine_assistant_compare_stage_displays_shared_wetlab_estimate_without_recal
             texts.iter().any(|text| text.contains(&line)),
             "Missing {line}; rendered: {texts:?}"
         );
+    }
+}
+
+#[test]
+fn routine_assistant_goal_stage_and_protocol_overview_preserve_limits_and_costs() {
+    // Synthetic planning defaults and a failed limit; headless, not native GUI acceptance.
+    for stage in [
+        RoutineAssistantStage::GoalAndCandidates,
+        RoutineAssistantStage::Compare,
+    ] {
+        let mut app = GENtleApp::default();
+        app.engine
+            .write()
+            .unwrap()
+            .set_planning_objective(Some(crate::engine::PlanningObjective {
+                max_time_hours: Some(5.0),
+                ..Default::default()
+            }))
+            .unwrap();
+        let report = crate::engine_shell::execute_shell_command(
+            &mut app.engine.write().unwrap(),
+            &crate::engine_shell::parse_shell_line(
+                "routines explain restriction.digest_ligate_extract_sticky",
+            )
+            .unwrap(),
+        )
+        .unwrap()
+        .output;
+        let estimate: PlanningEstimate =
+            serde_json::from_value(report["planning"]["estimate"].clone()).unwrap();
+        assert!(!estimate.passes_guardrails);
+        app.routine_assistant_stage = stage;
+        app.routine_assistant_protocol_view = stage == RoutineAssistantStage::Compare;
+        app.routine_assistant_selected_routine_id =
+            "restriction.digest_ligate_extract_sticky".into();
+        app.routine_assistant_candidates = vec![CloningRoutineCatalogRow {
+            routine_id: "restriction.digest_ligate_extract_sticky".into(),
+            title: "Synthetic limits example".into(),
+            planning_estimate: Some(estimate.clone()),
+            ..Default::default()
+        }];
+        app.routine_assistant_explain_output = Some(report);
+        let texts = render_routine_assistant_contents_texts(&mut app);
+        for line in crate::engine_shell::planning_estimate_display_lines(&estimate) {
+            assert!(
+                texts.iter().any(|text| text.contains(&line)),
+                "Missing {line}; {texts:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn routine_assistant_compare_matrix_exposes_recorded_comparability() {
+    let mut app = GENtleApp::default();
+    app.routine_assistant_stage = RoutineAssistantStage::Compare;
+    app.routine_assistant_candidates = vec![CloningRoutineCatalogRow {
+        routine_id: "synthetic.primary".into(),
+        ..Default::default()
+    }];
+    app.routine_assistant_selected_routine_id = "synthetic.primary".into();
+    app.routine_assistant_compare_output = Some(serde_json::json!({"comparison": {
+        "difference_matrix": [
+            {"axis":"estimated_time_hours","left":"3.20","right":"5.00","comparable":false},
+            {"axis":"elapsed_hours","left":"unknown","right":"unknown","comparable":true},
+            {"axis":"legacy","left":"unknown","right":"unknown"}
+        ]
+    }}));
+    let texts = render_routine_assistant_contents_texts(&mut app);
+    for label in ["Not comparable", "Comparable", "Not specified"] {
+        assert!(texts.iter().any(|text| text == label), "{texts:?}");
     }
 }
 

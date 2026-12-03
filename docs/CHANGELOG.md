@@ -1,5 +1,32 @@
 # GENtle Changelog
 
+## 2026-12-03 - Close Manuscript Review Gaps Without Changing Scientific Policy
+
+- Treat incomplete/conflicting planning metadata as unknown rather than a
+  synthetic duration. Keep failed-limit reasons and cost rows together in
+  Protocol Overview; show recorded comparability in the difference matrix.
+  Add wire-payload and headless GUI regressions without changing scores,
+  guardrails, bench models or public report formats.
+- Clarify that the mixed SIRV BAM cannot supply independent per-read truth.
+  Require recorded mixture/lot provenance, predeclared junction flanks and all
+  69 short-control competitors; include the attributed candidate exon excerpt.
+  Separate an annotation-only next step from experimental data/truth approval.
+- Pin historical Gibson image hashes with mutation and LF/CRLF negative
+  controls. Wire actual Gibson and observed-transcript CLI/MCP process tests
+  into both existing native CI jobs, and pin public report/count key sets in
+  the serializer regression. Clarify the archival tutorial metadata and
+  regenerate only its catalog projection. No archived image is regenerated.
+- Verification on macOS arm64, `683fb353` plus this follow-up, with
+  `rustc 1.101.0-beta.4`: 22 planning, 12 headless Routine Assistant and 17
+  observed-transcript default-feature library tests pass. The 35 focused Python
+  checks pass without skips using freshly built, same-source CLI/MCP binaries;
+  all 104 checkout tests also pass. Locked/offline default-feature Cargo check
+  passes. The three tutorial checks pass with the existing `04660d43` generator
+  (unchanged generator code), retaining two old-review warnings. The lockfile
+  and archived image hashes are unchanged. The linker still warns about large
+  `__eh_frame`; no full-suite, native-GUI, Windows or hosted-CI pass is claimed.
+  The task-owned temporary target was removed; the owner's target is untouched.
+
 ## 2026-12-02 - Test Semantic Gibson Replay And Actual Result Serialization
 
 - Replay the existing Gibson plan twice in independent temporary projects:
@@ -27,7 +54,7 @@
 ## 2026-12-02 - Specify Independent Isoform Validation Without Claiming Accuracy
 
 - Identify a version-pinned SIRV experimental dataset and inspect only its
-  80-kB reference archive. Document annotation hashes, complete competitor
+  80-kB reference archive. Document annotation hashes, complete short-control competitor
   models, license attribution and the unapproved 201.6-MB read acquisition.
 - Separate mixture-level composition from independently labelled read truth,
   distinguishing/shared-only views, unavailable evidence and all denominators.

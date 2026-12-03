@@ -381,6 +381,15 @@ jobs:
       - name: Workflow example runtime tests
         run: cargo test -q workflow_examples -- --test-threads=1
 
+      - name: Build manuscript replay binaries
+        run: cargo build --locked --bin gentle_cli --bin gentle_mcp
+
+      - name: Gibson and observed-transcript process contracts
+        env:
+          GENTLE_CONTRACT_CLI: ${{ github.workspace }}/target/debug/gentle_cli
+          GENTLE_CONTRACT_MCP: ${{ github.workspace }}/target/debug/gentle_mcp
+        run: python3 -m unittest scripts.test_early_feature_review scripts.test_observed_transcript_contract -v
+
       - name: Full test suite
         run: cargo test -q --locked --workspace
 
@@ -527,6 +536,12 @@ jobs:
 
       - name: Build Windows binaries
         run: cargo build --features script-interfaces --bins
+
+      - name: Gibson and observed-transcript process contracts
+        env:
+          GENTLE_CONTRACT_CLI: ${{ github.workspace }}/target/debug/gentle_cli.exe
+          GENTLE_CONTRACT_MCP: ${{ github.workspace }}/target/debug/gentle_mcp.exe
+        run: python -m unittest scripts.test_early_feature_review scripts.test_observed_transcript_contract -v
 
       - name: CLI and MCP process-boundary regressions
         run: cargo test -q --locked --test adapter_error_contract --test reporter_construct_handoff_cli

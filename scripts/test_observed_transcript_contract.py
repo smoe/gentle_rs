@@ -1,4 +1,8 @@
-"""Fast source/doc guards and an explicit opt-in synthetic CLI/MCP process smoke."""
+"""Source-presence guards (not runtime proof) plus a synthetic CLI/MCP process smoke.
+
+Native CI supplies both same-source binaries; standalone runs opt in via env.
+Only the process smoke executes GENtle; token/route checks do not prove behavior.
+"""
 
 import hashlib
 import json

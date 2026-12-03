@@ -922,6 +922,64 @@ fn planning_wetlab_unmodeled_ranges_remain_unknown_and_legacy_scalar_unchanged()
 }
 
 #[test]
+fn planning_wetlab_display_does_not_infer_missing_or_conflicting_model_metadata() {
+    // Hand-crafted wire payloads exercise independently defaulted legacy fields.
+    let estimate =
+        planning_wetlab_test_estimate(&planning_wetlab_test_routine("synthetic.legacy_routine"));
+    let base = serde_json::to_value(estimate).unwrap();
+    let range = json!({"min":2.0,"typical":3.0,"max":4.0});
+    for (model, basis, elapsed) in [
+        ("present", None, None),
+        ("present", Some("step_model_critical_path"), None),
+        ("absent", None, Some(range.clone())),
+        (
+            "present",
+            Some("step_model_critical_path"),
+            Some(range.clone()),
+        ),
+        (
+            "present",
+            Some("step_model_critical_path"),
+            Some(json!({"min":4.0,"typical":3.0,"max":2.0})),
+        ),
+    ] {
+        let mut payload = base.clone();
+        payload["step_model"] = json!(model);
+        payload["estimated_time_hours"] = json!(6.0);
+        payload
+            .as_object_mut()
+            .unwrap()
+            .remove("estimated_time_hours_basis");
+        payload.as_object_mut().unwrap().remove("elapsed_hours");
+        if let Some(basis) = basis {
+            payload["estimated_time_hours_basis"] = json!(basis);
+        }
+        if let Some(elapsed) = elapsed.clone() {
+            payload["elapsed_hours"] = elapsed;
+        }
+        let restored: PlanningEstimate = serde_json::from_value(payload).unwrap();
+        let lines = planning_estimate_display_lines(&restored).join("\n");
+        assert!(lines.contains("Elapsed: unknown"), "{lines}");
+        assert!(!lines.contains("6.00 h (synthetic step-model critical path)"));
+        if elapsed.as_ref() == Some(&range) {
+            assert!(lines.contains("recorded range 3.00 h (min 2.00, max 4.00)"));
+        }
+    }
+    let mut payload = base;
+    payload["passes_guardrails"] = json!(false);
+    payload
+        .as_object_mut()
+        .unwrap()
+        .remove("guardrail_failures");
+    let restored: PlanningEstimate = serde_json::from_value(payload).unwrap();
+    assert!(
+        planning_estimate_display_lines(&restored)
+            .iter()
+            .any(|line| line == "Planning limits not satisfied: unknown (not recorded)")
+    );
+}
+
+#[test]
 fn planning_wetlab_all_bundled_routines_reconcile_and_only_one_has_a_model() {
     let catalog: CloningRoutineCatalog =
         serde_json::from_str(include_str!("../../assets/cloning_routines.json")).unwrap();

@@ -257,9 +257,9 @@
         {
           "kind": "generated",
           "path": "docs/figures/gibson_single_insert_lineage.svg",
-          "caption": "Retained single-insert cloning lineage export: two inputs, one Gibson operation and three products. This example does not show the downstream arrangement node; inspect that separately in the current project's Graph view.",
+          "caption": "Archived generated single-insert lineage export with pinned historical bytes: two inputs, one Gibson operation and three products. A current export also shows an arrangement node; compare semantics, not image bytes.",
           "illustrates_step": 6,
-          "regen_command": "Replay gibson_specialist_testing_baseline.json, apply docs/figures/gibson_single_insert_readme.plan.json and run render-lineage-svg in a fresh state, as documented in docs/figures/README.md."
+          "regen_command": "Replay gibson_specialist_testing_baseline.json and docs/figures/gibson_single_insert_readme.plan.json in a fresh temporary state, then render-lineage-svg to a new comparison file only. Do not overwrite this archived asset or expect byte-identical output; see docs/figures/README.md."
         }
       ]
     },

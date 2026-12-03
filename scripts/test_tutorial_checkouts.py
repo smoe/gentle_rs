@@ -836,6 +836,33 @@ class TutorialCheckoutTests(unittest.TestCase):
         self.assertNotEqual(hashlib.sha256((broken / relative / name).read_bytes()).hexdigest(),
                             expected)
 
+    def test_historical_gibson_assets_survive_lf_crlf_and_detect_missing_policy(self):
+        from scripts.test_early_feature_review import GIBSON_ARCHIVE_SHA256, verify_gibson_archives
+
+        relative = Path("docs/figures")
+        destination = self.root / relative
+        destination.mkdir(parents=True)
+        for name in GIBSON_ARCHIVE_SHA256:
+            (destination / name).write_bytes((checker.ROOT / relative / name).read_bytes())
+        attributes = (checker.ROOT / ".gitattributes").read_bytes()
+        (self.root / ".gitattributes").write_bytes(attributes)
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "historical Gibson image bytes")
+        for mode in checker.MODES:
+            target = Path(self.tmp.name) / f"gibson-images-{mode[0]}"
+            checker.prepare_checkout(self.root, target, mode)
+            verify_gibson_archives(target / relative)
+        unprotected = b"\n".join(line for line in attributes.split(b"\n")
+                                   if not line.startswith(b"docs/figures/gibson_single_insert_lineage."))
+        broken = Path(self.tmp.name) / "gibson-images-unprotected"
+        prepare_unprotected_checkout(self.root, broken, unprotected)
+        self.assertIn(b"\r\n", (broken / relative / "gibson_single_insert_lineage.svg").read_bytes())
+        with self.assertRaisesRegex(ValueError, "lineage.svg"):
+            verify_gibson_archives(broken / relative)
+        self.assertEqual((broken / relative / "gibson_single_insert_lineage.png").read_bytes(),
+                         (destination / "gibson_single_insert_lineage.png").read_bytes())
+
     def test_rnapkin_lock_receipt_bytes_survive_both_checkout_modes(self):
         relative = Path("docker/rnapkin/Cargo.lock")
         payload = (checker.ROOT / relative).read_bytes()

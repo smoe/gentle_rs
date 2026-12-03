@@ -69,8 +69,8 @@ remains source-bound, not a current-source pass.
 6. Review authentic-reference primer-PAIR studies and specificity imports,
    retaining ambiguity, source bindings and separate order readiness.
    [Specialist scope](primer_design_specialist_plan.md).
-7. Approve bounded SIRV data acquisition and independently labelled read truth
-   before claiming isoform accuracy; mixture membership alone is insufficient.
+7. Audit SIRV annotation-only resolvability first; approve bounded read acquisition
+   and independent read truth separately before claiming isoform accuracy.
    [Prospective validation](observed_transcript_structures.md#independent-isoform-validation-design).
 
 ## .13 Priorities

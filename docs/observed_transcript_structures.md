@@ -275,12 +275,22 @@ declared short-control universe, not the entire experimental transcriptome.
 normal, deliberately altered and lot-specific annotations. Freeze the actual
 mixture/lot certificate and matching reference before analysis; a modern
 annotation package must not silently replace the deposit's older reference.
+Record the actual library ID, product/set, mixture identity, lot/batch,
+certificate version/hash and their evidence source. Missing fields are
+`unavailable`; do not infer them from the BAM filename. Lexogen describes
+Set4 as E0 plus ERCCs and long SIRVs; E0/E1/E2 alternatives belong to Set1,
+not three interchangeable Set4 variants. Without a matching certificate,
+input-ratio comparisons remain unavailable.
 Credit the deposit authors and retain its declared license and vendor notices.
 Experimental SIRV controls test technical discrimination of designed RNAs;
 they do not establish accuracy on native human alternative splicing.
 
 The BAM/index, library/lot metadata and a suitable truth-labelled read subset
-are not present locally. Obtain owner approval before the 201.6-MB download,
+are not present locally. The deposited mixed-library BAM supplies at most
+mixture-level truth: downloading it cannot supply independent per-read origin
+labels. The read-truth arm needs additional independently labelled material;
+its acceptance threshold cannot be met by approving this download alone.
+Obtain owner approval before the 201.6-MB download,
 SAM expansion or extraction, naming an external cache path and disk budget;
 do not place raw reads in Git. The reference download does not authorize that
 larger acquisition. Keep the candidate annotation's completeness/lot match and
@@ -311,6 +321,22 @@ the read-truth gap explicit even though the deposit declares a reuse license.
   They are software/resolvability controls, not additional independent samples
   or a new biological validation dataset.
 
+For reproducible annotation reconnaissance, the pinned expressed GTF above
+contains these exons on `SIRV1` (1-based inclusive, not GENtle storage):
+
+| Model | First four exons | Fifth exon | Last exon |
+| --- | --- | --- | --- |
+| SIRV101 | 1001-1484; 6338-6473; 6561-6813; 7553-7814 | 10283-10366 | 10445-10786 |
+| SIRV103 | 1001-1484; 6338-6473; 6561-6813; 7553-7814 | 10283-10366 | 10648-10791 |
+
+This small attributed excerpt from the Prjibelski/IsoQuant deposit (CC BY 4.0,
+reference archive and GTF hashes above; Lexogen control identifiers) explains
+the proposed pair, not uniqueness against the other 67 models. A pilot balanced
+between these two known source isoforms must still use all 69 short-control
+models as annotation competitors, including locus filtering where applicable.
+An annotation-only resolvability audit and explicitly synthetic software
+controls can proceed before read acquisition; they cannot close read accuracy.
+
 ### Existing Analysis Path And Required Receipt
 
 Use the shared `rna-reads transcript-annotation-prepare` and
@@ -340,6 +366,15 @@ Choose a bounded subset by original record identity **before** seeing GENtle's
 calls. Evaluate the union of compatible models across every retained eligible
 hypothesis; missing annotation or an unresolved alternative withholds uniqueness.
 Freeze the precise relation-to-compatibility interpretation before unblinding.
+Also freeze `required_flank_bases`, the distinguishing intervals/junctions and
+the annotation competitor set. In the junction-based pilot, the distinguishing
+stratum requires the discriminating junction to be spanned with that many
+qualified aligned bases on **each** side. Keep uncertain geometry, missing
+coverage and unresolved alternative placements in a separate unevaluable
+stratum, not automatically in shared-only. Shared-only means the observed,
+qualified region is shared by the retained competitors. Unique exon or terminal
+sequence could define a different discrimination study, but not a post-hoc
+change to this junction pilot. Record strata before revealing GENtle's calls.
 
 ### Counts And Prospective Acceptance
 
@@ -365,7 +400,9 @@ the accuracy arm; insufficient distinguishing coverage is inconclusive, not
 failure of the biological model. Repeating the same inputs must preserve the
 semantic result, independently of rendering bytes.
 
-The next action is therefore acquisition/truth approval, not a claim that the
-existing examples have validated isoform accuracy. No large read download,
+The next work can begin with annotation-only resolvability. Experimental
+accuracy still requires acquisition/truth approval and independently labelled
+material, not a claim that existing examples validated isoform accuracy.
+No large read download,
 reference import, biological threshold change or benchmark execution occurred
 in this documentation slice.

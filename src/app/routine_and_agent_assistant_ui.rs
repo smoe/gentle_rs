@@ -5492,6 +5492,7 @@ impl GENtleApp {
                                 ui.strong("axis");
                                 ui.strong("primary");
                                 ui.strong("alternative");
+                                ui.strong("comparison");
                                 ui.end_row();
                                 for row in rows {
                                     let axis = row
@@ -5509,6 +5510,16 @@ impl GENtleApp {
                                     ui.monospace(axis);
                                     ui.label(left);
                                     ui.label(right);
+                                    ui.label(
+                                        match row
+                                            .get("comparable")
+                                            .and_then(|value| value.as_bool())
+                                        {
+                                            Some(true) => "Comparable",
+                                            Some(false) => "Not comparable",
+                                            None => "Not specified",
+                                        },
+                                    );
                                     ui.end_row();
                                 }
                             });

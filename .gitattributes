@@ -19,6 +19,9 @@ docs/gui/*.md text eol=lf
 docs/cli.md text eol=lf
 docs/cli/*.md text eol=lf
 src/app/help_manual_sources.rs text eol=lf
+# Historical publication checksums bind these exact image bytes.
+docs/figures/gibson_single_insert_lineage.svg text eol=lf
+docs/figures/gibson_single_insert_lineage.png binary
 
 # Keep committed tutorial outputs visible in GitHub browsing, but exclude them
 # from source tarballs produced by `git archive`.

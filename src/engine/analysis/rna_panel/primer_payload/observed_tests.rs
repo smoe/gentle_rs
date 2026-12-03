@@ -168,20 +168,104 @@ fn observed_transcripts_public_op_result_json_contract() {
         result,
     ));
     for (present, expected, result) in cases {
+        let keys = |value: &serde_json::Value| -> std::collections::BTreeSet<String> {
+            value.as_object().unwrap().keys().cloned().collect()
+        };
+        let named = |names: &[&str]| -> std::collections::BTreeSet<String> {
+            names.iter().map(|name| (*name).to_owned()).collect()
+        };
         let value = serde_json::to_value(&result).unwrap();
         assert_eq!(
             value[present], expected,
-            "Nested public {present} payload changed"
+            "OpResult did not preserve the nested {present} payload"
         );
         let payload = if present.ends_with("inspection") {
+            assert_eq!(
+                keys(&value[present]),
+                named(&["report", "artifacts_verified", "table", "rows"])
+            );
             assert!(value[present]["rows"].is_array());
+            assert_eq!(value[present]["rows"].as_array().unwrap().len(), 1);
             assert_eq!(value[present]["artifacts_verified"], true);
+            assert_eq!(
+                value[present]["table"],
+                if present.starts_with("observed_sam") {
+                    "query_structures.tsv"
+                } else {
+                    "read_structures.tsv"
+                }
+            );
             &value[present]["report"]
         } else {
             &value[present]
         };
         assert_eq!(payload["status"], "completed");
         assert!(payload["counts"].is_object());
+        // Literal public keys, independent of serializing the same Rust object.
+        let common = [
+            "schema",
+            "content_sha256",
+            "request_sha256",
+            "request",
+            "status",
+            "control_error",
+            "counts",
+            "artifacts",
+            "nonclaims",
+        ];
+        let (extra, count_keys): (&[&str], &[&str]) = if present.starts_with("observed_sam") {
+            (
+                &[
+                    "policy_sha256",
+                    "semantic_context_sha256",
+                    "resolved_output_dir",
+                    "source_eof_verified",
+                    "coordinate_authority",
+                    "reference_verification",
+                    "identity_scope",
+                    "gene_resolutions",
+                ],
+                &[
+                    "query_units",
+                    "assessed_units",
+                    "unavailable_units",
+                    "observations",
+                    "optimal_observations",
+                    "chain_families",
+                    "junctions",
+                ],
+            )
+        } else {
+            (
+                &[
+                    "source_status",
+                    "source_trace_status",
+                    "source_query_status",
+                    "cohort",
+                    "source_batches_completed",
+                    "source_batches_not_completed",
+                    "source_inputs_missing",
+                    "source_query_units_missing",
+                    "source_excluded_anchor_count",
+                ],
+                &[
+                    "records",
+                    "observations",
+                    "chain_families",
+                    "unavailable_views",
+                ],
+            )
+        };
+        let mut expected_keys = named(&common);
+        expected_keys.extend(named(extra));
+        assert_eq!(keys(payload), expected_keys);
+        assert_eq!(keys(&payload["counts"]), named(count_keys));
+        for field in count_keys {
+            assert!(
+                payload["counts"][*field].as_u64().is_some(),
+                "{present}: {field}"
+            );
+        }
         assert!(
             payload["request_sha256"]
                 .as_str()

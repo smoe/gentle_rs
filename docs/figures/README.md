@@ -436,6 +436,16 @@ the archived picture. Reproducibility here means the same two input sequences,
 Gibson operation, two primers, product and lane membership, not identical pixels
 or SVG bytes across renderer versions.
 
+The pinned SHA-256 values (verified against Git `d58e1746`) are:
+
+```text
+02fc3a82e6d24313ef91929581f359147e926010c5adcbc51543ce316f087461  gibson_single_insert_lineage.svg
+f3011dde0609348a9e98e2e5d0fd6af491751e92b4739d589869968204ba5e68  gibson_single_insert_lineage.png
+```
+
+`GibsonArchiveTests` rejects pre-existing drift, not just mutation during a run.
+Scoped Git attributes and LF/CRLF checkout tests protect these historical bytes.
+
 Replay from the repository root into a fresh temporary state and export new
 comparison files, **not over the archived assets**:
 
@@ -471,6 +481,11 @@ Record that binary's `--version` source revision. The test compares sequences,
 lineage edges and sample-lane identities, verifies both new SVGs parse, and
 checks that the archived SVG/PNG remain unchanged; it does not compare the two
 renderings byte-for-byte or establish experimental assembly success.
+The macOS and Windows CI jobs build the CLI/MCP binaries and run this replay
+alongside the synthetic observed-transcript CLI/MCP process check. The fast
+Python-only job checks source/assets but intentionally skips process checks
+unless their executable environment variables are supplied; a configured
+missing binary fails. Local runs must record their own source revision.
 
 `gibson_single_insert_rack_isometric.svg` is the physical-rack companion
 figure for the same single-insert Gibson tutorial baseline. It is exported

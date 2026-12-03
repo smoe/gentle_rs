@@ -1070,6 +1070,26 @@ cargo() {
                     "\n      - ", 1)[0]
                 self.assertEqual(body.strip(), f"run: {command}")
 
+    def test_native_jobs_run_manuscript_process_contracts_with_built_binaries(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        text = (root / ".github/workflows/ci.yml").read_text()
+        for platform, suffix, build in (
+            ("macos", "", "cargo build --locked --bin gentle_cli --bin gentle_mcp"),
+            ("windows", ".exe", "cargo build --features script-interfaces --bins"),
+        ):
+            with self.subTest(platform=platform):
+                following = text.split(f"\n  {platform}:\n", 1)[1]
+                job = re.split(r"\n  [a-z][a-z0-9-]*:\n", following, maxsplit=1)[0]
+                step = "      - name: Gibson and observed-transcript process contracts\n"
+                body = job.split(step, 1)[1].split("\n      - ", 1)[0]
+                for variable, binary in (("CLI", "gentle_cli"), ("MCP", "gentle_mcp")):
+                    self.assertIn(f"GENTLE_CONTRACT_{variable}: ${{{{ github.workspace }}}}/target/debug/{binary}{suffix}", body)
+                self.assertIn("-m unittest scripts.test_early_feature_review scripts.test_observed_transcript_contract -v", body)
+                self.assertNotIn("continue-on-error:", body)
+                self.assertNotIn("if:", body)
+                self.assertLess(job.index(build), job.index(step))
+                self.assertLess(job.index(step), job.index("- name: Full test suite"))
+
     def test_windows_checks_adapter_processes_before_long_test_suites(self) -> None:
         root = Path(__file__).resolve().parents[1]
         text = (root / ".github/workflows/ci.yml").read_text()

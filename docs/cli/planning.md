@@ -50,6 +50,11 @@ Planning meta-layer commands (`gentle_cli planning ...` or `gentle_cli shell 'pl
     candidate. Old reports without recorded policy metadata stay unknown.
     Bench-model coverage/duration cannot change scores, family
     winners or guardrails. Neither the proxy nor a pass is validated lab time.
+    Consultation orders by composite score; unlike `routines list`, it does not
+    put guardrail-passing candidates first. A failed candidate can lead the
+    consultation, with its failed-limit warning still visible. Incomplete or
+    conflicting step-model metadata displays as unknown with recorded ranges,
+    never as an inferred critical-path duration.
   - Cost is split into stock-drawn material value, one-unit missing-material
     purchasing proxy, machine-run cost and routine-base cost. The four sum to
     the retained total, with unknown/unpriced classes explicitly listed.

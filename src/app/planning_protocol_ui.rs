@@ -75,10 +75,7 @@ pub(super) fn show(ui: &mut egui::Ui, expected_routine: &str, output: Option<&se
             if let Ok(estimate) = serde_json::from_value::<crate::engine::PlanningEstimate>(
                 output["planning"]["estimate"].clone(),
             ) {
-                for line in crate::engine_shell::planning_estimate_display_lines(&estimate)
-                    .into_iter()
-                    .take(4)
-                {
+                for line in crate::engine_shell::planning_estimate_display_lines(&estimate) {
                     ui.small(line);
                 }
             }
