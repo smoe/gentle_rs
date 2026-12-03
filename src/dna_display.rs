@@ -372,6 +372,7 @@ pub struct DnaDisplay {
     show_open_reading_frames: bool,
     suppress_open_reading_frames_for_genome_anchor: bool,
     show_features: bool,
+    show_kozak_context: bool,
     show_cds_features: bool,
     suppress_cds_features_for_gene_annotations: bool,
     show_gene_features: bool,
@@ -572,6 +573,14 @@ impl DnaDisplay {
 
     pub fn show_features(&self) -> bool {
         self.show_features
+    }
+
+    pub(crate) fn show_kozak_context(&self) -> bool {
+        self.show_kozak_context
+    }
+
+    pub(crate) fn set_show_kozak_context(&mut self, value: bool) {
+        self.show_kozak_context = value;
     }
 
     pub fn show_cds_features(&self) -> bool {
@@ -1234,6 +1243,7 @@ impl Default for DnaDisplay {
             show_open_reading_frames: false,
             suppress_open_reading_frames_for_genome_anchor: false,
             show_features: true,
+            show_kozak_context: false,
             show_cds_features: true,
             suppress_cds_features_for_gene_annotations: false,
             show_gene_features: true,

@@ -22,6 +22,16 @@ Both panels can be shown/hidden from the toolbar.
   The same presentation-ready lines are serialized as
   `tooltip_lines[]` by `inspect-feature-expert ... restriction ...` for
   scripts and external tools.
+- **Display > Kozak context at CDS starts** adds a teal context span and a
+  start tick to the linear or circular **Standard map**. It is off by default
+  and changes only the current window, not the sequence, annotations, or
+  project history. The span shows up to six preceding local DNA bases and
+  up to four coding bases on the annotated strand. It stops at sequence
+  edges (including the circular origin) and at the end of the first CDS
+  segment. Only exact CDS entries with a contiguous `ATG` are marked; partial,
+  nonzero-phase, split-codon, or otherwise unresolved starts are omitted.
+  This is local DNA context, not a scan for new starts, a reconstruction of
+  spliced RNA, or a score for translation initiation.
 
 <!-- manual-page-nav:start -->
 

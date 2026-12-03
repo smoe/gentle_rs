@@ -5131,6 +5131,24 @@ impl MainAreaDna {
                     ui.close();
                 }
 
+                let mut show_kozak_context = self
+                    .dna_display
+                    .read()
+                    .map(|display| display.show_kozak_context())
+                    .unwrap_or(false);
+                if ui
+                    .checkbox(&mut show_kozak_context, "Kozak context at CDS starts")
+                    .on_hover_text(
+                        "Show teal markers at annotated ATG starts in the standard map. No motif score or project changes.",
+                    )
+                    .changed()
+                {
+                    self.dna_display
+                        .write()
+                        .expect("DNA display lock poisoned")
+                        .set_show_kozak_context(show_kozak_context);
+                }
+
                 ui.separator();
                 let mut gc_bin_size_bp = self
                     .dna_display

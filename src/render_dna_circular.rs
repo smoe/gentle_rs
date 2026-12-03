@@ -93,6 +93,7 @@ use crate::{
     gc_contents::{GcContents, GcRegion},
     render_dna::RenderDna,
     render_dna::RestrictionEnzymePosition,
+    render_dna::kozak::{KozakStartCache, MARKER_COLOR},
 };
 use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, PointerState, Pos2, Rect, Shape, Stroke, StrokeKind,
@@ -211,6 +212,7 @@ pub struct RenderDnaCircular {
     center: Pos2,
     radius: f32,
     features: Vec<FeaturePosition>,
+    kozak_starts: KozakStartCache,
     restriction_enzyme_sites: Vec<RestrictionEnzymePosition>,
     selected_feature_number: Option<usize>,
     selected_enzyme: Option<RestrictionEnzymePosition>,
@@ -235,6 +237,7 @@ impl RenderDnaCircular {
             center: Pos2::ZERO,
             radius: 0.0,
             features: vec![],
+            kozak_starts: KozakStartCache::default(),
             restriction_enzyme_sites: vec![],
             selected_feature_number: None,
             selected_enzyme: None,
@@ -250,6 +253,7 @@ impl RenderDnaCircular {
     }
 
     pub fn invalidate_sequence_derived_caches(&mut self) {
+        self.kozak_starts = KozakStartCache::default();
         self.gc_cache_key = None;
         self.gc_cache = GcContents::default();
     }
@@ -498,6 +502,7 @@ impl RenderDnaCircular {
 
         self.draw_selection(&painter);
         self.draw_backbone(&painter);
+        self.draw_kozak_contexts(&painter);
         self.draw_gc_contents(&painter);
         self.draw_methylation_sites(&painter);
         self.draw_construct_reasoning_overlay(&painter);
@@ -507,6 +512,26 @@ impl RenderDnaCircular {
         self.draw_restriction_enzyme_sites(&painter);
         self.draw_features(&painter);
         self.draw_hovered_feature(&painter);
+    }
+
+    fn draw_kozak_contexts(&mut self, painter: &egui::Painter) {
+        if !self.kozak_starts.refresh(&self.dna, &self.display) {
+            return;
+        }
+        let stroke = Stroke::new(2.0, MARKER_COLOR);
+        let offset = (self.radius * 0.1).min(5.0);
+        for site in self.kozak_starts.in_span(0, self.sequence_length as usize) {
+            let radius = self.radius + if site.reverse { -offset } else { offset };
+            let arc = (site.context_start..=site.context_end)
+                .map(|bp| self.pos2xy(bp as i64, radius))
+                .collect();
+            painter.add(Shape::line(arc, stroke));
+            let entry = site.entry_boundary as i64;
+            painter.line_segment(
+                [self.pos2xy(entry, self.radius), self.pos2xy(entry, radius)],
+                stroke,
+            );
+        }
     }
 
     /// Draws a filled circular section

@@ -66,6 +66,8 @@
 //! - **`repeat_features`**: Classifies and displays repeat element features
 //! - **`restriction_enzyme`**: Provides restriction enzyme site data and keys
 
+pub(crate) mod kozak;
+
 use crate::{
     dna_display::{DnaDisplay, TfbsDisplayCriteria, VcfDisplayCriteria},
     dna_sequence::DNAsequence,
@@ -1912,7 +1914,7 @@ impl Widget for RenderDna {
 
 #[cfg(test)]
 mod tests {
-    use super::RenderDna;
+    use super::{RenderDna, kozak::MARKER_COLOR};
     use crate::{dna_display::DnaDisplay, dna_sequence::DNAsequence};
     use eframe::egui::{self, Color32, Sense, Widget};
     use gb_io::seq::{Feature, Location};
@@ -1953,6 +1955,73 @@ mod tests {
             },
         );
         response.expect("map response")
+    }
+
+    #[test]
+    fn kozak_markers_are_opt_in_and_track_cds_edits_without_mutating_dna() {
+        let sequence = "CCCCCCATGCCCCCCCCCCCCATGCCC";
+        for circular in [false, true] {
+            let mut dna = DNAsequence::from_sequence(sequence).expect("synthetic DNA");
+            dna.set_circular(circular);
+            let mut feature = make_feature("CDS", &[]);
+            feature.location = Location::simple_range(6, 15);
+            let expected_features = [feature.clone(), feature];
+            dna.features_mut().extend(expected_features.iter().cloned());
+            let generation = dna.feature_generation();
+            let dna = Arc::new(RwLock::new(dna));
+            let display = Arc::new(RwLock::new(DnaDisplay::default()));
+            let renderer = RenderDna::new(Arc::clone(&dna), Arc::clone(&display));
+            let ctx = egui::Context::default();
+            let painted_markers = || {
+                ctx.begin_pass(egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(640.0, 360.0),
+                    )),
+                    ..Default::default()
+                });
+                render_map_after_spacer(&ctx, renderer.clone(), 10.0);
+                crate::egui_compat::end_test_pass(&ctx)
+                    .shapes
+                    .iter()
+                    .filter(|clipped| match &clipped.shape {
+                        egui::Shape::LineSegment { stroke, .. } => stroke.color == MARKER_COLOR,
+                        egui::Shape::Path(path) => {
+                            path.stroke.color == egui::epaint::ColorMode::Solid(MARKER_COLOR)
+                        }
+                        _ => false,
+                    })
+                    .count()
+            };
+            assert_eq!(painted_markers(), 0);
+            display.write().unwrap().set_show_kozak_context(true);
+            assert_eq!(
+                painted_markers(),
+                2,
+                "one context and one tick; circular={circular}"
+            );
+            assert_eq!(renderer.get_selected_feature_id(), None);
+            {
+                let dna = dna.read().unwrap();
+                assert_eq!(dna.features().as_slice(), &expected_features[..]);
+                assert_eq!(dna.forward_bytes(), sequence.as_bytes());
+                assert_eq!(dna.feature_generation(), generation);
+            }
+            if !circular {
+                display.write().unwrap().set_linear_viewport(8, 12);
+                assert_eq!(painted_markers(), 1, "clip the context to the viewport");
+                display.write().unwrap().set_linear_viewport(10, 16);
+                assert_eq!(painted_markers(), 0, "do not mark unannotated ATGs");
+                display.write().unwrap().set_linear_viewport(0, 0);
+                assert_eq!(painted_markers(), 2);
+            }
+            dna.write().unwrap().features_mut().clear();
+            assert_eq!(
+                painted_markers(),
+                0,
+                "do not draw stale marks after CDS removal"
+            );
+        }
     }
 
     #[test]

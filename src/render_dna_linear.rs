@@ -104,6 +104,7 @@ use crate::{
     },
     open_reading_frame::OpenReadingFrame,
     render_dna::RenderDna,
+    render_dna::kozak::{KozakStartCache, MARKER_COLOR},
     render_dna::{HoveredExonFrameCue, RestrictionEnzymePosition},
     restriction_enzyme::RestrictionEnzymeKey,
 };
@@ -571,6 +572,7 @@ pub struct RenderDnaLinear {
     baseline_y: f32,
     features: Vec<FeaturePosition>,
     feature_interval_index: FeatureIntervalIndex,
+    kozak_starts: KozakStartCache,
     restriction_enzyme_sites: Vec<RestrictionEnzymePosition>,
     restriction_group_index: Vec<RestrictionGroupIndexEntry>,
     restriction_group_index_generation: Option<u64>,
@@ -686,6 +688,7 @@ impl RenderDnaLinear {
             baseline_y: 0.0,
             features: vec![],
             feature_interval_index: FeatureIntervalIndex::default(),
+            kozak_starts: KozakStartCache::default(),
             restriction_enzyme_sites: vec![],
             restriction_group_index: vec![],
             restriction_group_index_generation: None,
@@ -719,6 +722,7 @@ impl RenderDnaLinear {
 
     pub fn invalidate_sequence_derived_caches(&mut self) {
         self.feature_interval_index = FeatureIntervalIndex::default();
+        self.kozak_starts = KozakStartCache::default();
         self.restriction_group_index.clear();
         self.restriction_group_index_generation = None;
         self.restriction_enzyme_sites.clear();
@@ -4071,6 +4075,23 @@ impl RenderDnaLinear {
         }
     }
 
+    fn draw_kozak_contexts(&mut self, painter: &egui::Painter, viewport: LinearViewport) {
+        if viewport.span == 0 || !self.kozak_starts.refresh(&self.dna, &self.display) {
+            return;
+        }
+        let stroke = Stroke::new(2.0, MARKER_COLOR);
+        for site in self.kozak_starts.in_span(viewport.start, viewport.end) {
+            let y = self.baseline_y() + if site.reverse { 5.0 } else { -5.0 };
+            let left = self.bp_to_x(site.context_start.max(viewport.start), viewport);
+            let right = self.bp_to_x(site.context_end.min(viewport.end), viewport);
+            painter.line_segment([Pos2::new(left, y), Pos2::new(right, y)], stroke);
+            if (viewport.start..=viewport.end).contains(&site.entry_boundary) {
+                let x = self.bp_to_x(site.entry_boundary, viewport);
+                painter.line_segment([Pos2::new(x, y), Pos2::new(x, self.baseline_y())], stroke);
+            }
+        }
+    }
+
     pub fn render(&mut self, ui: &mut egui::Ui, area: Rect) {
         self.sequence_length = self.dna.read().map(|dna| dna.len()).unwrap_or(0);
         let area_changed = self.area != area;
@@ -4095,6 +4116,7 @@ impl RenderDnaLinear {
         self.draw_gc_contents(&painter, viewport);
         self.draw_methylation_sites(&painter, viewport, detail);
         self.draw_backbone(&painter, viewport);
+        self.draw_kozak_contexts(&painter, viewport);
         self.draw_bp_ticks(&painter, viewport);
         self.draw_sequence_bases(&painter, viewport);
         self.draw_open_reading_frames(&painter, viewport, detail);

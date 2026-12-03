@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-03 - Mark Annotated CDS Start Context In DNA Maps
+
+- Add an opt-in, read-only Kozak context overlay for exact annotated CDS
+  starts on linear and circular maps. Project annotations and the TATA-box
+  workflow are unchanged. Add strand, clipping, and headless paint regressions.
+
 ## 2026-12-03 - Close Manuscript Review Gaps Without Changing Scientific Policy
 
 - Treat incomplete/conflicting planning metadata as unknown rather than a
