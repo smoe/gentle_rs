@@ -464,6 +464,12 @@ Controls:
      payload renderer as the on-screen splicing map (including transcript/exon
      lane context when an `mRNA`/`exon` is selected).
    - `View SVG ▾` exposes additional export profiles:
+     - **Presentation SVG...** (circular only): select up to eight annotated
+       regions or the current DNA span, choose each region's color and export
+       label, and set the label font size (16 to 48 px). The white-background
+       map shows only the chosen regions, with the plasmid title and length in
+       the ring center. These settings never edit project annotations. Save to
+       a new filename; existing files are not overwritten.
      - `wide-context`: larger canvas + expanded base-span context around the
        current linear viewport.
      - `print-a3`: print-oriented A3 landscape SVG with expanded context and

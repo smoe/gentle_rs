@@ -9,11 +9,11 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
-pub(super) type FileSelectionResult = Result<Option<PathBuf>, &'static str>;
-pub(super) type FileSelection = Pin<Box<dyn Future<Output = FileSelectionResult> + Send>>;
+pub(crate) type FileSelectionResult = Result<Option<PathBuf>, &'static str>;
+pub(crate) type FileSelection = Pin<Box<dyn Future<Output = FileSelectionResult> + Send>>;
 
 #[cfg(target_os = "macos")]
-pub(super) fn native_file_sheet_available() -> bool {
+pub(crate) fn native_file_sheet_available() -> bool {
     let Some(main_thread) = objc2::MainThreadMarker::new() else {
         return false;
     };
@@ -23,11 +23,11 @@ pub(super) fn native_file_sheet_available() -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(super) fn native_file_sheet_available() -> bool {
+pub(crate) fn native_file_sheet_available() -> bool {
     true
 }
 
-struct RepaintFileDialog(egui::Context);
+struct RepaintFileDialog(egui::Context, egui::ViewportId);
 
 impl Wake for RepaintFileDialog {
     fn wake(self: Arc<Self>) {
@@ -35,14 +35,14 @@ impl Wake for RepaintFileDialog {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.0.request_repaint_of(egui::ViewportId::ROOT);
+        self.0.request_repaint_of(self.1);
     }
 }
 
-pub(super) fn poll_file_selection(
+pub(crate) fn poll_file_selection(
     ctx: &egui::Context,
     selection: &mut FileSelection,
 ) -> Poll<FileSelectionResult> {
-    let waker = Waker::from(Arc::new(RepaintFileDialog(ctx.clone())));
+    let waker = Waker::from(Arc::new(RepaintFileDialog(ctx.clone(), ctx.viewport_id())));
     selection.as_mut().poll(&mut Context::from_waker(&waker))
 }

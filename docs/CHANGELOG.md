@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-03 - Export Presentation Maps For Circular Plasmids
+
+- Add a separate presentation SVG export with selection-only geometry,
+  per-region color and label, adjustable label size, and centered name and
+  length. Existing exports and project annotations are unchanged.
+- Exercise pUC19 geometry (`ori`, `bla`, MCS), origin splits, overlapping
+  highlights, export-only styles and no-clobber publication in regressions.
+
 ## 2026-12-03 - Mark Annotated CDS Start Context In DNA Maps
 
 - Add an opt-in, read-only Kozak context overlay for exact annotated CDS

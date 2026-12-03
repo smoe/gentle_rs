@@ -77,7 +77,7 @@ mod root_ui;
 mod project_open_dialog;
 
 #[path = "app/native_file_picker.rs"]
-mod native_file_picker;
+pub(crate) mod native_file_picker;
 #[path = "app/sequence_preview.rs"]
 mod sequence_preview;
 

@@ -579,7 +579,7 @@ fn compact_definition_title(definition: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
-fn circular_title_text(dna: &DNAsequence) -> String {
+pub(crate) fn circular_title_text(dna: &DNAsequence) -> String {
     let name = dna.name().clone().unwrap_or_default();
     let accession = dna
         .version()
@@ -603,6 +603,46 @@ fn circular_title_text(dna: &DNAsequence) -> String {
         (None, Some(accession)) => accession,
         (None, None) => "<no name>".to_string(),
     }
+}
+
+#[cfg(feature = "desktop-gui")]
+pub(crate) fn presentation_annotation(
+    feature: &Feature,
+    len: usize,
+) -> Option<(String, Vec<(usize, usize)>)> {
+    use gb_io::seq::Location;
+
+    fn is_exact_local(location: &Location, len: usize) -> bool {
+        match location {
+            Location::Range((from, before), (to, after)) => {
+                !before.0
+                    && !after.0
+                    && *from >= 0
+                    && from < to
+                    && usize::try_from(*to).is_ok_and(|end| end <= len)
+            }
+            Location::Complement(inner) => is_exact_local(inner, len),
+            Location::Join(parts) => {
+                !parts.is_empty() && parts.iter().all(|part| is_exact_local(part, len))
+            }
+            _ => false,
+        }
+    }
+    // Validate before unsigned conversion, so a bad joined part cannot silently disappear.
+    if feature.kind.eq_ignore_ascii_case("source") || !is_exact_local(&feature.location, len) {
+        return None;
+    }
+    let mut spans = Vec::new();
+    collect_location_ranges_usize(&feature.location, &mut spans);
+    let (label, fallback) = feature_name(feature);
+    let label = if fallback && feature.kind.eq_ignore_ascii_case("rep_origin") {
+        "ori".to_string()
+    } else if fallback || label.trim().is_empty() {
+        feature.kind.to_string()
+    } else {
+        label
+    };
+    Some((label, spans))
 }
 
 fn feature_color(feature: &Feature) -> String {

@@ -78,6 +78,7 @@ mod conservation_request_ui;
 #[path = "main_area_dna/genomic_regions_ui.rs"]
 mod genomic_regions_ui;
 mod locus_inspector;
+mod plasmid_presentation_ui;
 mod source_annotation;
 mod tss_view;
 
@@ -1429,6 +1430,7 @@ pub struct MainAreaDna {
     show_map: bool,      // TODO move to DnaDisplay
     compact_lane_layout: bool,
     primary_map_mode: PrimaryMapMode,
+    plasmid_presentation: plasmid_presentation_ui::PresentationExportUi,
     dna_presentation_mode: DnaPresentationMode,
     tss_ui: tss_view::TssUiState,
     tss_svg_export: Option<tss_view::SvgExportReceiver>,
@@ -2328,6 +2330,7 @@ impl MainAreaDna {
             show_map: true,
             compact_lane_layout: false,
             primary_map_mode: PrimaryMapMode::Standard,
+            plasmid_presentation: plasmid_presentation_ui::PresentationExportUi::default(),
             dna_presentation_mode: DnaPresentationMode::Region,
             tss_ui: tss_view::TssUiState::default(),
             tss_svg_export: None,
@@ -3256,6 +3259,7 @@ impl MainAreaDna {
             self.log_topology_transition_status("replace_active_dna: begin");
         }
         *self.dna.write().expect("DNA lock poisoned") = dna;
+        self.plasmid_presentation.clear_draft();
         self.tss_ui = tss_view::TssUiState::default();
         self.invalidate_engine_display_sync();
         self.map_dna.invalidate_sequence_derived_caches();
@@ -4514,6 +4518,7 @@ impl MainAreaDna {
                 },
             );
         }
+        self.render_plasmid_presentation_export(ctx);
         self.render_error_popup(ctx);
         self.render_anchor_prepared_choice_popup(ctx);
     }
@@ -4613,6 +4618,7 @@ impl MainAreaDna {
                 },
             );
         }
+        self.render_plasmid_presentation_export(ui.ctx());
         self.render_error_popup(ui.ctx());
         self.render_anchor_prepared_choice_popup(ui.ctx());
     }
@@ -6813,6 +6819,15 @@ impl MainAreaDna {
                 self.export_active_view_svg(ViewSvgExportProfile::Screen, ui.ctx());
             }
             ui.menu_button(Self::tr("sequence.view_svg"), |ui| {
+                if self.is_circular()
+                    && ui
+                        .button("Presentation SVG...")
+                        .on_hover_text("Choose and style regions for a circular slide-ready SVG")
+                        .clicked()
+                {
+                    self.open_plasmid_presentation_export();
+                    ui.close();
+                }
                 if ui
                     .button("Export wide-context SVG")
                     .on_hover_text(ViewSvgExportProfile::WideContext.hover_text())
