@@ -3288,7 +3288,7 @@ impl GentleEngine {
         context
     }
 
-    fn normalize_routine_decision_trace_candidate_score(
+    pub(crate) fn normalize_routine_decision_trace_candidate_score(
         mut score: RoutineDecisionTraceCandidateScore,
     ) -> Option<RoutineDecisionTraceCandidateScore> {
         score.routine_id = score.routine_id.trim().to_string();
@@ -3304,6 +3304,14 @@ impl GentleEngine {
         score.estimated_time_hours = score
             .estimated_time_hours
             .filter(|value| value.is_finite() && *value >= 0.0);
+        score.time_policy_proxy_hours = score
+            .time_policy_proxy_hours
+            .filter(|value| value.is_finite() && *value >= 0.0);
+        let mut failures = vec![];
+        for failure in std::mem::take(&mut score.guardrail_failures) {
+            Self::push_unique_token(&mut failures, &failure);
+        }
+        score.guardrail_failures = failures;
         score.estimated_cost = score
             .estimated_cost
             .filter(|value| value.is_finite() && *value >= 0.0);

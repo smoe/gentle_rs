@@ -331,7 +331,7 @@ fn basis_key(estimate: &PlanningEstimate) -> &'static str {
     }
 }
 
-fn policy_time_hours(estimate: &PlanningEstimate) -> Option<f64> {
+pub(crate) fn policy_time_hours(estimate: &PlanningEstimate) -> Option<f64> {
     let policy = estimate.explanation.get("time_policy")?;
     if policy.get("basis")?.as_str()? != "legacy_family_scalar" {
         return None;

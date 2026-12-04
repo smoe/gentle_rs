@@ -1,5 +1,32 @@
 # Glen: Next Verification And Return
 
+## Routine Decision Trace Time Policy
+
+After the owner's push, record the exact revision containing the additive v1
+trace fields and inspect the same-source macOS/Windows CI. If scoped execution
+is separately authorized, compile first in an isolated checkout with a
+run-owned `CARGO_TARGET_DIR`, then run only these focused default-feature tests:
+
+```sh
+cargo check --locked --tests -j1
+cargo test --locked --lib -j1 routine_assistant_trace_ -- --test-threads=1
+cargo test --locked --lib -j1 test_export_process_run_bundle_legacy_trace_does_not_infer_time_policy -- --test-threads=1
+cargo test --locked --lib -j1 test_routine_decision_trace_normalizes_time_policy_and_limit_reasons -- --test-threads=1
+```
+
+Report nonempty counts and the source/lockfile identity. The synthetic
+`routines list` regression must retain the modeled time below 5 h, a 6 h
+ranking/time-limit proxy, the critical-path basis, and the reason `6.0 > 5.0`
+in the bundle after save/reopen. The older v1 fixture must still load without
+inferred fields. Rust checks are `not_run` locally. Do not repeat the prior
+manuscript, Gibson, SIRV or planning display checks for this trace-only change.
+This is not native GUI, scientific or Linux release acceptance.
+
+Local checks: changed Rust ranges have no rustfmt findings; documentation
+status, six Python maintenance tests and whitespace checks passed. Session-close
+reported five OK, no failures, and reminders about pre-existing worktree files
+and manual scope review. `Cargo.lock`, `paper` and local artifacts are excluded.
+
 ## Read-Only Sequence File Preview
 
 Glen verified published SHA `d58e17466d6b8c1b5d431833c290c40fdee0fb3d`.

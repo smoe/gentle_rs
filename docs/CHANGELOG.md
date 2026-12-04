@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-04 - Preserve Ranking Time In Routine Decision Traces
+
+- Record the ranking/time-limit proxy, the elapsed estimate's basis and
+  failed-limit reasons in the existing v1 trace and exported run bundle.
+  Old traces retain unknowns; planning scores, limits and order are unchanged.
+- Add a headless regression from `routines list` through save/reopen to the
+  exported JSON, plus legacy-load and normalization tests.
+
 ## 2026-12-04 - Preserve Distinct SnapGene Primer Sites
 
 - Import each visible primer site once per primer, position and strand, preferring

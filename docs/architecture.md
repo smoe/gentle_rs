@@ -2517,6 +2517,13 @@ Decision-trace capture/export contract (detailed plan):
   - selection and alternatives context:
     - `selected_routine` (id/title/family/status/template)
     - `alternatives_presented` (ordered routine IDs)
+    - `candidate_planning_scores[]` keeps `estimated_time_hours` as the
+      modeled typical elapsed time (or legacy scalar when no model was used).
+      Its optional `estimated_time_hours_basis` identifies which quantity was
+      recorded. `time_policy_proxy_hours` instead records the input to ranking
+      and the time limit. `guardrail_failures[]` explains the recorded limit
+      result. Older traces keep unknown hours/basis and unrecorded reasons
+      rather than deriving them from the elapsed estimate or current policy.
     - `comparisons` (ordered):
       - `left_id`, `right_id`
       - shared/left-only/right-only tags

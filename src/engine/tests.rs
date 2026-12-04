@@ -37301,6 +37301,7 @@ fn test_export_process_run_bundle_operation() {
                         "explicit preference".to_string(),
                         "helper profile".to_string(),
                     ],
+                    ..Default::default()
                 }],
                 selected_routine_id: Some("golden_gate.type_iis_single_insert".to_string()),
                 selected_routine_title: Some("Golden Gate Type IIS Single Insert".to_string()),
@@ -37464,6 +37465,73 @@ fn test_export_process_run_bundle_operation() {
             .map(|row| row.contract_source.as_deref()),
         Some(Some("routine_catalog"))
     );
+}
+
+#[test]
+fn test_export_process_run_bundle_legacy_trace_does_not_infer_time_policy() {
+    let mut state = ProjectState::default();
+    state.metadata.insert(
+        ROUTINE_DECISION_TRACES_METADATA_KEY.to_string(),
+        serde_json::json!({
+            "schema": "gentle.routine_decision_trace_store.v1",
+            "traces": [{
+                "schema": "gentle.routine_decision_trace.v1",
+                "trace_id": "legacy_trace",
+                "candidate_planning_scores": [{
+                    "routine_id": "example.routine",
+                    "passes_guardrails": false,
+                    "estimated_time_hours": 3.0
+                }]
+            }]
+        }),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let bundle_path = dir.path().join("legacy.bundle.json");
+    let mut engine = GentleEngine::from_state(state);
+    engine
+        .apply(Operation::ExportProcessRunBundle {
+            path: bundle_path.to_str().unwrap().to_string(),
+            run_id: None,
+        })
+        .unwrap();
+    let bundle: ProcessRunBundleExport =
+        serde_json::from_slice(&std::fs::read(bundle_path).unwrap()).unwrap();
+    let score = &bundle.decision_traces[0].candidate_planning_scores[0];
+    assert_eq!(score.routine_id, "example.routine");
+    assert_eq!(score.estimated_time_hours, Some(3.0));
+    assert!(!score.passes_guardrails);
+    assert_eq!(score.estimated_time_hours_basis, None);
+    assert_eq!(score.time_policy_proxy_hours, None);
+    assert!(score.guardrail_failures.is_empty());
+}
+
+#[test]
+fn test_routine_decision_trace_normalizes_time_policy_and_limit_reasons() {
+    for invalid in [-1.0, f64::NAN, f64::INFINITY] {
+        let score = GentleEngine::normalize_routine_decision_trace_candidate_score(
+            RoutineDecisionTraceCandidateScore {
+                routine_id: "example.routine".into(),
+                estimated_time_hours: Some(3.0),
+                estimated_time_hours_basis: Some(PlanningTimeBasis::StepModelCriticalPath),
+                time_policy_proxy_hours: Some(invalid),
+                guardrail_failures: vec![
+                    " first ".into(),
+                    " ".into(),
+                    "second".into(),
+                    "first".into(),
+                ],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(score.time_policy_proxy_hours, None);
+        assert_eq!(score.estimated_time_hours, Some(3.0));
+        assert_eq!(
+            score.estimated_time_hours_basis,
+            Some(PlanningTimeBasis::StepModelCriticalPath)
+        );
+        assert_eq!(score.guardrail_failures, ["first", "second"]);
+    }
 }
 
 #[test]

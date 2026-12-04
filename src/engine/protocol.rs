@@ -16988,7 +16988,13 @@ pub struct RoutineDecisionTraceCandidateScore {
     pub routine_title: Option<String>,
     pub routine_family: String,
     pub passes_guardrails: bool,
+    /// Recorded limit failures; empty for older traces that did not record reasons.
+    pub guardrail_failures: Vec<String>,
+    /// Modeled typical elapsed time, or the legacy scalar when no model was used.
     pub estimated_time_hours: Option<f64>,
+    pub estimated_time_hours_basis: Option<PlanningTimeBasis>,
+    /// Recorded time input for ranking and the time limit, not modeled elapsed time.
+    pub time_policy_proxy_hours: Option<f64>,
     pub estimated_cost: Option<f64>,
     pub local_fit_score: Option<f64>,
     pub composite_meta_score: Option<f64>,

@@ -4628,7 +4628,85 @@ fn routine_assistant_trace_persists_planning_context_candidate_scores_and_macro_
         Some("puc19")
     );
     assert_eq!(persisted.traces[0].candidate_planning_scores.len(), 1);
+    let score = &persisted.traces[0].candidate_planning_scores[0];
+    assert_eq!(score.estimated_time_hours, Some(6.0));
+    assert_eq!(score.estimated_time_hours_basis, None);
+    assert_eq!(score.time_policy_proxy_hours, None);
+    assert!(score.guardrail_failures.is_empty());
     assert_eq!(persisted.traces[0].macro_suggestions.len(), 1);
+}
+
+#[test]
+fn routine_assistant_trace_exports_recorded_time_policy_from_routines_list() {
+    use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+    use serde_json::json;
+
+    // Bundled synthetic estimates, not measured durations or a native GUI smoke.
+    const ROUTINE: &str = "restriction.digest_ligate_extract_sticky";
+    let mut app = GENtleApp::default();
+    app.engine
+        .write()
+        .unwrap()
+        .set_planning_objective(Some(PlanningObjective {
+            max_time_hours: Some(5.0),
+            ..Default::default()
+        }))
+        .unwrap();
+    app.routine_assistant_query = ROUTINE.into();
+    app.open_routine_assistant_dialog();
+
+    let row = app
+        .routine_assistant_candidates
+        .iter()
+        .find(|row| row.routine_id == ROUTINE)
+        .expect("bundled routine returned by routines list");
+    let estimate = row.planning_estimate.as_ref().unwrap();
+    let modeled_time = estimate.elapsed_hours.unwrap().typical;
+    assert!(modeled_time < 5.0);
+
+    let dir = tempfile::tempdir().unwrap();
+    let project_path = dir.path().join("project.json");
+    let project_path = project_path.to_str().unwrap();
+    app.engine
+        .read()
+        .unwrap()
+        .state()
+        .save_to_path(project_path)
+        .unwrap();
+    let mut reopened =
+        GentleEngine::from_state(ProjectState::load_from_path(project_path).unwrap());
+    let bundle_path = dir.path().join("trace 'caf\u{e9}' bundle.json");
+    let command = parse_shell_line(&format!(
+        "export-run-bundle {}",
+        quote_shell_arg(bundle_path.to_str().unwrap())
+    ))
+    .unwrap();
+    let result = execute_shell_command(&mut reopened, &command).unwrap();
+    assert!(!result.state_changed);
+    let bundle: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(bundle_path).unwrap()).unwrap();
+    assert_eq!(bundle["schema"], "gentle.process_run_bundle.v1");
+    let traces = bundle["decision_traces"].as_array().unwrap();
+    assert_eq!(traces.len(), 1);
+    assert_eq!(traces[0]["schema"], ROUTINE_DECISION_TRACE_SCHEMA);
+    let score = traces[0]["candidate_planning_scores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|score| score["routine_id"] == ROUTINE)
+        .expect("exported candidate score");
+    let recorded_time = score["estimated_time_hours"].as_f64().unwrap();
+    assert!((recorded_time - modeled_time).abs() < 1e-12);
+    assert_eq!(
+        score["estimated_time_hours_basis"],
+        "step_model_critical_path"
+    );
+    assert_eq!(score["time_policy_proxy_hours"], 6.0);
+    assert_eq!(score["passes_guardrails"], false);
+    assert_eq!(
+        score["guardrail_failures"],
+        json!(["max_time_hours_exceeded (6.0 > 5.0)"])
+    );
 }
 
 #[test]

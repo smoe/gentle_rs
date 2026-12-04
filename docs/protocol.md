@@ -11136,6 +11136,14 @@ existing reverse-translation precedence, records or designer approval digests.
       helper-aware `routine_preference_context`, candidate planning-score
       snapshots, suggested macro templates, ordered `preflight_history`,
       canonical `preflight_snapshot`, execution outcome, export events)
+    - `candidate_planning_scores[]` retains `estimated_time_hours` (modeled
+      typical elapsed time or legacy scalar) and `passes_guardrails`. Additive
+      v1 fields are `estimated_time_hours_basis` (`step_model_critical_path`
+      or `legacy_family_scalar`), `time_policy_proxy_hours` (the value used for
+      ranking and `max_time_hours`), and `guardrail_failures[]` (recorded
+      reasons in evaluation order). Older traces load with `null` proxy/basis
+      and `[]` reasons; an empty list for a failed candidate means the reason
+      was not recorded. No values are inferred and the schema IDs are unchanged.
   - `operation_log`:
     - selected immutable operation records (`run_id`, operation payload, result)
   - `outputs`:

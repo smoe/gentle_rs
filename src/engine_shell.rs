@@ -228,7 +228,10 @@ pub use gentle_shell::{
 // visible behavior surface.
 mod command_parsers;
 mod planning_wetlab;
-pub(crate) use planning_wetlab::estimate_display_lines as planning_estimate_display_lines;
+pub(crate) use planning_wetlab::{
+    estimate_display_lines as planning_estimate_display_lines,
+    policy_time_hours as planning_policy_time_hours,
+};
 pub(crate) mod protein_expression_handoff;
 mod protein_expression_service_draft;
 pub(crate) mod routine_bindings;

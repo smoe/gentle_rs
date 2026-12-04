@@ -8224,9 +8224,8 @@ impl GENtleApp {
             .routine_assistant_candidates
             .iter()
             .map(|row| {
-                let (routine_family_alignment_bonus, routine_family_alignment_sources) = row
-                    .planning_estimate
-                    .as_ref()
+                let estimate = row.planning_estimate.as_ref();
+                let (routine_family_alignment_bonus, routine_family_alignment_sources) = estimate
                     .map(|estimate| {
                         let bonus = estimate
                             .explanation
@@ -8252,12 +8251,14 @@ impl GENtleApp {
                     routine_id: row.routine_id.clone(),
                     routine_title: Some(row.title.clone()).filter(|value| !value.is_empty()),
                     routine_family: row.family.clone(),
-                    passes_guardrails: row
-                        .planning_estimate
-                        .as_ref()
-                        .map(|estimate| estimate.passes_guardrails)
-                        .unwrap_or(false),
+                    passes_guardrails: estimate.is_some_and(|estimate| estimate.passes_guardrails),
+                    guardrail_failures: estimate
+                        .map(|estimate| estimate.guardrail_failures.clone())
+                        .unwrap_or_default(),
                     estimated_time_hours: row.estimated_time_hours,
+                    estimated_time_hours_basis: row.estimated_time_hours_basis,
+                    time_policy_proxy_hours: estimate
+                        .and_then(crate::engine_shell::planning_policy_time_hours),
                     estimated_cost: row.estimated_cost,
                     local_fit_score: row.local_fit_score,
                     composite_meta_score: row.composite_meta_score,
@@ -8486,40 +8487,6 @@ impl GENtleApp {
         context
     }
 
-    pub(super) fn normalize_routine_decision_trace_candidate_score_for_gui(
-        mut score: RoutineDecisionTraceCandidateScore,
-    ) -> Option<RoutineDecisionTraceCandidateScore> {
-        score.routine_id = score.routine_id.trim().to_string();
-        if score.routine_id.is_empty() {
-            return None;
-        }
-        score.routine_title = score
-            .routine_title
-            .take()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty());
-        score.routine_family = score.routine_family.trim().to_string();
-        score.estimated_time_hours = score
-            .estimated_time_hours
-            .filter(|value| value.is_finite() && *value >= 0.0);
-        score.estimated_cost = score
-            .estimated_cost
-            .filter(|value| value.is_finite() && *value >= 0.0);
-        score.local_fit_score = score
-            .local_fit_score
-            .filter(|value| value.is_finite() && *value >= 0.0 && *value <= 1.0);
-        score.composite_meta_score = score.composite_meta_score.filter(|value| value.is_finite());
-        score.routine_family_alignment_bonus = score
-            .routine_family_alignment_bonus
-            .filter(|value| value.is_finite());
-        let mut sources = vec![];
-        for source in std::mem::take(&mut score.routine_family_alignment_sources) {
-            Self::push_unique_trace_token(&mut sources, &source);
-        }
-        score.routine_family_alignment_sources = sources;
-        Some(score)
-    }
-
     pub(super) fn normalize_macro_template_suggestion_for_gui(
         mut suggestion: MacroTemplateSuggestion,
     ) -> Option<MacroTemplateSuggestion> {
@@ -8614,7 +8581,7 @@ impl GENtleApp {
         let mut candidate_scores: Vec<RoutineDecisionTraceCandidateScore> = vec![];
         let mut seen_candidate_ids: HashSet<String> = HashSet::new();
         for row in std::mem::take(&mut trace.candidate_planning_scores) {
-            let Some(row) = Self::normalize_routine_decision_trace_candidate_score_for_gui(row)
+            let Some(row) = GentleEngine::normalize_routine_decision_trace_candidate_score(row)
             else {
                 continue;
             };

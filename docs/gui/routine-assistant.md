@@ -77,7 +77,10 @@ These topic links do not imply identical feature coverage across interfaces.
     context, sequence-aware variant routine preferences, candidate
     planning-score snapshot, and macro suggestions that were visible during
     the assistant flow, so exported run bundles preserve why a routine and
-    follow-on automation were favored.
+    follow-on automation were favored. The score snapshot records the ranking
+    and time-limit proxy separately from the estimate and its time basis, plus
+    the recorded reasons for failed limits. Missing metadata in old traces
+    stays unknown; it is not reconstructed from the elapsed estimate.
 
 <!-- manual-page-nav:start -->
 
