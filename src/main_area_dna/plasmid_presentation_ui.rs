@@ -391,8 +391,17 @@ impl MainAreaDna {
         let mut close = false;
         let mut add = None;
         let mut remove = false;
-        egui::Window::new("Circular map presentation export")
-            .id(id).open(&mut open).default_width(540.0).show(ctx, |ui| {
+        crate::egui_compat::show_hosted_window(
+            ctx,
+            &crate::egui_compat::HostedWindowSpec::new(
+                "Circular map presentation export",
+                id,
+                egui::vec2(540.0, 480.0),
+                egui::vec2(240.0, 160.0),
+            )
+            .collapsible(true),
+            &mut open,
+            |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (index, map) in draft.maps.iter().enumerate() {
                         if ui.selectable_label(index == draft.active_map, &map.title)
@@ -450,7 +459,8 @@ impl MainAreaDna {
                     }
                     close = ui.button("Close").on_hover_text("Close without changing the project").clicked();
                 });
-            });
+            },
+        );
         if !open || close {
             self.plasmid_presentation.clear_draft();
         } else if remove {
