@@ -340,6 +340,7 @@
   "sequence.export_svg": "SVG を出力",
   "sequence.export_view_svg": "ビュー SVG を出力",
   "sequence.view_svg": "ビュー SVG ▾",
+  "sequence.presentation_transparent_background": "透明な背景",
   "sequence.grouping": "グループ化",
   "sequence.filter": "フィルター",
   "sequence.presets": "プリセット:",

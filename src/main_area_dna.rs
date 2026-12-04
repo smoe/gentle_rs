@@ -6821,8 +6821,8 @@ impl MainAreaDna {
             ui.menu_button(Self::tr("sequence.view_svg"), |ui| {
                 if self.is_circular()
                     && ui
-                        .button("Presentation SVG...")
-                        .on_hover_text("Choose and style regions for a circular slide-ready SVG")
+                        .button("Presentation export...")
+                        .on_hover_text("Choose and style regions for slide-ready circular SVG or PNG maps")
                         .clicked()
                 {
                     self.open_plasmid_presentation_export();

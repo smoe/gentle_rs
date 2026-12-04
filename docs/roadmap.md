@@ -155,8 +155,8 @@ Inspiration: the [SnapGene Viewer description](https://www.snapgene.com/snapgene
 and the captioned [SnapGene Academy demo](https://www.snapgene.com/series/snapgene-tour).
 Review existing workflows first; this is not a parity target or release gate.
 
-- Check the new [circular presentation SVG](gui/toolbar-buttons.md) selection,
-  style controls and save dialog on native hosts.
+- Check the [circular presentation export](gui/toolbar-buttons.md) selection,
+  position-1 tick and comparison PNG save flow on native hosts.
 - Check the opt-in [Kozak context marker](gui/dna-window-panels.md) on native
   linear and circular maps, including reverse-strand CDS starts.
 - Verify the [read-only preview](glen_next_verification_handoff.md#read-only-sequence-file-preview)

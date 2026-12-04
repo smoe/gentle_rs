@@ -14,6 +14,11 @@ use std::{
     sync::LazyLock,
 };
 
+#[cfg(feature = "desktop-gui")]
+mod presentation_crop;
+#[cfg(feature = "desktop-gui")]
+pub(crate) use presentation_crop::crop_presentation_card;
+
 static DOTPLOT_METADATA_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"<text\b[^>]*>(?:Dotplot workspace export:[^<]*|rendered_cells=[^<]*|x:\s[^<]*|y:\s[^<]*|GENtle dotplot SVG export)</text>"#,
@@ -307,6 +312,7 @@ fn render_svg_file_to_png_bytes_impl(
         options,
         &format!("'{}'", input_path.display()),
         audit_fonts,
+        None,
     )
 }
 
@@ -316,6 +322,26 @@ pub fn render_svg_to_png_bytes(
     options: SvgPngRenderOptions,
 ) -> Result<SvgPngRenderBytes, String> {
     render_svg_to_png_bytes_impl(svg_text, options, false).map(|(rendered, _)| rendered)
+}
+
+/// Bound the actual scaled canvas before allocating a presentation bitmap.
+#[cfg(feature = "desktop-gui")]
+pub(crate) fn render_presentation_png(
+    svg_text: &str,
+    scale: f32,
+) -> Result<SvgPngRenderBytes, String> {
+    render_svg_text_to_png_bytes(
+        svg_text,
+        None,
+        SvgPngRenderOptions {
+            scale,
+            ..Default::default()
+        },
+        "plasmid presentation SVG",
+        false,
+        Some(32_000_000),
+    )
+    .map(|(rendered, _)| rendered)
 }
 
 /// Rasterize once, returning the unchanged PNG payload plus used font identities.
@@ -338,7 +364,7 @@ fn render_svg_to_png_bytes_impl(
     if options.drop_dotplot_metadata {
         svg_text = strip_dotplot_metadata_text(&svg_text);
     }
-    render_svg_text_to_png_bytes(&svg_text, None, options, "input SVG", audit_fonts)
+    render_svg_text_to_png_bytes(&svg_text, None, options, "input SVG", audit_fonts, None)
 }
 
 fn render_svg_text_to_png_bytes(
@@ -347,6 +373,7 @@ fn render_svg_text_to_png_bytes(
     options: SvgPngRenderOptions,
     input_label: &str,
     audit_fonts: bool,
+    pixel_limit: Option<u64>,
 ) -> Result<(SvgPngRenderBytes, Vec<SvgUsedFontIdentity>), String> {
     if !(options.scale.is_finite() && options.scale > 0.0) {
         return Err(format!(
@@ -365,7 +392,14 @@ fn render_svg_text_to_png_bytes(
         load_configured_fonts(fontdb)?;
         configure_generic_font_families(fontdb);
     }
-    render_svg_with_usvg_options(svg_text, options, input_label, &opt, audit_fonts)
+    render_svg_with_usvg_options(
+        svg_text,
+        options,
+        input_label,
+        &opt,
+        audit_fonts,
+        pixel_limit,
+    )
 }
 
 fn render_svg_with_usvg_options(
@@ -374,6 +408,7 @@ fn render_svg_with_usvg_options(
     input_label: &str,
     opt: &usvg::Options<'_>,
     audit_fonts: bool,
+    pixel_limit: Option<u64>,
 ) -> Result<(SvgPngRenderBytes, Vec<SvgUsedFontIdentity>), String> {
     let font_face_count = opt.fontdb.len();
     ensure_svg_text_fonts_available(svg_text, font_face_count)?;
@@ -390,6 +425,15 @@ fn render_svg_with_usvg_options(
         .to_int_size()
         .scale_by(options.scale)
         .ok_or_else(|| format!("Could not scale SVG size by {}", options.scale))?;
+    if let Some(limit) = pixel_limit
+        && u64::from(pixmap_size.width()) * u64::from(pixmap_size.height()) > limit
+    {
+        return Err(format!(
+            "PNG canvas {}x{} exceeds the {limit}-pixel limit; save as SVG or shorten the title or labels",
+            pixmap_size.width(),
+            pixmap_size.height(),
+        ));
+    }
     let mut pixmap =
         tiny_skia::Pixmap::new(pixmap_size.width(), pixmap_size.height()).ok_or_else(|| {
             format!(
@@ -736,6 +780,7 @@ pub(crate) mod audit_test_support {
             "synthetic font test SVG",
             &self::options(),
             audited,
+            None,
         )
     }
 }
@@ -747,6 +792,27 @@ mod tests {
         strip_dotplot_metadata_text,
     };
     use image::GenericImageView;
+
+    #[test]
+    fn presentation_png_rejects_an_oversized_scaled_canvas() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="4096"><rect width="4096" height="4096"/></svg>"#;
+        let error = super::render_svg_with_usvg_options(
+            svg,
+            SvgPngRenderOptions {
+                scale: 2.0,
+                ..Default::default()
+            },
+            "presentation fixture",
+            &resvg::usvg::Options::default(),
+            false,
+            Some(32_000_000),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("8192x8192 exceeds the 32000000-pixel limit"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn audited_text_binds_only_selected_faces_and_matches_legacy_pixels() {
@@ -876,6 +942,7 @@ mod tests {
             "synthetic collection",
             &options,
             true,
+            None,
         )
         .unwrap();
         assert_eq!(fonts.len(), 2);

@@ -464,12 +464,26 @@ Controls:
      payload renderer as the on-screen splicing map (including transcript/exon
      lane context when an `mRNA`/`exon` is selected).
    - `View SVG ▾` exposes additional export profiles:
-     - **Presentation SVG...** (circular only): select up to eight annotated
+     - **Presentation export...** (circular only): select up to eight annotated
        regions or the current DNA span, choose each region's color and export
-       label, and set the label font size (16 to 48 px). The white-background
-       map shows only the chosen regions, with the plasmid title and length in
-       the ring center. These settings never edit project annotations. Save to
-       a new filename; existing files are not overwritten.
+       label, and set the label font size (16 to 48 px). The map shows only the
+       chosen regions, with the plasmid title and length in the ring center.
+       Save as SVG or PNG. Enable **Transparent background** to let a slide's
+       background show through; the region colors, labels and leader lines
+       are unchanged. The default background is white. These settings never
+       edit project annotations, and exports do not overwrite existing files.
+       Enable **Mark position 1** for a gray tick at twelve o'clock marking
+       the start of the stored coordinate system. It does not mark or replace
+       the annotated replication origin.
+       To compare plasmids, use **Add comparison map** for up to two more
+       circular project sequences, then select features on each map's tab.
+       Save the comparison as SVGs or PNGs to a new folder. Both contain
+       same-scale cards and a 1920 × 1080 slide, all sharing the same background
+       option, ring diameter, label size and stroke widths. The PNG cards are
+       cropped to the visible content plus a margin, including with transparency.
+       Keep the same resizing factor for all cards on a different slide.
+       For a canvas exceeding 32 million raster pixels, save as SVG or shorten
+       the labels.
      - `wide-context`: larger canvas + expanded base-span context around the
        current linear viewport.
      - `print-a3`: print-oriented A3 landscape SVG with expanded context and

@@ -2,16 +2,19 @@
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 use svg::Document;
-use svg::node::element::{Circle, Group, Path, Polyline, Rectangle, Text, Title};
+use svg::node::element::{Circle, Group, Line, Path, Polyline, Rectangle, Text, Title};
 
 pub const MAX_REGIONS: usize = 8;
 pub const MAX_LABEL_CHARS: usize = 96;
 pub const LABEL_FONT_PX: std::ops::RangeInclusive<u16> = 16..=48;
+pub const MAX_COMPARISON_MAPS: usize = 3;
 
 const INK: &str = "#152836";
 const FONT: &str = "Aptos, Helvetica Neue, DejaVu Sans, sans-serif";
 const TRACK_GAP: f64 = 20.0;
 const BAND_WIDTH: f64 = 14.0;
+const COMPARISON_RADIUS: f64 = 190.0;
+const COMPARISON_LEADER_WIDTH: f64 = 4.0;
 
 /// One selected annotation or user-selected span, in 0-based half-open coordinates.
 #[derive(Clone, Debug)]
@@ -19,6 +22,28 @@ pub struct Region {
     pub label: String,
     pub rgb: [u8; 3],
     pub spans: Vec<(usize, usize)>,
+}
+
+/// A circular figure request. The coordinate marker never changes region geometry.
+pub struct Map<'a> {
+    pub title: &'a str,
+    pub len: usize,
+    pub regions: &'a [Region],
+    pub show_position_one: bool,
+}
+
+/// Paint only the canvas; map geometry and styles are independent of this choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Background {
+    #[default]
+    White,
+    Transparent,
+}
+
+/// Same-scale vector scenes for individual map exports and the assembled slide.
+pub struct Comparison {
+    pub cards: Vec<String>,
+    pub slide: String,
 }
 
 fn point(bp: f64, len: usize, radius: f64) -> (f64, f64) {
@@ -59,6 +84,37 @@ struct Placement {
     label_y: f64,
 }
 
+struct Scene {
+    map: Group,
+    left: f64,
+    right: f64,
+    top: f64,
+    bottom: f64,
+}
+
+fn document(
+    title: &str,
+    width: f64,
+    height: f64,
+    contents: Group,
+    background: Background,
+) -> String {
+    let mut document = Document::new()
+        .set("viewBox", (0.0, 0.0, width, height))
+        .set("width", width)
+        .set("height", height)
+        .add(Title::new(title));
+    if background == Background::White {
+        document = document.add(
+            Rectangle::new()
+                .set("width", width)
+                .set("height", height)
+                .set("fill", "#ffffff"),
+        );
+    }
+    document.add(contents).to_string()
+}
+
 /// Render a self-contained SVG. Coordinates, names and colors come only from the caller.
 pub fn render(
     title: &str,
@@ -66,6 +122,100 @@ pub fn render(
     label_font_px: u16,
     regions: &[Region],
 ) -> Result<String, String> {
+    render_single(
+        &Map {
+            title,
+            len,
+            regions,
+            show_position_one: false,
+        },
+        label_font_px,
+        Background::White,
+    )
+}
+
+/// Render one presentation map with the caller's coordinate marker preference.
+pub fn render_single(
+    map: &Map<'_>,
+    label_font_px: u16,
+    background: Background,
+) -> Result<String, String> {
+    let scene = layout(map, label_font_px, false)?;
+    Ok(scene_document(map, scene, background))
+}
+
+fn scene_document(map: &Map<'_>, scene: Scene, background: Background) -> String {
+    document(
+        &format!("{} | circular map | {} bp", map.title, map.len),
+        scene.left + scene.right,
+        scene.top + scene.bottom,
+        scene.map.set(
+            "transform",
+            format!("translate({} {})", scene.left, scene.top),
+        ),
+        background,
+    )
+}
+
+/// Use a common ring radius and drawing style, even when titles have different lengths.
+pub fn render_comparison(
+    maps: &[Map<'_>],
+    label_font_px: u16,
+    background: Background,
+) -> Result<Comparison, String> {
+    if !(2..=MAX_COMPARISON_MAPS).contains(&maps.len()) {
+        return Err(format!(
+            "Select 2-{MAX_COMPARISON_MAPS} maps for comparison"
+        ));
+    }
+    let scenes = maps
+        .iter()
+        .map(|map| layout(map, label_font_px, true))
+        .collect::<Result<Vec<_>, _>>()?;
+    let width = 1920.0;
+    let height = 1080.0;
+    let column = width / maps.len() as f64;
+    let horizontal = scenes
+        .iter()
+        .map(|s| s.left.max(s.right))
+        .fold(0.0, f64::max);
+    let vertical = scenes
+        .iter()
+        .map(|s| s.top.max(s.bottom))
+        .fold(0.0, f64::max);
+    let scale = ((column - 16.0) / (2.0 * horizontal))
+        .min((height - 24.0) / (2.0 * vertical))
+        .min(1.0);
+    // Keep the 4-unit leaders at least 1.8 pixels wide on the 1920-pixel slide.
+    if scale < 0.45 {
+        return Err(
+            "The comparison is too dense for one slide. Shorten labels or select fewer regions."
+                .into(),
+        );
+    }
+    let mut slide = Group::new().set("data-gentle-role", "plasmid-comparison");
+    let mut cards = Vec::new();
+    for (index, (map, scene)) in maps.iter().zip(scenes).enumerate() {
+        let x = column * (index as f64 + 0.5);
+        slide = slide.add(scene.map.clone().set(
+            "transform",
+            format!("translate({x} {}) scale({scale})", height / 2.0),
+        ));
+        cards.push(scene_document(map, scene, background));
+    }
+    Ok(Comparison {
+        cards,
+        slide: document("Circular map comparison", width, height, slide, background),
+    })
+}
+
+fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, String> {
+    let Map {
+        title,
+        len,
+        regions,
+        show_position_one,
+    } = *map;
     if len == 0 || !valid_label(title) {
         return Err(format!(
             "Enter a map title of 1-{MAX_LABEL_CHARS} characters and use a nonempty circular sequence"
@@ -97,8 +247,24 @@ pub fn render(
     }
 
     let font = f64::from(label_font_px);
-    let title_size = (font + 14.0).clamp(34.0, 52.0);
-    let ring = (title.chars().count() as f64 * title_size * 0.58 + 36.0).max(190.0);
+    let (title_size, ring, title_lines) = if comparison {
+        let letters: Vec<_> = title.chars().collect();
+        if letters.len() > 48 {
+            return Err("Shorten the comparison title to at most 48 characters".into());
+        }
+        let lines = letters
+            .chunks(12)
+            .map(|row| row.iter().collect())
+            .collect::<Vec<String>>();
+        (26.0, COMPARISON_RADIUS, lines)
+    } else {
+        let size = (font + 14.0).clamp(34.0, 52.0);
+        (
+            size,
+            (title.chars().count() as f64 * size * 0.58 + 36.0).max(190.0),
+            vec![title.to_string()],
+        )
+    };
     let mut placements: Vec<Placement> = Vec::with_capacity(regions.len());
     for (index, region) in regions.iter().enumerate() {
         let lane = (0..=index)
@@ -124,7 +290,7 @@ pub fn render(
     }
 
     let outer = ring + TRACK_GAP * placements.iter().map(|p| p.lane).max().unwrap_or(0) as f64;
-    let label_x = outer + 64.0;
+    let label_x = outer + if comparison { 40.0 } else { 64.0 };
     let label_width = regions
         .iter()
         .map(|region| region.label.chars().count())
@@ -158,40 +324,50 @@ pub fn render(
         }
     }
 
-    let width = half_width * 2.0;
-    let height = half_height * 2.0;
-    let mut map = Group::new()
-        .set(
-            "transform",
-            format!("translate({half_width} {half_height})"),
-        )
-        .add(
-            Circle::new()
-                .set("cx", 0)
-                .set("cy", 0)
-                .set("r", ring)
-                .set("fill", "none")
-                .set("stroke", "#8495a4")
-                .set("stroke-width", 3)
-                .set("data-gentle-role", "plasmid-backbone"),
-        )
-        .add(
-            text(title, 0.0, -8.0, title_size, "middle")
-                .set("font-weight", 700)
-                .set("data-gentle-role", "plasmid-name"),
-        )
-        .add(
+    let mut map = Group::new().set("data-gentle-role", "plasmid-map").add(
+        Circle::new()
+            .set("cx", 0)
+            .set("cy", 0)
+            .set("r", ring)
+            .set("fill", "none")
+            .set("stroke", "#8495a4")
+            .set("stroke-width", 3)
+            .set("data-gentle-role", "plasmid-backbone"),
+    );
+    let title_shift = (title_lines.len() - 1) as f64 * title_size * 0.56;
+    for (index, line) in title_lines.iter().enumerate() {
+        map = map.add(
             text(
-                &format!("{len} bp"),
+                line,
                 0.0,
-                title_size * 0.67,
-                (font * 0.85).max(20.0),
+                -8.0 - title_shift + index as f64 * title_size * 1.12,
+                title_size,
                 "middle",
             )
-            .set("fill", "#405563")
-            .set("data-gentle-role", "plasmid-length"),
+            .set("font-weight", 700)
+            .set("data-gentle-role", "plasmid-name"),
         );
+    }
+    map = map.add(
+        text(
+            &format!("{len} bp"),
+            0.0,
+            title_size * 0.67 + title_shift,
+            (font * 0.85).max(20.0),
+            "middle",
+        )
+        .set("fill", "#405563")
+        .set("data-gentle-role", "plasmid-length"),
+    );
 
+    let mut left = outer + BAND_WIDTH / 2.0;
+    let mut right = left;
+    let mut bottom = left;
+    let mut top = if show_position_one {
+        outer + 47.0
+    } else {
+        left
+    };
     for (region, placement) in regions.iter().zip(placements) {
         let [red, green, blue] = region.rgb;
         let color = format!("#{red:02x}{green:02x}{blue:02x}");
@@ -224,6 +400,14 @@ pub fn render(
         let sign = if placement.right { 1.0 } else { -1.0 };
         let y = placement.label_y;
         let x = sign * label_x;
+        let extent = label_x + region.label.chars().count() as f64 * font * 1.15;
+        if placement.right {
+            right = right.max(extent);
+        } else {
+            left = left.max(extent);
+        }
+        top = top.max(-y + font * 0.75);
+        bottom = bottom.max(y + font * 0.75);
         glyph = glyph
             .add(
                 Polyline::new()
@@ -237,7 +421,15 @@ pub fn render(
                     )
                     .set("fill", "none")
                     .set("stroke", "#536775")
-                    .set("stroke-width", 1.8),
+                    .set(
+                        "stroke-width",
+                        if comparison {
+                            COMPARISON_LEADER_WIDTH
+                        } else {
+                            1.8
+                        },
+                    )
+                    .set("data-gentle-role", "region-leader"),
             )
             .add(
                 Circle::new()
@@ -259,20 +451,43 @@ pub fn render(
             );
         map = map.add(glyph);
     }
-
-    Ok(Document::new()
-        .set("viewBox", (0.0, 0.0, width, height))
-        .set("width", width)
-        .set("height", height)
-        .add(Title::new(format!("{title} | circular map | {len} bp")))
-        .add(
-            Rectangle::new()
-                .set("width", width)
-                .set("height", height)
-                .set("fill", "#ffffff"),
-        )
-        .add(map)
-        .to_string())
+    if show_position_one {
+        let y = -outer - BAND_WIDTH / 2.0 - 3.0;
+        map = map.add(
+            Group::new()
+                .set("data-gentle-role", "coordinate-start")
+                .set("data-position-1based", 1)
+                .add(Title::new("Position 1 of the stored sequence"))
+                .add(
+                    Line::new()
+                        .set("x1", 0)
+                        .set("x2", 0)
+                        .set("y1", y)
+                        .set("y2", y - 10.0)
+                        .set("stroke", "#6e7680")
+                        .set("stroke-width", 2),
+                )
+                .add(text("1", 0.0, y - 16.0, 16.0, "middle").set("fill", "#6e7680")),
+        );
+    }
+    if comparison {
+        let padded = |extent: f64| (extent + 18.0).ceil();
+        Ok(Scene {
+            map,
+            left: padded(left),
+            right: padded(right),
+            top: padded(top),
+            bottom: padded(bottom),
+        })
+    } else {
+        Ok(Scene {
+            map,
+            left: half_width,
+            right: half_width,
+            top: half_height,
+            bottom: half_height,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -318,6 +533,26 @@ mod tests {
         ];
         let svg = render("pUC19", 2686, 32, &regions).unwrap();
         assert_eq!(render("pUC19", 2686, 32, &regions).unwrap(), svg);
+        assert!(elements(&svg, "coordinate-start").is_empty());
+        let marked = render_single(
+            &Map {
+                title: "pUC19",
+                len: 2686,
+                regions: &regions,
+                show_position_one: true,
+            },
+            32,
+            Background::White,
+        )
+        .unwrap();
+        let marks = elements(&marked, "coordinate-start");
+        assert_eq!(marks.len(), 1);
+        assert_eq!(&*marks[0]["data-position-1based"], "1");
+        assert!(marked.lines().any(|line| line.trim() == "1"));
+        assert_eq!(
+            elements(&marked, "region-span"),
+            elements(&svg, "region-span")
+        );
         for (role, label) in [("plasmid-name", "pUC19"), ("plasmid-length", "2686 bp")] {
             let labels = elements(&svg, role);
             assert_eq!(labels.len(), 1);
@@ -352,6 +587,115 @@ mod tests {
                     .iter()
                     .all(|attrs| attrs["font-size"].parse::<u16>().unwrap() == font_px)
             );
+        }
+    }
+
+    #[test]
+    fn plasmid_comparison_preserves_equal_geometry_and_the_short_pgl3_mcs() {
+        // Published 1-based inclusive map ranges, converted to half-open spans.
+        // AF025846.2 (GenBank), Thermo Fisher COL115538, and Promega TM033 Fig. 1.
+        let prl = [fixture("Rluc", [179, 72, 43], &[(1033, 1969)])];
+        let pcdna = [fixture("MCS", [52, 94, 171], &[(894, 1010)])];
+        let pgl = [fixture("MCS", [52, 94, 171], &[(0, 58)])];
+        let maps = [
+            Map {
+                title: "pRL-TK",
+                len: 4045,
+                regions: &prl,
+                show_position_one: false,
+            },
+            Map {
+                title: "pcDNA3.1(+)",
+                len: 5428,
+                regions: &pcdna,
+                show_position_one: true,
+            },
+            Map {
+                title: "pGL3-Basic",
+                len: 4818,
+                regions: &pgl,
+                show_position_one: false,
+            },
+        ];
+        let comparison = render_comparison(&maps, 30, Background::White).unwrap();
+        assert_eq!(comparison.cards.len(), 3);
+        assert!(comparison.slide.contains("viewBox=\"0 0 1920 1080\""));
+        let placements = elements(&comparison.slide, "plasmid-map");
+        let projected_scale: Vec<f64> = placements
+            .iter()
+            .map(|attrs| {
+                attrs["transform"]
+                    .split_once("scale(")
+                    .unwrap()
+                    .1
+                    .trim_end_matches(')')
+                    .parse()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(placements.len(), 3);
+        assert!(projected_scale.iter().all(|&scale| scale == projected_scale[0] && scale * COMPARISON_LEADER_WIDTH >= 1.8));
+        for card in &comparison.cards {
+            assert_eq!(&*elements(card, "plasmid-backbone")[0]["r"], "190");
+            assert_eq!(&*elements(card, "plasmid-name")[0]["font-size"], "26");
+            assert_eq!(&*elements(card, "region-label")[0]["font-size"], "30");
+            assert_eq!(&*elements(card, "region-span")[0]["stroke-width"], "14");
+            assert_eq!(&*elements(card, "region-leader")[0]["stroke-width"], "4");
+            assert!(
+                !card.contains("width=\"960\""),
+                "comparison cards use tight bounds"
+            );
+        }
+        assert_eq!(elements(&comparison.slide, "coordinate-start").len(), 1);
+        let mcs = &elements(&comparison.cards[2], "region-span")[0];
+        assert_eq!(&*mcs["data-start-0based"], "0");
+        assert_eq!(&*mcs["data-end-exclusive"], "58");
+        assert!(comparison.cards[2].contains("<path d=\"M 0.0000 -190.0000 A 190 190"));
+    }
+
+    #[test]
+    fn plasmid_transparent_exports_only_remove_canvas_paint() {
+        // Promega TM033 Fig. 1: the pGL3-Basic multiple cloning region is bases 1..58.
+        let regions = [fixture("MCS", [52, 94, 171], &[(0, 58)])];
+        let maps = [
+            Map {
+                title: "pGL3-Basic",
+                len: 4818,
+                regions: &regions,
+                show_position_one: true,
+            },
+            Map {
+                title: "Synthetic control",
+                len: 4800,
+                regions: &regions,
+                show_position_one: false,
+            },
+        ];
+        let compare = |white: &str, transparent: &str| {
+            let canvas =
+                |line: &str| line.starts_with("<rect ") && line.contains("fill=\"#ffffff\"");
+            assert_eq!(white.lines().filter(|line| canvas(line)).count(), 1);
+            assert!(!transparent.lines().any(canvas));
+            assert!(
+                white
+                    .lines()
+                    .filter(|line| !canvas(line))
+                    .eq(transparent.lines())
+            );
+            for role in ["region-span", "region-label", "region-leader"] {
+                assert!(!elements(transparent, role).is_empty());
+            }
+        };
+        compare(
+            &render_single(&maps[0], 30, Background::White).unwrap(),
+            &render_single(&maps[0], 30, Background::Transparent).unwrap(),
+        );
+        let white = render_comparison(&maps, 30, Background::White).unwrap();
+        let transparent = render_comparison(&maps, 30, Background::Transparent).unwrap();
+        compare(&white.slide, &transparent.slide);
+        assert_eq!(white.cards.len(), transparent.cards.len());
+        for (white, transparent) in white.cards.iter().zip(&transparent.cards) {
+            compare(white, transparent);
         }
     }
 

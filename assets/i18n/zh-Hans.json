@@ -340,6 +340,7 @@
   "sequence.export_svg": "导出 SVG",
   "sequence.export_view_svg": "导出视图 SVG",
   "sequence.view_svg": "视图 SVG ▾",
+  "sequence.presentation_transparent_background": "透明背景",
   "sequence.grouping": "分组",
   "sequence.filter": "筛选",
   "sequence.presets": "预设：",

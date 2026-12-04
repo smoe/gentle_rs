@@ -1,15 +1,24 @@
-//! Window-local options and asynchronous save for circular presentation SVGs.
+//! Window-local SVG/PNG options and asynchronous save for circular presentation maps.
 
 use super::MainAreaDna;
 use crate::{
     app::native_file_picker::{FileSelection, native_file_sheet_available, poll_file_selection},
+    dna_display::Selection,
+    dna_sequence::DNAsequence,
     render_export::{circular_title_text, presentation_annotation},
 };
 use eframe::egui;
 use gentle_render::plasmid_presentation::{
-    self, LABEL_FONT_PX, MAX_LABEL_CHARS, MAX_REGIONS, Region,
+    self, Background, Comparison, LABEL_FONT_PX, MAX_COMPARISON_MAPS, MAX_LABEL_CHARS, MAX_REGIONS,
+    Map, Region,
 };
-use std::{fmt, io::Write, path::Path, sync::Mutex, task::Poll};
+use std::{
+    fmt,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Mutex, mpsc},
+    task::Poll,
+};
 
 const PALETTE: [[u8; 3]; MAX_REGIONS] = [
     [0, 121, 112],
@@ -30,24 +39,70 @@ struct Choice {
 }
 
 #[derive(Clone, Debug)]
-struct Draft {
+struct MapDraft {
+    seq_id: Option<String>,
     title: String,
-    filename: String,
     len: usize,
-    font_px: u16,
+    show_position_one: bool,
     choices: Vec<Choice>,
+}
+
+#[derive(Clone, Debug)]
+struct Draft {
+    file_stem: String,
+    font_px: u16,
+    transparent_background: bool,
+    maps: Vec<MapDraft>,
+    active_map: usize,
+    available_maps: Vec<String>,
     error: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Format {
+    Svg,
+    Png,
+}
+
+impl Format {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Svg => "svg",
+            Self::Png => "png",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Svg => "SVG",
+            Self::Png => "PNG",
+        }
+    }
+}
+
+enum ExportContent {
+    Single(String),
+    Comparison(Comparison, Vec<String>),
+}
+
+struct Export {
+    content: ExportContent,
+    format: Format,
+    background: Background,
 }
 
 struct PendingSave {
     selection: Mutex<FileSelection>,
-    svg: String,
+    export: Export,
 }
+
+type Publication = Mutex<mpsc::Receiver<Result<PathBuf, String>>>;
 
 #[derive(Default)]
 pub(super) struct PresentationExportUi {
     draft: Option<Draft>,
     pending: Option<PendingSave>,
+    publication: Option<Publication>,
 }
 
 impl Clone for PresentationExportUi {
@@ -55,6 +110,7 @@ impl Clone for PresentationExportUi {
         Self {
             draft: self.draft.clone(),
             pending: None,
+            publication: None,
         }
     }
 }
@@ -65,6 +121,7 @@ impl fmt::Debug for PresentationExportUi {
             .debug_struct("PresentationExportUi")
             .field("draft_open", &self.draft.is_some())
             .field("save_pending", &self.pending.is_some())
+            .field("publishing", &self.publication.is_some())
             .finish()
     }
 }
@@ -75,37 +132,107 @@ impl PresentationExportUi {
     }
 }
 
-fn write_new_svg(path: &Path, svg: &str) -> std::io::Result<()> {
+fn write_new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let parent = path
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut staged = tempfile::NamedTempFile::new_in(parent)?;
-    staged.write_all(svg.as_bytes())?;
+    staged.write_all(bytes)?;
     staged
         .persist_noclobber(path)
         .map_err(|error| error.error)?;
     Ok(())
 }
 
-impl MainAreaDna {
-    pub(super) fn open_plasmid_presentation_export(&mut self) {
-        if self.plasmid_presentation.pending.is_some() || self.plasmid_presentation.draft.is_some()
-        {
-            return;
+fn export_bytes(
+    svg: String,
+    format: Format,
+    scale: f32,
+    crop: Option<Background>,
+) -> Result<Vec<u8>, String> {
+    use crate::svg_png::{crop_presentation_card, render_presentation_png};
+
+    if matches!(format, Format::Svg) {
+        return Ok(svg.into_bytes());
+    }
+    let png = render_presentation_png(&svg, scale)?;
+    match crop {
+        Some(background) => crop_presentation_card(&png.bytes, 24, background),
+        None => Ok(png.bytes),
+    }
+}
+
+fn write_comparison(
+    folder: &Path,
+    comparison: Comparison,
+    names: &[String],
+    format: Format,
+    background: Background,
+) -> Result<PathBuf, String> {
+    if comparison.cards.len() != names.len() {
+        return Err("The comparison does not have a name for every map".into());
+    }
+    let output = tempfile::Builder::new()
+        .prefix("plasmid-comparison-")
+        .tempdir_in(folder)
+        .map_err(|error| error.to_string())?;
+    let extension = format.extension();
+    for (index, (svg, name)) in comparison.cards.into_iter().zip(names).enumerate() {
+        let card = export_bytes(svg, format, 2.0, Some(background))?;
+        std::fs::write(
+            output
+                .path()
+                .join(format!("{:02}-{name}.{extension}", index + 1)),
+            card,
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    let slide = export_bytes(comparison.slide, format, 1.0, None)?;
+    std::fs::write(
+        output.path().join(format!("comparison-16x9.{extension}")),
+        slide,
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(output.keep())
+}
+
+impl Export {
+    fn write_to(self, path: PathBuf) -> Result<PathBuf, String> {
+        match self.content {
+            ExportContent::Single(svg) => {
+                let bytes = export_bytes(svg, self.format, 2.0, None)?;
+                write_new_file(&path, &bytes).map_err(|error| {
+                    if error.kind() == std::io::ErrorKind::AlreadyExists {
+                        "That file already exists. Choose a new filename; nothing was overwritten."
+                            .into()
+                    } else {
+                        format!(
+                            "Could not save presentation {}: {error}",
+                            self.format.label()
+                        )
+                    }
+                })?;
+                Ok(path)
+            }
+            ExportContent::Comparison(comparison, names) => {
+                write_comparison(&path, comparison, &names, self.format, self.background)
+            }
         }
-        let selected = self.get_selected_feature_id();
-        let selection = self
-            .dna_display
-            .read()
-            .ok()
-            .and_then(|display| display.selection());
-        let Ok(dna) = self.dna.read() else {
-            return;
-        };
-        if !dna.is_circular() || dna.is_protein_sequence() || dna.is_empty() {
-            return;
-        }
+    }
+}
+
+fn can_present(dna: &DNAsequence) -> bool {
+    dna.is_circular() && !dna.is_protein_sequence() && !dna.is_empty()
+}
+
+impl MapDraft {
+    fn new(
+        dna: &DNAsequence,
+        seq_id: Option<String>,
+        selection: Option<Selection>,
+        preselect: impl Fn(usize) -> bool,
+    ) -> Self {
         let mut choices = Vec::new();
         let mut selected_count = 0;
         if let Some(selection) = selection {
@@ -130,8 +257,7 @@ impl MainAreaDna {
             let Some((label, spans)) = presentation_annotation(feature, dna.len()) else {
                 continue;
             };
-            let include = selected_count < MAX_REGIONS
-                && (selected == Some(index) || self.multi_selected_feature_ids.contains(&index));
+            let include = selected_count < MAX_REGIONS && preselect(index);
             selected_count += usize::from(include);
             let description = if spans.len() == 1 {
                 format!("{}..{}", spans[0].0 + 1, spans[0].1)
@@ -148,137 +274,335 @@ impl MainAreaDna {
                 },
             });
         }
-        let title = circular_title_text(&dna);
-        let filename = format!(
-            "{}.presentation.svg",
-            Self::sanitize_export_name_component(&title, "plasmid")
+        Self {
+            seq_id,
+            title: circular_title_text(dna),
+            len: dna.len(),
+            show_position_one: false,
+            choices,
+        }
+    }
+}
+
+fn render_region_choices(ui: &mut egui::Ui, map: &mut MapDraft) {
+    let mut selected = map.choices.iter().filter(|choice| choice.selected).count();
+    if map.choices.is_empty() {
+        ui.label("No exact local annotations or selected DNA span are available for this map.");
+    }
+    egui::ScrollArea::vertical()
+        .id_salt(&map.seq_id)
+        .max_height(280.0)
+        .show(ui, |ui| {
+            for choice in &mut map.choices {
+                let was_selected = choice.selected;
+                if ui
+                    .add_enabled(
+                        was_selected || selected < MAX_REGIONS,
+                        egui::Checkbox::new(&mut choice.selected, &choice.source),
+                    )
+                    .on_hover_text("Include this region in the export")
+                    .changed()
+                {
+                    if choice.selected {
+                        selected += 1;
+                    } else {
+                        selected -= 1;
+                    }
+                }
+                if choice.selected {
+                    ui.horizontal(|ui| {
+                        ui.color_edit_button_srgb(&mut choice.region.rgb)
+                            .on_hover_text("Color only this region in the export");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut choice.region.label)
+                                .char_limit(MAX_LABEL_CHARS),
+                        )
+                        .on_hover_text("Export label; the project annotation is not renamed");
+                    });
+                }
+            }
+        });
+}
+
+impl MainAreaDna {
+    pub(super) fn open_plasmid_presentation_export(&mut self) {
+        if self.plasmid_presentation.pending.is_some()
+            || self.plasmid_presentation.publication.is_some()
+            || self.plasmid_presentation.draft.is_some()
+        {
+            return;
+        }
+        let selected = self.get_selected_feature_id();
+        let selection = self
+            .dna_display
+            .read()
+            .ok()
+            .and_then(|display| display.selection());
+        let Ok(dna) = self.dna.read() else {
+            return;
+        };
+        if !can_present(&dna) {
+            return;
+        }
+        let base = MapDraft::new(&dna, self.seq_id.clone(), selection, |index| {
+            selected == Some(index) || self.multi_selected_feature_ids.contains(&index)
+        });
+        let mut available_maps = self
+            .engine
+            .as_ref()
+            .and_then(|engine| engine.try_read().ok())
+            .map(|engine| {
+                engine
+                    .state()
+                    .sequences
+                    .iter()
+                    .filter(|(id, dna)| self.seq_id.as_ref() != Some(*id) && can_present(dna))
+                    .map(|(id, _)| id.clone())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        available_maps.sort();
+        let file_stem = format!(
+            "{}.presentation",
+            Self::sanitize_export_name_component(&base.title, "plasmid")
         );
         self.plasmid_presentation.draft = Some(Draft {
-            title,
-            filename,
-            len: dna.len(),
+            file_stem,
             font_px: 30,
-            choices,
+            transparent_background: false,
+            maps: vec![base],
+            active_map: 0,
+            available_maps,
             error: None,
         });
     }
 
     pub(super) fn render_plasmid_presentation_export(&mut self, ctx: &egui::Context) {
+        self.poll_presentation_save(ctx);
+        let id = egui::Id::unique(("plasmid_presentation_svg", self.panel_scope_key()));
+        let saving = self.plasmid_presentation.pending.is_some()
+            || self.plasmid_presentation.publication.is_some();
+        let Some(draft) = &mut self.plasmid_presentation.draft else {
+            return;
+        };
+        let comparing = draft.maps.len() > 1;
+        let mut open = true;
+        let mut export = None;
+        let mut close = false;
+        let mut add = None;
+        let mut remove = false;
+        egui::Window::new("Circular map presentation export")
+            .id(id).open(&mut open).default_width(540.0).show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (index, map) in draft.maps.iter().enumerate() {
+                        if ui.selectable_label(index == draft.active_map, &map.title)
+                            .on_hover_text("Edit only this map's export options").clicked()
+                        {
+                            draft.active_map = index;
+                        }
+                    }
+                    if draft.maps.len() < MAX_COMPARISON_MAPS && !draft.available_maps.is_empty() {
+                        ui.menu_button("Add comparison map", |ui| {
+                            for seq_id in &draft.available_maps {
+                                if !draft.maps.iter().any(|map| map.seq_id.as_ref() == Some(seq_id))
+                                    && ui.button(seq_id).on_hover_text("Add this circular project sequence to the comparison").clicked()
+                                {
+                                    add = Some(seq_id.clone());
+                                    ui.close();
+                                }
+                            }
+                        }).response.on_hover_text("Compare up to three circular project sequences at the same scale");
+                    }
+                    if draft.active_map != 0 {
+                        remove = ui.small_button("Remove map").on_hover_text("Remove this map from the export only").clicked();
+                    }
+                });
+                ui.label(format!("Select up to {MAX_REGIONS} regions per map. Changes apply only to this export."));
+                ui.horizontal(|ui| {
+                    ui.label("Region label size");
+                    ui.add(egui::DragValue::new(&mut draft.font_px).range(LABEL_FONT_PX).suffix(" px"));
+                });
+                ui.checkbox(&mut draft.transparent_background, Self::tr("sequence.presentation_transparent_background"))
+                    .on_hover_text("Leave the canvas clear in both formats so the slide background shows through");
+                let map = &mut draft.maps[draft.active_map];
+                ui.horizontal(|ui| {
+                    ui.label("Map title");
+                    ui.add(egui::TextEdit::singleline(&mut map.title).char_limit(MAX_LABEL_CHARS));
+                    ui.label(format!("{} bp", map.len));
+                });
+                ui.checkbox(&mut map.show_position_one, "Mark position 1")
+                    .on_hover_text("Show the stored sequence's first coordinate at 12 o'clock, not the replication origin");
+                ui.separator();
+                render_region_choices(ui, map);
+                if let Some(error) = &draft.error { ui.label(error); }
+                ui.separator();
+                let ready = draft.maps.iter().all(|map| map.choices.iter().any(|choice| choice.selected));
+                if comparing && !ready { ui.small("Select at least one region on every map."); }
+                ui.horizontal_wrapped(|ui| {
+                    for format in [Format::Svg, Format::Png] {
+                        let label = if comparing { format!("Save comparison {}s...", format.label()) }
+                            else { format!("Save {}...", format.label()) };
+                        let help = if comparing { "Save same-scale individual maps and the 16:9 slide to a new folder" }
+                            else { "Save the selected regions as a new presentation file" };
+                        if ui.add_enabled(!saving && ready, egui::Button::new(label)).on_hover_text(help).clicked() {
+                            export = Some(format);
+                        }
+                    }
+                    close = ui.button("Close").on_hover_text("Close without changing the project").clicked();
+                });
+            });
+        if !open || close {
+            self.plasmid_presentation.clear_draft();
+        } else if remove {
+            draft.maps.remove(draft.active_map);
+            draft.active_map = 0;
+            draft.error = None;
+        } else if let Some(seq_id) = add {
+            let added = self
+                .engine
+                .as_ref()
+                .and_then(|engine| engine.try_read().ok())
+                .and_then(|engine| {
+                    let dna = engine
+                        .state()
+                        .sequences
+                        .get(&seq_id)
+                        .filter(|dna| can_present(dna))?;
+                    Some(MapDraft::new(dna, Some(seq_id), None, |_| false))
+                });
+            if let Some(map) = added {
+                draft.active_map = draft.maps.len();
+                draft.maps.push(map);
+                draft.error = None;
+            } else {
+                draft.error = Some(
+                    "The project is busy or this circular sequence is no longer available".into(),
+                );
+            }
+        } else if let Some(format) = export {
+            match Self::render_plasmid_export(draft, format) {
+                Ok(export) => {
+                    let filename = format!("{}.{}", draft.file_stem, format.extension());
+                    let comparison = matches!(&export.content, ExportContent::Comparison(..));
+                    draft.error = None;
+                    let selection: FileSelection = Box::pin(async move {
+                        if !native_file_sheet_available() {
+                            return Err("Cannot open the save dialog without a native window");
+                        }
+                        let dialog = rfd::AsyncFileDialog::new();
+                        let selected = if comparison {
+                            dialog.pick_folder().await
+                        } else {
+                            dialog
+                                .set_file_name(filename)
+                                .add_filter(format.label(), &[format.extension()])
+                                .save_file()
+                                .await
+                        };
+                        Ok(selected.map(|file| file.path().to_path_buf()))
+                    });
+                    self.plasmid_presentation.pending = Some(PendingSave {
+                        selection: Mutex::new(selection),
+                        export,
+                    });
+                    ctx.request_repaint();
+                }
+                Err(error) => draft.error = Some(error),
+            }
+        }
+    }
+
+    fn render_plasmid_export(draft: &Draft, format: Format) -> Result<Export, String> {
+        let regions: Vec<Vec<_>> = draft
+            .maps
+            .iter()
+            .map(|map| {
+                map.choices
+                    .iter()
+                    .filter(|row| row.selected)
+                    .map(|row| row.region.clone())
+                    .collect()
+            })
+            .collect();
+        let requests: Vec<_> = draft
+            .maps
+            .iter()
+            .zip(&regions)
+            .map(|(map, regions)| Map {
+                title: map.title.trim(),
+                len: map.len,
+                regions,
+                show_position_one: map.show_position_one,
+            })
+            .collect();
+        let background = if draft.transparent_background {
+            Background::Transparent
+        } else {
+            Background::White
+        };
+        let content = if requests.len() == 1 {
+            ExportContent::Single(plasmid_presentation::render_single(
+                &requests[0],
+                draft.font_px,
+                background,
+            )?)
+        } else {
+            let comparison =
+                plasmid_presentation::render_comparison(&requests, draft.font_px, background)?;
+            let names = requests
+                .iter()
+                .map(|map| Self::sanitize_export_name_component(map.title, "plasmid"))
+                .collect();
+            ExportContent::Comparison(comparison, names)
+        };
+        Ok(Export {
+            content,
+            format,
+            background,
+        })
+    }
+
+    fn poll_presentation_save(&mut self, ctx: &egui::Context) {
+        let published = self
+            .plasmid_presentation
+            .publication
+            .as_mut()
+            .and_then(|receiver| match receiver.get_mut().unwrap().try_recv() {
+                Ok(result) => Some(result),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(Err("Presentation export stopped before completion".into()))
+                }
+            });
+        if let Some(result) = published {
+            self.plasmid_presentation.publication = None;
+            match result {
+                Ok(path) => {
+                    self.op_status = format!("Exported presentation to '{}'", path.display());
+                    self.plasmid_presentation.clear_draft();
+                }
+                Err(reason) => self.presentation_export_error(reason),
+            }
+        }
         if let Some(pending) = &mut self.plasmid_presentation.pending
             && let Poll::Ready(result) =
                 poll_file_selection(ctx, pending.selection.get_mut().unwrap())
         {
             let pending = self.plasmid_presentation.pending.take().unwrap();
             match result {
-                Ok(Some(path)) => match write_new_svg(&path, &pending.svg) {
-                    Ok(()) => {
-                        self.op_status =
-                            format!("Exported presentation SVG to '{}'", path.display());
-                        self.plasmid_presentation.clear_draft();
-                    }
-                    Err(error) => {
-                        let message = if error.kind() == std::io::ErrorKind::AlreadyExists {
-                            "That file already exists. Choose a new filename; nothing was overwritten.".into()
-                        } else {
-                            format!("Could not save presentation SVG: {error}")
-                        };
-                        self.presentation_export_error(message);
-                    }
-                },
+                Ok(Some(path)) => {
+                    let (tx, rx) = mpsc::channel();
+                    let viewport = ctx.viewport_id();
+                    let ctx = ctx.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(pending.export.write_to(path));
+                        ctx.request_repaint_of(viewport);
+                    });
+                    self.plasmid_presentation.publication = Some(Mutex::new(rx));
+                    self.op_status = "Saving the presentation".into();
+                }
                 Ok(None) => self.op_status = "Presentation export canceled".into(),
                 Err(reason) => self.presentation_export_error(reason.into()),
-            }
-        }
-
-        let id = egui::Id::unique(("plasmid_presentation_svg", self.panel_scope_key()));
-        let Some(draft) = &mut self.plasmid_presentation.draft else {
-            return;
-        };
-        let saving = self.plasmid_presentation.pending.is_some();
-        let mut open = true;
-        let mut export = false;
-        let mut close = false;
-        egui::Window::new("Circular map presentation SVG")
-            .id(id).open(&mut open).default_width(540.0).show(ctx, |ui| {
-                ui.label(format!("Select up to {MAX_REGIONS} regions. Styles apply only to this SVG."));
-                ui.horizontal(|ui| {
-                    ui.label("Map title");
-                    ui.add(egui::TextEdit::singleline(&mut draft.title).char_limit(MAX_LABEL_CHARS));
-                    ui.label(format!("{} bp", draft.len));
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Region label size");
-                    ui.add(egui::DragValue::new(&mut draft.font_px).range(LABEL_FONT_PX).suffix(" px"));
-                });
-                ui.separator();
-                let mut selected_count = draft.choices.iter().filter(|choice| choice.selected).count();
-                if draft.choices.is_empty() {
-                    ui.label("No exact local annotations. Select a DNA span on the map, then reopen this export.");
-                }
-                egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
-                    for choice in &mut draft.choices {
-                        let was_selected = choice.selected;
-                        if ui.add_enabled(
-                            was_selected || selected_count < MAX_REGIONS,
-                            egui::Checkbox::new(&mut choice.selected, &choice.source),
-                        ).on_hover_text("Include this region in the SVG").changed() {
-                            if choice.selected { selected_count += 1; } else { selected_count -= 1; }
-                        }
-                        if choice.selected {
-                            ui.horizontal(|ui| {
-                                ui.color_edit_button_srgb(&mut choice.region.rgb).on_hover_text("Color only this region in the export");
-                                ui.add(egui::TextEdit::singleline(&mut choice.region.label).char_limit(MAX_LABEL_CHARS))
-                                    .on_hover_text("Export label; the project annotation is not renamed");
-                            });
-                        }
-                    }
-                });
-                if let Some(error) = &draft.error {
-                    ui.label(error);
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    export = ui.add_enabled(!saving && selected_count != 0, egui::Button::new("Save SVG..."))
-                        .on_hover_text("Export the selected regions to a new SVG file").clicked();
-                    close = ui.button("Close").on_hover_text("Close without changing the project").clicked();
-                });
-            });
-        if !open || close {
-            self.plasmid_presentation.clear_draft();
-        } else if export {
-            let regions: Vec<_> = draft
-                .choices
-                .iter()
-                .filter(|row| row.selected)
-                .map(|row| row.region.clone())
-                .collect();
-            match plasmid_presentation::render(
-                draft.title.trim(),
-                draft.len,
-                draft.font_px,
-                &regions,
-            ) {
-                Ok(svg) => {
-                    let filename = draft.filename.clone();
-                    draft.error = None;
-                    let selection: FileSelection = Box::pin(async move {
-                        if !native_file_sheet_available() {
-                            return Err("Cannot open the save dialog without a native window");
-                        }
-                        Ok(rfd::AsyncFileDialog::new()
-                            .set_file_name(filename)
-                            .add_filter("SVG", &["svg"])
-                            .save_file()
-                            .await
-                            .map(|file| file.path().to_path_buf()))
-                    });
-                    self.plasmid_presentation.pending = Some(PendingSave {
-                        selection: Mutex::new(selection),
-                        svg,
-                    });
-                    ctx.request_repaint();
-                }
-                Err(error) => draft.error = Some(error),
             }
         }
     }
@@ -334,8 +658,11 @@ mod tests {
         area.multi_selected_feature_ids.insert(1);
         area.open_plasmid_presentation_export();
         let draft = area.plasmid_presentation.draft.as_mut().unwrap();
+        assert!(!draft.transparent_background);
+        let draft = &mut draft.maps[0];
         assert_eq!(draft.choices.len(), 3);
         assert_eq!(draft.title, "Synthetic plasmid");
+        assert!(!draft.show_position_one);
         assert_eq!(draft.choices[0].region.spans, [(5, 10)]);
         assert_eq!(draft.choices[1].region.label, "ori");
         let mcs = &mut draft.choices[2];
@@ -356,8 +683,8 @@ mod tests {
         let path = test_dir
             .path()
             .join("with spaces' and Unicode \u{03bc}.svg");
-        write_new_svg(&path, "<svg/>").unwrap();
-        let error = write_new_svg(&path, "replacement").unwrap_err();
+        write_new_file(&path, b"<svg/>").unwrap();
+        let error = write_new_file(&path, b"replacement").unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(path).unwrap(), "<svg/>");
     }

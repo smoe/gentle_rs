@@ -340,6 +340,7 @@
   "sequence.export_svg": "Esporta SVG",
   "sequence.export_view_svg": "Esporta vista SVG",
   "sequence.view_svg": "Vista SVG ▾",
+  "sequence.presentation_transparent_background": "Sfondo trasparente",
   "sequence.grouping": "Raggruppamento",
   "sequence.filter": "Filtro",
   "sequence.presets": "Preset:",

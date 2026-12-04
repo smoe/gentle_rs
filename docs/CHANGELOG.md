@@ -1,5 +1,15 @@
 # GENtle Changelog
 
+## 2026-12-04 - Compare Circular Presentation Maps At Equal Scale
+
+- Add an optional position-1 tick, separate from the annotated ori region.
+- Compare two or three circular project sequences with the same ring diameter,
+  font size and stroke widths. Export cropped individual PNGs and a 16:9
+  comparison slide without rescaling individual cards or altering annotations.
+- Offer optional transparent backgrounds for individual and comparison SVGs
+  and PNGs. Crop transparent PNG cards using alpha so labels, leaders and even
+  opaque white features are retained.
+
 ## 2026-12-03 - Export Presentation Maps For Circular Plasmids
 
 - Add a separate presentation SVG export with selection-only geometry,
