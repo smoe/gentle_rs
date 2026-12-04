@@ -12614,6 +12614,7 @@ Error: `{err}`"
                 dna_sequence_design: None,
                 ncbi_taxonomy: None,
                 codon_optimization_preparation: None,
+                codon_usage_assessment: None,
                 dna_sequence_design_receipt: None,
                 primer_group_target_design: None,
                 cryptic_splicing_screen: None,

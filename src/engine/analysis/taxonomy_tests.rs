@@ -3,6 +3,7 @@
 //! measured host usage or expression. All files are private temporary inputs.
 
 use super::*;
+use gentle_protocol::sequence_design::{DesignInterval, DnaDesignTarget};
 use serde_json::json;
 
 const HOST: u32 = 4_000_000_001;
@@ -76,6 +77,336 @@ fn usage(
         path: path.to_string_lossy().into(),
         expected_sha256: hash(&bytes),
     }
+}
+
+// Invented flanked CDS: initial ATG, two Lys codons, internal Met, then stop.
+const ASSESSMENT_DNA: &str = "AAGATGAAAAAAATGTAAAAG";
+
+fn codon_usage_request(root: &std::path::Path, code: u32) -> CodonUsageAssessmentRequest {
+    let mut taxon = raw(HOST, "synthetic assessment host");
+    taxon["taxonomy"]["genetic_code"]["primary"]["id"] = json!(code);
+    let mut preparation = preparation(snapshot(root, &taxon, &HOST.to_string()));
+    preparation.usage_profile = Some(usage(root, code, GeneticCodeCompartment::Primary));
+    CodonUsageAssessmentRequest {
+        schema: ASSESS_USAGE_REQUEST_SCHEMA.into(),
+        purpose: "synthetic_coding_insert".into(),
+        target: DnaDesignTarget::InlineSequence {
+            sequence: ASSESSMENT_DNA.into(),
+        },
+        cds: DesignInterval {
+            start_0based: 3,
+            end_0based_exclusive: 18,
+        },
+        protein_sequence: "MKKM".into(),
+        preparation,
+    }
+}
+
+fn codon_usage_edit_profile(
+    request: &mut CodonUsageAssessmentRequest,
+    edit: impl FnOnce(&mut serde_json::Value),
+) {
+    let input = request.preparation.usage_profile.as_mut().unwrap();
+    let mut profile = serde_json::from_slice(&std::fs::read(&input.path).unwrap()).unwrap();
+    edit(&mut profile);
+    let bytes = serde_json::to_vec(&profile).unwrap();
+    std::fs::write(&input.path, &bytes).unwrap();
+    input.expected_sha256 = hash(&bytes);
+}
+
+#[test]
+fn codon_usage_counts_exact_ratios_and_keeps_code_identity() {
+    const LARGE: u64 = 9_007_199_254_740_993;
+    let mut first_mapping = None;
+    for code in [1, 11] {
+        let root = tempfile::tempdir().unwrap();
+        let mut request = codon_usage_request(root.path(), code);
+        codon_usage_edit_profile(&mut request, |profile| {
+            profile["counts"]["AAA"] = json!(0);
+            profile["counts"]["AAG"] = json!(LARGE);
+            profile["derivation"] = json!("  Hand-crafted uneven counts; not measured usage.  ");
+        });
+        let mut engine = engine();
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let history = engine.history_summary();
+        let expected = engine.assess_codon_usage(request.clone()).unwrap();
+        let operation = Operation::AssessCodonUsage {
+            request: Box::new(request.clone()),
+        };
+        assert!(LifecycleRequest::Operation(&operation).preserves_project_content());
+        assert!(GentleEngine::operation_checkpoint_kind(&operation).is_none());
+        let result = serde_json::to_value(engine.apply(operation).unwrap()).unwrap();
+        let report = &result["codon_usage_assessment"];
+        assert_eq!(*report, serde_json::to_value(&expected).unwrap());
+        assert_eq!(report["status"], "assessed");
+        assert_eq!(report["tax_id"], HOST);
+        assert_eq!(report["genetic_code"]["id"], code);
+        assert_eq!(report["sequence_sha256"], hash(ASSESSMENT_DNA.as_bytes()));
+        assert_eq!(
+            report["taxonomy_source"]["sha256"],
+            request.preparation.host.snapshot.expected_sha256.unwrap()
+        );
+        assert_eq!(
+            report["profile"]["sha256"],
+            request.preparation.usage_profile.unwrap().expected_sha256
+        );
+        assert_eq!(
+            report["profile"]["derivation"],
+            "  Hand-crafted uneven counts; not measured usage.  "
+        );
+        assert_eq!(
+            report["profile"]["total_reference_codons"],
+            (LARGE + 62).to_string()
+        );
+        assert_eq!(report["start_codon"], "ATG");
+        assert_eq!(report["stop_codon"], "TAA");
+        assert_eq!(
+            report["rows"],
+            json!([
+                {"codon":"AAA", "residue":"K", "cds_occurrences":2, "reference_count":"0",
+                 "reference_synonym_max_count":LARGE.to_string(), "reference_family_total":LARGE.to_string()},
+                {"codon":"ATG", "residue":"M", "cds_occurrences":1, "reference_count":"1",
+                 "reference_synonym_max_count":"1", "reference_family_total":"1"}
+            ])
+        );
+        if code == 1 {
+            first_mapping = expected.elongation_mapping_sha256;
+        } else {
+            assert_eq!(first_mapping, expected.elongation_mapping_sha256);
+        }
+        for field in [
+            "score",
+            "weights",
+            "cai",
+            "output_sequence",
+            "approval_digest",
+        ] {
+            assert!(report.get(field).is_none(), "{field}");
+        }
+        assert!(result.get("codon_optimization_preparation").is_none());
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.history_summary().undo_count, history.undo_count);
+        assert_eq!(engine.history_summary().redo_count, history.redo_count);
+    }
+}
+
+#[test]
+fn codon_usage_withholds_missing_evidence_and_unobserved_families() {
+    let root = tempfile::tempdir().unwrap();
+    let mut request = codon_usage_request(root.path(), 1);
+    let engine = engine();
+    let usage = request.preparation.usage_profile.take().unwrap();
+    let absent = engine.assess_codon_usage(request.clone()).unwrap();
+    assert_eq!(
+        absent.status,
+        CodonUsageAssessmentStatus::ReferenceUnavailable
+    );
+    assert_eq!(absent.reason.as_deref(), Some("needs_usage_profile"));
+    assert!(absent.rows.is_empty() && absent.profile.is_none());
+    request.preparation.usage_profile = Some(usage);
+    // Phe is absent from the target but still required by preparation's profile policy.
+    codon_usage_edit_profile(&mut request, |profile| {
+        profile["counts"]["TTC"] = json!(0);
+        profile["counts"]["TTT"] = json!(0);
+    });
+    let incomplete = engine.assess_codon_usage(request.clone()).unwrap();
+    assert_eq!(
+        incomplete.status,
+        CodonUsageAssessmentStatus::ReferenceUnavailable
+    );
+    assert_eq!(
+        incomplete.reason.as_deref(),
+        Some("usage_profile_incomplete")
+    );
+    assert!(incomplete.rows.is_empty());
+    assert_eq!(incomplete.profile.unwrap().unobserved_residues, ["F"]);
+    for bad_binding in ["tax_id", "genetic_code_id", "compartment"] {
+        let mut bad = codon_usage_request(root.path(), 1);
+        codon_usage_edit_profile(&mut bad, |profile| {
+            profile[bad_binding] = match bad_binding {
+                "tax_id" => json!(OTHER),
+                "genetic_code_id" => json!(11),
+                _ => json!("mitochondrial"),
+            };
+        });
+        assert!(
+            engine
+                .assess_codon_usage(bad)
+                .unwrap_err()
+                .to_string()
+                .contains("does not match")
+        );
+    }
+    let mut request = codon_usage_request(root.path(), 1);
+    let valid_hash = request.preparation.host.snapshot.expected_sha256.take();
+    assert!(
+        engine
+            .assess_codon_usage(request.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("expected SHA-256")
+    );
+    request.preparation.host.snapshot.expected_sha256 = Some(hash(b"other taxonomy"));
+    assert!(
+        engine
+            .assess_codon_usage(request.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("SHA-256 mismatch")
+    );
+    request.preparation.host.snapshot.expected_sha256 = valid_hash;
+    request
+        .preparation
+        .usage_profile
+        .as_mut()
+        .unwrap()
+        .expected_sha256 = hash(b"other profile");
+    assert!(
+        engine
+            .assess_codon_usage(request)
+            .unwrap_err()
+            .to_string()
+            .contains("SHA-256 mismatch")
+    );
+}
+
+#[test]
+fn codon_usage_scope_and_explicit_cds_are_enforced() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = engine();
+    let mut mitochondria = codon_usage_request(root.path(), 1);
+    mitochondria.preparation.compartment = GeneticCodeCompartment::Mitochondrial;
+    mitochondria.preparation.usage_profile =
+        Some(usage(root.path(), 2, GeneticCodeCompartment::Mitochondrial));
+    let outside = engine.assess_codon_usage(mitochondria).unwrap();
+    assert_eq!(outside.status, CodonUsageAssessmentStatus::UnsupportedScope);
+    assert_eq!(outside.genetic_code.unwrap().id, 2);
+    assert!(outside.rows.is_empty() && outside.profile.is_some());
+    let unsupported = engine
+        .assess_codon_usage(codon_usage_request(root.path(), 9999))
+        .unwrap();
+    assert_eq!(
+        unsupported.status,
+        CodonUsageAssessmentStatus::UnsupportedScope
+    );
+    assert!(unsupported.rows.is_empty());
+
+    for (dna, protein, message) in [
+        ("GTGAAATAA", "MK", "literal ATG"),
+        ("ATGNANTAA", "MK", "uppercase A/C/G/T"),
+        ("ATGAAA", "M", "terminal stop"),
+        ("ATGTAATAA", "MK", "internal stops"),
+        ("ATGAAATAA", "MF", "translation"),
+        ("ATGT", "M", "complete forward CDS"),
+    ] {
+        let mut request = codon_usage_request(root.path(), 11);
+        request.target = DnaDesignTarget::InlineSequence {
+            sequence: dna.into(),
+        };
+        request.cds = DesignInterval {
+            start_0based: 0,
+            end_0based_exclusive: dna.len(),
+        };
+        request.protein_sequence = protein.into();
+        let error = engine.assess_codon_usage(request).unwrap_err().to_string();
+        assert!(error.contains(message), "{error}");
+    }
+    let mut request = codon_usage_request(root.path(), 1);
+    request.target = DnaDesignTarget::InlineSequence {
+        sequence: "ATGTAA".into(),
+    };
+    request.cds = DesignInterval {
+        start_0based: 0,
+        end_0based_exclusive: 6,
+    };
+    request.protein_sequence = "M".into();
+    let mut forbidden = serde_json::to_value(&request).unwrap();
+    forbidden["cds"]["strand"] = json!("reverse");
+    assert!(serde_json::from_value::<CodonUsageAssessmentRequest>(forbidden).is_err());
+    let report = engine.assess_codon_usage(request).unwrap();
+    assert_eq!(report.status, CodonUsageAssessmentStatus::NotApplicable);
+    assert_eq!(report.reason.as_deref(), Some("no_internal_sense_codons"));
+    assert!(report.rows.is_empty());
+}
+
+#[test]
+fn codon_usage_loaded_shell_worker_reads_snapshot_without_committing() {
+    use crate::command_execution::CommandExecutionService;
+    use crate::engine_shell::{parse_shell_line, quote_shell_arg};
+    use std::{
+        sync::{Arc, RwLock},
+        time::{Duration, Instant},
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let mut request = codon_usage_request(root.path(), 1);
+    request.target = DnaDesignTarget::LoadedSequence {
+        seq_id: "synthetic".into(),
+    };
+    let mut state = ProjectState::default();
+    let mut dna = DNAsequence::from_sequence(ASSESSMENT_DNA).unwrap();
+    dna.set_circular(true);
+    state.sequences.insert("synthetic".into(), dna.clone());
+    assert!(
+        GentleEngine::from_state(state.clone())
+            .assess_codon_usage(request.clone())
+            .is_err()
+    );
+    dna.set_circular(false);
+    state.sequences.insert("synthetic".into(), dna);
+    let live = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let before = serde_json::to_value(live.read().unwrap().state()).unwrap();
+    let history = serde_json::to_value(live.read().unwrap().history_summary()).unwrap();
+    let expected = live
+        .read()
+        .unwrap()
+        .assess_codon_usage(request.clone())
+        .unwrap();
+    let path = root.path().join("assessment's request.json");
+    std::fs::write(&path, serde_json::to_vec(&request).unwrap()).unwrap();
+    let line = format!(
+        "codon-optimization assess {}",
+        quote_shell_arg(&format!("@{}", path.display()))
+    );
+    let command = parse_shell_line(&line).unwrap();
+    assert!(!command.is_state_mutating());
+    let service = CommandExecutionService::default();
+    let id = service
+        .submit_parsed(live.clone(), command, line, Default::default())
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let run = loop {
+        if let Some(result) = service.take_result(id) {
+            break result.unwrap();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "assessment worker did not finish"
+        );
+        std::thread::yield_now();
+    };
+    assert!(!run.state_changed);
+    assert_eq!(
+        run.output["result"]["codon_usage_assessment"]["source_seq_id"],
+        "synthetic"
+    );
+    assert_eq!(
+        run.output["result"]["codon_usage_assessment"],
+        serde_json::to_value(expected).unwrap()
+    );
+    assert_eq!(
+        service.status(id).unwrap().publication,
+        "observation_control"
+    );
+    assert!(!service.status(id).unwrap().requires_project_commit);
+    assert_eq!(
+        serde_json::to_value(live.read().unwrap().state()).unwrap(),
+        before
+    );
+    assert_eq!(
+        serde_json::to_value(live.read().unwrap().history_summary()).unwrap(),
+        history
+    );
 }
 
 #[test]

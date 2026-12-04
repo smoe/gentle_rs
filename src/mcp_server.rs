@@ -1446,6 +1446,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
+            "codon-optimization assess",
             "rna-reads panel-build",
             "rna-reads panel-screen",
             "rna-reads panel-demo",

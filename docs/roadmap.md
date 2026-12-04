@@ -197,9 +197,8 @@ Existing implementations retain their own verification ledgers.
   unit-aware mass/moles and dilution; keep calibrated OD estimates separate.
 - Sequence-design GUI, codon objectives and a verified standalone compiler
   contract: [scope](dna_sequence_optimization_plan.md).
-- Extend source-bound taxonomy/codon preparation with full-taxdump indexing and
-  a separately reviewed quantitative codon objective; no optimisation is yet
-  performed by [input preparation](cli/protein-evidence.md#ncbi-taxonomy-and-codon-optimisation-preparation).
+- Full-taxdump indexing and separately reviewed objective selection beyond
+  [descriptive codon-usage assessment](codon_optimization_plan.md).
 - TSS original-input rescoring, shared-scale/PDF checks and source acceptance:
   [profiles](tss_tfbs_profiles.md#rescoring-existing-reports).
 - A bounded representative Simple-PCR native smoke preset.

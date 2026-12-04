@@ -30,6 +30,24 @@ fn request() -> DnaSequenceDesignRequest {
     }
 }
 
+#[test]
+fn sequence_design_legacy_admission_is_unchanged_by_codon_usage_assessment() {
+    let mut unsupported = request();
+    unsupported.genetic_code = 11;
+    let engine = GentleEngine::new();
+    let report = engine.plan_dna_sequence_design(unsupported, |_| false).unwrap();
+    assert_eq!(report.status, DnaDesignStatus::Unsupported);
+    assert_eq!(report.reason, "only_standard_genetic_code_1_is_supported");
+    assert!(report.approval_digest.is_none());
+
+    let mut unconstrained = request();
+    unconstrained.avoid_motifs.clear();
+    let report = engine.plan_dna_sequence_design(unconstrained, |_| false).unwrap();
+    assert_eq!(report.status, DnaDesignStatus::Invalid);
+    assert_eq!(report.reason, "at_least_one_motif_or_explicit_gc_bounds_required");
+    assert!(report.approval_digest.is_none());
+}
+
 fn gc_request() -> DnaSequenceDesignRequest {
     let mut request = request();
     request.target = DnaDesignTarget::InlineSequence {

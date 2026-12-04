@@ -22058,6 +22058,18 @@ fn taxonomy_capability_descriptor(id: &str, fetch: bool) -> Value {
     })
 }
 
+fn codon_usage_capability_descriptor(id: &str) -> Value {
+    json!({
+        "id": id, "kind": if id.contains(' ') { "command" } else { "operation" },
+        "mutating": "false", "requires_confirmation": false,
+        "args": [{"name": "REQUEST_JSON_OR_@FILE", "required": true, "subject_kind": "other",
+            "detail": "gentle.codon_usage_assessment_request.v1: explicit synthetic linear DNA, one local half-open forward CDS, expected protein, and local taxonomy/profile bindings for the primary compartment with code 1 or 11."}],
+        "reads": [], "effects": [], "precondition_expr": {"all": []},
+        "description": "Read-only CDS triplet occurrences, exact reference counts and count/maximum ratios. Runtime validates loaded targets, taxonomy, file digests and translation. No aggregate score, CAI, sequence recoding, file export or project mutation. Generic MCP op still requires its adapter confirmation.",
+        "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn sequence_design_capability_descriptor(id: &str, apply: bool) -> Value {
     let mut args = vec![
         json!({"name":"REQUEST", "required":true, "subject_kind":"other", "detail": if apply {
@@ -22537,6 +22549,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         taxonomy_capability_descriptor("taxonomy resolve", false),
         taxonomy_capability_descriptor("taxonomy fetch", true),
         taxonomy_capability_descriptor("codon-optimization prepare", false),
+        codon_usage_capability_descriptor("AssessCodonUsage"),
+        codon_usage_capability_descriptor("codon-optimization assess"),
         sequence_design_capability_descriptor("sequence-design plan", false),
         sequence_design_capability_descriptor("ApplyDnaSequenceDesign", true),
         sequence_design_capability_descriptor("sequence-design apply", true),
@@ -67394,6 +67408,7 @@ fn execute_op_command(
             | Operation::ResolveNcbiTaxonomy { .. }
             | Operation::FetchNcbiTaxonomy { .. }
             | Operation::PrepareCodonOptimization { .. }
+            | Operation::AssessCodonUsage { .. }
             | Operation::GelWorkbench { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::SaveGelImageDraft { .. }

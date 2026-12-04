@@ -8,6 +8,8 @@ pub const REPORT_SCHEMA: &str = "gentle.ncbi_taxonomy_report.v1";
 pub const PREPARE_SCHEMA: &str = "gentle.codon_optimization_preparation_request.v1";
 pub const PREPARATION_SCHEMA: &str = "gentle.codon_optimization_preparation.v1";
 pub const USAGE_SCHEMA: &str = "gentle.codon_usage_profile.v1";
+pub const ASSESS_USAGE_REQUEST_SCHEMA: &str = "gentle.codon_usage_assessment_request.v1";
+pub const ASSESS_USAGE_REPORT_SCHEMA: &str = "gentle.codon_usage_assessment.v1";
 
 /// A local NCBI Datasets JSON/JSONL snapshot, never an implicit network request.
 /// The label is caller-declared, not an authenticated NCBI release identifier.
@@ -203,4 +205,75 @@ pub struct CodonOptimizationPreparation {
     pub optimization_performed: bool,
     pub optimizer_available: bool,
     pub nonclaims: Vec<String>,
+}
+
+/// One declared linear synthetic CDS, assessed against explicit local evidence.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodonUsageAssessmentRequest {
+    pub schema: String,
+    pub purpose: String,
+    pub target: crate::sequence_design::DnaDesignTarget,
+    pub cds: crate::sequence_design::DesignInterval,
+    /// Expected protein including initial M, excluding the terminal stop.
+    pub protein_sequence: String,
+    pub preparation: CodonOptimizationPreparationRequest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CodonUsageAssessmentStatus {
+    Assessed,
+    NotApplicable,
+    ReferenceUnavailable,
+    UnsupportedScope,
+}
+
+/// Integer reference counts are decimal strings on the wire, never floats.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodonUsageCountRow {
+    pub codon: String,
+    pub residue: String,
+    pub cds_occurrences: usize,
+    pub reference_count: String,
+    pub reference_synonym_max_count: String,
+    pub reference_family_total: String,
+}
+
+/// Binds the supplied profile without duplicating all of its counts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodonUsageProfileCitation {
+    pub sha256: String,
+    pub source: String,
+    pub version: String,
+    pub derivation: String,
+    pub total_reference_codons: String,
+    pub unobserved_residues: Vec<String>,
+}
+
+/// Descriptive observations only, never a sequence proposal or a score.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodonUsageAssessmentReport {
+    pub schema: String,
+    pub status: CodonUsageAssessmentStatus,
+    pub reason: Option<String>,
+    pub source_seq_id: Option<String>,
+    pub sequence_sha256: String,
+    pub cds: crate::sequence_design::DesignInterval,
+    pub taxonomy_query: String,
+    pub taxonomy_status: TaxonomyMatchStatus,
+    pub taxonomy_source: TaxonomySource,
+    pub tax_id: Option<u32>,
+    pub scientific_name: Option<String>,
+    pub compartment: GeneticCodeCompartment,
+    pub genetic_code: Option<TaxonomyGeneticCode>,
+    pub local_genetic_code_asset_sha256: String,
+    pub elongation_mapping_sha256: Option<String>,
+    pub profile: Option<CodonUsageProfileCitation>,
+    pub start_codon: Option<String>,
+    pub stop_codon: Option<String>,
+    pub rows: Vec<CodonUsageCountRow>,
 }

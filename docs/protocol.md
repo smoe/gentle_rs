@@ -10938,6 +10938,30 @@ The [CLI guide](cli/protein-evidence.md#ncbi-taxonomy-and-codon-optimisation-pre
 defines input examples, boundaries and limits. These additions do not change
 existing reverse-translation precedence, records or designer approval digests.
 
+`AssessCodonUsage { request: CodonUsageAssessmentRequest }` is a separate
+read-only operation (`codon-optimization assess REQUEST_JSON_OR_@FILE`).
+The strict `gentle.codon_usage_assessment_request.v1` nests the existing
+preparation request but requires the taxonomy-digest pin as well as a raw
+profile digest when a profile is supplied. The engine resolves the supplied
+evidence offline; it does not accept a submitted preparation report. It checks
+one explicit synthetic forward CDS against the declared protein and admits
+primary code 1 or 11 only. Loaded targets are read from a project snapshot by
+the command worker; inline requests need no project. Neither observation
+publishes a project change or an undo entry.
+
+`OpResult.codon_usage_assessment` is omitted from unrelated results. Its
+`gentle.codon_usage_assessment.v1` report binds source DNA digest/CDS span,
+resolved taxonomy, compartment, code mapping and profile provenance without
+copying raw taxonomy JSON or the full profile. For each distinct internal sense
+triplet present in the input, the lexical-order row returns its residue,
+occurrence count, exact reference count/maximum pair and synonymous family
+total. The two ratio operands and the reference family/all-codon totals are
+decimal strings, not floats. Missing evidence and unsupported scope withhold
+rows; an empty valid assessment without internal codons is `not_applicable`.
+No aggregate score, CAI, sequence proposal, file write or approval; existing
+preparation and sequence-design contracts are unchanged.
+See the [request example](cli/protein-evidence.md#read-only-codon-usage-assessment).
+
 `ReverseTranslateProteinSequence` retains the following semantics:
 
 - Inputs:
