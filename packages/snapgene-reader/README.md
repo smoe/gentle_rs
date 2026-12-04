@@ -51,6 +51,12 @@ println!("{}", seq.features.len());
 
 ## Status
 
+For each primer record, the adapter applies the file's visibility thresholds
+before projecting one `primer_bind` per distinct start, end and strand. If a
+visible regular and simplified description coincide, the regular one wins;
+a simplified-only site remains visible. Raw packet records are not modified,
+and coincident sites belonging to different primer records remain separate.
+
 V1 is read-only import support. It does not yet write `.dna` files and it does
 not attempt to interpret SnapGene-only display/editor state as biological
 behavior.

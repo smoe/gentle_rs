@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-04 - Preserve Distinct SnapGene Primer Sites
+
+- Import each visible primer site once per primer, position and strand, preferring
+  the regular description. This fixes duplicate annotations in maps, lists and
+  exports without changing the source file.
+- Add an offline [vendor plasmid cache](vendor_plasmid_cache.md) for selected
+  SnapGene and other vendor originals. Staging is separate from project import.
+
 ## 2026-12-04 - Add Source-Bound NCBI Taxonomy And Codon Input Preparation
 
 - Add shared `taxonomy fetch`, `taxonomy resolve` and `codon-optimization

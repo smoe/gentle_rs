@@ -164,6 +164,50 @@ fn test_primer_binding_visibility_helper_filters_hidden_sites() {
 
 #[cfg(feature = "gb-io")]
 #[test]
+fn visible_sites_prefer_regular_per_primer_without_losing_real_bindings() {
+    // Invented packet: same primer name in separate records is intentional.
+    let simplified = r#"<BindingSite location="5-20" boundStrand="0" simplified="1"/>"#;
+    let regular = r#"<BindingSite location="5-20" boundStrand="0" meltingTemperature="55"/>"#;
+    let other = r#"<BindingSite location="30-40" boundStrand="0" simplified="1"/>"#;
+    let hidden = r#"<BindingSite location="30-40" boundStrand="0" meltingTemperature="20"/>"#;
+    let reverse = r#"<BindingSite location="5-20" boundStrand="1"/>"#;
+    for (first, last) in [(simplified, regular), (regular, simplified)] {
+        let xml = format!(
+            r#"<Primers><HybridizationParams minMeltingTemperature="40"/>
+            <Primer name="p1">{first}{other}{hidden}{last}{regular}{reverse}</Primer>
+            <Primer name="p1">{simplified}</Primer></Primers>"#
+        );
+        let parsed = parse_bytes(&assemble(&[
+            cookie(),
+            dna(&"A".repeat(80), false),
+            xml_packet(0x05, &xml),
+        ]))
+        .unwrap();
+        let sites =
+            parsed.primers[0].visible_binding_sites(parsed.primer_hybridization_params.as_ref());
+        assert_eq!(sites.len(), 3);
+        assert!(!sites[0].simplified);
+        assert_eq!(sites[0].melting_temperature_c, Some(55.0));
+        assert!(
+            sites[1].simplified,
+            "a hidden regular copy cannot replace a visible site"
+        );
+        let seq = gb_io::seq::Seq::try_from(&parsed).unwrap();
+        let locations: Vec<_> = seq
+            .features
+            .iter()
+            .map(|feature| {
+                assert_eq!(feature.kind.as_ref(), "primer_bind");
+                assert_eq!(feature.qualifier_values("label").next(), Some("p1"));
+                feature.location.to_gb_format()
+            })
+            .collect();
+        assert_eq!(locations, ["6..21", "31..41", "complement(6..21)", "6..21"]);
+    }
+}
+
+#[cfg(feature = "gb-io")]
+#[test]
 fn test_fixture_adapter_parity_core_fields() {
     let parsed = parse_bytes(include_bytes!("data/toy.small.dna")).expect("parse fixture");
     let seq = gb_io::seq::Seq::try_from(&parsed).expect("adapt fixture");

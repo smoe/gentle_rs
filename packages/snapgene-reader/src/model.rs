@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, hash_map::Entry};
 
 /// Parsed SnapGene file contents.
 #[derive(Clone, Debug, PartialEq)]
@@ -146,13 +146,14 @@ pub struct PrimerRecord {
 }
 
 impl PrimerRecord {
-    /// Return the primer binding sites that SnapGene would normally display.
+    /// Keep one visible representation per location and strand, in first-seen
+    /// order. A regular site carries more information than its simplified copy.
     pub fn visible_binding_sites<'a>(
         &'a self,
         params: Option<&HybridizationParams>,
     ) -> Vec<&'a PrimerBindingSite> {
-        let mut seen_simplified: HashSet<(usize, usize, PrimerStrand)> = HashSet::new();
-        let mut visible = Vec::new();
+        let mut indices = HashMap::new();
+        let mut visible: Vec<&PrimerBindingSite> = Vec::new();
         for site in &self.binding_sites {
             if let Some(params) = params {
                 if let Some(annealed) = site.annealed_bases.as_ref() {
@@ -171,10 +172,18 @@ impl PrimerRecord {
                 site.location_end_1based,
                 site.bound_strand,
             );
-            if site.simplified && !seen_simplified.insert(key) {
-                continue;
+            match indices.entry(key) {
+                Entry::Vacant(slot) => {
+                    slot.insert(visible.len());
+                    visible.push(site);
+                }
+                Entry::Occupied(slot) => {
+                    let current = &mut visible[*slot.get()];
+                    if current.simplified && !site.simplified {
+                        *current = site;
+                    }
+                }
             }
-            visible.push(site);
         }
         visible
     }

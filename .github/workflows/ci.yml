@@ -364,6 +364,11 @@ jobs:
       - name: Pairwise alignment through V8, Lua and MCP
         run: cargo test --locked --features script-interfaces --lib alignment_adapter_parity -- --test-threads=1
 
+      - name: Standalone SnapGene reader and vendor catalog cache
+        run: |
+          cargo test --locked --manifest-path packages/snapgene-reader/Cargo.toml --features gb-io
+          python3 -m unittest scripts.test_plasmid_catalog_cache
+
       - name: Examples and tutorial schema/drift checks
         run: |
           cargo run --bin gentle_examples_docs -- --check
@@ -553,6 +558,12 @@ jobs:
         env:
           GENTLE_CONTRACT_CLI: ${{ github.workspace }}/target/debug/gentle_cli.exe
         run: python -m unittest integrations.python.tests.test_client.AlignmentProcessTests -v
+
+      - name: Standalone SnapGene reader and vendor catalog cache
+        shell: bash
+        run: |
+          cargo test --locked --manifest-path packages/snapgene-reader/Cargo.toml --features gb-io
+          python -m unittest scripts.test_plasmid_catalog_cache
 
       - name: DNA viewer repro binary smoke
         run: |

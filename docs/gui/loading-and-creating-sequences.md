@@ -133,6 +133,10 @@ It neither edits the source file nor adds a sequence, lineage entry, or
 History event to the project. Close it to discard the preview. To import the
 file, choose it separately in **File > Open Sequence...**.
 
+For downloaded reference maps, the [vendor catalog cache](../vendor_plasmid_cache.md)
+keeps the original files and their provenance outside the project. Its cached
+files can be previewed or imported exactly like the originals.
+
 ### Promoter Design Window
 
 - Additional GUI-first manual tutorial:
