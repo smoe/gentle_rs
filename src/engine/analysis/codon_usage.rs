@@ -99,14 +99,20 @@ impl GentleEngine {
             stop_codon: None,
             rows: vec![],
         };
-        if report.compartment != GeneticCodeCompartment::Primary
-            || report
-                .genetic_code
-                .as_ref()
-                .is_some_and(|code| !matches!(code.id, 1 | 11))
+        let scope_reason = if report.compartment != GeneticCodeCompartment::Primary {
+            Some("assessment_requires_primary_compartment")
+        } else if report
+            .genetic_code
+            .as_ref()
+            .is_some_and(|code| !matches!(code.id, 1 | 11))
         {
+            Some("assessment_requires_code_1_or_11")
+        } else {
+            None
+        };
+        if let Some(reason) = scope_reason {
             report.status = CodonUsageAssessmentStatus::UnsupportedScope;
-            report.reason = Some("assessment_requires_primary_code_1_or_11".into());
+            report.reason = Some(reason.into());
             return Ok(report);
         }
         if preparation.status != "inputs_prepared" {

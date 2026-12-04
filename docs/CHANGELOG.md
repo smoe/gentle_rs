@@ -8,6 +8,18 @@
 - Add a headless regression from `routines list` through save/reopen to the
   exported JSON, plus legacy-load and normalization tests.
 
+## 2026-12-04 - Distinguish Codon Assessment Scope And Missing Evidence
+
+- Replace the combined C1 scope reason with separate compartment and code
+  reasons. An excluded compartment is reported even without a resolved host,
+  without claiming that a genetic code was found. Primary assessments still
+  preserve missing taxonomy, code and profile reasons. The read-only report
+  shape, exact counts, legacy designer and deferred C2 scope are unchanged.
+- Verified at `5f2eab31` plus this change on macOS arm64: 8 codon-usage and
+  17 taxonomy tests (overlapping filters), the locked offline default
+  `cargo check -q`, and 24 documentation checks passed. No full suite, native
+  Windows/Linux, manual GUI or live network run.
+
 ## 2026-12-04 - Preserve Distinct SnapGene Primer Sites
 
 - Import each visible primer site once per primer, position and strand, preferring

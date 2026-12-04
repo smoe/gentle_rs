@@ -10958,6 +10958,13 @@ occurrence count, exact reference count/maximum pair and synonymous family
 total. The two ratio operands and the reference family/all-codon totals are
 decimal strings, not floats. Missing evidence and unsupported scope withhold
 rows; an empty valid assessment without internal codons is `not_applicable`.
+After preparation returns, non-primary compartments take precedence
+(`assessment_requires_primary_compartment`), then a bound code outside 1/11
+(`assessment_requires_code_1_or_11`). Both return `unsupported_scope` and
+leave `taxonomy_status` intact. Otherwise missing or incomplete evidence
+retains its preparation reason as `reference_unavailable`. With the bundled
+tables, a bound code that preparation marks `genetic_code_unsupported` is
+outside 1/11 and is reported under the assessment code reason instead.
 No aggregate score, CAI, sequence proposal, file write or approval; existing
 preparation and sequence-design contracts are unchanged.
 See the [request example](cli/protein-evidence.md#read-only-codon-usage-assessment).

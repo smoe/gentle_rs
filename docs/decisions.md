@@ -29,6 +29,12 @@ integer observations and exact count/maximum ratios without a preference index
 or proposed edits. An unobserved codon in a populated family is distinct from
 missing reference evidence. Assessment does not relax profile completeness or
 change the existing designer's admission and approvals.
+Malformed or contradictory bindings are errors; outside the assessment scope
+or without sufficient reference evidence, an otherwise well-formed request
+returns a typed status. The declared compartment takes precedence over a bound
+but unsupported code; neither scope reason changes the reported taxonomy status.
+The preparation booleans remain unchanged and do not report assessment readiness
+or replace live capability discovery.
 
 ## Windows GUI Acceptance Is Not A Release Gate
 

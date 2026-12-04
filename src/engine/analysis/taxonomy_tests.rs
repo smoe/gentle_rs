@@ -271,6 +271,51 @@ fn codon_usage_withholds_missing_evidence_and_unobserved_families() {
 }
 
 #[test]
+fn codon_usage_distinguishes_unresolved_evidence_from_compartment_scope() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = engine();
+    let mut unresolved = codon_usage_request(root.path(), 1);
+    unresolved.preparation.host.query = OTHER.to_string();
+    let unavailable = engine.assess_codon_usage(unresolved.clone()).unwrap();
+    assert_eq!(
+        unavailable.status,
+        CodonUsageAssessmentStatus::ReferenceUnavailable
+    );
+    assert_eq!(unavailable.reason.as_deref(), Some("needs_host_resolution"));
+    assert_eq!(unavailable.taxonomy_status, TaxonomyMatchStatus::NotFound);
+    assert!(unavailable.genetic_code.is_none() && unavailable.rows.is_empty());
+
+    unresolved.preparation.compartment = GeneticCodeCompartment::Mitochondrial;
+    let outside = engine.assess_codon_usage(unresolved).unwrap();
+    assert_eq!(outside.status, CodonUsageAssessmentStatus::UnsupportedScope);
+    assert_eq!(
+        outside.reason.as_deref(),
+        Some("assessment_requires_primary_compartment")
+    );
+    assert_eq!(outside.taxonomy_status, TaxonomyMatchStatus::NotFound);
+    assert!(outside.genetic_code.is_none() && outside.rows.is_empty());
+
+    let mut no_code = codon_usage_request(root.path(), 1);
+    let mut taxon = raw(HOST, "synthetic assessment host");
+    taxon["taxonomy"]
+        .as_object_mut()
+        .unwrap()
+        .remove("genetic_code");
+    no_code.preparation.host = snapshot(root.path(), &taxon, &HOST.to_string());
+    let unavailable = engine.assess_codon_usage(no_code).unwrap();
+    assert_eq!(
+        unavailable.status,
+        CodonUsageAssessmentStatus::ReferenceUnavailable
+    );
+    assert_eq!(
+        unavailable.reason.as_deref(),
+        Some("genetic_code_unavailable")
+    );
+    assert_eq!(unavailable.taxonomy_status, TaxonomyMatchStatus::Resolved);
+    assert!(unavailable.genetic_code.is_none() && unavailable.rows.is_empty());
+}
+
+#[test]
 fn codon_usage_scope_and_explicit_cds_are_enforced() {
     let root = tempfile::tempdir().unwrap();
     let engine = engine();
@@ -280,16 +325,28 @@ fn codon_usage_scope_and_explicit_cds_are_enforced() {
         Some(usage(root.path(), 2, GeneticCodeCompartment::Mitochondrial));
     let outside = engine.assess_codon_usage(mitochondria).unwrap();
     assert_eq!(outside.status, CodonUsageAssessmentStatus::UnsupportedScope);
+    assert_eq!(
+        outside.reason.as_deref(),
+        Some("assessment_requires_primary_compartment")
+    );
     assert_eq!(outside.genetic_code.unwrap().id, 2);
     assert!(outside.rows.is_empty() && outside.profile.is_some());
-    let unsupported = engine
-        .assess_codon_usage(codon_usage_request(root.path(), 9999))
-        .unwrap();
-    assert_eq!(
-        unsupported.status,
-        CodonUsageAssessmentStatus::UnsupportedScope
-    );
-    assert!(unsupported.rows.is_empty());
+    // Invented primary assignments keep the code gate independent of compartment.
+    for code in [2, 9999] {
+        let unsupported = engine
+            .assess_codon_usage(codon_usage_request(root.path(), code))
+            .unwrap();
+        assert_eq!(
+            unsupported.status,
+            CodonUsageAssessmentStatus::UnsupportedScope
+        );
+        assert_eq!(
+            unsupported.reason.as_deref(),
+            Some("assessment_requires_code_1_or_11")
+        );
+        assert_eq!(unsupported.genetic_code.unwrap().id, code);
+        assert!(unsupported.rows.is_empty());
+    }
 
     for (dna, protein, message) in [
         ("GTGAAATAA", "MK", "literal ATG"),

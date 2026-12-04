@@ -357,18 +357,35 @@ count in a populated family is a valid observation, not missing evidence.
 Reference counts and totals are decimal strings, so even large integers survive
 JavaScript parsing. The profile citation retains its total across the 64
 triplets (including stops), declared derivation and raw hash.
+`profile.unobserved_residues` is empty on an `assessed` report; a nonempty
+list identifies an incomplete reference profile, not a feature of the CDS.
 
 The bundled `assets/host_profiles.json` catalog describes cloning and
 propagation hosts. It provides neither reference counts nor evidence of
 expression, and it cannot substitute for a `gentle.codon_usage_profile.v1`.
 
 `not_applicable` means a valid CDS with no internal sense codons.
-`reference_unavailable` means the reference cannot support assessment (for
-example, no unambiguous host or an unobserved sense family, even if not used
-by the target). `unsupported_scope` refuses other compartments or codes.
-Malformed inputs, digest/identity mismatches and invalid translations under an
-admitted, prepared reference are errors. No DNA, aggregate score, CAI or
-readiness for expression is implied. GUI Shell uses the same command;
+After preparation returns a report, even one with missing evidence, the
+following checks apply in order:
+
+1. A non-primary compartment returns `unsupported_scope` with
+   `reason: assessment_requires_primary_compartment`, even if the host did
+   not resolve. `taxonomy_status` still reports that lookup outcome.
+2. A resolved code other than 1 or 11 returns `unsupported_scope` with
+   `reason: assessment_requires_code_1_or_11`. A missing code is not an
+   unsupported code.
+3. If the primary reference is not ready, the report returns
+   `reference_unavailable` with the preparation reason, such as
+   `needs_host_resolution`, `genetic_code_unavailable`, `needs_usage_profile`
+   or `usage_profile_incomplete`. An unobserved sense family still makes a
+   profile incomplete even if that family is absent from the target.
+
+Malformed inputs and digest/identity mismatches detected during preparation
+remain errors. CDS shape, literal ATG and protein length are checked
+before preparation. Terminal/internal stops and residue agreement are checked
+only after an admitted host mapping and a complete usage profile, so an
+unavailable report does not certify the translation. No DNA, aggregate score,
+CAI or readiness for expression is implied. GUI Shell uses the same command;
 generic MCP `op` uses `AssessCodonUsage` with its existing `confirm=true` guard.
 
 ## Protease Catalogs and Digestion

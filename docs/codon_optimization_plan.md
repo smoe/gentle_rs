@@ -132,6 +132,12 @@ increasing them for the assessment.
   the owner to authorise anything further. Model review is not validation of the
   evidence, the code, or experimental usefulness.
 
+C1 intentionally validates the declared CDS and protein separately from the
+legacy designer. This bounded overlap leaves the legacy admission and approval
+contract untouched. Before any later shared validation refactor, pin
+representative legacy request and full report bytes, including the approval
+digest. Those checks are a prerequisite to the refactor, not a C1 code change.
+
 ## Later Gates, Not An Implementation Specification
 
 - **C2:** No selected objective, solver or start date. Review the intended
