@@ -50259,6 +50259,7 @@ impl GentleEngine {
                     }
                 }
                 Operation::AlignSequences {
+                    comparison,
                     query,
                     target,
                     query_seq_id,
@@ -50291,6 +50292,7 @@ impl GentleEngine {
                         self.resolve_pairwise_alignment_target(
                             &query_target,
                             "AlignSequences query",
+                            comparison,
                         )?;
                     let (
                         target_label,
@@ -50300,23 +50302,31 @@ impl GentleEngine {
                     ) = self.resolve_pairwise_alignment_target(
                         &target_target,
                         "AlignSequences target",
+                        comparison,
                     )?;
-                    let report = Self::compute_pairwise_alignment_report(
-                        &query_label,
-                        query_text.as_str(),
-                        query_span_start_0based,
-                        query_span_end_0based,
-                        &target_label,
-                        target_text.as_str(),
-                        target_span_start_0based,
-                        target_span_end_0based,
-                        mode,
-                        match_score,
-                        mismatch_score,
-                        gap_open,
-                        gap_extend,
-                    )?
-                    .report;
+                    let report = if comparison.is_dna() {
+                        Self::compute_pairwise_alignment_report(
+                            &query_label, &query_text, query_span_start_0based, query_span_end_0based,
+                            &target_label, &target_text, target_span_start_0based, target_span_end_0based,
+                            mode, match_score, mismatch_score, gap_open, gap_extend,
+                        )?
+                        .report
+                    } else {
+                        if match_score != default_pairwise_match_score()
+                            || mismatch_score != default_pairwise_mismatch_score()
+                        {
+                            return Err(EngineError {
+                                code: ErrorCode::InvalidInput,
+                                message: "Residue alignment uses BLOSUM62, not custom match/mismatch scores".into(),
+                                cause_chain: vec![],
+                            });
+                        }
+                        Self::compute_residue_alignment(
+                            &query_label, &query_text, query_span_start_0based, query_span_end_0based,
+                            &target_label, &target_text, target_span_start_0based, target_span_end_0based,
+                            comparison, mode, gap_open, gap_extend,
+                        )?
+                    };
                     result.sequence_alignment = Some(report.clone());
                     result.messages.push(format!(
                     "Computed {} alignment '{}' vs '{}' (score={}, identity={:.3}, query_cov={:.3}, target_cov={:.3}, cigar={})",

@@ -15009,11 +15009,16 @@ Splicing-expert composition note:
       under the engine without collapsing these higher-level payloads into one
       another
 - Pairwise alignment operation:
-  - `AlignSequences { query?, target?, query_seq_id?, target_seq_id?, query_span_start_0based?, query_span_end_0based?, target_span_start_0based?, target_span_end_0based?, mode?, match_score?, mismatch_score?, gap_open?, gap_extend? }`
+  - `AlignSequences { query?, target?, query_seq_id?, target_seq_id?, query_span_start_0based?, query_span_end_0based?, target_span_start_0based?, target_span_end_0based?, comparison?, mode?, match_score?, mismatch_score?, gap_open?, gap_extend? }`
   - preferred operands: `query` and `target` as `SequenceScanTarget` (`SeqId` or `InlineSequence`)
   - legacy operands: `query_seq_id`/`target_seq_id` plus optional legacy span fields remain accepted for existing workflows
   - `mode`: `global | local` (default `global`)
   - scoring defaults: `match=2`, `mismatch=-3`, `gap_open=-5`, `gap_extend=-1`
+  - omitted comparison or `"dna"` retains the v1 DNA report. Use `"protein"`
+    or `{"translated_dna":{"query_frame":-1,"target_frame":1}}` for the
+    v2 report: BLOSUM62 replaces scalar scores, and `residue_alignment`
+    records the comparison, matrix, gapped rows and (if translated) code table.
+    See [coordinate units and frame semantics](cli/dotplot.md#comparing-proteins-or-translated-dna).
   - returns structured payload `sequence_alignment` with spans, score, coverage, identity, and CIGAR-like compact operations string
   - non-mutating operation (no sequence/container state mutation)
 - Shared-shell command family:

@@ -82,14 +82,14 @@ use crate::{
         PLANNING_CLONING_CONSULTATION_SCHEMA, PLANNING_ESTIMATE_SCHEMA, PLANNING_OBJECTIVE_SCHEMA,
         PLANNING_PROFILE_SCHEMA, PLANNING_SUGGESTION_SCHEMA, PLANNING_SYNC_STATUS_SCHEMA,
         PRIMER_DESIGN_REPORTS_METADATA_KEY, PROTEIN_EXPRESSION_HANDOFF_V2_SCHEMA,
-        PROTEIN_EXPRESSION_REQUIREMENTS_SCHEMA, PairwiseAlignmentMode, PlanningCloningConsultation,
-        PlanningCloningHelperVectorSummary, PlanningCloningHostProfileSummary,
-        PlanningCloningLocalConstraint, PlanningCloningMissingQuestion,
-        PlanningCloningStrategyCandidate, PlanningCloningSuggestedNextAction,
-        PlanningCloningVectorCandidate, PlanningEstimate, PlanningObjective, PlanningProfile,
-        PlanningProfileScope, PlanningSuggestionStatus, PrimerDesignBackend,
-        PrimerDesignPairConstraint, PrimerDesignReport, PrimerDesignSideConstraint,
-        PrimerGroupTargetDesignRequest, PrimerSpecificityCheckMode,
+        PROTEIN_EXPRESSION_REQUIREMENTS_SCHEMA, AlignmentComparison, PairwiseAlignmentMode,
+        PlanningCloningConsultation, PlanningCloningHelperVectorSummary,
+        PlanningCloningHostProfileSummary, PlanningCloningLocalConstraint,
+        PlanningCloningMissingQuestion, PlanningCloningStrategyCandidate,
+        PlanningCloningSuggestedNextAction, PlanningCloningVectorCandidate, PlanningEstimate,
+        PlanningObjective, PlanningProfile, PlanningProfileScope, PlanningSuggestionStatus,
+        PrimerDesignBackend, PrimerDesignPairConstraint, PrimerDesignReport,
+        PrimerDesignSideConstraint, PrimerGroupTargetDesignRequest, PrimerSpecificityCheckMode,
         PrimerSpecificityCollectionMemberBinding, PrimerSpecificityPolicy,
         PrimerVariantScreenRequest, ProbeRegionRequest, ProjectFact, ProjectFactDomain,
         ProjectFactGraph, ProjectFactTypeSpec, ProjectState, PromoterArtifactManifestEntry,
@@ -3224,6 +3224,7 @@ pub enum ShellCommand {
         output_prefix: Option<String>,
     },
     AlignCompute {
+        comparison: AlignmentComparison,
         query: SequenceScanTarget,
         target: SequenceScanTarget,
         mode: PairwiseAlignmentMode,
@@ -13211,6 +13212,7 @@ impl ShellCommand {
                     .unwrap_or("auto"),
             ),
             Self::AlignCompute {
+                comparison,
                 query,
                 target,
                 mode,
@@ -13255,12 +13257,12 @@ impl ShellCommand {
                     ),
                 };
                 format!(
-                    "compute {} pairwise alignment '{}' vs '{}' (match={}, mismatch={}, gap_open={}, gap_extend={})",
+                    "compute {} {} pairwise alignment '{}' vs '{}' ({}, gap_open={}, gap_extend={})",
                     mode.as_str(),
+                    comparison.label(),
                     describe_target(query),
                     describe_target(target),
-                    match_score,
-                    mismatch_score,
+                    if comparison.is_dna() { format!("match={match_score}, mismatch={mismatch_score}") } else { "BLOSUM62".into() },
                     gap_open,
                     gap_extend,
                 )
@@ -25648,7 +25650,7 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                     {"fact": "sequence.exists", "subject": {"arg": "TARGET_SEQ_ID"}}
                 ]
             },
-            "description": "Compute a pairwise alignment between two loaded project sequences.",
+            "description": "Align DNA, proteins or translated DNA. The readiness facts describe the stored-ID form; inline inputs need no loaded sequences.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("align compute")
         }),
@@ -25672,7 +25674,7 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                     {"fact": "sequence.exists", "subject": {"arg": "TARGET_SEQ_ID"}}
                 ]
             },
-            "description": "Compute a pairwise alignment between two loaded project sequences through the shared engine operation.",
+            "description": "Align DNA, proteins or translated DNA through the shared operation. Inline inputs need no loaded sequences; the readiness facts describe stored IDs.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("AlignSequences")
         }),
@@ -63766,6 +63768,7 @@ fn execute_sequence_analysis_command(
             })
         }
         ShellCommand::AlignCompute {
+            comparison,
             query,
             target,
             mode,
@@ -63776,6 +63779,7 @@ fn execute_sequence_analysis_command(
         } => {
             let op_result = engine
                 .apply(Operation::AlignSequences {
+                    comparison: *comparison,
                     query: Some(query.clone()),
                     target: Some(target.clone()),
                     query_seq_id: None,

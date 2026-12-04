@@ -5493,6 +5493,8 @@ pub enum Operation {
         output_prefix: Option<SeqId>,
     },
     AlignSequences {
+        #[serde(default, skip_serializing_if = "AlignmentComparison::is_dna")]
+        comparison: AlignmentComparison,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         query: Option<SequenceScanTarget>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16482,6 +16484,7 @@ impl GentleEngine {
         &self,
         target: &SequenceScanTarget,
         context: &str,
+        comparison: AlignmentComparison,
     ) -> Result<(String, String, Option<usize>, Option<usize>), EngineError> {
         match target {
             SequenceScanTarget::SeqId {
@@ -16508,6 +16511,13 @@ impl GentleEngine {
 
                         cause_chain: vec![],
                     })?;
+                if !comparison.is_dna() && dna.is_protein_sequence() != (comparison == AlignmentComparison::Protein) {
+                    return Err(EngineError {
+                        code: ErrorCode::InvalidInput,
+                        message: format!("{context}: stored molecule type is incompatible with {} alignment", comparison.label()),
+                        cause_chain: vec![],
+                    });
+                }
                 let (start, end) = Self::validate_sequence_scan_span(
                     dna.len(),
                     *span_start_0based,
@@ -16528,14 +16538,17 @@ impl GentleEngine {
                 span_end_0based_exclusive,
                 ..
             } => {
-                let dna = DNAsequence::from_sequence(sequence_text).map_err(|e| EngineError {
-                    code: ErrorCode::InvalidInput,
-                    message: format!("Could not parse inline DNA sequence for {context}: {e}"),
-
-                    cause_chain: vec![],
-                })?;
+                let text = if comparison.is_dna() {
+                    DNAsequence::from_sequence(sequence_text).map_err(|e| EngineError {
+                        code: ErrorCode::InvalidInput,
+                        message: format!("Could not parse inline DNA sequence for {context}: {e}"),
+                        cause_chain: vec![],
+                    })?.get_forward_string()
+                } else {
+                    sequence_text.clone()
+                };
                 let (start, end) = Self::validate_sequence_scan_span(
-                    dna.len(),
+                    text.len(),
                     *span_start_0based,
                     *span_end_0based_exclusive,
                     context,
@@ -16546,7 +16559,7 @@ impl GentleEngine {
                     .filter(|value| !value.is_empty())
                     .unwrap_or("inline_sequence")
                     .to_string();
-                Ok((label, dna.get_forward_string(), Some(start), Some(end)))
+                Ok((label, text, Some(start), Some(end)))
             }
         }
     }

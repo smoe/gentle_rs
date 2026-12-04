@@ -259,6 +259,26 @@ Inspect result:
 cargo run --bin gentle_cli -- shell 'dotplot show tp73_cdna_vs_genomic'
 ```
 
+## Try a scored alignment instead of a dotplot
+
+A dotplot locates similar stretches. To see which residues line up, try this
+small example in the GUI shell or after `gentle_cli`. No project sequences or
+network connection are needed. Both DNA strings are invented for this exercise.
+
+```text
+align compute --comparison translated-dna --query-sequence-text TTCCAT --query-frame -1 --target-sequence-text ATGGAG --target-frame 1
+```
+
+Look under `alignment.residue_alignment`: both rows read `ME`. Reversing
+and complementing the query gives `ATGGAA`; its last codon and the target's
+`GAG` both encode E. The CIGAR is `2=` (two residues), but the aligned
+interval on each DNA input is `[0,6)` (six bases). The frames are supplied,
+not inferred. For two already translated proteins, choose `--comparison protein`
+instead. A positive substitution score does not necessarily mean identity.
+
+The [same example as an operation](inputs/synthetic_translated_alignment.json)
+is runnable via [MCP, JavaScript, Lua and Python](../agent_interface.md#pairwise-alignment).
+
 ## Notes
 
 - Pair modes require `reference_seq_id`.

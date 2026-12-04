@@ -2669,6 +2669,9 @@ fn specificity_matrix_parser_is_read_only_and_keeps_exact_panel_identity() {
 }
 
 fn add_required_glossary_flag_companion(path: &str, flag: &str, line: &mut String) {
+    if path == "align compute" && matches!(flag, "--query-frame" | "--target-frame") {
+        line.push_str(" --comparison translated-dna");
+    }
     if matches!(
         path,
         "rna-reads transcript-structures-show"
@@ -46400,6 +46403,7 @@ fn parse_dotplot_and_flex_commands() {
     .expect("parse align compute");
     match align {
         ShellCommand::AlignCompute {
+            comparison: AlignmentComparison::Dna,
             query,
             target,
             mode,
@@ -46468,6 +46472,88 @@ fn parse_dotplot_and_flex_commands() {
     assert!(align_usage.contains("--query-sequence-text"));
     assert!(align_usage.contains("--query-range"));
     assert!(align_usage.contains("--target-id-hint"));
+}
+
+// Hand-written synthetic letters: these are scoring/coordinate tests, not biological fixtures.
+#[test]
+fn align_compute_protein_scores_substitutions_without_counting_them_as_identity() {
+    let mut engine = GentleEngine::default();
+    let run = |engine: &mut GentleEngine, q, t, mode| {
+        let line = format!(
+            "align compute --query-sequence-text {q} --target-sequence-text {t} --comparison protein --mode {mode}"
+        );
+        let result = execute_shell_command(engine, &parse_shell_line(&line).unwrap()).unwrap();
+        assert!(!result.state_changed);
+        result.output["alignment"].clone()
+    };
+    let r = run(&mut engine, "i", "V", "global");
+    assert_eq!(r["score"], 3); // BLOSUM62 I/V is favourable, but not identical.
+    assert_eq!(r["mismatches"], 1);
+    assert_eq!(r["cigar"], "1X");
+    assert!(r.get("match_score").is_none());
+    assert_eq!(r["residue_alignment"]["substitution_matrix"], "BLOSUM62");
+    let r = run(&mut engine, "WMWW", "WWW", "global");
+    assert_eq!(r["residue_alignment"]["aligned_target"], "W-WW");
+    assert_eq!(r["residue_alignment"]["aligned_query"], "WMWW");
+    let r = run(&mut engine, "TTWWTT", "GGWWGG", "local");
+    assert_eq!(r["score"], 22);
+    assert_eq!(r["aligned_query_start_0based"], 2);
+    assert_eq!(r["residue_alignment"]["aligned_query"], "WW");
+}
+
+#[test]
+fn align_compute_translated_frames_map_residues_back_to_original_ranges() {
+    let cmd = parse_shell_line("align compute --query-sequence-text NNCTTCCATGNN --query-range 2..10 --query-frame -2 --target-sequence-text CATGGAGT --target-frame 2 --comparison translated-dna").unwrap();
+    let result = execute_shell_command(&mut GentleEngine::default(), &cmd).unwrap();
+    let r = &result.output["alignment"];
+    assert_eq!(r["residue_alignment"]["aligned_query"], "ME");
+    assert_eq!(r["residue_alignment"]["aligned_target"], "ME");
+    assert_eq!(r["residue_alignment"]["translation_table"], 1);
+    assert_eq!(r["cigar"], "2=");
+    assert_eq!(r["query_span_start_0based"], 2);
+    assert_eq!(r["query_span_end_0based"], 10);
+    assert_eq!(r["aligned_query_start_0based"], 3);
+    assert_eq!(r["aligned_query_end_0based_exclusive"], 9);
+    assert_eq!(r["aligned_target_start_0based"], 1);
+    assert_eq!(r["aligned_target_end_0based_exclusive"], 7);
+    let cmd = parse_shell_line("align compute --query-sequence-text GCNNNNTGA --target-sequence-text GCANNNTAA --comparison translated-dna").unwrap();
+    let result = execute_shell_command(&mut GentleEngine::default(), &cmd).unwrap();
+    assert_eq!(
+        result.output["alignment"]["residue_alignment"]["aligned_query"],
+        "AX*"
+    );
+    assert_eq!(
+        result.output["alignment"]["residue_alignment"]["aligned_target"],
+        "AX*"
+    );
+}
+
+#[test]
+fn align_compute_stored_protein_type_and_invalid_inputs_are_checked() {
+    let mut state = ProjectState::default();
+    let mut p = DNAsequence::from_sequence("MW").unwrap();
+    p.set_molecule_type("protein");
+    state.sequences.insert("pep".into(), p);
+    state
+        .sequences
+        .insert("dna".into(), DNAsequence::from_sequence("ATG").unwrap());
+    let mut engine = GentleEngine::from_state(state);
+    let run =
+        |engine: &mut GentleEngine, line| execute_shell_command(engine, &parse_shell_line(line)?);
+    let ok = run(&mut engine, "align compute pep pep --comparison protein").unwrap();
+    assert_eq!(ok.output["alignment"]["score"], 16);
+    for line in [
+        "align compute dna pep --comparison protein",
+        "align compute pep pep --comparison translated-dna",
+        "align compute pep pep --comparison protein --match 2",
+        "align compute pep pep --query-frame 1",
+        "align compute dna dna --comparison translated-dna --query-frame 0",
+        "align compute --query-sequence-text W- --target-sequence-text WW --comparison protein",
+        "align compute --query-sequence-text AT --target-sequence-text ATG --comparison translated-dna",
+        "align compute --query-sequence-text AT! --target-sequence-text ATG --comparison translated-dna",
+    ] {
+        assert!(run(&mut engine, line).is_err(), "{line}");
+    }
 }
 
 #[test]
@@ -47874,6 +47960,7 @@ fn execute_splicing_refs_and_align_commands_inner() {
     let align = execute_shell_command(
         &mut engine,
         &ShellCommand::AlignCompute {
+            comparison: AlignmentComparison::Dna,
             query: SequenceScanTarget::SeqId {
                 seq_id: "query".to_string(),
                 span_start_0based: Some(0),
@@ -47912,6 +47999,7 @@ fn execute_splicing_refs_and_align_commands_inner() {
     let inline_align = execute_shell_command(
         &mut engine,
         &ShellCommand::AlignCompute {
+            comparison: AlignmentComparison::Dna,
             query: SequenceScanTarget::InlineSequence {
                 sequence_text: "TTTACGTAA".to_string(),
                 topology: InlineSequenceTopology::Linear,

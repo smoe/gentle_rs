@@ -192,6 +192,9 @@ See [robotic simulation plan](robotic_wetlab_simulation_plan.md).
 These are unselected follow-ups, not release commitments or execution authority.
 Existing implementations retain their own verification ledgers.
 
+- [VectorBuilder Bio Tools comparison](vectorbuilder_bio_tools.md): track the
+  missing bench calculators and the remaining sequence-tool gaps. Start with
+  unit-aware mass/moles and dilution; keep calibrated OD estimates separate.
 - Sequence-design GUI, codon objectives and a verified standalone compiler
   contract: [scope](dna_sequence_optimization_plan.md).
 - TSS original-input rescoring, shared-scale/PDF checks and source acceptance:

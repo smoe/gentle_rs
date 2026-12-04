@@ -161,7 +161,7 @@ pub use gentle_protocol::{
     OrthologPromoterCohortReport, OrthologPromoterCohortRequest, OrthologPromoterComparisonReport,
     OrthologPromoterRole, OrthologPromoterRow, OrthologResource, OrthologSequenceSimilarityRow,
     OrthologSpeciesAlias, OrthologTfbsPeakSummary, OrthologTfbsSummaryRow, OrthologUnresolvedRow,
-    OrthologyCardinality, OrthologyType, PairwiseAlignmentMode, PortBindingStatus,
+    AlignmentComparison, ResidueAlignment, OrthologyCardinality, OrthologyType, PairwiseAlignmentMode, PortBindingStatus,
     PreparedCacheCleanupMode, PreparedCacheCleanupRequest, PrimerDesignBackend,
     PrimerSpecificityAmpliconCeilingSource, PrimerSpecificityCheckMode,
     PrimerSpecificityFullAlignmentMode, PrimerSpecificityFullAlignmentPolicy,

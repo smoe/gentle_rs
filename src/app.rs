@@ -25181,6 +25181,7 @@ Error: `{err}`"
                     .unwrap_or("-")
             ),
             Operation::AlignSequences {
+                comparison,
                 query,
                 target,
                 query_seq_id,
@@ -25214,10 +25215,11 @@ Error: `{err}`"
                         }
                     };
                 format!(
-                    "Align sequences: query={}, target={}, mode={}, query_span={}..{}, target_span={}..{}, scores(match={}, mismatch={}, gap_open={}, gap_extend={})",
+                    "Align sequences: query={}, target={}, mode={}, comparison={}, query_span={}..{}, target_span={}..{}, scores({}, gap_open={}, gap_extend={})",
                     describe_target(query, query_seq_id),
                     describe_target(target, target_seq_id),
                     mode.as_str(),
+                    comparison.label(),
                     query_span_start_0based
                         .map(|value| value.to_string())
                         .unwrap_or_else(|| "-".to_string()),
@@ -25230,8 +25232,7 @@ Error: `{err}`"
                     target_span_end_0based
                         .map(|value| value.to_string())
                         .unwrap_or_else(|| "-".to_string()),
-                    match_score,
-                    mismatch_score,
+                    if comparison.is_dna() { format!("match={match_score}, mismatch={mismatch_score}") } else { "BLOSUM62".into() },
                     gap_open,
                     gap_extend
                 )

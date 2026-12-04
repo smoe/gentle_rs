@@ -2705,6 +2705,25 @@ mod tests {
     }
 
     #[test]
+    fn alignment_adapter_parity_lua_vm() {
+        let state = ProjectState::default();
+        let lua = LuaInterface::new();
+        lua.register_rust_functions().unwrap();
+        let vm = lua.lua();
+        vm.globals().set("project", vm.to_value(&state).unwrap()).unwrap();
+        for (operation, expected) in crate::test_support::alignment_parity_cases() {
+            vm.globals().set("op_json", operation.to_string()).unwrap();
+            let out: Value = vm.load("return apply_operation(project, op_json)").eval().unwrap();
+            let out: serde_json::Value = vm.from_value(out).unwrap();
+            let report: gentle_protocol::SequenceAlignmentReport =
+                serde_json::from_value(out["result"]["sequence_alignment"].clone()).unwrap();
+            assert_eq!(serde_json::to_value(report).unwrap(), expected);
+            let returned: ProjectState = serde_json::from_value(out["state"].clone()).unwrap();
+            assert_eq!(serde_json::to_value(returned).unwrap(), serde_json::to_value(&state).unwrap());
+        }
+    }
+
+    #[test]
     fn termination_lua_adapter_matches_engine_without_state_changes() {
         use gentle_protocol::transcription_termination::*;
         // Synthetic hairpin followed by T tract, recreated inline; used solely

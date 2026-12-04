@@ -5,6 +5,10 @@ Related CLI reference: [Dotplots, Flexibility and Alignment](../cli/dotplot.md).
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
 
+For a scored pairwise alignment rather than a dot plot, use `align compute`
+in the GUI shell. [Protein and translated-DNA examples](../cli/dotplot.md#comparing-proteins-or-translated-dna)
+show how to select the comparison and read the gapped rows.
+
 Primary map modes (linear topology):
 
 - `Standard map`

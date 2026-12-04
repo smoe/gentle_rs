@@ -1943,6 +1943,25 @@ mod tests {
     }
 
     #[test]
+    fn alignment_adapter_parity_js_vm() {
+        let dir = tempdir().unwrap();
+        let project = dir.path().join("alignment project.json");
+        ProjectState::default().save_to_path(project.to_str().unwrap()).unwrap();
+        JavaScriptInterface::new().run_checked(format!(
+            r#"{oracle}
+            const state = load_project({path}), before = load_project({path});
+            for (const [operation, expected] of {cases}) {{
+                const out = apply_operation(state, operation);
+                if (!eq(out.result.sequence_alignment, expected)) throw Error('different alignment report');
+                if (!eq(out.state, before) || !eq(state, before)) throw Error('project changed');
+            }}"#,
+            oracle = LIFECYCLE_STATE_ORACLE,
+            path = serde_json::to_string(&project).unwrap(),
+            cases = serde_json::to_string(&crate::test_support::alignment_parity_cases()).unwrap(),
+        )).unwrap();
+    }
+
+    #[test]
     fn termination_js_vm_matches_engine_without_state_changes() {
         use gentle_protocol::transcription_termination::*;
         // Synthetic hairpin followed by T tract, recreated inline; used solely

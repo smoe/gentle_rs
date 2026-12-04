@@ -33,6 +33,30 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The tutorial operation and two inline controls, paired with complete engine reports.
+#[cfg(test)]
+pub(crate) fn alignment_parity_cases() -> Vec<(serde_json::Value, serde_json::Value)> {
+    let translated = serde_json::from_str(include_str!(
+        "../docs/tutorial/inputs/synthetic_translated_alignment.json"
+    )).unwrap();
+    let mut cases = vec![translated];
+    for (q, t, protein) in [("i", "V", true), ("AC", "AT", false)] {
+        let mut op = json!({"AlignSequences": {
+            "query": {"kind":"inline_sequence", "sequence_text":q},
+            "target": {"kind":"inline_sequence", "sequence_text":t}
+        }});
+        if protein {
+            op["AlignSequences"]["comparison"] = json!("protein");
+        }
+        cases.push(op);
+    }
+    cases.into_iter().map(|op| {
+        let report = GentleEngine::new().apply(serde_json::from_value(op.clone()).unwrap())
+            .unwrap().sequence_alignment.unwrap();
+        (op, serde_json::to_value(report).unwrap())
+    }).collect()
+}
+
 /// Compare the full preflight contract except per-invocation elapsed time.
 /// Paths, OS diagnostics, version and candidate selection must agree on this host.
 #[cfg(test)]

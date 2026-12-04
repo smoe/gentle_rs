@@ -103,11 +103,41 @@ Dotplot/flexibility capability status:
     - `flex list [SEQ_ID]`
     - `flex show TRACK_ID`
     - `splicing-refs derive SEQ_ID START_0BASED END_0BASED [--seed-feature-id N] [--scope all_overlapping_any_strand|target_group_any_strand|all_overlapping_target_strand|target_group_target_strand] [--output-prefix PREFIX]`
-    - `align compute QUERY_SEQ_ID TARGET_SEQ_ID or --query-sequence-text DNA --target-sequence-text DNA [--query-id-hint TEXT] [--target-id-hint TEXT] [--query-range START..END|--query-start N --query-end N] [--target-range START..END|--target-start N --target-end N] [--mode global|local] [--match N] [--mismatch N] [--gap-open N] [--gap-extend N]`
+    - `align compute QUERY_SEQ_ID TARGET_SEQ_ID or --query-sequence-text TEXT --target-sequence-text TEXT [--query-id-hint TEXT] [--target-id-hint TEXT] [--query-range START..END|--query-start N --query-end N] [--target-range START..END|--target-start N --target-end N] [--mode global|local] [--comparison dna|protein|translated-dna] [--query-frame N] [--target-frame N] [--match N] [--mismatch N] [--gap-open N] [--gap-extend N]`
     - `reads acquire status MANIFEST.tsv --cache-dir DIR --work-dir DIR`
     - `reads acquire prepare MANIFEST.tsv --cache-dir DIR --work-dir DIR [--analysis-format fasta|fastq] [--read-layout single_end|paired_end|split_spot] [--threads N] [--max-size SIZE] [--min-free-gb N] [--drop-intermediate-fastq] [--continue-on-error]`
     - `reads acquire inspect RUN_ACCESSION --cache-dir DIR --work-dir DIR`
     - `reads acquire cancel RUN_ACCESSION --cache-dir DIR --work-dir DIR`
+
+### Comparing proteins or translated DNA
+
+Use the same `align compute` command in the CLI or GUI shell. The default is
+the existing DNA alignment. To score residues with BLOSUM62, select
+`--comparison protein`, or translate each coding-DNA span before scoring:
+
+```sh
+gentle_cli align compute --comparison protein --query-sequence-text MWIL --target-sequence-text MWVL
+gentle_cli align compute --comparison translated-dna --query-sequence-text TTCCAT --query-frame -1 --target-sequence-text ATGGAG --target-frame 1
+```
+
+In the second example both rows read `ME` despite the different DNA strings.
+Use project sequence IDs in place of inline text for imported records.
+`--mode local|global` and affine gap scores apply to all comparisons;
+`--match` and `--mismatch` are DNA-only. Frames are independent, relative to
+each selected range, and default to +1. A negative frame reverse-complements
+the range first. Standard genetic code (table 1) is used; incomplete terminal
+codons are omitted, ambiguous translations are `X`, and stops remain `*`.
+There is no automatic frame search or frameshift alignment.
+
+The [tutorial](../tutorial/02-03_tp73_cdna_genomic_dotplot_gui.md#try-a-scored-alignment-instead-of-a-dotplot)
+walks through this result. The [agent and scripting reference](../agent_interface.md#pairwise-alignment)
+uses the same inputs and report through the typed operation.
+
+The residue report includes both gapped rows. Identity counts equal symbols,
+not conservative substitutions. CIGAR and coverage use aligned residues and
+complete input residues respectively; aligned start/end coordinates refer to
+the original inputs (zero-based, half-open, in ascending order even on the
+reverse strand). Each protein or translated span is limited to 10,000 residues.
 
 <!-- manual-page-nav:start -->
 

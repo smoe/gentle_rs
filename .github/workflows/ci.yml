@@ -361,6 +361,9 @@ jobs:
           cargo run --features js-interface --bin gentle_js -- --version
           cargo run --features lua-interface --bin gentle_lua -- --version
 
+      - name: Pairwise alignment through V8, Lua and MCP
+        run: cargo test --locked --features script-interfaces --lib alignment_adapter_parity -- --test-threads=1
+
       - name: Examples and tutorial schema/drift checks
         run: |
           cargo run --bin gentle_examples_docs -- --check
@@ -545,6 +548,11 @@ jobs:
 
       - name: CLI and MCP process-boundary regressions
         run: cargo test -q --locked --test adapter_error_contract --test reporter_construct_handoff_cli
+
+      - name: Alignment tutorial through Python and the packaged CLI entry point
+        env:
+          GENTLE_CONTRACT_CLI: ${{ github.workspace }}/target/debug/gentle_cli.exe
+        run: python -m unittest integrations.python.tests.test_client.AlignmentProcessTests -v
 
       - name: DNA viewer repro binary smoke
         run: |

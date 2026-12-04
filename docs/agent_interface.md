@@ -633,6 +633,23 @@ without persisting settings. Overrides apply only to the probe. This executes
 the selected local binary; it is not a sandbox or proof of scientific readiness.
 Persistent configuration still uses confirmed `SetParameter` operations.
 
+#### Pairwise alignment
+
+Use the existing MCP `op` tool with `confirm: true` and the
+[example object](tutorial/inputs/synthetic_translated_alignment.json) as
+`operation`. Read `structuredContent.result.sequence_alignment` from the tool
+result. Confirmation is a requirement of the generic tool, not permission to
+modify the project: alignment does not create or rewrite its state file.
+
+Use the same object with JavaScript `apply_operation(state, operation)`, or
+its JSON text with Lua `apply_operation(state, op_json)`. Both return the report
+under `result.sequence_alignment`. In Python use
+`client.op(operation)["sequence_alignment"]`. Omit `comparison` for the
+existing DNA report, use `"protein"` for protein input, or specify both
+frames under `translated_dna` as in the example. See the
+[worked tutorial](tutorial/02-03_tp73_cdna_genomic_dotplot_gui.md#try-a-scored-alignment-instead-of-a-dotplot)
+for expected rows and coordinate units.
+
 #### Intentionally MCP-excluded shell commands
 
 `tools/list` exposes the curated typed MCP surface, not every shared shell

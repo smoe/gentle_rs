@@ -11038,7 +11038,7 @@ pub(super) fn parse_align_command(tokens: &[String]) -> Result<ShellCommand, Str
         "compute" => {
             if tokens.len() < 3 {
                 return Err(
-                    "align compute requires QUERY_SEQ_ID TARGET_SEQ_ID or --query-sequence-text DNA --target-sequence-text DNA [--query-id-hint TEXT] [--target-id-hint TEXT] [--query-range START..END|--query-start N --query-end N] [--target-range START..END|--target-start N --target-end N] [--mode global|local] [--match N] [--mismatch N] [--gap-open N] [--gap-extend N]"
+                    "align compute requires QUERY_SEQ_ID TARGET_SEQ_ID or --query-sequence-text TEXT --target-sequence-text TEXT [--query-id-hint TEXT] [--target-id-hint TEXT] [--query-range START..END|--query-start N --query-end N] [--target-range START..END|--target-start N --target-end N] [--mode global|local] [--comparison dna|protein|translated-dna] [--query-frame N] [--target-frame N] [--match N] [--mismatch N] [--gap-open N] [--gap-extend N]"
                         .to_string(),
                 );
             }
@@ -11070,6 +11070,9 @@ pub(super) fn parse_align_command(tokens: &[String]) -> Result<ShellCommand, Str
             let mut query_state = FeatureQueryOptionState::default();
             let mut target_state = FeatureQueryOptionState::default();
             let mut mode = PairwiseAlignmentMode::Global;
+            let mut comparison = "dna".to_string();
+            let (mut query_frame, mut target_frame) = (None, None);
+            let mut scalar_scores_supplied = false;
             let mut match_score = 2i32;
             let mut mismatch_score = -3i32;
             let mut gap_open = -5i32;
@@ -11210,7 +11213,18 @@ pub(super) fn parse_align_command(tokens: &[String]) -> Result<ShellCommand, Str
                         let raw = parse_option_path(tokens, &mut idx, "--mode", "align compute")?;
                         mode = parse_pairwise_alignment_mode(&raw)?;
                     }
+                    "--comparison" => {
+                        comparison = parse_option_path(tokens, &mut idx, "--comparison", "align compute")?;
+                    }
+                    "--query-frame" | "--target-frame" => {
+                        let flag = tokens[idx].clone();
+                        let raw = parse_option_path(tokens, &mut idx, &flag, "align compute")?;
+                        let frame = raw.parse::<i8>().ok().filter(|n| matches!(*n, -3..=-1 | 1..=3))
+                            .ok_or_else(|| format!("{flag} requires a reading frame from +/-1 to +/-3"))?;
+                        if flag == "--query-frame" { query_frame = Some(frame); } else { target_frame = Some(frame); }
+                    }
                     "--match" | "--match-score" => {
+                        scalar_scores_supplied = true;
                         let flag = tokens[idx].clone();
                         let raw = parse_option_path(tokens, &mut idx, &flag, "align compute")?;
                         match_score = raw.parse::<i32>().map_err(|e| {
@@ -11218,6 +11232,7 @@ pub(super) fn parse_align_command(tokens: &[String]) -> Result<ShellCommand, Str
                         })?;
                     }
                     "--mismatch" | "--mismatch-score" => {
+                        scalar_scores_supplied = true;
                         let flag = tokens[idx].clone();
                         let raw = parse_option_path(tokens, &mut idx, &flag, "align compute")?;
                         mismatch_score = raw.parse::<i32>().map_err(|e| {
@@ -11258,6 +11273,20 @@ pub(super) fn parse_align_command(tokens: &[String]) -> Result<ShellCommand, Str
                 "align compute target",
             )?;
             Ok(ShellCommand::AlignCompute {
+                comparison: match comparison.as_str() {
+                    "dna" | "protein" if query_frame.is_some() || target_frame.is_some() => {
+                        return Err("Reading frames apply only to translated-dna comparisons".into());
+                    }
+                    "protein" | "translated-dna" if scalar_scores_supplied => {
+                        return Err("Protein and translated-dna comparisons use BLOSUM62, not --match/--mismatch".into());
+                    }
+                    "dna" => AlignmentComparison::Dna,
+                    "protein" => AlignmentComparison::Protein,
+                    "translated-dna" => AlignmentComparison::TranslatedDna {
+                        query_frame: query_frame.unwrap_or(1), target_frame: target_frame.unwrap_or(1),
+                    },
+                    _ => return Err("--comparison must be dna, protein or translated-dna".into()),
+                },
                 query,
                 target,
                 mode,

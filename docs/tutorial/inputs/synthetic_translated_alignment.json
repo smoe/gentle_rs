@@ -1,0 +1,7 @@
+{
+  "AlignSequences": {
+    "query": {"kind": "inline_sequence", "sequence_text": "TTCCAT"},
+    "target": {"kind": "inline_sequence", "sequence_text": "ATGGAG"},
+    "comparison": {"translated_dna": {"query_frame": -1, "target_frame": 1}}
+  }
+}

@@ -4221,6 +4221,29 @@ mod tests {
         )
     }
 
+    #[test]
+    fn alignment_adapter_parity_mcp_op() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("untouched project.json");
+        let path = project.to_str().unwrap();
+        for (operation, expected) in crate::test_support::alignment_parity_cases() {
+            let denied = run_tool(path, "op", json!({"operation": operation}));
+            assert_eq!(denied["result"]["isError"], true);
+            let run = || run_tool(path, "op", json!({"operation": operation, "confirm": true}));
+            let out = run();
+            assert_eq!(out["result"]["structuredContent"]["result"]["sequence_alignment"], expected);
+            assert!(!project.exists());
+            // Deliberately noncanonical bytes also detect a load-and-resave.
+            ProjectState::default().save_to_path(path).unwrap();
+            let mut original = fs::read(&project).unwrap();
+            original.push(b' ');
+            fs::write(&project, &original).unwrap();
+            assert_eq!(run()["result"]["structuredContent"]["result"]["sequence_alignment"], expected);
+            assert_eq!(fs::read(&project).unwrap(), original);
+            fs::remove_file(&project).unwrap();
+        }
+    }
+
     fn run_shared_ui_command(tokens: Vec<String>) -> Value {
         let command = parse_shell_tokens(&tokens).expect("parse shared ui command");
         let mut engine = GentleEngine::new();

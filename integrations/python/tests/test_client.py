@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -55,6 +56,24 @@ case "$cmd" in
     ;;
 esac
 """
+
+
+class AlignmentProcessTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("GENTLE_CONTRACT_CLI"), "requires a source-matched CLI")
+    def test_tutorial_operation_matches_cli_without_a_project(self) -> None:
+        fixture = _THIS_FILE.parents[3] / "docs/tutorial/inputs/synthetic_translated_alignment.json"
+        operation = json.loads(fixture.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as work:
+            project = Path(work) / "alignment's project.json"
+            client = GentleClient(cli_cmd=[os.environ["GENTLE_CONTRACT_CLI"]], state_path=str(project))
+            report = client.op(operation)["sequence_alignment"]
+            command = ["align", "compute", "--comparison", "translated-dna",
+                       "--query-sequence-text", "TTCCAT", "--query-frame", "-1",
+                       "--target-sequence-text", "ATGGAG", "--target-frame", "1"]
+            self.assertEqual(client.run(command, expect_json=True).json["alignment"], report)
+            rows = report["residue_alignment"]
+            self.assertEqual((rows["aligned_query"], rows["aligned_target"], report["cigar"]), ("ME", "ME", "2="))
+            self.assertFalse(project.exists())
 
 
 class GentleClientTests(unittest.TestCase):

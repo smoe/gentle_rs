@@ -14,7 +14,8 @@ pub enum LifecycleRequest<'a> {
 fn preserves_operation_project_content(op: &Operation) -> bool {
     matches!(
         op,
-        Operation::ScreenTranscriptionTermination { .. }
+        Operation::AlignSequences { .. }
+            | Operation::ScreenTranscriptionTermination { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::ExportRackEquipmentJson { .. }
             | Operation::ValidateRackEquipmentJson { .. }

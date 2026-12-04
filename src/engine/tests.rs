@@ -47340,6 +47340,7 @@ fn test_align_sequences_global_sets_structured_result() {
     let mut engine = GentleEngine::from_state(state);
     let result = engine
         .apply(Operation::AlignSequences {
+            comparison: AlignmentComparison::Dna,
             query: Some(SequenceScanTarget::SeqId {
                 seq_id: "query".to_string(),
                 span_start_0based: None,
@@ -47397,6 +47398,7 @@ fn test_align_sequences_local_reports_partial_coverage() {
     let mut engine = GentleEngine::from_state(state);
     let result = engine
         .apply(Operation::AlignSequences {
+            comparison: AlignmentComparison::Dna,
             query: None,
             target: None,
             query_seq_id: Some("query".to_string()),
@@ -47428,6 +47430,7 @@ fn test_align_sequences_accepts_inline_scan_targets() {
     let mut engine = GentleEngine::default();
     let result = engine
         .apply(Operation::AlignSequences {
+            comparison: AlignmentComparison::Dna,
             query: Some(SequenceScanTarget::InlineSequence {
                 sequence_text: "TTTACGTAA".to_string(),
                 topology: InlineSequenceTopology::Linear,

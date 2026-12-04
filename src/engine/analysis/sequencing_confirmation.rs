@@ -13,6 +13,9 @@
 use super::*;
 use std::fmt::Write as _;
 
+#[path = "residue_alignment.rs"]
+mod residue_alignment;
+
 #[derive(Debug, Clone)]
 pub(super) struct ComputedPairwiseAlignment {
     pub report: SequenceAlignmentReport,
@@ -1469,12 +1472,41 @@ impl GentleEngine {
         let query_span = &query_bytes[query_span_start_0based..query_span_end_0based];
         let target_span = &target_bytes[target_span_start_0based..target_span_end_0based];
 
-        let score = |a: u8, b: u8| {
-            if a.eq_ignore_ascii_case(&b) {
-                match_score
-            } else {
-                mismatch_score
+        Ok(Self::align_pairwise_spans(
+            query_seq_id,
+            query_span_start_0based,
+            query_span,
+            target_seq_id,
+            target_span_start_0based,
+            target_span,
+            mode,
+            Some((match_score, mismatch_score)),
+            gap_open,
+            gap_extend,
+        ))
+    }
+
+    fn align_pairwise_spans(
+        query_seq_id: &str,
+        query_span_start_0based: usize,
+        query_span: &[u8],
+        target_seq_id: &str,
+        target_span_start_0based: usize,
+        target_span: &[u8],
+        mode: PairwiseAlignmentMode,
+        scalar_scores: Option<(i32, i32)>,
+        gap_open: i32,
+        gap_extend: i32,
+    ) -> ComputedPairwiseAlignment {
+        let score = |a: u8, b: u8| match scalar_scores {
+            Some((m, n)) => {
+                if a == b {
+                    m
+                } else {
+                    n
+                }
             }
+            None => bio::scores::blosum62(a, b),
         };
         let mut aligner = bio::alignment::pairwise::Aligner::new(gap_open, gap_extend, &score);
         let alignment = match mode {
@@ -1555,16 +1587,17 @@ impl GentleEngine {
             query_seq_id: query_seq_id.to_string(),
             target_seq_id: target_seq_id.to_string(),
             query_span_start_0based,
-            query_span_end_0based,
+            query_span_end_0based: query_span_start_0based + query_span.len(),
             target_span_start_0based,
-            target_span_end_0based,
+            target_span_end_0based: target_span_start_0based + target_span.len(),
             aligned_query_start_0based: query_span_start_0based + alignment.xstart,
             aligned_query_end_0based_exclusive: query_span_start_0based + alignment.xend,
             aligned_target_start_0based: target_span_start_0based + alignment.ystart,
             aligned_target_end_0based_exclusive: target_span_start_0based + alignment.yend,
             score: alignment.score,
-            match_score,
-            mismatch_score,
+            match_score: scalar_scores.map(|scores| scores.0),
+            mismatch_score: scalar_scores.map(|scores| scores.1),
+            residue_alignment: None,
             gap_open,
             gap_extend,
             aligned_columns,
@@ -1577,12 +1610,12 @@ impl GentleEngine {
             target_coverage_fraction,
             cigar,
         };
-        Ok(ComputedPairwiseAlignment {
+        ComputedPairwiseAlignment {
             report,
             operations: alignment.operations,
             query_span_bases: query_span.to_vec(),
             target_span_bases: target_span.to_vec(),
-        })
+        }
     }
 
     fn extract_sequencing_confirmation_discrepancies(

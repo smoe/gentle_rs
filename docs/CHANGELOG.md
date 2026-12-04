@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-04 - Protein And Translated-DNA Alignment
+
+- Extend `align compute` with local/global BLOSUM62 comparisons of proteins
+  and independently framed DNA translations. Reports retain gapped residues
+  and coordinates in the original inputs. Existing DNA scoring is unchanged.
+
 ## 2026-12-04 - Compare Circular Presentation Maps At Equal Scale
 
 - Add an optional position-1 tick, separate from the annotated ori region.

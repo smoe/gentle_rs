@@ -2270,6 +2270,45 @@ impl PairwiseAlignmentMode {
     }
 }
 
+/// Input interpretation, independent of global vs local alignment.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AlignmentComparison {
+    #[default]
+    Dna,
+    Protein,
+    TranslatedDna {
+        query_frame: i8,
+        target_frame: i8,
+    },
+}
+
+impl AlignmentComparison {
+    pub fn is_dna(&self) -> bool {
+        *self == Self::Dna
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dna => "dna",
+            Self::Protein => "protein",
+            Self::TranslatedDna { .. } => "translated-dna",
+        }
+    }
+}
+
+/// Rows and scoring provenance for a residue-based comparison. CIGAR counts
+/// residues; the enclosing report's intervals always address the original inputs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResidueAlignment {
+    pub comparison: AlignmentComparison,
+    pub substitution_matrix: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translation_table: Option<usize>,
+    pub aligned_query: String,
+    pub aligned_target: String,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 /// Flexibility score model for flexibility-track computation.
@@ -4992,8 +5031,12 @@ pub struct SequenceAlignmentReport {
     pub aligned_target_start_0based: usize,
     pub aligned_target_end_0based_exclusive: usize,
     pub score: i32,
-    pub match_score: i32,
-    pub mismatch_score: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub match_score: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mismatch_score: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub residue_alignment: Option<ResidueAlignment>,
     pub gap_open: i32,
     pub gap_extend: i32,
     pub aligned_columns: usize,
