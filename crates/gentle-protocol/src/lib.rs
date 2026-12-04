@@ -42,6 +42,8 @@ pub mod sequence_design;
 /// Display-only splicing groups and row geometry; never changes engine payload order.
 pub mod splicing_presentation;
 pub mod tata_boxes;
+/// NCBI taxonomy snapshots and host-bound, read-only codon preparation.
+pub mod taxonomy;
 /// Provenance-bound termination elements and conservative 3′-processing candidates.
 pub mod transcription_termination;
 /// Source-neutral exon/structure identities retaining independent annotation provenance.
@@ -5750,6 +5752,9 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "CancelRnaReadPanel",
     "ExportRnaReadPanelSummary",
     "EvaluateGenomeEditIntent",
+    "ResolveNcbiTaxonomy",
+    "FetchNcbiTaxonomy",
+    "PrepareCodonOptimization",
     "PlanDnaSequenceDesign",
     "ApplyDnaSequenceDesign",
     "LoadFile",
@@ -8083,6 +8088,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         || operation == "AssessRtPrimerCandidates"
         || operation == "SaveFile"
         || operation == "EvaluateGenomeEditIntent"
+        || operation == "PrepareCodonOptimization"
         || operation == "FindRestrictionSites"
         || operation == "AlignSequences"
         || operation == "PreparePrimerPairSpecificityHandoff"

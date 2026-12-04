@@ -17853,3 +17853,23 @@ pub(super) fn parse_planning_command(tokens: &[String]) -> Result<ShellCommand, 
         )),
     }
 }
+
+pub(super) fn parse_taxonomy_command(tokens: &[String]) -> Result<ShellCommand, String> {
+    let usage = "taxonomy resolve REQUEST_JSON_OR_@FILE | taxonomy fetch TAX_ID | codon-optimization prepare REQUEST_JSON_OR_@FILE";
+    if tokens.len() != 3 { return Err(usage.into()); }
+    let op = match (tokens[0].as_str(), tokens[1].as_str()) {
+        ("taxonomy", "resolve") => Operation::ResolveNcbiTaxonomy {
+            request: Box::new(parse_required_json_payload(&tokens[2], "NCBI taxonomy query")?),
+        },
+        ("taxonomy", "fetch") => {
+            let tax_id = tokens[2].parse::<u32>().ok().filter(|id| *id > 0)
+                .ok_or_else(|| "taxonomy fetch requires a positive numeric NCBI TaxId".to_string())?;
+            Operation::FetchNcbiTaxonomy { tax_id }
+        }
+        ("codon-optimization", "prepare") => Operation::PrepareCodonOptimization {
+            request: Box::new(parse_required_json_payload(&tokens[2], "codon-optimisation preparation")?),
+        },
+        _ => return Err(usage.into()),
+    };
+    Ok(ShellCommand::Op { payload: serde_json::to_string(&op).map_err(|e| e.to_string())? })
+}

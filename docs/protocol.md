@@ -10902,7 +10902,43 @@ Feature-distance geometry controls (candidate generation and distance scoring):
     the persisted report so later protein-gel exports can reopen the same
     selection without guessing
 
-`ReverseTranslateProteinSequence` semantics:
+Read-only taxonomy/codon preparation is a separate boundary:
+`ResolveNcbiTaxonomy { request: TaxonomyQuery }`,
+`FetchNcbiTaxonomy { tax_id: u32 }`, and
+`PrepareCodonOptimization { request: CodonOptimizationPreparationRequest }`.
+They return optional `OpResult.ncbi_taxonomy` or
+`OpResult.codon_optimization_preparation` (omitted when absent), preserve project
+content and undo state, and never invoke reverse translation or sequence design.
+Fetch is an explicit, bounded external read with conservative approval; the
+other operations read only declared local files. The shared command dispatcher
+runs this I/O on an execution worker rather than the egui paint thread.
+MCP's generic `op` tool still requires `confirm=true`, including local reads;
+the new operations do not bypass that adapter-level guard.
+
+Portable contracts live in `gentle_protocol::taxonomy`: strict
+`gentle.ncbi_taxonomy_query.v1`, `gentle.ncbi_taxonomy_report.v1`,
+`gentle.codon_optimization_preparation_request.v1`,
+`gentle.codon_optimization_preparation.v1` and
+`gentle.codon_usage_profile.v1`. Reports preserve ambiguous/incomplete matches,
+explicit secondary IDs, provider-order parent TaxIds, compartment-specific codes
+and raw-byte provenance. Name matching covers supplied records only; missing IDs
+are not inferred deletions. Known provider fields accept NCBI's snake/camel-case
+spellings; unrecognised provider metadata is retained in `raw_response`, while
+GENtle's own request/profile schemas reject unknown fields.
+
+Preparation requires the expression host and compartment explicitly. It exposes
+local elongation mappings without treating table 1 as a fallback or modelling
+initiation/recoding exceptions. Optional exact-host/code/compartment codon counts
+are SHA-256-bound, complete over 64 DNA triplets and checked for missing families
+and overflow. Digests do not authenticate a provider or establish empirical
+quality. No codon-frequency inheritance, preferred-codon substitution, CAI/tAI,
+optimisation or expression claim is made. `inputs_prepared` is not a design:
+`optimizer_available=false` and `optimization_performed=false` remain explicit.
+The [CLI guide](cli/protein-evidence.md#ncbi-taxonomy-and-codon-optimisation-preparation)
+defines input examples, boundaries and limits. These additions do not change
+existing reverse-translation precedence, records or designer approval digests.
+
+`ReverseTranslateProteinSequence` retains the following semantics:
 
 - Inputs:
   - `seq_id` (must resolve to a protein sequence)

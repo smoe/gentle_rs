@@ -562,6 +562,8 @@ const SHELL_FORWARDED_COMMANDS: &[&str] = &[
     "align",
     "reverse-translate",
     "sequence-design",
+    "taxonomy",
+    "codon-optimization",
     "rna-reads",
     "cutrun",
     "tracks",

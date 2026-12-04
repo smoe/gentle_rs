@@ -1,6 +1,8 @@
 # Use Unix line endings for text on every platform, including Windows Git
 # installations with core.autocrlf=true. Keep binary/verbatim overrides below.
 * text=auto eol=lf
+# Taxonomy/codon preparation binds the actual bundled translation-table bytes.
+assets/codon_tables.json text eol=lf
 # Frozen pre-profile primer records and their raw-byte checksum remain LF.
 test_files/fixtures/primer_specificity_identity/*.json text eol=lf
 test_files/fixtures/primer_specificity_identity/SHA256SUMS text eol=lf

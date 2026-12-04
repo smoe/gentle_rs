@@ -863,6 +863,30 @@ class TutorialCheckoutTests(unittest.TestCase):
         self.assertEqual((broken / relative / "gibson_single_insert_lineage.png").read_bytes(),
                          (destination / "gibson_single_insert_lineage.png").read_bytes())
 
+    def test_codon_translation_asset_hash_survives_lf_crlf_and_detects_missing_policy(self):
+        relative = Path("assets/codon_tables.json")
+        payload = (checker.ROOT / relative).read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        destination = self.root / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+        attributes = (checker.ROOT / ".gitattributes").read_bytes()
+        (self.root / ".gitattributes").write_bytes(attributes)
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "bundled translation table byte contract")
+        for mode in checker.MODES:
+            target = Path(self.tmp.name) / f"codon-tables-{mode[0]}"
+            checker.prepare_checkout(self.root, target, mode)
+            self.assertEqual((target / relative).read_bytes(), payload)
+            self.assertEqual(hashlib.sha256((target / relative).read_bytes()).hexdigest(), digest)
+        unprotected = b"\n".join(line for line in attributes.split(b"\n")
+                                   if not line.startswith(b"assets/codon_tables.json "))
+        broken = Path(self.tmp.name) / "codon-tables-unprotected"
+        prepare_unprotected_checkout(self.root, broken, unprotected)
+        self.assertIn(b"\r\n", (broken / relative).read_bytes())
+        self.assertNotEqual(hashlib.sha256((broken / relative).read_bytes()).hexdigest(), digest)
+
     def test_rnapkin_lock_receipt_bytes_survive_both_checkout_modes(self):
         relative = Path("docker/rnapkin/Cargo.lock")
         payload = (checker.ROOT / relative).read_bytes()

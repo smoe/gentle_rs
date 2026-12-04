@@ -40667,6 +40667,8 @@ impl GentleEngine {
             rack_equipment: None,
             rack_equipment_validation: None,
             dna_sequence_design: None,
+            ncbi_taxonomy: None,
+            codon_optimization_preparation: None,
             dna_sequence_design_receipt: None,
             op_id,
             created_seq_ids: vec![],
@@ -52347,6 +52349,15 @@ impl GentleEngine {
                     let report = self.evaluate_genome_edit_intent(*request)?;
                     result.messages.push("Validated one reference-bound SNV intent; no sequence, file or experimental result created".into());
                     result.genome_edit_intent = Some(Box::new(report));
+                }
+                Operation::ResolveNcbiTaxonomy { request } => {
+                    result.ncbi_taxonomy = Some(Box::new(self.resolve_ncbi_taxonomy(*request)?));
+                }
+                Operation::FetchNcbiTaxonomy { tax_id } => {
+                    result.ncbi_taxonomy = Some(Box::new(self.fetch_ncbi_taxonomy(tax_id)?));
+                }
+                Operation::PrepareCodonOptimization { request } => {
+                    result.codon_optimization_preparation = Some(Box::new(self.prepare_codon_optimization(*request)?));
                 }
                 Operation::PlanDnaSequenceDesign { request, path } => {
                     let output = path
