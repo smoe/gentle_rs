@@ -316,6 +316,29 @@ fn codon_usage_distinguishes_unresolved_evidence_from_compartment_scope() {
 }
 
 #[test]
+fn codon_usage_requires_primary_compartment_even_with_supported_code() {
+    let root = tempfile::tempdir().unwrap();
+    let compartment = GeneticCodeCompartment::Mitochondrial;
+    let mut request = codon_usage_request(root.path(), 11);
+    let mut taxon = raw(HOST, "synthetic assessment host");
+    // Invented assignment: the code alone must not admit this compartment.
+    taxon["taxonomy"]["genetic_code"]["mitochondrial"] = json!({"id": 11, "name": "Synthetic"});
+    request.preparation.host = snapshot(root.path(), &taxon, &HOST.to_string());
+    request.preparation.compartment = compartment;
+    request.preparation.usage_profile = Some(usage(root.path(), 11, compartment));
+
+    let outside = engine().assess_codon_usage(request).unwrap();
+    assert_eq!(outside.status, CodonUsageAssessmentStatus::UnsupportedScope);
+    assert_eq!(
+        outside.reason.as_deref(),
+        Some("assessment_requires_primary_compartment")
+    );
+    assert_eq!(outside.taxonomy_status, TaxonomyMatchStatus::Resolved);
+    assert_eq!(outside.genetic_code.unwrap().id, 11);
+    assert!(outside.rows.is_empty() && outside.profile.is_some());
+}
+
+#[test]
 fn codon_usage_scope_and_explicit_cds_are_enforced() {
     let root = tempfile::tempdir().unwrap();
     let engine = engine();
