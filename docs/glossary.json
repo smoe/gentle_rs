@@ -1,6 +1,27 @@
 {
    "commands": [
       {
+         "aliases": [], "engine_operations": ["ResolveNcbiTaxonomy"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "taxonomy resolve",
+         "summary": "Resolve an exact organism TaxId or scientific/common name in a bounded local NCBI Datasets JSON/JSONL snapshot. Return identity, parent TaxIds, classification and compartment-specific genetic codes; preserve ambiguity and explicit secondary IDs. No network or project mutation.",
+         "usage": "taxonomy resolve REQUEST_JSON_OR_@FILE"
+      },
+      {
+         "aliases": [], "engine_operations": ["FetchNcbiTaxonomy"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "taxonomy fetch",
+         "summary": "Explicitly fetch one positive organism TaxId from NCBI Datasets HTTPS, retaining response provenance and raw JSON for offline reuse. TaxId is an organism identifier, e.g. 9606 for human, not a GeneID or sequence accession. No bulk download, auto-cache or project mutation.",
+         "usage": "taxonomy fetch TAX_ID"
+      },
+      {
+         "aliases": [], "engine_operations": ["PrepareCodonOptimization"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "codon-optimization prepare",
+         "summary": "Prepare exact expression-host taxonomy, explicit cellular-compartment genetic code, and optional hash-bound quantitative codon counts. Report missing/unsupported evidence without substituting bundled preferred codons. No DNA generation, optimisation, CAI/tAI or expression-efficiency claim.",
+         "usage": "codon-optimization prepare REQUEST_JSON_OR_@FILE"
+      },
+      {
          "aliases": [], "engine_operations": ["InterpretCdnaAlleles"],
          "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "rna-reads allele-hash-screen --interpret-cdna",

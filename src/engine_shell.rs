@@ -22039,6 +22039,22 @@ fn genome_edit_intent_capability_descriptor() -> Value {
     })
 }
 
+fn taxonomy_capability_descriptor(id: &str, fetch: bool) -> Value {
+    json!({
+        "id":id, "kind":if id.contains(' ') {"command"} else {"operation"},
+        "mutating":if fetch {"external"} else {"false"}, "requires_confirmation":fetch,
+        "args":[{"name":if fetch {"TAX_ID"} else {"REQUEST_JSON_OR_@FILE"},
+            "required":true,"subject_kind":"other", "detail":if fetch {
+                "Positive NCBI organism TaxId, not a GeneID/accession. Fetches one bounded HTTPS record; no descendants, bulk download or automatic cache."
+            } else {
+                "Versioned taxonomy query or codon-preparation request: explicit local NCBI Datasets snapshot path/label, optional exact raw SHA-256, and exact TaxId/scientific/common-name query. Preparation also requires the expression host and cellular compartment; optional codon counts require exact host/code/compartment and raw SHA-256."
+            }}],
+        "reads":[], "effects":[], "precondition_expr":{"all":[]},
+        "description":"Shared, bounded NCBI taxonomy and codon-input preparation. Offline resolution preserves ambiguous/secondary IDs, provider-order parent IDs and compartment-specific genetic codes. No DNA recoding, codon-frequency inference, implicit species fallback, expression claim or project-content mutation. Runtime checks files, hashes and identities; static readiness is not source validation.",
+        "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
+    })
+}
+
 fn sequence_design_capability_descriptor(id: &str, apply: bool) -> Value {
     let mut args = vec![
         json!({"name":"REQUEST", "required":true, "subject_kind":"other", "detail": if apply {
@@ -22512,6 +22528,12 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         rna_panel_descriptor("ExportRnaReadPanelSummary"),
         rna_panel_descriptor("rna-reads panel-export-summary"),
         genome_edit_intent_capability_descriptor(),
+        taxonomy_capability_descriptor("ResolveNcbiTaxonomy", false),
+        taxonomy_capability_descriptor("FetchNcbiTaxonomy", true),
+        taxonomy_capability_descriptor("PrepareCodonOptimization", false),
+        taxonomy_capability_descriptor("taxonomy resolve", false),
+        taxonomy_capability_descriptor("taxonomy fetch", true),
+        taxonomy_capability_descriptor("codon-optimization prepare", false),
         sequence_design_capability_descriptor("sequence-design plan", false),
         sequence_design_capability_descriptor("ApplyDnaSequenceDesign", true),
         sequence_design_capability_descriptor("sequence-design apply", true),
@@ -48016,6 +48038,7 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
         "collections" | "collection" => parse_collections_command(tokens),
         "gene-groups" | "gene_groups" | "genegroups" => parse_gene_groups_command(tokens),
         "promoters" => parse_promoters_command(tokens),
+        "taxonomy" | "codon-optimization" => parse_taxonomy_command(tokens),
         "terminators" => parse_terminators_command(tokens),
         "reporters" => parse_reporters_command(tokens),
         "resources" => {
@@ -67365,6 +67388,9 @@ fn execute_op_command(
             | Operation::InspectRnaReadPanel { .. }
             | Operation::CancelRnaReadPanel { .. }
             | Operation::EvaluateGenomeEditIntent { .. }
+            | Operation::ResolveNcbiTaxonomy { .. }
+            | Operation::FetchNcbiTaxonomy { .. }
+            | Operation::PrepareCodonOptimization { .. }
             | Operation::GelWorkbench { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::SaveGelImageDraft { .. }

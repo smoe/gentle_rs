@@ -1378,6 +1378,8 @@ mod reporter_panel;
 mod rna_reads;
 #[path = "engine/analysis/sequence_design.rs"]
 mod sequence_design;
+#[path = "engine/analysis/taxonomy.rs"]
+mod taxonomy;
 #[path = "engine/state/sequence_ops.rs"]
 mod sequence_ops;
 #[path = "engine/analysis/sequencing_confirmation.rs"]
@@ -3463,6 +3465,18 @@ pub enum Operation {
     },
     EvaluateGenomeEditIntent {
         request: Box<gentle_protocol::genome_editing::GenomeEditIntentRequest>,
+    },
+    /// Resolve only a bounded local NCBI Datasets snapshot; no network or project mutation.
+    ResolveNcbiTaxonomy {
+        request: Box<gentle_protocol::taxonomy::TaxonomyQuery>,
+    },
+    /// Explicit bounded HTTPS lookup of one positive NCBI TaxId; no automatic cache.
+    FetchNcbiTaxonomy {
+        tax_id: u32,
+    },
+    /// Prepare explicit host/code/usage inputs without generating or changing DNA.
+    PrepareCodonOptimization {
+        request: Box<gentle_protocol::taxonomy::CodonOptimizationPreparationRequest>,
     },
     PlanDnaSequenceDesign {
         request: Box<gentle_protocol::sequence_design::DnaSequenceDesignRequest>,
@@ -10510,6 +10524,9 @@ impl GentleEngine {
                 | Operation::InspectRnaReadPanel { .. }
                 | Operation::CancelRnaReadPanel { .. }
                 | Operation::EvaluateGenomeEditIntent { .. }
+                | Operation::ResolveNcbiTaxonomy { .. }
+                | Operation::FetchNcbiTaxonomy { .. }
+                | Operation::PrepareCodonOptimization { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }
                 | Operation::ExportTssTfbsProfiles { .. }

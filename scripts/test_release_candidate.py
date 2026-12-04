@@ -1080,11 +1080,11 @@ cargo() {
             with self.subTest(platform=platform):
                 following = text.split(f"\n  {platform}:\n", 1)[1]
                 job = re.split(r"\n  [a-z][a-z0-9-]*:\n", following, maxsplit=1)[0]
-                step = "      - name: Gibson and observed-transcript process contracts\n"
+                step = "      - name: Scientific CLI and MCP process contracts\n"
                 body = job.split(step, 1)[1].split("\n      - ", 1)[0]
                 for variable, binary in (("CLI", "gentle_cli"), ("MCP", "gentle_mcp")):
                     self.assertIn(f"GENTLE_CONTRACT_{variable}: ${{{{ github.workspace }}}}/target/debug/{binary}{suffix}", body)
-                self.assertIn("-m unittest scripts.test_early_feature_review scripts.test_observed_transcript_contract -v", body)
+                self.assertIn("-m unittest scripts.test_early_feature_review scripts.test_observed_transcript_contract scripts.test_taxonomy_codon_preparation -v", body)
                 self.assertNotIn("continue-on-error:", body)
                 self.assertNotIn("if:", body)
                 self.assertLess(job.index(build), job.index(step))

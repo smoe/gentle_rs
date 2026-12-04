@@ -178,6 +178,135 @@ UniProt mapping capability status:
   - protein and peptide molecule labels are treated as one first-class
     `protein` family for shared import/export and FASTA metadata purposes
 
+## NCBI Taxonomy And Codon-Optimisation Preparation
+
+Taxonomy answers **which organism** and **which genetic code**; it does not
+measure how often that host uses synonymous codons. The expression host may
+differ from the source organism of your protein. GENtle now keeps these inputs
+separate, without changing DNA or invoking either existing sequence designer.
+
+Commands use the shared engine in the CLI, GUI Shell, MCP generic `op`,
+JS/Lua shell wrappers and Python's operation wrapper:
+
+```sh
+gentle_cli taxonomy fetch 9606
+gentle_cli taxonomy resolve @taxonomy-query.json
+gentle_cli codon-optimization prepare @codon-preparation.json
+```
+
+MCP's generic `op` tool retains its existing `confirm=true` requirement, including
+for these read-only operations. This is adapter approval, not a project mutation.
+
+`9606` is the NCBI **organism TaxId** for human, not a GeneID, HGNC identifier,
+GenBank accession or local sequence ID. Fetch explicitly contacts NCBI Datasets
+over HTTPS for that one positive numeric TaxId. It has a 30-second timeout and
+8-MiB response limit; it does not fetch descendants, download the full taxonomy,
+install tools, cache files or save project content. Agent/tool approval gates
+remain applicable. The report retains the endpoint, response digest, retrieval
+time, parsed records and raw JSON. A live response is not a pinned NCBI release.
+
+For offline reuse, save just the raw provider response (the `jq` JSON processor
+is optional tooling, not a GENtle dependency):
+
+```sh
+gentle_cli taxonomy fetch 9606 > taxonomy-fetch.json
+jq '.result.ncbi_taxonomy.raw_response' taxonomy-fetch.json > ncbi-taxonomy.json
+```
+
+Alternatively use an NCBI Datasets taxonomy JSON/JSONL export you already have.
+The offline query file is:
+
+```json
+{
+  "schema": "gentle.ncbi_taxonomy_query.v1",
+  "snapshot": {
+    "path": "ncbi-taxonomy.json",
+    "snapshot_label": "NCBI response saved 2026-12-04"
+  },
+  "query": "9606"
+}
+```
+
+An optional `snapshot.expected_sha256` must be `sha256:` plus the exact raw
+file's 64 lowercase digest characters. GENtle always reports the actual digest;
+if an expected digest is supplied, changes including LF/CRLF conversion are
+refused, not normalized away. The label is caller-declared provenance, not a
+verified NCBI version. Local resolution never contacts a server. It accepts a
+Datasets API `reports` envelope or taxonomy JSONL rows, with snake-case API or
+camel-case export field names; it does not accept a full taxdump archive.
+Paths inside JSON are relative to the process working directory, not the
+request file's directory; use absolute paths for portable scripted invocations.
+
+Queries resolve a primary TaxId, an explicitly recorded secondary TaxId, or an
+exact scientific/common name (ASCII case-insensitive). Ambiguity is returned,
+not resolved by taking the first hit. A missing ID means not found **in this
+snapshot**, not deleted from NCBI. A paginated source cannot establish unique
+name resolution or absent IDs. Duplicate primary IDs are refused. Parent IDs
+retain provider order; the named-rank classification is not a complete lineage
+reconstruction. Snapshots are limited to 8 MiB and 1,024 records; use selected
+organisms rather than a whole-taxonomy export.
+
+Saving or reformatting `raw_response` with `jq` changes its bytes: bind the saved
+file's digest, not the digest of the original live HTTP response.
+
+For preparation, embed the same query and explicitly choose the compartment:
+
+```json
+{
+  "schema": "gentle.codon_optimization_preparation_request.v1",
+  "host": {
+    "schema": "gentle.ncbi_taxonomy_query.v1",
+    "snapshot": {
+      "path": "ncbi-taxonomy.json",
+      "snapshot_label": "NCBI response saved 2026-12-04"
+    },
+    "query": "9606"
+  },
+  "compartment": "primary"
+}
+```
+
+Compartments are `primary`, `mitochondrial`, `plastid`, or `hydrogenosome`.
+Primary also covers organisms without a nucleus. A missing organelle code never
+falls back to primary or code 1. Unsupported bundled codes remain unavailable.
+The report binds the actual bundled code asset and its explicit 64-triplet
+elongation mapping; `*` means stop. It does not model initiation, context-specific
+stop interpretation, RNA editing or translation exceptions.
+
+Without quantitative usage data the status is `needs_usage_profile`, not
+optimised or ready for expression. The existing preferred-codon CSV is not
+substituted. To supply data, add:
+
+```json
+"usage_profile": {
+  "path": "host-codon-counts.json",
+  "expected_sha256": "sha256:ACTUAL_64_LOWERCASE_HEX_DIGEST"
+}
+```
+
+The count file uses `gentle.codon_usage_profile.v1` with `tax_id` (resolved
+primary ID), `compartment`, `genetic_code_id`, nonempty `source`, `version`,
+`derivation`, and `counts`: exactly all 64 distinct uppercase DNA triplets,
+including stops, each with a nonnegative integer count. Declare the real source
+and selection/derivation (such as which CDS collection); do not invent counts
+from an organism name or convert frequencies to fictitious observations.
+Profile identity must match exactly: no ancestor, related species or strain
+fallback. Missing, negative, duplicate or overflowing counts are refused.
+Zero observations remain zero; a sense-codon family with no observations yields
+`usage_profile_incomplete`, with the missing families named. No smoothing or
+zero-frequency repair is performed.
+
+`inputs_prepared` only means the supplied host/code/count inputs are consistent.
+`optimizer_available` and `optimization_performed` remain false. This route
+does not calculate CAI/tAI, rank or generate DNA, claim improved expression,
+transfer an approval, or change the existing reverse-translation and synthetic
+motif/GC-design semantics. Quantitative objectives, explicit CDS/protein
+invariants and an independently reviewable optimiser are later work.
+
+Sources: [NCBI taxonomy metadata](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/how-tos/taxonomy/taxonomy/),
+[Datasets taxonomy schema](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/reference-docs/data-reports/taxonomy/),
+and [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/taxonomyhome.html/index.cgi?chapter=tgencodes).
+
 ## Protease Catalogs and Digestion
 
 - `proteases list [--filter TEXT] [--output OUTPUT.json]`

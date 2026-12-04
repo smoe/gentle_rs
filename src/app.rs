@@ -12611,6 +12611,8 @@ Error: `{err}`"
                 rna_read_panel_summary: None,
                 rna_read_panel_verification: None,
                 dna_sequence_design: None,
+                ncbi_taxonomy: None,
+                codon_optimization_preparation: None,
                 dna_sequence_design_receipt: None,
                 primer_group_target_design: None,
                 cryptic_splicing_screen: None,

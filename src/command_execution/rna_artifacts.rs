@@ -23,6 +23,22 @@ pub(super) enum Policy {
 #[cfg(test)]
 mod read_end_policy_tests {
     use super::*;
+    #[test]
+    fn taxonomy_io_uses_background_execution_without_project_admission() {
+        use gentle_protocol::taxonomy::*;
+        let query = TaxonomyQuery { schema: QUERY_SCHEMA.into(), query: "9606".into(),
+            snapshot: TaxonomySnapshot { path:"not read by policy classification.json".into(),
+                snapshot_label:"synthetic policy test".into(), expected_sha256:None } };
+        for op in [Operation::ResolveNcbiTaxonomy { request:Box::new(query.clone()) },
+            Operation::FetchNcbiTaxonomy { tax_id:9606 },
+            Operation::PrepareCodonOptimization { request:Box::new(CodonOptimizationPreparationRequest {
+                schema:PREPARE_SCHEMA.into(),host:query,compartment:GeneticCodeCompartment::Primary,usage_profile:None }) }] {
+            let policy = classify(op);
+            assert!(!policy.needs_project());
+            assert!(matches!(policy, Policy::Observe { expensive:true }));
+            assert!(matches!(policy.lane(), Lane::Execution));
+        }
+    }
     fn command()->crate::rna_read_ends::Command {
         crate::rna_read_ends::Command::Export {report:crate::engine::PrimerPayloadFile {path:"synthetic report.json".into(),sha256:format!("sha256:{}","a".repeat(64)),bytes:0},
             view:crate::observed_transcript_structures::read_ends::pileup::View {schema:"gentle.rna_read_end_pileup_view.v1".into(),sort:crate::observed_transcript_structures::read_ends::pileup::SortKey::UnitKey,descending:false,filters:vec![],offset:0,count:1,max_sublanes:10,width:1400,scale:"genomic".into(),channels:crate::observed_transcript_structures::read_ends::pileup::Channels {utr5:true,utr3:true,read_length:true,clips:true,composition:true,tail:true}},
@@ -65,6 +81,9 @@ impl Policy {
 
 fn classify(op: Operation) -> Policy {
     match op {
+        Operation::ResolveNcbiTaxonomy { .. }
+        | Operation::FetchNcbiTaxonomy { .. }
+        | Operation::PrepareCodonOptimization { .. } => Policy::Observe { expensive: true },
         Operation::RnaReadEnds {command} => match command.as_ref() {
             command if command.is_inspection()=>Policy::Observe{expensive:true},
             crate::rna_read_ends::Command::Cancel{..}=>Policy::Control,

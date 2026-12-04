@@ -12,6 +12,62 @@
 use super::*;
 
 #[test]
+fn taxonomy_shell_routes_share_readonly_operations_and_explicit_fetch_approval() {
+    // Invented local NCBI-shaped snapshot; no network or organism identification.
+    let temp=tempfile::tempdir().unwrap();
+    let source=temp.path().join("taxonomy's snapshot.json");
+    std::fs::write(&source,serde_json::to_vec(&json!({"taxonomy":{
+        "tax_id":4000000001u32,"rank":"SPECIES","current_scientific_name":{"name":"synthetic host"},
+        "genetic_code":{"primary":{"id":1,"name":"Standard"}}
+    }})).unwrap()).unwrap();
+    let query=json!({"schema":"gentle.ncbi_taxonomy_query.v1","query":"4000000001",
+        "snapshot":{"path":source.to_string_lossy(),"snapshot_label":"hand-crafted test"}});
+    let preparation=json!({"schema":"gentle.codon_optimization_preparation_request.v1",
+        "host":query,"compartment":"primary"});
+    let mut engine=GentleEngine::from_state(ProjectState::default());
+    let before=serde_json::to_value(engine.state()).unwrap();
+    for (path,request,operation,result_field,schema) in [
+        ("taxonomy resolve",query,"ResolveNcbiTaxonomy","ncbi_taxonomy","gentle.ncbi_taxonomy_report.v1"),
+        ("codon-optimization prepare",preparation,"PrepareCodonOptimization","codon_optimization_preparation","gentle.codon_optimization_preparation.v1"),
+    ] {
+        let line=format!("{path} {}",quote_shell_arg(&request.to_string()));
+        let command=parse_shell_line(&line).unwrap();
+        assert!(!command.is_state_mutating());
+        let ShellCommand::Op {payload}= &command else {panic!("typed operation expected")};
+        assert!(serde_json::from_str::<Value>(payload).unwrap().get(operation).is_some());
+        let report=execute_shell_command(&mut engine,&command).unwrap();
+        assert!(!report.state_changed);
+        assert_eq!(report.output["result"][result_field]["schema"],schema);
+        let round_trip:Operation=serde_json::from_str(payload).unwrap();
+        let direct=serde_json::to_value(engine.apply(round_trip).unwrap()).unwrap();
+        assert_eq!(direct[result_field],report.output["result"][result_field]);
+        let file=temp.path().join("request's copy.json");
+        std::fs::write(&file,request.to_string()).unwrap();
+        let from_file=parse_shell_line(&format!("{path} {}",quote_shell_arg(&format!("@{}",file.display())))).unwrap();
+        let ShellCommand::Op {payload: from_file_payload}=from_file else {panic!("typed file operation expected")};
+        assert_eq!(from_file_payload,*payload);
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(),before);
+    let fetch=parse_shell_line("taxonomy fetch 9606").unwrap();
+    assert!(fetch.is_state_mutating(),"explicit remote read retains conservative approval");
+    for line in ["taxonomy fetch 0","taxonomy fetch Homo_sapiens","taxonomy fetch -1","taxonomy resolve","codon-optimization run {}"] {
+        assert!(parse_shell_line(line).is_err(),"{line}");
+    }
+}
+
+#[test]
+fn taxonomy_capabilities_are_fact_annotated_and_do_not_claim_optimization() {
+    for (id,fetch) in [("ResolveNcbiTaxonomy",false),("FetchNcbiTaxonomy",true),
+        ("PrepareCodonOptimization",false),("taxonomy resolve",false),("taxonomy fetch",true),("codon-optimization prepare",false)] {
+        let descriptor=taxonomy_capability_descriptor(id,fetch);
+        assert_eq!(descriptor["annotation_status"],"fact_annotated");
+        assert_eq!(descriptor["requires_confirmation"],fetch);
+        assert_eq!(descriptor["precondition_expr"],json!({"all":[]}));
+        assert!(descriptor["effects"].as_array().unwrap().is_empty());
+    }
+}
+
+#[test]
 fn read_end_oriented_discovery_names_bound_originals_and_preserves_typed_inspection() {
     for id in ["RnaReadEnds", "rna-reads read-ends"] {
         let descriptor = read_end_descriptor(id);

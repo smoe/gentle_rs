@@ -1,5 +1,40 @@
 # GENtle Changelog
 
+## 2026-12-04 - Add Source-Bound NCBI Taxonomy And Codon Input Preparation
+
+- Add shared `taxonomy fetch`, `taxonomy resolve` and `codon-optimization
+  prepare` operations, discoverable through CLI, GUI Shell, MCP generic `op`
+  and script/Python operation wrappers. Explicit fetch requests one bounded
+  NCBI TaxId; local NCBI Datasets JSON/JSONL snapshots remain fully offline.
+  Preserve ambiguity, partial-source status, explicit secondary IDs, parent
+  identity order and primary/mitochondrial/plastid/hydrogenosome code metadata.
+- Prepare an explicit expression host and compartment against actual bundled
+  genetic-code bytes and optional hash-bound quantitative codon counts. Refuse
+  mismatched host/code/compartment, malformed/duplicate/overflowing counts and
+  implicit fallback; expose unobserved sense families without smoothing.
+  The legacy preferred-codon catalog is not quantitative evidence. No DNA is
+  recoded, no optimiser/CAI/tAI is implemented, no expression benefit is claimed,
+  and existing reverse-translation/designer semantics remain unchanged.
+- Keep project content and undo unchanged, retain conservative remote-read
+  approval, and dispatch these I/O operations through background observation
+  workers. Add synthetic taxonomy/profile, parser/engine parity and LF/CRLF
+  translation-asset byte tests. A small public human taxonomy record was read
+  only to verify the API shape; no bulk taxonomy or genome data was downloaded.
+- Verification on macOS arm64, rustc 1.101.0-beta.4, `23217de0` plus this
+  working-tree change: 17 focused taxonomy tests, 102 introspection tests,
+  6 MCP capability tests and 121 protocol tests pass. All 105 LF/CRLF checkout
+  tests and 35 process/workflow checks pass, including actual offline CLI/MCP
+  equality and the generic MCP `op` confirmation guard. The default-feature
+  `cargo check -q --locked --offline` and default-feature `--tests --lib` checks
+  pass (test compilation is not full-suite execution). Rust builds use locked/offline,
+  single-job, debug-level-0 settings; no dependency or lockfile change.
+  Canonical parity, tutorial catalog/manifest and all 30 generated chapters
+  pass their checks; two pre-existing stale human reviews remain warnings.
+  Maturity projections refresh only the glossary digest, not maturity claims.
+  Full-suite execution, native Windows/Linux, manual GUI, script VMs and a live
+  network run of the new binary remain unverified; fixtures are synthetic and
+  tests never contact NCBI. Quantitative optimisation remains follow-up work.
+
 ## 2026-12-04 - Protein And Translated-DNA Alignment
 
 - Extend `align compute` with local/global BLOSUM62 comparisons of proteins

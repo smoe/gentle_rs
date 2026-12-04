@@ -3,6 +3,20 @@
   "description": "Compact domain bootstrap terms for AI assistants used with GENtle.",
   "terms": [
     {
+      "term": "NCBI Taxonomy",
+      "definition": "NCBI's organism classification and naming resource. TaxIds identify taxonomic nodes, not genes or sequence accessions. Records can supply scientific/common names, parent identities and compartment-specific genetic codes; they do not supply measured codon-usage frequencies.",
+      "synonyms": ["NCBI TaxId", "taxonomic identifier"],
+      "not_confused_with": ["NCBI GeneID", "GenBank accession", "HGNC ID", "codon-usage profile"],
+      "prompt_hint": "Use taxonomy fetch with one explicit positive TaxId (9606 is human), or taxonomy resolve with an explicitly labelled local NCBI Datasets snapshot. Preserve ambiguous matches and explicit secondary TaxIds. Do not equate species, strains, cell lines or organelles."
+    },
+    {
+      "term": "codon optimisation",
+      "definition": "Choosing synonymous coding DNA under an explicit translation and design policy. Taxonomy/genetic-code identity and quantitative host-specific codon usage are different inputs; a preferred-codon list is not measured frequency data, and codon adaptation is not proof of improved expression.",
+      "synonyms": ["codon optimization", "codon adaptation"],
+      "not_confused_with": ["translation table", "reverse translation", "experimental expression validation"],
+      "prompt_hint": "GENtle codon-optimization prepare checks input consistency only. Require an explicit expression host, cellular compartment and quantitative usage-profile provenance. It does not optimise DNA, compute CAI/tAI, invoke the existing designer or approve a laboratory construct."
+    },
+    {
       "term": "HUGO Gene Nomenclature Committee",
       "definition": "The HGNC is the authority for approved human gene nomenclature. It assigns approved human gene symbols, approved gene names, and stable HGNC IDs.",
       "synonyms": ["HGNC", "HUGO", "HUGO Gene Nomenclature Committee", "genenames.org"],

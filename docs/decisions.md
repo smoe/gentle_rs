@@ -1,5 +1,28 @@
 # GENtle Decisions
 
+## Taxonomy Identity Is Not Codon-Usage Evidence
+
+Status: active; owner-authorised scoped foundation, 2026-12-04
+
+NCBI taxonomy resolution is source-bound and portable, not an implicit full
+database installation or organism identification from DNA. Preserve explicit
+secondary IDs, ambiguity, incomplete sources and compartment-specific genetic
+codes; never turn a missing ID into a deletion or a name into a strain match.
+Parent IDs stay in provider order, separate from the named-rank classification.
+Online retrieval is one explicit positive TaxId, bounded and approved separately
+from local inspection. There is no implicit update, cache or project write.
+
+Codon preparation requires an explicit expression host and cellular compartment;
+the host is not inferred from the source protein's organism. Taxonomy/genetic
+codes and quantitative usage are independent evidence. Usage counts require an
+exact primary TaxId, compartment, code and declared source/derivation; do not
+substitute the legacy preferred-codon CSV or inherit a profile from a relative.
+Missing code/usage and unobserved sense families stay unavailable without
+defaults or smoothing. Input readiness does not claim an implemented optimiser,
+DNA design approval or expression benefit. Reverse translation and the explicit
+synthetic motif/GC designer keep their existing contracts. A later codon-objective
+slice must separately preserve protein/CDS constraints and exact approval.
+
 ## Windows GUI Acceptance Is Not A Release Gate
 
 Status: active; owner clarification 2026-11-23
