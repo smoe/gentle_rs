@@ -8,6 +8,28 @@
 - Add an offline [vendor plasmid cache](vendor_plasmid_cache.md) for selected
   SnapGene and other vendor originals. Staging is separate from project import.
 
+## 2026-12-04 - Assess Codon Usage Without Recoding
+
+- Implement C1 of the [assessment plan](codon_optimization_plan.md) through
+  shared `codon-optimization assess` / `AssessCodonUsage`. Bind an explicit
+  synthetic CDS and primary code 1/11 to local taxonomy and usage evidence.
+  Return internal codon occurrences and exact count/maximum ratios with
+  reference family totals and declared derivation. Distinguish zero observations
+  from unavailable reference evidence. No score, CAI, recoding, file export or
+  project mutation; preparation, legacy sequence design and their wire contracts
+  are unchanged. Reconcile Qwen 3.6 and Claude's reviews in the plan; C2 onward
+  remains deferred.
+- Verified on macOS arm64 with rustc 1.101.0-beta.4, at `2b423583` plus the C1
+  working changes. Locked offline headless filters passed: 7 codon-usage, 17
+  taxonomy, 47 sequence-design and 102 introspection tests (filters overlap).
+  Direct binary filters required Cargo's existing configured test-thread stack.
+  CLI/MCP process reports agree for inline and loaded inputs, retaining exact
+  large counts and leaving existing saved project bytes unchanged. The parity
+  matrix and all 30 generated tutorial checks passed (two existing stale-review
+  warnings), as did 105 checkout/documentation tests and locked default-feature
+  `cargo check -q --lib --tests`. No dependency or lockfile change. No full-suite,
+  manual GUI, scripting VM, native Windows/Linux or real-profile run.
+
 ## 2026-12-04 - Add Source-Bound NCBI Taxonomy And Codon Input Preparation
 
 - Add shared `taxonomy fetch`, `taxonomy resolve` and `codon-optimization

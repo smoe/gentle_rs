@@ -16,6 +16,11 @@ matching standalone oligos do not establish panel association. There is no new
 matrix window or native GUI acceptance claim. See
 [tutorial 04.09](../tutorial/04-09_reference_bound_primer_specificity.md#inspect-the-panels-retained-evidence-matrix).
 
+GUI Shell also accepts `codon-optimization assess @assessment.json` for
+[read-only codon usage](../cli/protein-evidence.md#read-only-codon-usage-assessment).
+It compares observed CDS codons with a declared local reference profile,
+without scoring, recoding, saving a project or opening a new editor.
+
 Experimental synthetic sequence redesign is available through the existing
 GUI Shell / Agent Assistant, not a new editor: `sequence-design plan @request.json`
 previews synonymous motif removal, and `sequence-design apply @preview.json

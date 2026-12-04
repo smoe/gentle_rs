@@ -1,6 +1,6 @@
 """Synthetic, offline CLI/MCP taxonomy and codon-input parity.
 
-Records, arbitrary TaxIds and uniform counts are invented below; they are not
+Records, arbitrary TaxIds, counts and CDS strings are invented below; they are not
 NCBI downloads, measured usage or expression evidence. Native CI supplies the
 same-source executables. Standalone runs opt in through both environment vars.
 No tests fetch from NCBI or build Rust. Inputs/outputs stay in temporary paths.
@@ -99,6 +99,54 @@ class TaxonomyCodonProcessTests(unittest.TestCase):
             self.assertFalse(actual["optimizer_available"])
             self.assertFalse(actual["optimization_performed"])
 
+            profile["counts"]["AAA"] = 0
+            large = 9_007_199_254_740_993
+            profile["counts"]["AAG"] = large
+            profile["derivation"] = "Invented uniform baseline with two counts replaced"
+            _, changed_digest = put("host counts.json", profile)
+            preparation["usage_profile"]["expected_sha256"] = changed_digest
+            assessment = {
+                "schema": "gentle.codon_usage_assessment_request.v1",
+                "purpose": "synthetic_coding_insert",
+                "target": {"kind": "inline_sequence", "sequence": "AAGATGAAAAAAATGTAAAAG"},
+                "cds": {"start_0based": 3, "end_0based_exclusive": 18},
+                "protein_sequence": "MKKM",
+                "preparation": preparation,
+            }
+            request, _ = put("assessment's request.json", assessment)
+            operation = {"AssessCodonUsage": {"request": assessment}}
+            refused = call("tools/call", {"name": "op", "arguments": {
+                "confirm": False, "operation": operation}})
+            self.assertTrue(refused.get("isError"), refused)
+            self.assertIn("confirm=true", refused["structuredContent"]["error"]["message"])
+            actual = run_cli("codon-optimization", "assess", "@" + str(request))["result"]["codon_usage_assessment"]
+            self.assertEqual(actual, op(operation)["codon_usage_assessment"])
+            self.assertEqual(actual["schema"], "gentle.codon_usage_assessment.v1")
+            self.assertEqual(actual["status"], "assessed")
+            self.assertEqual(actual["profile"]["total_reference_codons"], str(large + 62))
+            self.assertEqual(actual["profile"]["derivation"], profile["derivation"])
+            self.assertEqual(actual["rows"], [
+                {"codon": "AAA", "residue": "K", "cds_occurrences": 2, "reference_count": "0",
+                 "reference_synonym_max_count": str(large), "reference_family_total": str(large)},
+                {"codon": "ATG", "residue": "M", "cds_occurrences": 1, "reference_count": "1",
+                 "reference_synonym_max_count": "1", "reference_family_total": "1"},
+            ])
+            self.assertTrue({"score", "weights", "cai", "output_sequence", "approval_digest"}.isdisjoint(actual))
+            self.assertFalse(state.exists())
+
+            run_cli("shell", f"sequence create --sequence-text {assessment['target']['sequence']} "
+                    "--output-id synthetic --topology linear")
+            before = state.read_bytes()
+            assessment["target"] = {"kind": "loaded_sequence", "seq_id": "synthetic"}
+            request, _ = put("loaded assessment.json", assessment)
+            actual["source_seq_id"] = "synthetic"
+            self.assertEqual(
+                run_cli("codon-optimization", "assess", "@" + str(request))["result"]["codon_usage_assessment"],
+                actual,
+            )
+            self.assertEqual(op(operation)["codon_usage_assessment"], actual)
+            self.assertEqual(state.read_bytes(), before)
+
             profile["tax_id"] = HOST - 1
             _, changed_digest = put("host counts.json", profile)
             preparation["usage_profile"]["expected_sha256"] = changed_digest
@@ -106,8 +154,9 @@ class TaxonomyCodonProcessTests(unittest.TestCase):
             self.assertIn("does not match", run_cli("codon-optimization", "prepare", "@" + str(request), success=False))
             run_cli("taxonomy", "fetch", "0", success=False)
             paths = {path for tool in call("tools/list", {})["tools"] for path in tool.get("commandPaths", [])}
-            self.assertTrue({"taxonomy resolve", "taxonomy fetch", "codon-optimization prepare"}.issubset(paths))
-            self.assertFalse(state.exists())
+            self.assertTrue({"taxonomy resolve", "taxonomy fetch", "codon-optimization prepare",
+                             "codon-optimization assess"}.issubset(paths))
+            self.assertEqual(state.read_bytes(), before)
 
 
 if __name__ == "__main__":

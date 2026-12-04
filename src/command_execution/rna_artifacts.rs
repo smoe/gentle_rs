@@ -17,6 +17,7 @@ pub(super) enum Policy {
     ObservedJunctions(Box<crate::engine::AssessObservedSpliceJunctionsRequest>),
     ObservedAnnotation(Box<crate::engine::PrepareObservedTranscriptAnnotationRequest>),
     Observe { expensive: bool },
+    ObserveProject,
     Control,
 }
 
@@ -75,7 +76,7 @@ impl Policy {
         }
     }
     pub(super) fn needs_project(&self) -> bool {
-        matches!(self, Self::Project | Self::Preview(_))
+        matches!(self, Self::Project | Self::Preview(_) | Self::ObserveProject)
     }
 }
 
@@ -84,6 +85,14 @@ fn classify(op: Operation) -> Policy {
         Operation::ResolveNcbiTaxonomy { .. }
         | Operation::FetchNcbiTaxonomy { .. }
         | Operation::PrepareCodonOptimization { .. } => Policy::Observe { expensive: true },
+        Operation::AssessCodonUsage { request } => match request.target {
+            gentle_protocol::sequence_design::DnaDesignTarget::InlineSequence { .. } => {
+                Policy::Observe { expensive: true }
+            }
+            gentle_protocol::sequence_design::DnaDesignTarget::LoadedSequence { .. } => {
+                Policy::ObserveProject
+            }
+        },
         Operation::RnaReadEnds {command} => match command.as_ref() {
             command if command.is_inspection()=>Policy::Observe{expensive:true},
             crate::rna_read_ends::Command::Cancel{..}=>Policy::Control,
@@ -518,7 +527,7 @@ pub(super) fn publication(
     }
     let binding: RnaReadPanelResultBinding = match policy {
         Policy::Project => return Ok(Publication::Project),
-        Policy::Observe { .. } | Policy::Control => return Ok(Publication::Observation),
+        Policy::Observe { .. } | Policy::ObserveProject | Policy::Control => return Ok(Publication::Observation),
         Policy::Preview(_)
         | Policy::PrimerTrace(_)
         | Policy::PayloadQueries(_)

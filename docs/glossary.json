@@ -22,6 +22,13 @@
          "usage": "codon-optimization prepare REQUEST_JSON_OR_@FILE"
       },
       {
+         "aliases": [], "engine_operations": ["AssessCodonUsage"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "codon-optimization assess",
+         "summary": "Describe internal CDS codon occurrences and exact count/maximum ratios against a hash-bound reference profile for an explicit primary host using genetic code 1 or 11. No score, CAI, recoding or project mutation.",
+         "usage": "codon-optimization assess REQUEST_JSON_OR_@FILE"
+      },
+      {
          "aliases": [], "engine_operations": ["InterpretCdnaAlleles"],
          "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "rna-reads allele-hash-screen --interpret-cdna",

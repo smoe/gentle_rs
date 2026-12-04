@@ -17884,7 +17884,7 @@ pub(super) fn parse_planning_command(tokens: &[String]) -> Result<ShellCommand, 
 }
 
 pub(super) fn parse_taxonomy_command(tokens: &[String]) -> Result<ShellCommand, String> {
-    let usage = "taxonomy resolve REQUEST_JSON_OR_@FILE | taxonomy fetch TAX_ID | codon-optimization prepare REQUEST_JSON_OR_@FILE";
+    let usage = "taxonomy resolve REQUEST_JSON_OR_@FILE | taxonomy fetch TAX_ID | codon-optimization prepare REQUEST_JSON_OR_@FILE | codon-optimization assess REQUEST_JSON_OR_@FILE";
     if tokens.len() != 3 { return Err(usage.into()); }
     let op = match (tokens[0].as_str(), tokens[1].as_str()) {
         ("taxonomy", "resolve") => Operation::ResolveNcbiTaxonomy {
@@ -17897,6 +17897,9 @@ pub(super) fn parse_taxonomy_command(tokens: &[String]) -> Result<ShellCommand, 
         }
         ("codon-optimization", "prepare") => Operation::PrepareCodonOptimization {
             request: Box::new(parse_required_json_payload(&tokens[2], "codon-optimisation preparation")?),
+        },
+        ("codon-optimization", "assess") => Operation::AssessCodonUsage {
+            request: Box::new(parse_required_json_payload(&tokens[2], "codon-usage assessment")?),
         },
         _ => return Err(usage.into()),
     };

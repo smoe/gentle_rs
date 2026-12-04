@@ -3478,6 +3478,10 @@ pub enum Operation {
     PrepareCodonOptimization {
         request: Box<gentle_protocol::taxonomy::CodonOptimizationPreparationRequest>,
     },
+    /// Describe exact CDS codon occurrences and reference counts without sequence changes.
+    AssessCodonUsage {
+        request: Box<gentle_protocol::taxonomy::CodonUsageAssessmentRequest>,
+    },
     PlanDnaSequenceDesign {
         request: Box<gentle_protocol::sequence_design::DnaSequenceDesignRequest>,
         #[serde(default)]
@@ -10527,6 +10531,7 @@ impl GentleEngine {
                 | Operation::ResolveNcbiTaxonomy { .. }
                 | Operation::FetchNcbiTaxonomy { .. }
                 | Operation::PrepareCodonOptimization { .. }
+                | Operation::AssessCodonUsage { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }
                 | Operation::ExportTssTfbsProfiles { .. }

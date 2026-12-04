@@ -23,6 +23,13 @@ DNA design approval or expression benefit. Reverse translation and the explicit
 synthetic motif/GC designer keep their existing contracts. A later codon-objective
 slice must separately preserve protein/CDS constraints and exact approval.
 
+Read-only codon assessment accepts one declared synthetic forward CDS and an
+exact local reference binding, currently primary code 1 or 11. It reports
+integer observations and exact count/maximum ratios without a preference index
+or proposed edits. An unobserved codon in a populated family is distinct from
+missing reference evidence. Assessment does not relax profile completeness or
+change the existing designer's admission and approvals.
+
 ## Windows GUI Acceptance Is Not A Release Gate
 
 Status: active; owner clarification 2026-11-23

@@ -307,6 +307,70 @@ Sources: [NCBI taxonomy metadata](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/
 [Datasets taxonomy schema](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/reference-docs/data-reports/taxonomy/),
 and [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/taxonomyhome.html/index.cgi?chapter=tgencodes).
 
+### Read-Only Codon-Usage Assessment
+
+`gentle_cli codon-optimization assess @assessment.json` counts the internal
+codons of one explicitly declared synthetic insert against your supplied
+reference profile. It does not choose codons, calculate a score or write DNA.
+For example, the following hand-written toy request wraps the same preparation
+inputs; replace the marked digests with hashes of the actual local files:
+
+```json
+{
+  "schema": "gentle.codon_usage_assessment_request.v1",
+  "purpose": "synthetic_coding_insert",
+  "target": {"kind": "inline_sequence", "sequence": "ATGAAATAA"},
+  "cds": {"start_0based": 0, "end_0based_exclusive": 9},
+  "protein_sequence": "MK",
+  "preparation": {
+    "schema": "gentle.codon_optimization_preparation_request.v1",
+    "host": {
+      "schema": "gentle.ncbi_taxonomy_query.v1",
+      "query": "9606",
+      "snapshot": {
+        "path": "ncbi-taxonomy.json",
+        "snapshot_label": "locally saved reference",
+        "expected_sha256": "sha256:TAXONOMY_FILE_DIGEST"
+      }
+    },
+    "compartment": "primary",
+    "usage_profile": {
+      "path": "host-codon-counts.json",
+      "expected_sha256": "sha256:PROFILE_FILE_DIGEST"
+    }
+  }
+}
+```
+
+Use `{"kind":"loaded_sequence","seq_id":"ID"}` instead to read an existing
+linear DNA sequence (supply its project to the CLI). The CDS is explicitly
+forward, contiguous, zero-based half-open and at most 12,000 bases within
+bounded ACGT DNA. Its literal ATG and terminal stop are reported separately
+and omitted from occurrence rows; the supplied protein includes the initial
+M but no terminal stop. Assessment admits only the primary compartment with
+code 1 or 11; this does not change codes supported by preparation.
+
+Read `result.codon_usage_assessment`. Rows are ordered by triplet and report
+`cds_occurrences`, `reference_count`, `reference_synonym_max_count` and
+`reference_family_total`. Read the count/max pair as an exact ratio: a zero
+count in a populated family is a valid observation, not missing evidence.
+Reference counts and totals are decimal strings, so even large integers survive
+JavaScript parsing. The profile citation retains its total across the 64
+triplets (including stops), declared derivation and raw hash.
+
+The bundled `assets/host_profiles.json` catalog describes cloning and
+propagation hosts. It provides neither reference counts nor evidence of
+expression, and it cannot substitute for a `gentle.codon_usage_profile.v1`.
+
+`not_applicable` means a valid CDS with no internal sense codons.
+`reference_unavailable` means the reference cannot support assessment (for
+example, no unambiguous host or an unobserved sense family, even if not used
+by the target). `unsupported_scope` refuses other compartments or codes.
+Malformed inputs, digest/identity mismatches and invalid translations under an
+admitted, prepared reference are errors. No DNA, aggregate score, CAI or
+readiness for expression is implied. GUI Shell uses the same command;
+generic MCP `op` uses `AssessCodonUsage` with its existing `confirm=true` guard.
+
 ## Protease Catalogs and Digestion
 
 - `proteases list [--filter TEXT] [--output OUTPUT.json]`

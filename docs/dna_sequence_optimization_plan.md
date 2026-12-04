@@ -541,6 +541,10 @@ no generated catalog, fixture, dependency, profile or release changes are includ
 
 ## Remaining stages
 
+The [read-only codon-usage assessment](codon_optimization_plan.md)
+builds on taxonomy preparation and defers choosing an optimisation objective.
+It does not change this plan's landed contracts or receipts.
+
 The executable [synthetic tutorial 06.07](tutorial/06-07_synthetic_sequence_design.md)
 provides a joint motif/global/window-GC starting point and independent four-word
 oracle. Its local command checks and Codex source review do not close the

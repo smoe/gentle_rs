@@ -19,6 +19,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::ResolveNcbiTaxonomy { .. }
             | Operation::FetchNcbiTaxonomy { .. }
             | Operation::PrepareCodonOptimization { .. }
+            | Operation::AssessCodonUsage { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::ExportRackEquipmentJson { .. }
             | Operation::ValidateRackEquipmentJson { .. }
@@ -71,7 +72,9 @@ impl OperationApprovalPolicy {
 /// `None` leaves an unmigrated operation's existing conservative rules intact.
 pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationApprovalPolicy> {
     match op {
-        Operation::ResolveNcbiTaxonomy { .. } | Operation::PrepareCodonOptimization { .. } => {
+        Operation::ResolveNcbiTaxonomy { .. }
+        | Operation::PrepareCodonOptimization { .. }
+        | Operation::AssessCodonUsage { .. } => {
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)
         }
         Operation::ScreenTranscriptionTermination { path, .. } => Some(if path.is_some() {

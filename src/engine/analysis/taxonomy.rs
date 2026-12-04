@@ -7,6 +7,9 @@ use gentle_protocol::taxonomy::*;
 use serde::Deserialize;
 use std::io::Read;
 
+#[path = "codon_usage.rs"]
+mod codon_usage;
+
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RECORDS: usize = 1024;
 const MAX_TEXT: usize = 4096;

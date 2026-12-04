@@ -5798,6 +5798,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "ResolveNcbiTaxonomy",
     "FetchNcbiTaxonomy",
     "PrepareCodonOptimization",
+    "AssessCodonUsage",
     "PlanDnaSequenceDesign",
     "ApplyDnaSequenceDesign",
     "LoadFile",
@@ -8132,6 +8133,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         || operation == "SaveFile"
         || operation == "EvaluateGenomeEditIntent"
         || operation == "PrepareCodonOptimization"
+        || operation == "AssessCodonUsage"
         || operation == "FindRestrictionSites"
         || operation == "AlignSequences"
         || operation == "PreparePrimerPairSpecificityHandoff"
