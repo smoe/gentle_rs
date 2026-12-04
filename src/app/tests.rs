@@ -16526,11 +16526,11 @@ fn lineage_context_menu_explains_non_dna_and_offers_inspection_before_bookkeepin
         .position(|text| text == "Copy node ID")
         .unwrap();
     assert!(inspect < copy);
-    assert!(texts.iter().any(|text| text == "Open sequence"));
+    assert!(!texts.iter().any(|text| text == "Open sequence"));
     assert!(
         texts
             .iter()
-            .any(|text| text.contains("PCR Designer needs DNA"))
+            .any(|text| text.contains("Standalone proteins have no sequence viewer yet"))
     );
     assert!(!app.lineage_context_pcr_readiness("seq1").is_ready());
     assert_eq!(before, app.engine.read().unwrap().mutation_revision());
@@ -18172,6 +18172,11 @@ fn protein_sequences_do_not_open_dna_windows_from_project_or_ui_intents() {
         "toy_peptide".into(),
         app.engine.clone(),
     ));
+    assert_eq!(
+        serde_json::to_value(app.engine.read().unwrap().state()).unwrap(),
+        before,
+        "queuing an unsupported protein window must not create project metadata"
+    );
     let ctx = egui::Context::default();
     let output = ctx.run_ui(egui::RawInput::default(), |ui| {
         app.open_pending_sequence_windows(ui.ctx());

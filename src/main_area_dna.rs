@@ -3585,7 +3585,10 @@ impl MainAreaDna {
             let Ok(mut guard) = engine.try_write() else {
                 return false;
             };
-            let graph = if let Some(graph_id) = self.focused_construct_reasoning_graph_id.as_deref()
+            // Lazy windows can initialize before the app checks viewport admission.
+            let graph = if guard.sequence_kind(seq_id) == Some("protein") {
+                None
+            } else if let Some(graph_id) = self.focused_construct_reasoning_graph_id.as_deref()
             {
                 guard
                     .construct_reasoning_graph(graph_id)
