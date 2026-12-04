@@ -1048,7 +1048,9 @@ cargo() {
                 result = subprocess.run(
                     ["bash", "-c", stub + script, "linux-release-ci", sha],
                     cwd=checkout, env=env,
-                    capture_output=True, text=True, timeout=10,
+                    # Several real Git/Python processes run even with Cargo stubbed.
+                    # This is a hang guard, not a release-performance assertion.
+                    capture_output=True, text=True, timeout=60,
                 )
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                 self.assertEqual("Linux release validation passed:" in result.stdout, expected == 0)
