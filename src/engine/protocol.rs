@@ -5910,6 +5910,10 @@ pub struct OpResult {
     pub feature_location_edit_report: Option<Box<FeatureLocationEditReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_record_curation_report: Option<Box<FeatureRecordCurationReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primer_inventory: Option<Box<gentle_protocol::primer_inventory::PrimerInventoryReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor_annotation_review: Option<Box<super::VendorAnnotationReview>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -6940,7 +6944,7 @@ pub struct GenomeTrackSyncReport {
     pub errors: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LigationProtocol {
     Sticky,
     Blunt,
@@ -6949,6 +6953,8 @@ pub enum LigationProtocol {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ExportFormat {
     GenBank,
+    GenBankSnapGene,
+    SnapGeneDna,
     #[serde(alias = "EMBL", alias = "embl")]
     Embl,
     Fasta,

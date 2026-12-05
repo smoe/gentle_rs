@@ -32,6 +32,35 @@ replacing the old one; an incomplete run never publishes a partial snapshot.
 Use **File > Preview Sequence File...** on an object for read-only inspection.
 Use **File > Open Sequence...** separately to add it to a project.
 
+## Suggest Catalog Annotations
+
+In a DNA window, open **Sequence Tools > Suggest catalog annotations...** and
+select one of the checksum-named JSON files in `snapshots/`. **Scan cache
+snapshot** verifies the snapshot and every selected object before using its
+annotations. It never contacts vendor URLs or imports the reference sequences
+into the project.
+
+Headless clients can request the same calculation using generic `op` with
+`{"SuggestVendorPlasmidAnnotations":{"seq_id":"plasmid","snapshot_path":"<cache>/snapshots/<sha256>.json"}}`.
+The result is `OpResult.vendor_annotation_review`, schema
+`gentle.vendor_annotation_review.v1`; proposal intervals are zero-based and
+end-exclusive. Host approval must precede the local file read, and a successful
+scan does not write or reconcile the project.
+
+The engine searches both strands for unique exact matches to local feature
+intervals with at least 12 unambiguous bases. Repeats, orientation ambiguity
+and conflicting annotations are counted, not resolved by choosing a winner.
+It also withholds compound and origin-spanning features, and never turns a
+primer-binding annotation into an oligo. An existing feature of the same type,
+strand and coordinates is left alone. Review is bounded to 32 references,
+16 MiB of object bytes, 512 source features and 200,000 bases per record.
+
+Select one suggestion and click **Add selected annotation**. This applies the
+ordinary undoable feature-curation operation with the label and content-hash
+provenance. A change to the target bases, topology or feature table invalidates
+the review. Scan again before adding another proposal. Matching sequence
+supports annotation transfer; it does not demonstrate feature function.
+
 ## SnapGene import verification, 2026-12-04
 
 The 20-file lecture selection produced snapshot

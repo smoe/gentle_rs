@@ -40809,6 +40809,8 @@ impl GentleEngine {
             lab_assistant_instructions: None,
             feature_location_edit_report: None,
             feature_record_curation_report: None,
+            primer_inventory: None,
+            vendor_annotation_review: None,
             gel_image: None,
             gel_image_analysis: None,
             gel_workbench: None,
@@ -41284,6 +41286,60 @@ impl GentleEngine {
                                 code: ErrorCode::Io,
                                 message: format!("Could not write GenBank file '{path}': {e}"),
 
+                                cause_chain: vec![],
+                            })?;
+                        }
+                        format @ (ExportFormat::GenBankSnapGene | ExportFormat::SnapGeneDna) => {
+                            let binary = matches!(format, ExportFormat::SnapGeneDna);
+                            let (label, extensions): (_, &[&str]) = if binary {
+                                ("SnapGene DNA", &["dna"])
+                            } else {
+                                ("SnapGene GenBank", &["gb", "gbk", "genbank"])
+                            };
+                            let destination = Path::new(&path);
+                            if !destination
+                                .extension()
+                                .and_then(|ext| ext.to_str())
+                                .is_some_and(|ext| {
+                                    extensions
+                                        .iter()
+                                        .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+                                })
+                            {
+                                return Err(EngineError {
+                                    code: ErrorCode::InvalidInput,
+                                    message: format!(
+                                        "{label} export needs a .{} destination",
+                                        extensions.join(" or .")
+                                    ),
+                                    cause_chain: vec![],
+                                });
+                            }
+                            let bytes = if binary {
+                                dna.to_snapgene_dna_bytes()
+                            } else {
+                                dna.to_snapgene_genbank_bytes()
+                            }
+                            .map_err(|error| EngineError {
+                                code: ErrorCode::InvalidInput,
+                                message: format!("Could not serialize {label}: {error}"),
+                                cause_chain: vec![],
+                            })?;
+                            let write = || -> std::io::Result<()> {
+                                let parent = destination
+                                    .parent()
+                                    .filter(|dir| !dir.as_os_str().is_empty())
+                                    .unwrap_or(Path::new("."));
+                                let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+                                std::io::Write::write_all(&mut staged, &bytes)?;
+                                staged
+                                    .persist_noclobber(destination)
+                                    .map_err(|error| error.error)?;
+                                Ok(())
+                            };
+                            write().map_err(|error| EngineError {
+                                code: ErrorCode::Io,
+                                message: format!("Could not publish {label} file '{path}' without overwriting: {error}"),
                                 cause_chain: vec![],
                             })?;
                         }
@@ -46125,144 +46181,9 @@ impl GentleEngine {
                     unique,
                 } => {
                     parent_seq_ids.extend(inputs.clone());
-                    if inputs.len() < 2 {
-                        return Err(EngineError {
-                            code: ErrorCode::InvalidInput,
-                            message: "Ligation requires at least two input sequences".to_string(),
-
-                            cause_chain: vec![],
-                        });
-                    }
-                    if 1 > self.max_fragments_per_container() {
-                        return Err(EngineError {
-                            code: ErrorCode::InvalidInput,
-                            message: format!(
-                                "Ligation product count exceeds max_fragments_per_container={}",
-                                self.max_fragments_per_container()
-                            ),
-
-                            cause_chain: vec![],
-                        });
-                    }
-                    let mut accepted: Vec<(
-                        String,
-                        String,
-                        String,
-                        bool,
-                        Vec<gb_io::seq::Feature>,
-                    )> = vec![];
-                    for (i, left_id) in inputs.iter().enumerate() {
-                        for (j, right_id) in inputs.iter().enumerate() {
-                            if i == j {
-                                continue;
-                            }
-                            let left =
-                                self.state
-                                    .sequences
-                                    .get(left_id)
-                                    .ok_or_else(|| EngineError {
-                                        code: ErrorCode::NotFound,
-                                        message: format!("Sequence '{left_id}' not found"),
-
-                                        cause_chain: vec![],
-                                    })?;
-                            let right =
-                                self.state
-                                    .sequences
-                                    .get(right_id)
-                                    .ok_or_else(|| EngineError {
-                                        code: ErrorCode::NotFound,
-                                        message: format!("Sequence '{right_id}' not found"),
-
-                                        cause_chain: vec![],
-                                    })?;
-
-                            let ok = match protocol {
-                                LigationProtocol::Sticky => Self::sticky_compatible(left, right),
-                                LigationProtocol::Blunt => {
-                                    Self::right_end_is_blunt(left) && Self::left_end_is_blunt(right)
-                                }
-                            };
-                            if !ok {
-                                continue;
-                            }
-
-                            let internal_junction = match protocol {
-                                LigationProtocol::Sticky => {
-                                    Self::sticky_ligation_junction_sequence(left, right)
-                                        .unwrap_or_default()
-                                }
-                                LigationProtocol::Blunt => vec![],
-                            };
-                            let outer_junction = if circularize_if_possible {
-                                match protocol {
-                                    LigationProtocol::Sticky => {
-                                        Self::sticky_ligation_junction_sequence(right, left)
-                                    }
-                                    LigationProtocol::Blunt => (Self::right_end_is_blunt(right)
-                                        && Self::left_end_is_blunt(left))
-                                    .then(Vec::new),
-                                }
-                            } else {
-                                None
-                            };
-                            let product_is_circular = outer_junction.is_some();
-                            let mut product = left.get_forward_string();
-                            product.push_str(&String::from_utf8_lossy(&internal_junction));
-                            product.push_str(&right.get_forward_string());
-                            if let Some(outer_junction) = &outer_junction {
-                                product.push_str(&String::from_utf8_lossy(outer_junction));
-                            }
-
-                            let mut features = left.features().clone();
-                            let right_feature_shift = left.len() + internal_junction.len();
-                            let right_record = right.clone_seq_record();
-                            for feature in right.features() {
-                                let shifted = right_record
-                                    .relocate_feature(feature.clone(), right_feature_shift as i64)
-                                    .map_err(|error| EngineError {
-                                        code: ErrorCode::InvalidInput,
-                                        message: format!(
-                                            "Could not transfer a feature from ligation input '{}': {error}",
-                                            right_id
-                                        ),
-                                        cause_chain: vec![],
-                                    })?;
-                                features.push(shifted);
-                            }
-                            if product_is_circular
-                                && accepted.iter().any(
-                                    |(_, _, accepted_product, accepted_circular, _)| {
-                                        *accepted_circular
-                                            && Self::circular_sequences_are_rotations(
-                                                accepted_product,
-                                                &product,
-                                            )
-                                    },
-                                )
-                            {
-                                continue;
-                            }
-                            accepted.push((
-                                left_id.clone(),
-                                right_id.clone(),
-                                product,
-                                product_is_circular,
-                                features,
-                            ));
-                            if accepted.len() > self.max_fragments_per_container() {
-                                return Err(EngineError {
-                                    code: ErrorCode::InvalidInput,
-                                    message: format!(
-                                        "Ligation produced more than max_fragments_per_container={}",
-                                        self.max_fragments_per_container()
-                                    ),
-
-                                    cause_chain: vec![],
-                                });
-                            }
-                        }
-                    }
+                    let accepted = self.plan_ligation_products(
+                        &inputs, protocol, circularize_if_possible, |_, _, _| {},
+                    )?;
 
                     if accepted.is_empty() {
                         return Err(EngineError {
@@ -46297,18 +46218,16 @@ impl GentleEngine {
                     }
 
                     let prefix = output_prefix.unwrap_or_else(|| "ligation".to_string());
-                    for (idx, (left_id, right_id, merged, is_circular, features)) in
-                        accepted.into_iter().enumerate()
-                    {
+                    for (idx, planned) in accepted.into_iter().enumerate() {
                         let mut product =
-                            DNAsequence::from_sequence(&merged).map_err(|e| EngineError {
+                            DNAsequence::from_sequence(&planned.sequence).map_err(|e| EngineError {
                                 code: ErrorCode::Internal,
                                 message: format!("Could not create ligation product: {e}"),
 
                                 cause_chain: vec![],
                             })?;
-                        *product.features_mut() = features;
-                        product.set_circular(is_circular);
+                        *product.features_mut() = planned.features;
+                        product.set_circular(planned.circular);
                         Self::prepare_sequence(&mut product);
 
                         let seq_id = if idx == 0 {
@@ -46329,7 +46248,7 @@ impl GentleEngine {
                         result.created_seq_ids.push(seq_id.clone());
                         result.messages.push(format!(
                             "Ligation product '{}' from '{}' + '{}'",
-                            seq_id, left_id, right_id
+                            seq_id, planned.left_id, planned.right_id
                         ));
                     }
                 }
@@ -46975,6 +46894,20 @@ impl GentleEngine {
                             seq_id, fwd_pos, rev_pos
                         ));
                     }
+                }
+                Operation::InspectPrimerInventory { source } => {
+                    result.primer_inventory = Some(Box::new(self.inspect_primer_inventory(source.as_ref())?));
+                }
+                Operation::ApplyPrimerInventoryChange { change } => {
+                    result.primer_inventory = Some(Box::new(self.apply_primer_inventory_change(change)?));
+                    result.messages.push("Updated the project primer inventory; no external action was taken".into());
+                }
+                Operation::SuggestVendorPlasmidAnnotations { seq_id, snapshot_path } => {
+                    let target = self.state.sequences.get(&seq_id).ok_or_else(|| {
+                        EngineError::new(ErrorCode::NotFound, "Catalog annotation target not found")
+                    })?;
+                    let review = review_vendor_annotations(&seq_id, target, Path::new(&snapshot_path))?;
+                    result.vendor_annotation_review = Some(Box::new(review));
                 }
                 Operation::DesignPrimerPairs {
                     template,

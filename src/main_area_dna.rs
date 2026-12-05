@@ -79,6 +79,10 @@ mod conservation_request_ui;
 mod genomic_regions_ui;
 mod locus_inspector;
 mod plasmid_presentation_ui;
+mod fragment_ligation_ui;
+mod vendor_annotation_ui;
+mod primer_inventory_ui;
+mod snapgene_export_ui;
 mod source_annotation;
 mod tss_view;
 
@@ -1431,6 +1435,10 @@ pub struct MainAreaDna {
     compact_lane_layout: bool,
     primary_map_mode: PrimaryMapMode,
     plasmid_presentation: plasmid_presentation_ui::PresentationExportUi,
+    fragment_ligation: fragment_ligation_ui::FragmentLigationUi,
+    vendor_annotation: vendor_annotation_ui::VendorAnnotationUi,
+    primer_inventory: primer_inventory_ui::PrimerInventoryUi,
+    snapgene_export: snapgene_export_ui::ExportPicker,
     dna_presentation_mode: DnaPresentationMode,
     tss_ui: tss_view::TssUiState,
     tss_svg_export: Option<tss_view::SvgExportReceiver>,
@@ -2331,6 +2339,10 @@ impl MainAreaDna {
             compact_lane_layout: false,
             primary_map_mode: PrimaryMapMode::Standard,
             plasmid_presentation: plasmid_presentation_ui::PresentationExportUi::default(),
+            fragment_ligation: fragment_ligation_ui::FragmentLigationUi::default(),
+            vendor_annotation: vendor_annotation_ui::VendorAnnotationUi::default(),
+            primer_inventory: primer_inventory_ui::PrimerInventoryUi::default(),
+            snapgene_export: snapgene_export_ui::ExportPicker::default(),
             dna_presentation_mode: DnaPresentationMode::Region,
             tss_ui: tss_view::TssUiState::default(),
             tss_svg_export: None,
@@ -4522,6 +4534,10 @@ impl MainAreaDna {
             );
         }
         self.render_plasmid_presentation_export(ctx);
+        self.render_fragment_ligation_workspace(ctx);
+        self.render_vendor_annotation_workspace(ctx);
+        self.render_primer_inventory(ctx);
+        self.poll_snapgene_export(ctx);
         self.render_error_popup(ctx);
         self.render_anchor_prepared_choice_popup(ctx);
     }
@@ -4622,6 +4638,10 @@ impl MainAreaDna {
             );
         }
         self.render_plasmid_presentation_export(ui.ctx());
+        self.render_fragment_ligation_workspace(ui.ctx());
+        self.render_vendor_annotation_workspace(ui.ctx());
+        self.render_primer_inventory(ui.ctx());
+        self.poll_snapgene_export(ui.ctx());
         self.render_error_popup(ui.ctx());
         self.render_anchor_prepared_choice_popup(ui.ctx());
     }
@@ -6807,6 +6827,7 @@ impl MainAreaDna {
             {
                 self.export_active_sequence();
             }
+            self.render_snapgene_exports(ui);
             if ui
                 .button(Self::tr("sequence.export_svg"))
                 .on_hover_text("Export active sequence map SVG via engine RenderSequenceSvg")
@@ -7017,6 +7038,12 @@ impl MainAreaDna {
                     if self.show_engine_ops && self.dna_presentation_mode.allows_engine_shell_panels()
                     {
                         self.render_sequence_context_tools(ui);
+                        if ui.button("Suggest catalog annotations...").clicked() {
+                            self.open_vendor_annotation_workspace();
+                        }
+                        if ui.button("Primer inventory...").clicked() {
+                            self.open_primer_inventory();
+                        }
                         if ui.button(Self::tr("tata.title")).clicked() { self.open_tata_boxes(); }
                         ui.separator();
                         egui::CollapsingHeader::new("Cryptic-splicing structural screen")
@@ -7133,6 +7160,9 @@ impl MainAreaDna {
                 ui.horizontal(|ui| {
                     ui.label("Ligation inputs");
                     ui.text_edit_singleline(&mut self.ligation_inputs_text);
+                    if ui.button("Review two fragments...").clicked() {
+                        self.open_fragment_ligation_workspace();
+                    }
                 });
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut self.ligation_protocol_sticky, "Sticky (off = Blunt)");

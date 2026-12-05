@@ -9964,10 +9964,6 @@ impl GentleEngine {
         dna.overhang().forward_5.is_empty() && dna.overhang().reverse_3.is_empty()
     }
 
-    pub(super) fn sticky_compatible(left: &DNAsequence, right: &DNAsequence) -> bool {
-        Self::sticky_ligation_junction_sequence(left, right).is_some()
-    }
-
     pub(super) fn sticky_ligation_junction_sequence(
         left: &DNAsequence,
         right: &DNAsequence,

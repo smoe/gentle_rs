@@ -26,7 +26,8 @@ op '{"SaveFile":{"seq_id":"my_sequence","path":"sequence.embl","format":"Embl"}}
 op '{"SaveFile":{"seq_id":"my_sequence","path":"sequence.gb","format":"GenBank"}}'
 ```
 
-`supported_export_formats` advertises `GenBank`, `Embl`, and `Fasta`.
+`supported_export_formats` advertises `GenBank`, `Embl`, `Fasta`, and
+the opt-in `GenBankSnapGene` and `SnapGeneDna` formats below.
 `EMBL` and `embl` are accepted aliases for `Embl` in `SaveFile` JSON. Reopen
 either annotated file with the normal `LoadFile`/`load_dna` path. SaveFile is a
 file-writing operation and retains the adapters' existing confirmation policy.
@@ -34,6 +35,52 @@ file-writing operation and retains the adapters' existing confirmation policy.
 Legacy functions explicitly named `write_gb` and specialized report fields
 named `genbank` still mean GenBank. They are not renamed or silently changed;
 use `SaveFile` for format choice on a loaded sequence.
+
+## GenBank For SnapGene
+
+Choose **Export for SnapGene > GenBank (SnapGene)...** next to **Export Seq** in the DNA viewer,
+or select the same explicit format in GUI Shell, CLI `op`, MCP `op`, or a
+JS/Lua/Python operation call:
+
+```text
+op '{"SaveFile":{"seq_id":"my_sequence","path":"sequence.snapgene.gb","format":"GenBankSnapGene"}}'
+```
+
+Use a new `.gb`, `.gbk`, or `.genbank` file. The exporter refuses an existing
+destination and never writes a binary `.dna` file. The normal **Export Seq**
+action and its extension inference are unchanged.
+
+This dialect writes the documented `Exported` LOCUS marker and a final
+`Direct Submission` reference identifying the format and GENtle as producer.
+It puts the original sequence name or accession in `KEYWORDS` when no
+keywords are stored. SnapGene can display the filename as the map title.
+The exporter includes a small fixed palette for simple gene/CDS,
+promoter, origin and miscellaneous features in the last feature note. Earlier
+notes, qualifiers, strand and compound geometry remain intact. Existing
+SnapGene-format notes are kept as-is. The exporter does not invent segment
+styles, primer sequences, or directionality that the record does not hold.
+It does not export the presentation-map draft or guarantee fixed map layout.
+See the [vendor format specification](https://support.snapgene.com/hc/en-us/articles/10242682237588-What-is-Genbank-SnapGene-Format).
+
+## Binary SnapGene DNA
+
+Choose **Export for SnapGene > SnapGene DNA...**, or select the same
+`SaveFile` format over the shared operation interface:
+
+```text
+op '{"SaveFile":{"seq_id":"my_sequence","path":"sequence.dna","format":"SnapGeneDna"}}'
+```
+
+The destination must be a new `.dna` file. GENtle writes a snapshot of the
+stored double-stranded DNA without explicit overhangs, retaining its topology,
+supported feature intervals and qualifiers, and basic sequence notes. Feature
+locations must be exact local ranges or joins on one strand, including an
+origin-spanning join on a circular molecule. Unrepresentable locations are
+rejected rather than flattened. `primer_bind` annotations are not promoted to
+primer objects. This export does not reconstruct proprietary history, display
+state, additional GenBank record headers, or the original vendor file bytes.
+Standard GenBank and EMBL remain available for those annotated interchange
+workflows. Verification in SnapGene Viewer is a separate acceptance step.
 
 ## Reporter/TSS Exports
 

@@ -1380,8 +1380,25 @@ mod rna_reads;
 mod sequence_design;
 #[path = "engine/analysis/taxonomy.rs"]
 mod taxonomy;
+#[path = "engine/analysis/vendor_plasmid_annotations.rs"]
+mod vendor_plasmid_annotations;
+pub use vendor_plasmid_annotations::{
+    VendorAnnotationProposal, VendorAnnotationReview, VendorAnnotationSource,
+};
+pub(crate) use vendor_plasmid_annotations::review_vendor_annotations;
 #[path = "engine/state/sequence_ops.rs"]
 mod sequence_ops;
+#[path = "engine/state/fragment_ligation.rs"]
+mod fragment_ligation;
+#[path = "engine/state/primer_inventory.rs"]
+mod primer_inventory;
+#[cfg(test)]
+pub(crate) use primer_inventory::tests::adapter_fixture as primer_inventory_adapter_fixture;
+#[cfg(feature = "desktop-gui")]
+pub(crate) use fragment_ligation::{
+    FragmentGibsonReview, FragmentLigationReview, FragmentOverlapReview, LigationPairStatus,
+};
+pub(crate) use fragment_ligation::INFUSION_OVERLAP_POLICY;
 #[path = "engine/analysis/sequencing_confirmation.rs"]
 mod sequencing_confirmation;
 #[path = "engine/io/sequencing_traces.rs"]
@@ -4865,6 +4882,17 @@ pub enum Operation {
         unique: Option<bool>,
         require_all_mutations: Option<bool>,
     },
+    InspectPrimerInventory {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<gentle_protocol::primer_inventory::PrimerInventorySource>,
+    },
+    ApplyPrimerInventoryChange {
+        change: gentle_protocol::primer_inventory::PrimerInventoryChange,
+    },
+    SuggestVendorPlasmidAnnotations {
+        seq_id: SeqId,
+        snapshot_path: String,
+    },
     DesignPrimerPairs {
         template: SeqId,
         roi_start_0based: usize,
@@ -8080,6 +8108,8 @@ impl GentleEngine {
                 .collect(),
             supported_export_formats: vec![
                 "GenBank".to_string(),
+                "GenBankSnapGene".to_string(),
+                "SnapGeneDna".to_string(),
                 "Embl".to_string(),
                 "Fasta".to_string(),
             ],
@@ -10664,6 +10694,8 @@ impl GentleEngine {
                 | Operation::ComputeTssWindowGeometry { .. }
                 | Operation::InspectTssInventory { .. }
                 | Operation::GetTssCollection { .. }
+                | Operation::InspectPrimerInventory { .. }
+                | Operation::SuggestVendorPlasmidAnnotations { .. }
                 | Operation::ListTssCollections { .. }
                 | Operation::ExportTssViewSvg { .. }
                 | Operation::PlanRegulatoryFragmentPanel { .. }

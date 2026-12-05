@@ -1,7 +1,7 @@
 use crate::PacketType;
 use thiserror::Error;
 
-/// Errors returned while parsing or adapting SnapGene `.dna` files.
+/// Errors returned while parsing, writing or adapting SnapGene `.dna` files.
 #[derive(Debug, Error)]
 pub enum SnapGeneError {
     #[error("Could not read SnapGene file '{path}': {source}")]
@@ -45,4 +45,6 @@ pub enum SnapGeneError {
         location: String,
         message: String,
     },
+    #[error("Cannot export SnapGene DNA: {message}")]
+    InvalidExport { message: String },
 }

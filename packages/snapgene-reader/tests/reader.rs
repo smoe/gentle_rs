@@ -1,4 +1,6 @@
-use snapgene_reader::{PacketType, PrimerRecord, SnapGeneError, parse_bytes, parse_path};
+use snapgene_reader::{
+    PacketType, PrimerRecord, SnapGeneError, parse_bytes, parse_path, write_bytes,
+};
 
 fn packet(tag: u8, payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(1 + 4 + payload.len());
@@ -43,6 +45,53 @@ fn test_parse_fixture_from_path() {
     assert_eq!(parsed.dna.sequence.len(), 120);
     assert_eq!(parsed.features.len(), 4);
     assert!(parsed.notes.is_some());
+}
+
+#[test]
+fn writer_round_trips_synthetic_packets_deterministically() {
+    let mut record = parse_path("tests/data/toy.small.dna").unwrap();
+    let extra = parse_bytes(&assemble(&[
+        cookie(),
+        dna(&record.dna.sequence, false),
+        xml_packet(0x05, r#"<Primers><HybridizationParams minContinuousMatchLen="4" minMeltingTemperature="10.5" allowMismatch="1" showAdditionalFivePrimeMatches="1" minimumFivePrimeAnnealing="4"/><Primer name="A &amp; B" sequence="ACGT" description="Synthetic self-test"><BindingSite location="2-5" boundStrand="1" meltingTemperature="14.25" annealedBases="ACGT" simplified="0"/></Primer></Primers>"#),
+        xml_packet(0x08, "<AdditionalSequenceProperties><UpstreamStickiness>0</UpstreamStickiness><DownstreamStickiness>0</DownstreamStickiness><UpstreamModification>A &amp; B</UpstreamModification></AdditionalSequenceProperties>"),
+        packet(0x0d, b"opaque fixture"),
+    ])).unwrap();
+    record.primers = extra.primers;
+    record.primer_hybridization_params = extra.primer_hybridization_params;
+    record.additional_sequence_properties = extra.additional_sequence_properties;
+    record.extra_packets = extra.extra_packets;
+    record.features[1].name = Some("A & \"B\"".into());
+    let bytes = write_bytes(&record).unwrap();
+    assert_eq!(&bytes[..19], cookie().as_slice());
+    assert_eq!(parse_bytes(&bytes).unwrap(), record);
+    assert_eq!(write_bytes(&record).unwrap(), bytes);
+}
+
+#[test]
+fn writer_rejects_invalid_sequence_geometry_and_opaque_typed_packets() {
+    let record = parse_path("tests/data/toy.small.dna").unwrap();
+    let mut invalid = record.clone();
+    invalid.dna.sequence.push('-');
+    assert!(matches!(
+        write_bytes(&invalid),
+        Err(SnapGeneError::InvalidExport { .. })
+    ));
+    let mut invalid = record.clone();
+    invalid.features[0].segments[0].end_1based = record.dna.sequence.len() + 1;
+    assert!(matches!(
+        write_bytes(&invalid),
+        Err(SnapGeneError::InvalidExport { .. })
+    ));
+    let mut invalid = record;
+    invalid.extra_packets.push(snapgene_reader::RawPacket {
+        packet_type: PacketType::Unknown(0x00),
+        payload: vec![0],
+    });
+    assert!(matches!(
+        write_bytes(&invalid),
+        Err(SnapGeneError::InvalidExport { .. })
+    ));
 }
 
 #[test]
@@ -203,6 +252,34 @@ fn visible_sites_prefer_regular_per_primer_without_losing_real_bindings() {
             })
             .collect();
         assert_eq!(locations, ["6..21", "31..41", "complement(6..21)", "6..21"]);
+    }
+}
+
+#[cfg(feature = "gb-io")]
+#[test]
+fn writer_adapter_refuses_incompatible_molecule_type_even_for_dna_like_text() {
+    let mut seq = gb_io::seq::Seq::empty();
+    seq.seq = b"ACGTACGT".to_vec();
+    for label in ["RNA", "mRNA", "protein", "ssDNA", "unknown"] {
+        seq.molecule_type = Some(label.into());
+        assert!(
+            matches!(
+                snapgene_reader::SnapGeneFile::try_from(&seq),
+                Err(SnapGeneError::InvalidExport { .. })
+            ),
+            "accepted explicitly incompatible molecule type {label}"
+        );
+    }
+    for label in [
+        None,
+        Some("DNA"),
+        Some("dsDNA"),
+        Some("double-stranded DNA"),
+    ] {
+        seq.molecule_type = label.map(str::to_owned);
+        let record = snapgene_reader::SnapGeneFile::try_from(&seq).unwrap();
+        let decoded = parse_bytes(&write_bytes(&record).unwrap()).unwrap();
+        assert_eq!(decoded.dna.sequence, "ACGTACGT");
     }
 }
 

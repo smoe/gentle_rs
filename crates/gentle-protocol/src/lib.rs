@@ -28,6 +28,7 @@ pub mod genome_editing;
 pub mod genomic_motif_evidence;
 pub mod genomic_regions;
 pub mod isoform_evidence;
+pub mod primer_inventory;
 /// Drawing-backed tube visualization profiles and shared rack processing limits.
 pub mod labware;
 /// Simulator-neutral, unqualified rack equipment descriptions and local frames.
@@ -5981,6 +5982,9 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "PrepareRestrictionCloningPcrHandoff",
     "PcrOverlapExtensionMutagenesis",
     "DesignQpcrAssays",
+    "InspectPrimerInventory",
+    "ApplyPrimerInventoryChange",
+    "SuggestVendorPlasmidAnnotations",
     "BuildTranscriptAssayCdnaSimilarityMap",
     "RedesignTranscriptAssaySpecificityFailures",
     "DesignTranscriptAssayPanel",
@@ -7910,6 +7914,12 @@ fn engine_operation_surfacing(op_name: &str) -> CapabilitySurfacingSet {
         lua: AdapterSurfacing::ShellPassthrough,
         clawbio: AdapterSurfacing::NotApplicable,
     };
+    if matches!(
+        op_name,
+        "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "SuggestVendorPlasmidAnnotations"
+    ) {
+        surfacing.gui = AdapterSurfacing::Prominent;
+    }
     apply_parity_matrix_overrides(CapabilitySource::EngineOperation, op_name, &mut surfacing);
     surfacing
 }
@@ -8076,6 +8086,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
     if matches!(
         operation,
         "ExportRackEquipmentJson"
+            | "SuggestVendorPlasmidAnnotations"
             | "PrepareTranscriptAssayPanelMultiReferenceSpecificityHandoff"
             | "ComputeTssTfbsProfiles"
             | "PlanDnaSequenceDesign"

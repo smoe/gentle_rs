@@ -5598,6 +5598,49 @@ mod tests {
     }
 
     #[test]
+    fn primer_inventory_mcp_confirms_before_persisting_and_reads_without_writes() {
+        let (state, inspect, track) = crate::engine::primer_inventory_adapter_fixture();
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("primer inventory.json");
+        let path = path.to_str().unwrap();
+        state.save_to_path(path).unwrap();
+        let before = fs::read(path).unwrap();
+        let denied = op_tool_result(path, &json!({"confirm":false,"operation":track}));
+        assert_eq!(denied["isError"], true, "{denied}");
+        assert_eq!(fs::read(path).unwrap(), before);
+
+        let inspected = op_tool_result(path, &json!({"confirm":true,"operation":inspect}));
+        assert_ne!(inspected["isError"], true, "{inspected}");
+        let observed = &inspected["structuredContent"]["result"]["primer_inventory"];
+        assert_eq!(observed["records"], json!([]));
+        assert_eq!(
+            observed["reviewed_design"]["design"]["source"]["role"],
+            "probe"
+        );
+        assert_eq!(fs::read(path).unwrap(), before);
+
+        let tracked = op_tool_result(path, &json!({"confirm":true,"operation":track}));
+        assert_ne!(tracked["isError"], true, "{tracked}");
+        let row = &tracked["structuredContent"]["result"]["primer_inventory"]["records"][0];
+        assert_eq!(row["record"]["inventory_id"], "synthetic-vial");
+        assert_eq!(row["status"], "designed");
+        let after = ProjectState::load_from_path(path).unwrap();
+        assert_eq!(
+            after.metadata["primer_design_reports"],
+            state.metadata["primer_design_reports"]
+        );
+        let listed = op_tool_result(
+            path,
+            &json!({"confirm":true,"operation":{"InspectPrimerInventory":{}}}),
+        );
+        assert_ne!(listed["isError"], true, "{listed}");
+        assert_eq!(
+            &listed["structuredContent"]["result"]["primer_inventory"]["records"][0],
+            row
+        );
+    }
+
+    #[test]
     fn observed_sam_mcp_reports_offline_inspection_and_approval_preserve_state_bytes() {
         let (root, request) = GentleEngine::observed_sam_test_fixture();
         let state = root.path().join("SAM project.json");

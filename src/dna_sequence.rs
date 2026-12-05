@@ -22,7 +22,6 @@ use std::{
     path::Path,
 };
 
-#[cfg(any(feature = "desktop-gui", test))]
 pub(crate) mod preview;
 
 type DNAstring = Vec<u8>;
@@ -337,6 +336,25 @@ impl DNAsequence {
         }
         std::fs::write(filename, crate::annotated_sequence_io::genbank_bytes(&seq)?)?;
         Ok(())
+    }
+
+    /// Serialize the opt-in SnapGene GenBank dialect, not a binary .dna file.
+    pub(crate) fn to_snapgene_genbank_bytes(&self) -> Result<Vec<u8>> {
+        anyhow::ensure!(
+            !self.is_protein_sequence(),
+            "SnapGene GenBank export requires a nucleotide record"
+        );
+        crate::annotated_sequence_io::snapgene_genbank_bytes(&self.seq)
+    }
+
+    /// Encode a new SnapGene DNA snapshot from an annotated project sequence.
+    pub(crate) fn to_snapgene_dna_bytes(&self) -> Result<Vec<u8>> {
+        anyhow::ensure!(
+            self.overhang.is_blunt(),
+            "SnapGene DNA export requires double-stranded DNA without explicit overhangs"
+        );
+        let record = snapgene_reader::SnapGeneFile::try_from(&self.seq)?;
+        Ok(snapgene_reader::write_bytes(&record)?)
     }
 
     /// Export the same annotated record as EMBL, without projecting away features.

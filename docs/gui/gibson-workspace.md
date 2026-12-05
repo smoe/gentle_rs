@@ -4,6 +4,27 @@
 No direct CLI counterpart: This chapter describes desktop presentation or interaction; no dedicated command reference is paired with it.
 <!-- manual-counterparts:end -->
 
+For two already stored fragments, use **Sequence Tools > Engine operations >
+Review two fragments...**. Choose two distinct linear DNA records. Preview
+does not create sequences or add a History entry.
+
+- **Direct ligation** compares both orders using the recorded blunt or sticky
+  ends. If a circle is allowed, rotationally equivalent circles count once.
+  **Create reviewed products** calls the existing `Ligation` operation.
+- **Gibson** treats the first record as the linear destination and the second
+  as the insert. Choose the insert orientation and preview the existing
+  termini plan. The preview reports junction lengths and blocking errors.
+  **Apply reviewed Gibson plan** calls the same engine path as the specialist
+  below; it creates a simulated linear product and designed primer records.
+- **In-Fusion preflight** checks the existing left suffix and right prefix at
+  the chosen overlap length, in that order. It uses the same overlap checks
+  as the routine preflight and does not run the concatenation template or
+  create a product.
+
+Changed inputs require a new review. The workspace does not replace the
+specialist for defined openings and multiple inserts, and these simulations
+do not establish experimental success.
+
 - `Patterns -> Gibson...`
   - opens a dedicated destination-first Gibson specialist window for one or
     more inserts into one destination.

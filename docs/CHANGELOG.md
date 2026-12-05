@@ -1,5 +1,50 @@
 # GENtle Changelog
 
+## 2026-12-05 - Track Report-Bound Primer Inventory
+
+- Inspect saved PCR and qPCR roles, then track separate project records for
+  reviewed designs without conflating equal sequences or assuming stock.
+- Record each material-status step with a local evidence reference. Keep
+  order drafts separate, reject stale writes and preserve ordinary Undo/Redo.
+
+## 2026-12-05 - Suggest Annotations From Vendor Catalog Snapshots
+
+- Scan an explicitly selected staged snapshot for exact, unique feature
+  matches. Keep ambiguous and already annotated sites separate from proposals.
+- Expose the same read-only review through the shared `op` operation; approve
+  the local file read without enabling any vendor fetch or annotation write.
+- Preserve source and snapshot digests when the user explicitly adds one
+  annotation through the existing undoable feature-curation operation.
+  No vendor contact, automatic import or change on preview.
+
+## 2026-12-05 - Review Cloning Of Two Stored Fragments
+
+- Add a Sequence Tools workspace that shows end classes, both fragment orders
+  and circular-product deduplication before creating any project output.
+- Share pair planning with `Ligation`, revalidate the reviewed inputs before
+  a single apply, and test incompatible ends and stale same-length inputs.
+- Preview and apply one existing-termini Gibson plan with the shared engine.
+  Reuse the In-Fusion overlap preflight without running its template.
+
+## 2026-12-04 - Export Binary SnapGene DNA Snapshots
+
+- Add `SnapGeneDna` on shared `SaveFile` and the DNA viewer's **Export for
+  SnapGene** menu. Keep the two SnapGene formats explicit and no-clobber;
+  standard GenBank and EMBL paths are unchanged.
+- Write the reader's typed packet model in a deterministic order, including
+  notes, features, primers and opaque payloads where present. Project GENtle
+  records without inventing primer objects or changing feature locations.
+- Add synthetic packet and export regressions; native Viewer acceptance is open.
+
+## 2026-12-04 - Export GenBank For SnapGene
+
+- Add an opt-in `GenBankSnapGene` format on shared `SaveFile` and a separate
+  DNA-viewer action. Preserve standard GenBank and EMBL output; add documented
+  SnapGene header markers and simple feature colors to the export copy only.
+- Cover shared-shell export, compound and reverse geometry, original notes,
+  and refusal to overwrite or write `.dna`. Native Viewer acceptance remains
+  separate from the automated regressions.
+
 ## 2026-12-04 - Preserve Ranking Time In Routine Decision Traces
 
 - Record the ranking/time-limit proxy, the elapsed estimate's basis and

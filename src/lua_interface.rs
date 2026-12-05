@@ -2859,6 +2859,64 @@ mod tests {
     }
 
     #[test]
+    fn primer_inventory_lua_vm_matches_engine_and_keeps_source_file() {
+        let (state, inspect, track) = crate::engine::primer_inventory_adapter_fixture();
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("primer inventory.json");
+        state.save_to_path(path.to_str().unwrap()).unwrap();
+        let before = fs::read(&path).unwrap();
+        let persisted = ProjectState::load_from_path(path.to_str().unwrap()).unwrap();
+        let mut inspection_engine =
+            GentleEngine::from_state_for(persisted.clone(), LifecycleRequest::Operation(&inspect));
+        let mut change_engine =
+            GentleEngine::from_state_for(persisted, LifecycleRequest::Operation(&track));
+        let expected_inspection = inspection_engine
+            .apply(inspect.clone())
+            .unwrap()
+            .primer_inventory
+            .unwrap();
+        let expected_write = change_engine
+            .apply(track.clone())
+            .unwrap()
+            .primer_inventory
+            .unwrap();
+        let interface = LuaInterface::new();
+        interface.register_rust_functions().unwrap();
+        let lua = interface.lua();
+        lua.globals()
+            .set("project", path.to_str().unwrap())
+            .unwrap();
+        for (name, op) in [("inspect_json", inspect), ("track_json", track)] {
+            lua.globals()
+                .set(name, serde_json::to_string(&op).unwrap())
+                .unwrap();
+        }
+        lua.load(
+            "input = load_project(project); inspected = apply_operation(input, inspect_json); written = apply_operation(inspected.state, track_json)"
+        ).exec().unwrap();
+        let reports = [
+            ("inspected", expected_inspection, inspection_engine.state()),
+            ("written", expected_write, change_engine.state()),
+        ];
+        for (name, report, expected) in reports {
+            let actual: serde_json::Value = lua
+                .from_value(lua.globals().get::<Value>(name).unwrap())
+                .unwrap();
+            assert_eq!(
+                actual["result"]["primer_inventory"],
+                serde_json::to_value(report).unwrap()
+            );
+            let actual_state: ProjectState =
+                serde_json::from_value(actual["state"].clone()).unwrap();
+            assert_eq!(
+                serde_json::to_value(actual_state).unwrap(),
+                serde_json::to_value(expected).unwrap()
+            );
+        }
+        assert_eq!(fs::read(path).unwrap(), before);
+    }
+
+    #[test]
     fn lua_apply_operation_runs_full_transcript_assay_panel_contract() {
         let (state, operation) = transcript_assay_panel_adapter_fixture();
         let lua = LuaInterface::new();

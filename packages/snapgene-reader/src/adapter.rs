@@ -1,6 +1,7 @@
 use crate::{
-    FeatureDirectionality, FeatureRecord, NotesRecord, PrimerRecord, PrimerStrand, QualifierValue,
-    SequenceTopology, SnapGeneError, SnapGeneFile,
+    DnaPacket, FeatureDirectionality, FeatureRecord, FeatureSegment, NotesRecord, PrimerRecord,
+    PrimerStrand, QualifierRecord, QualifierValue, SequenceTopology, SnapGeneError, SnapGeneFile,
+    writer::invalid_export,
 };
 use gb_io::seq::{Feature, Location, Seq, Source, Topology};
 
@@ -54,6 +55,149 @@ impl TryFrom<&SnapGeneFile> for Seq {
         }
         Ok(seq)
     }
+}
+
+impl TryFrom<&Seq> for SnapGeneFile {
+    type Error = SnapGeneError;
+
+    fn try_from(seq: &Seq) -> Result<Self, Self::Error> {
+        if let Some(raw) = &seq.molecule_type {
+            let molecule = raw.trim().to_ascii_lowercase().replace(['_', '-', ' '], "");
+            if !matches!(
+                molecule.as_str(),
+                "dna" | "dsdna" | "doublestrandeddna" | "double" | "ds"
+            ) {
+                return Err(invalid_export(
+                    "SnapGene DNA export requires a double-stranded DNA record",
+                ));
+            }
+        }
+        if seq.contig.is_some() {
+            return Err(invalid_export(
+                "remote CONTIG geometry cannot be represented",
+            ));
+        }
+        let sequence = std::str::from_utf8(&seq.seq)
+            .map_err(|_| invalid_export("sequence is not valid UTF-8 DNA"))?
+            .to_owned();
+        let features = seq
+            .features
+            .iter()
+            .map(|feature| feature_from_gb(feature, seq.seq.len()))
+            .collect::<Result<_, _>>()?;
+        let comments = (!seq.comments.is_empty()).then(|| seq.comments.join("\n"));
+        let notes = NotesRecord {
+            sequence_type: (seq.division == "SYN").then(|| "Synthetic".into()),
+            accession_number: seq.accession.clone(),
+            custom_map_label: seq.name.clone(),
+            use_custom_map_label: seq.name.as_ref().map(|_| true),
+            description: seq.definition.clone(),
+            organism: seq
+                .source
+                .as_ref()
+                .and_then(|source| source.organism.clone()),
+            comments,
+            ..Default::default()
+        };
+        Ok(Self {
+            sequence_kind: 1,
+            export_version: 1,
+            import_version: 1,
+            dna: DnaPacket {
+                flags: u8::from(seq.is_circular()),
+                sequence,
+                topology: if seq.is_circular() {
+                    SequenceTopology::Circular
+                } else {
+                    SequenceTopology::Linear
+                },
+            },
+            features,
+            primers: vec![],
+            primer_hybridization_params: None,
+            notes: Some(notes),
+            additional_sequence_properties: None,
+            extra_packets: vec![],
+        })
+    }
+}
+
+fn feature_from_gb(feature: &Feature, length: usize) -> Result<FeatureRecord, SnapGeneError> {
+    let (directionality, geometry) = match &feature.location {
+        Location::Complement(inner) => (FeatureDirectionality::Reverse, inner.as_ref()),
+        location => {
+            let forward = matches!(
+                feature.kind.to_ascii_lowercase().as_str(),
+                "gene" | "cds" | "mrna" | "primer_bind"
+            );
+            (
+                if forward {
+                    FeatureDirectionality::Forward
+                } else {
+                    FeatureDirectionality::None
+                },
+                location,
+            )
+        }
+    };
+    let parts = if let Location::Join(parts) = geometry {
+        parts.as_slice()
+    } else {
+        std::slice::from_ref(geometry)
+    };
+    let mut segments = Vec::new();
+    for location in parts {
+        let Location::Range((start, before), (end, after)) = location else {
+            return Err(invalid_export(format!(
+                "feature {} is not a local range or join of ranges on one strand",
+                feature.kind
+            )));
+        };
+        if before.0
+            || after.0
+            || *start < 0
+            || start >= end
+            || usize::try_from(*end).is_err()
+            || *end as usize > length
+        {
+            return Err(invalid_export(format!(
+                "feature {} has an inexact or out-of-range location",
+                feature.kind
+            )));
+        }
+        segments.push(FeatureSegment {
+            start_1based: *start as usize + 1,
+            end_1based: *end as usize,
+            name: None,
+            color: None,
+            segment_type: Some("standard".into()),
+            translated: false,
+        });
+    }
+    let name = feature.qualifiers.iter().find_map(|(key, value)| {
+        key.eq_ignore_ascii_case("label")
+            .then_some(value.as_ref())
+            .flatten()
+            .cloned()
+    });
+    Ok(FeatureRecord {
+        name,
+        feature_type: feature.kind.to_string(),
+        directionality,
+        segments,
+        qualifiers: feature
+            .qualifiers
+            .iter()
+            .map(|(key, value)| QualifierRecord {
+                name: key.to_string(),
+                values: vec![QualifierValue {
+                    text: value.clone(),
+                    predefined: None,
+                    integer: None,
+                }],
+            })
+            .collect(),
+    })
 }
 
 fn feature_to_gb(feature: &FeatureRecord, sequence_len: usize) -> Result<Feature, SnapGeneError> {

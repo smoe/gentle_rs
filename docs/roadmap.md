@@ -162,10 +162,18 @@ Review existing workflows first; this is not a parity target or release gate.
 - Verify the [read-only preview](glen_next_verification_handoff.md#read-only-sequence-file-preview)
   on native hosts. A separate sharing step may export the selected map and
   annotated sequence using the [existing formats](sequence_format_parity.md).
+- Compare ordinary GenBank, [GenBank for SnapGene](sequence_format_parity.md#genbank-for-snapgene)
+  and [binary SnapGene DNA](sequence_format_parity.md#binary-snapgene-dna) in
+  the installed Viewer using one synthetic record.
 - Make assembly history visible from the product map. Link recorded fragment
   spans back to the existing [Gibson lineage](gui/gibson-workspace.md); mark
   missing provenance rather than guessing it. Keep simulated products and gels
   distinct from measured verification.
+- Verify [two-fragment cloning](gui/gibson-workspace.md) on a native host:
+  direct ligation, Gibson preview/apply and read-only In-Fusion preflight.
+- Verify [primer inventory](glen_next_verification_handoff.md#primer-inventory)
+  save/reopen, Undo/Redo and shared-operation parity without implying stock
+  from a design or order draft.
 
 ## Phase E: Integration Polish And Deferred Policy Items
 
@@ -259,8 +267,8 @@ Existing implementations retain their own verification ledgers.
 - Observed-structure/J1 affected-source verification; J2/J3 stay owner-gated:
   [junction plan](observed_junction_consequences_plan.md).
 - Synonymous restriction-site introduction with verification-digest proof.
-- Report-first feature-library annotation: preview matches to versioned common
-  or reusable local features; apply reviewed matches explicitly, not on paste.
+- Verify [vendor snapshot annotation suggestions](vendor_plasmid_cache.md#suggest-catalog-annotations)
+  natively. Broader reusable feature libraries and inexact matching stay separate.
 - Termination catalogs/calibration, circular-complete scans and dedicated GUI:
   [termination plan](transcription_termination_annotation_plan.md).
 - Glossary/help inversion from typed descriptors:

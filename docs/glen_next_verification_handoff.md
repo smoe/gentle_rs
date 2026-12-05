@@ -1,5 +1,109 @@
 # Glen: Next Verification And Return
 
+## Primer Inventory
+
+On the exact pushed revision, compile first, then run
+`cargo test --locked --lib primer_inventory_`. The synthetic regressions
+cover the shared `op` result and mutation classification, equal-sequence
+roles, qPCR probe selection, draft/stock separation, all status transitions,
+stale requests, tampering, save/reopen and Undo/Redo.
+Repeat the filter with `--features script-interfaces` for the two actual VM
+cases, or use that feature on the first run. JS and Lua return a changed state
+without writing the source file; the MCP case checks confirmation and
+persistence.
+Check the canonical parity generator and freshness test; the inventory and
+vendor review rows were projected from the registry without running it locally.
+
+Native smoke: from **Sequence Tools > Primer inventory...**, inspect a saved
+synthetic design, close without tracking, reopen, track it, record a review
+reference, then save/reopen and Undo/Redo a further status step. Verify the
+existing order form and source report remain unchanged. Exercise the same
+read/write payloads through the CLI, MCP, JS and Lua `op` paths. Confirm no
+provider or purchasing action occurs. Rust and native acceptance remain open.
+
+## Vendor Catalog Annotation Review
+
+Run `cargo test --locked --lib vendor_annotation_review_` on the exact pushed
+revision. The synthetic tests bind the cached bytes, check reverse placements
+and repeated hits, refuse tampering and stale target facts, and confirm explicit
+apply and undo with unchanged sequence bytes. Check shared `op` through the
+headless adapters: host approval before local file read, no project write.
+Native smoke: open **Sequence
+Tools > Suggest catalog annotations...**, choose a synthetic staged snapshot,
+scan, dismiss, then add one proposal and undo it. Confirm the scan does not
+edit the project or contact the vendor. Local Rust execution remains pending.
+
+## Two-Fragment Cloning Workspace
+
+On the exact pushed revision, use the `fragment_ligation_workspace_`,
+`fragment_cloning_workspace_`, `test_ligation_`, `test_sticky_ligation_`, and
+`execute_macros_template_validate_only_applies_infusion_and_nebuilder_checks` filters with
+`cargo test --locked --lib` in CI or an authorized isolated target. Verify
+that both orders of a blunt pair appear,
+a rotationally equivalent circle is counted once, and a one-way compatible
+pair still produces only one linear product. After changing one fragment to
+different bases of the same length, the old review must refuse to apply.
+
+Native acceptance remains open: from Sequence Tools review two synthetic
+stored fragments, change a selection, close without applying, then replay and
+create only the reviewed products. Confirm the preview never changes History
+and apply creates one ordinary `Ligation` entry. No native run or local Rust
+build was performed for this change.
+
+On the same native host, preview Gibson with a linear destination and an
+oriented insert. Check that Apply is blocked on errors, result creation uses
+one ordinary `ApplyGibsonAssemblyPlan` entry, and changing a fragment
+invalidates the preview. Exercise In-Fusion with matching and mismatching
+overlaps in the chosen order. It must not import or execute a template, create
+outputs, or modify History. No Rust or native execution has been run locally.
+
+## SnapGene Sequence Exports
+
+After the owner pushes, use the exact revision containing `GenBankSnapGene`
+and `SnapGeneDna`.
+Check the `annotated_format_parity` library filter (`cargo test --locked --lib
+annotated_format_parity`) in the same-source CI or an authorized isolated run.
+The new tests cover the shared shell, GenBank markers, reverse/compound feature
+geometry, existing presentation notes, unchanged standard output, refusal to
+overwrite or use a mismatched suffix, and headless picker cancellation and
+stale-project refusal. The binary regression also checks reverse compound
+geometry, unchanged destination bytes, and refusal of inexact locations and
+non-DNA records. Run the reusable writer regressions separately with
+`cargo test --locked --manifest-path packages/snapgene-reader/Cargo.toml --features gb-io`.
+These Rust tests have not run locally. Local Rust formatting,
+documentation status, Python maintenance tests and whitespace checks passed.
+Existing `Cargo.lock`, `paper` and untracked artifacts remain out of scope.
+
+For remaining native acceptance, export standard GenBank, SnapGene GenBank and
+binary `.dna` copies of one synthetic circular record from the exact revision.
+Open them in SnapGene Viewer 7.1.1 and record the application version and
+whether name, sequence, topology, annotations, notes,
+strand and supported colors are retained. Also cancel the GENtle save picker
+and confirm no file was created. Do not use proprietary/vendor fixtures or
+interpret this as a lossless vendor-document round-trip.
+
+Partial local evidence: the existing CLI reports source base `35eed407` and
+binary SHA-256 `329c0abb5aa98824479b321503e9f66069da5fd25d47741cdc2bdd70b9ebd8c8`.
+It accepts `GenBankSnapGene` but does not contain `SnapGeneDna`. Actual standard
+and SnapGene GenBank exports of the synthetic 120 bp circular fixture agree on
+bases, topology and feature coordinates. The dialect adds the expected markers
+and presentation notes. A separate actual-process check reopened both files via
+`LoadFile` into fresh states: the 120 bases, circular topology and all four
+feature kinds and locations matched. The same binary refused an existing
+destination without changing its bytes and did not create a `.dna` file for a
+GenBank request. The files were passed to Viewer 7.1.1, but the available
+accessibility surface showed an unnamed dialog and no document attributes.
+The automated inspection did not establish rendering.
+
+Owner observation on 2026-12-05: the supplied SnapGene screenshot
+(SHA-256 `9ec51583ab8a3445443d9603866ce3fcd9fbabb5331d82fc61343e7bc8997ffd`)
+shows `snapgene.gb` open as a 120 bp circular map with blue `toyA` and `toyB`
+arrows and a gray `barcode` arc. The description, accession `TOY000001` and
+fixture comment are visible. The map title is `snapgene`, not the original
+record name. The screenshot does not establish the running application
+version, standard tab rendering, the complete feature list, or the new
+binary export. The screenshot itself is not part of the repository.
+
 ## Routine Decision Trace Time Policy
 
 After the owner's push, record the exact revision containing the additive v1

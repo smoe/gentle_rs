@@ -12758,6 +12758,8 @@ Error: `{err}`"
                 promoter_module_assessment: None,
                 feature_location_edit_report: None,
                 feature_record_curation_report: None,
+                primer_inventory: None,
+                vendor_annotation_review: None,
                 tss_inventory: None,
                 tss_collection: None,
                 tss_collection_list: None,

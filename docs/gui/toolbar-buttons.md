@@ -400,6 +400,11 @@ Controls:
    - Output format is inferred from filename extension (`.gb/.gbk` => GenBank, `.embl/.emb` => EMBL, `.fa/.fasta` => FASTA).
    - GenBank and EMBL preserve the same annotated nucleotide record; FASTA is
      sequence-only. See [format parity and limits](../sequence_format_parity.md).
+   - The adjacent **Export for SnapGene** menu explicitly selects the
+     [GenBank dialect](../sequence_format_parity.md#genbank-for-snapgene) or
+     [binary `.dna` export](../sequence_format_parity.md#binary-snapgene-dna).
+     Both require a new destination. The ordinary export never chooses a
+     SnapGene format based on the filename.
 22. Export SVG
    - Exports the active sequence map via engine `RenderSequenceSvg`.
    - In linear mode, the SVG now honors the active bp viewport/crop instead of
@@ -507,6 +512,13 @@ Controls:
    - Uses the same shared command parser/executor as `gentle_cli shell`.
 
 Hovering any button shows a tooltip in the UI.
+
+Under **Sequence Tools > Primer inventory...**, select a saved PCR or qPCR
+report, rank and role, then **Inspect design**. Review the full 5′→3′ oligo
+(including any tail) before choosing an inventory ID and **Track as designed**.
+Select a tracked record and provide a local evidence reference to record its
+next status. Saving a design or drafting an order does not record physical
+stock. See the [primer inventory contract](../protocol.md#primer-inventory).
 
 <!-- manual-page-nav:start -->
 

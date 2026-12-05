@@ -15,6 +15,8 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
     matches!(
         op,
         Operation::AlignSequences { .. }
+            | Operation::InspectPrimerInventory { .. }
+            | Operation::SuggestVendorPlasmidAnnotations { .. }
             | Operation::ScreenTranscriptionTermination { .. }
             | Operation::ResolveNcbiTaxonomy { .. }
             | Operation::FetchNcbiTaxonomy { .. }
@@ -73,6 +75,7 @@ impl OperationApprovalPolicy {
 pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationApprovalPolicy> {
     match op {
         Operation::ResolveNcbiTaxonomy { .. }
+        | Operation::InspectPrimerInventory { .. }
         | Operation::PrepareCodonOptimization { .. }
         | Operation::AssessCodonUsage { .. } => {
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)

@@ -5601,14 +5601,6 @@ fn apply_cross_port_semantics(engine: &GentleEngine, report: &mut MacroTemplateP
     }
 }
 
-fn summarize_overlap_segment(raw: &str, max_len: usize) -> String {
-    if raw.chars().count() <= max_len {
-        return raw.to_string();
-    }
-    let prefix = raw.chars().take(max_len).collect::<String>();
-    format!("{prefix}...")
-}
-
 fn parse_optional_usize_binding_with_context(
     bindings: &HashMap<String, String>,
     key: &str,
@@ -6175,10 +6167,9 @@ fn normalize_compact_token(raw: &str) -> String {
 fn apply_overlap_family_preflight_semantics(
     engine: &GentleEngine,
     report: &mut MacroTemplatePreflightReport,
-    family_label: &str,
-    recommended_min_overlap: usize,
-    recommended_max_overlap: usize,
+    policy: (&str, usize, usize),
 ) {
+    let family_label = policy.0;
     let checked_rows = report
         .checked_ports
         .iter()
@@ -6211,74 +6202,16 @@ fn apply_overlap_family_preflight_semantics(
         ));
         return;
     };
-    if overlap_bp == 0 {
-        report
-            .errors
-            .push(format!("{family_label} preflight requires overlap_bp >= 1"));
-        return;
-    }
-    if overlap_bp < recommended_min_overlap {
-        report.warnings.push(format!(
-            "{family_label} overlap_bp={} is short for typical design (often >={} bp)",
-            overlap_bp, recommended_min_overlap
-        ));
-    }
-    if overlap_bp > recommended_max_overlap {
-        report.warnings.push(format!(
-            "{family_label} overlap_bp={} is unusually long; verify primer and synthesis practicality",
-            overlap_bp
-        ));
-    }
-
-    for pair in sequence_values.windows(2) {
-        let left_id = &pair[0];
-        let right_id = &pair[1];
-        let Some(left) = engine.state().sequences.get(left_id) else {
-            continue;
-        };
-        let Some(right) = engine.state().sequences.get(right_id) else {
-            continue;
-        };
-        let left_seq = left.get_forward_string().to_ascii_uppercase();
-        let right_seq = right.get_forward_string().to_ascii_uppercase();
-        if left_seq.len() < overlap_bp {
-            report.errors.push(format!(
-                "{family_label} overlap check failed: sequence '{}' length {} is shorter than overlap_bp={}",
-                left_id,
-                left_seq.len(),
-                overlap_bp
-            ));
-            continue;
-        }
-        if right_seq.len() < overlap_bp {
-            report.errors.push(format!(
-                "{family_label} overlap check failed: sequence '{}' length {} is shorter than overlap_bp={}",
-                right_id,
-                right_seq.len(),
-                overlap_bp
-            ));
-            continue;
-        }
-        let left_suffix = &left_seq[left_seq.len() - overlap_bp..];
-        let right_prefix = &right_seq[..overlap_bp];
-        if left_suffix != right_prefix {
-            report.errors.push(format!(
-                "{family_label} overlap mismatch between '{}' and '{}': left suffix '{}' != right prefix '{}' (overlap_bp={})",
-                left_id,
-                right_id,
-                summarize_overlap_segment(left_suffix, 24),
-                summarize_overlap_segment(right_prefix, 24),
-                overlap_bp
-            ));
-        }
-    }
+    let review = engine.check_fragment_overlap_family(&sequence_values, overlap_bp, policy);
+    report.errors.extend(review.errors);
+    report.warnings.extend(review.warnings);
 }
 
 fn apply_gibson_family_preflight_semantics(
     engine: &GentleEngine,
     report: &mut MacroTemplatePreflightReport,
 ) {
-    apply_overlap_family_preflight_semantics(engine, report, "Gibson", 15, 120);
+    apply_overlap_family_preflight_semantics(engine, report, ("Gibson", 15, 120));
 }
 
 fn apply_restriction_family_preflight_semantics(
@@ -6927,12 +6860,12 @@ fn apply_family_specific_preflight_semantics(
         || family.eq_ignore_ascii_case("in_fusion")
         || family.eq_ignore_ascii_case("in-fusion")
     {
-        apply_overlap_family_preflight_semantics(engine, report, "In-Fusion", 12, 80);
+        apply_overlap_family_preflight_semantics(engine, report, crate::engine::INFUSION_OVERLAP_POLICY);
     } else if family.eq_ignore_ascii_case("nebuilder_hifi")
         || family.eq_ignore_ascii_case("nebuilder")
         || family.eq_ignore_ascii_case("nebuilder-hifi")
     {
-        apply_overlap_family_preflight_semantics(engine, report, "NEBuilder HiFi", 15, 120);
+        apply_overlap_family_preflight_semantics(engine, report, ("NEBuilder HiFi", 15, 120));
     } else if family.eq_ignore_ascii_case("restriction") {
         apply_restriction_family_preflight_semantics(engine, report, bindings);
     } else if family.eq_ignore_ascii_case("golden_gate")

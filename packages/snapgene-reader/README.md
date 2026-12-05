@@ -1,7 +1,7 @@
 # snapgene-reader
 
-`snapgene-reader` reads SnapGene `.dna` files into reusable Rust data
-structures.
+`snapgene-reader` reads and writes SnapGene `.dna` files through reusable Rust
+data structures.
 
 The crate is intentionally parser-first:
 
@@ -57,7 +57,17 @@ visible regular and simplified description coincide, the regular one wins;
 a simplified-only site remains visible. Raw packet records are not modified,
 and coincident sites belonging to different primer records remain separate.
 
-V1 is read-only import support. It does not yet write `.dna` files and it does
-not attempt to interpret SnapGene-only display/editor state as biological
-behavior.
+`write_bytes(&parsed)` writes a new DNA snapshot. It uses a canonical packet
+order for the typed DNA, feature, primer, note and additional-property records,
+then writes retained opaque packets. This is not a byte-for-byte reconstruction
+of a vendor document or support for its editor history. It checks nucleotide
+content, bounded coordinates, XML text and packet length, and refuses opaque
+packets with IDs reserved for typed records.
+
+With `gb-io`, `SnapGeneFile::try_from(&seq)` projects simple local feature
+ranges and joins on one strand. It refuses incompatible explicit molecule
+types, even when the sequence contains only DNA letters. Inexact, remote and
+unsupported compound locations are refused. `primer_bind` remains a feature,
+not a reconstruction of a SnapGene primer record. As on import, text projected through the reader
+may be normalized (for example, collapsed whitespace or stripped markup).
 

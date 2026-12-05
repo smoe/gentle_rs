@@ -5071,6 +5071,17 @@ Current draft operations:
 - `ExportLabAssistantInstructions { path, run_id?, title?, audience?, format? }`
 - `Digest { input, enzymes, output_prefix? }`
 - `Ligation { inputs, circularize_if_possible, protocol, output_id?, output_prefix?, unique? }`
+  - The two-fragment desktop workspace uses the same engine pair planner as
+    `Ligation` and calls the existing operation after approval. Its preview is
+    read-only, reports both orders and rotation-equivalent circular products,
+    and binds input bases, overhangs and features until apply. The desktop
+    review is bounded to two distinct linear DNA records with at most 100,000
+    combined bases and 2,000 features; these limits do not change the generic
+    operation contract.
+  - The same workspace also lowers a destination and one oriented insert to an
+    `existing_termini` Gibson plan and calls `ApplyGibsonAssemblyPlan` only after
+    review. Its In-Fusion mode shares the overlap-family preflight checks with
+    `macros template-run --validate-only`; it never executes the macro.
 - `MergeContainers { inputs, output_prefix? }`
 - `Pcr { template, forward_primer, reverse_primer, output_id?, unique? }`
 - `PcrAdvanced { template, forward_primer, reverse_primer, output_id?, unique? }`
@@ -5082,6 +5093,12 @@ Current draft operations:
 - `ExportTerminalExonRtPrimerPoolReport { report_id, path }`
 - `PcrOverlapExtensionMutagenesis { ... }` (implemented baseline; insertion/deletion/replacement overlap-extension flow)
 - `DesignQpcrAssays { ... }` (implemented baseline; forward/reverse/probe)
+- `InspectPrimerInventory { source? }` and `ApplyPrimerInventoryChange { change }`
+  use the project-owned [primer inventory](#primer-inventory).
+- `SuggestVendorPlasmidAnnotations { seq_id, snapshot_path }` reads an explicit
+  local cache snapshot after host approval. Its
+  [proposal report](vendor_plasmid_cache.md#suggest-catalog-annotations)
+  leaves the project unchanged.
 - `TestCdnaPcr { seq_id, source_feature_id, forward_primer, reverse_primer, transcript_id?, transcript_order?, transcript_map_coordinate_mode?, min_amplicon_bp?, max_amplicon_bp?, max_mismatches?, require_3prime_exact_bases?, path?, svg_path?, materialize_products?, product_output_prefix?, product_gel_svg_path?, product_gel_ladders? }` (implemented baseline; transcript-derived cDNA assay test with opt-in product materialization/gel)
 - `TestCdnaQpcr { seq_id, source_feature_id, forward_primer, reverse_primer, probe, transcript_id?, transcript_order?, transcript_map_coordinate_mode?, min_amplicon_bp?, max_amplicon_bp?, max_mismatches?, require_3prime_exact_bases?, path?, svg_path?, materialize_products?, product_output_prefix?, product_gel_svg_path?, product_gel_ladders? }` (implemented baseline; transcript-derived cDNA assay test with internal probe and opt-in product materialization/gel)
 - `BuildTranscriptQpcrPanel { seq_id, source_feature_id, shared_qpcr_report_id, path? }` (implemented baseline; shared qPCR components plus transcript-characteristic forward-primer table)
@@ -6312,10 +6329,15 @@ Isoform-panel operation semantics (current):
 - XML scope: `GBSet/GBSeq` and `INSDSet/INSDSeq` are supported
 - other unsupported XML dialects return explicit schema/dialect diagnostics
 
-`SaveFile { seq_id, path, format }` accepts `GenBank`, `Embl`, and `Fasta`;
+`SaveFile { seq_id, path, format }` accepts `GenBank`, `Embl`, `Fasta`, and
+the opt-in `GenBankSnapGene` and `SnapGeneDna`;
 `EMBL`/`embl` alias `Embl`. These are advertised by `supported_export_formats`.
 GenBank/EMBL use the same annotated record and shared INSDC feature serializer;
-FASTA is sequence-only. TSS `index.json` has optional per-gene `genbank`/`embl`
+FASTA is sequence-only. `GenBankSnapGene` is an explicit compatibility
+dialect for an annotated nucleotide record, not `.dna`. `SnapGeneDna` writes
+a new binary snapshot of supported annotated DNA, not a vendor document
+round-trip. Both write to new destinations only.
+TSS `index.json` has optional per-gene `genbank`/`embl`
 promoter-to-file maps. Old indices without either map remain readable. See
 [format fidelity, metadata crosswalk and limitations](sequence_format_parity.md).
 
@@ -16107,6 +16129,32 @@ Notes:
   "message": "human-readable explanation"
 }
 ```
+
+## Primer inventory
+
+`InspectPrimerInventory` is read-only. Without `source` it lists tracked
+records in inventory ID order. A selector with `design_kind` (`primer_pair` or
+`qpcr_assay`), `report_id`, positive `rank` and `role` (`forward`, `reverse`
+or a qPCR `probe`) also returns a reviewed design and `design_sha256`.
+The design contains the full oligo, template binding interval (0-based,
+end-exclusive), saved Tm/GC and the canonical source report digest. It does not
+recompute a design.
+
+The shared `op` route (CLI, MCP, JS and Lua) returns
+`OpResult.primer_inventory`, schema `gentle.primer_inventory.v1`. Explicit
+changes use one of:
+
+- `{"ApplyPrimerInventoryChange":{"change":{"action":"track","inventory_id":"tube-1","source":{"design_kind":"primer_pair","report_id":"pair","rank":1,"role":"forward"},"expected_design_sha256":"<review digest>"}}}`
+- `{"ApplyPrimerInventoryChange":{"change":{"action":"record_status","inventory_id":"tube-1","expected_record_sha256":"<record digest>","status":"reviewed","reference":"notebook entry 42"}}}`
+
+Track starts at `designed`; it does not mark the oligo ordered or in stock.
+Subsequent events follow `reviewed` → `ordered` → `received` →
+`available_locally` → `consumed`. Each requires a nonempty local evidence
+reference of at most 240 UTF-8 bytes. The local ID has 1–80 ASCII letters,
+digits, dots, underscores or hyphens; the project limit is 4,096 records.
+Snapshots and their digests detect stale requests before updates. The inventory
+survives save/reopen and uses normal Undo/Redo. It records user attestations,
+not independent proof of stock, and never modifies a design or buys an oligo.
 
 ## State model
 

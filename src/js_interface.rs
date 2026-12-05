@@ -2088,6 +2088,53 @@ mod tests {
     }
 
     #[test]
+    fn primer_inventory_js_vm_matches_engine_and_keeps_source_file() {
+        let (state, inspect, track) = crate::engine::primer_inventory_adapter_fixture();
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("primer inventory.json");
+        state.save_to_path(path.to_str().unwrap()).unwrap();
+        let before = fs::read(&path).unwrap();
+        let persisted = ProjectState::load_from_path(path.to_str().unwrap()).unwrap();
+        let mut inspection_engine =
+            GentleEngine::from_state_for(persisted.clone(), LifecycleRequest::Operation(&inspect));
+        let mut change_engine =
+            GentleEngine::from_state_for(persisted, LifecycleRequest::Operation(&track));
+        let expected_inspection = inspection_engine
+            .apply(inspect.clone())
+            .unwrap()
+            .primer_inventory
+            .unwrap();
+        let expected_write = change_engine
+            .apply(track.clone())
+            .unwrap()
+            .primer_inventory
+            .unwrap();
+        JavaScriptInterface::new().run_checked(format!(
+            r#"{oracle}
+            const input = load_project({path});
+            const inspected = apply_operation(input, {inspect});
+            const written = apply_operation(inspected.state, {track});
+            if (!eq(inspected.state, input)) throw Error('inventory inspection changed project');
+            if (!eq(inspected.result.primer_inventory, {expected_inspection}))
+                throw Error('inventory inspection differs from engine');
+            if (!eq(written.result.primer_inventory, {expected_write}))
+                throw Error('inventory change differs from engine');
+            if (!eq(written.state.metadata.primer_design_reports, input.metadata.primer_design_reports))
+                throw Error('inventory altered source reports or order forms');
+            if (!written.state.metadata.primer_inventory.records['synthetic-vial'])
+                throw Error('inventory change missing from returned state');
+            "#,
+            oracle = LIFECYCLE_STATE_ORACLE,
+            path = serde_json::to_string(path.to_str().unwrap()).unwrap(),
+            inspect = serde_json::to_string(&inspect).unwrap(),
+            track = serde_json::to_string(&track).unwrap(),
+            expected_inspection = serde_json::to_string(&expected_inspection).unwrap(),
+            expected_write = serde_json::to_string(&expected_write).unwrap(),
+        )).unwrap();
+        assert_eq!(fs::read(path).unwrap(), before);
+    }
+
+    #[test]
     fn js_apply_operation_runs_full_transcript_assay_panel_contract() {
         let (state, operation) = transcript_assay_panel_adapter_fixture();
         let response = apply_operation_impl(

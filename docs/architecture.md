@@ -200,9 +200,11 @@ Primer/oligo identity rule (target model):
   deterministic reports and may materialize graph-visible primer/probe sequence
   artifacts for accepted candidates.
 - Such in-silico instantiations are not evidence that the oligo exists in the
-  lab. Future inventory/procurement support should track material states such
-  as `designed`, `reviewed`, `ordered`, `received`, `available_locally`, and
-  `consumed` without changing the underlying PCR biology operation.
+  lab. The project [primer inventory](protocol.md#primer-inventory) binds a
+  local record ID to a saved design. After `designed`, the user records
+  `reviewed`, `ordered`, `received`, `available_locally` and `consumed` in order
+  with a local evidence reference for each step. This changes neither PCR
+  design nor an order form. Identical sequences do not merge inventory records.
 - Primer/probe ordering should be modeled as a batch artifact, analogous to an
   assembly or arrangement: multiple concrete oligo instantiations can belong
   together in one reviewed order form because they share one experimental

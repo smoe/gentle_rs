@@ -3,12 +3,15 @@
 use super::{DNAsequence, parse_embl_records, restore_wrapped_dbsnp_spdi};
 use crate::iupac_code::IupacCode;
 use anyhow::{Context, Result, bail, ensure};
+use std::path::Path;
+#[cfg(any(feature = "desktop-gui", test))]
 use std::{
     fs::{self, OpenOptions},
     io::Read,
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
+#[cfg(any(feature = "desktop-gui", test))]
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +22,7 @@ pub(crate) enum PreviewFormat {
 }
 
 impl PreviewFormat {
+    #[cfg(any(feature = "desktop-gui", test))]
     pub(crate) const EXTENSIONS: &'static [&'static str] =
         &["dna", "gb", "gbk", "gbff", "genbank", "embl", "emb"];
 
@@ -36,6 +40,7 @@ impl PreviewFormat {
         }
     }
 
+    #[cfg(any(feature = "desktop-gui", test))]
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::SnapGene => "SnapGene .dna",
@@ -45,6 +50,7 @@ impl PreviewFormat {
     }
 }
 
+#[cfg(any(feature = "desktop-gui", test))]
 #[derive(Debug)]
 pub(crate) struct SequenceFilePreview {
     pub(crate) path: PathBuf,
@@ -52,6 +58,7 @@ pub(crate) struct SequenceFilePreview {
     pub(crate) dna: DNAsequence,
 }
 
+#[cfg(any(feature = "desktop-gui", test))]
 impl SequenceFilePreview {
     pub(crate) fn load(path: PathBuf) -> Result<Self> {
         let format = PreviewFormat::for_path(&path)?;
@@ -68,6 +75,7 @@ impl SequenceFilePreview {
     }
 }
 
+#[cfg(any(feature = "desktop-gui", test))]
 fn read_bounded_file(path: &Path) -> Result<Vec<u8>> {
     ensure!(
         fs::metadata(path)?.is_file(),
@@ -96,6 +104,11 @@ fn read_bounded_file(path: &Path) -> Result<Vec<u8>> {
         "Preview is limited to 32 MiB per file"
     );
     Ok(bytes)
+}
+
+/// Decode the same single annotated record as the preview, from already verified bytes.
+pub(crate) fn decode_annotated_record(bytes: &[u8], path: &Path) -> Result<DNAsequence> {
+    decode(PreviewFormat::for_path(path)?, bytes, path)
 }
 
 fn decode(format: PreviewFormat, bytes: &[u8], path: &Path) -> Result<DNAsequence> {
