@@ -53,6 +53,7 @@ remains source-bound, not a current-source pass.
 
 1. Verify the new routine CI wiring after push: both desktop jobs must run.
    Reserve full Linux checks for the exact release candidate.
+   Carry the [egui 0.38 compiler repair](CHANGELOG.md#2026-12-05---restore-egui-038-desktop-compilation) into normal CI.
    [Linux release handoff](glen_next_verification_handoff.md#linux-release-validation).
 2. Prepare A/B/C release evidence only when a candidate is selected; retain
    historical package and scientific receipts without reissuing completed work.

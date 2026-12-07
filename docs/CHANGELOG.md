@@ -1,5 +1,25 @@
 # GENtle Changelog
 
+## 2026-12-05 - Restore egui 0.38 Desktop Compilation
+
+- Align the active vendored CommonMark viewer/backend manifests with the owner's
+  egui/egui_extras/eframe 0.38 update, retaining upstream `.orig` metadata.
+  Resolve the root lockfile without downgrading the owner's other updates;
+  the desktop graph now has one egui/egui_extras family instead of 0.37 and 0.38.
+- Use public ColorImage `resolution()`/`pixels()` accessors for PNG encoding
+  and attachment dimensions.
+  Capture consent, transport approval and image contents are unchanged.
+- On macOS at `0407f850ab45133f2e690cbac57093234090dab1` plus working-tree
+  changes, `cargo check -q --locked`, the 12 offline compatibility guards and
+  scoped whitespace checks pass. Existing synthetic capture-to-PNG and Markdown
+  pane-rendering regressions each pass (1/1). The test linker retains its large
+  compact-unwind-table warning. Native Windows/Linux and real GUI capture are
+  unrun. Renderer feature work is excluded from this change.
+- Verify the isolated commit scope on 2026-12-07: HEAD plus only the egui
+  manifests, required lock changes, public image accessors and these notes passes
+  `cargo check -q --locked --offline` and all 12 compatibility guards. Renderer
+  files, lopdf and unrelated dependency updates are excluded from the commit.
+
 ## 2026-12-05 - Track Report-Bound Primer Inventory
 
 - Inspect saved PCR and qPCR roles, then track separate project records for

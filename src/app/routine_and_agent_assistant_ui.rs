@@ -663,12 +663,12 @@ impl GENtleApp {
     }
 
     fn encode_agent_help_png(image: &egui::ColorImage) -> Result<Vec<u8>, String> {
-        let [width, height] = image.size;
-        if width == 0 || height == 0 || image.pixels.len() != width.saturating_mul(height) {
+        let [width, height] = image.resolution();
+        if width == 0 || height == 0 || image.pixels().len() != width.saturating_mul(height) {
             return Err("Captured GENtle view has invalid pixel dimensions".to_string());
         }
         let rgba = image
-            .pixels
+            .pixels()
             .iter()
             .flat_map(|pixel| pixel.to_array())
             .collect::<Vec<_>>();
@@ -714,7 +714,7 @@ impl GENtleApp {
             .path()
             .canonicalize()
             .map_err(|error| format!("Could not resolve temporary screenshot path: {error}"))?;
-        let [pixel_width, pixel_height] = capture.image.size;
+        let [pixel_width, pixel_height] = capture.image.resolution();
         let file_name = path
             .file_name()
             .and_then(|value| value.to_str())
