@@ -1,5 +1,171 @@
 # Glen: Next Verification And Return
 
+## 71acb958 Owner Build Return
+
+On 2026-12-07 the owner's macOS binaries embedded source base
+`71acb9583f5cb1e527f9873636b3be40184375ab`. The checkout had local Cargo
+updates, so this is not a clean, committed-lockfile CI receipt. The existing
+test binary SHA-256 was
+`69a6e9a286e16d1aad34fb03b46264a8591a3e622dada3d5666086cde447d794`.
+Direct execution passed **17/17** focused tests: SnapGene and the save-picker
+controller 5/5, two-fragment cloning 5/5, vendor annotation review 3/3, and
+primer inventory including MCP 4/4. The corrected GenBank fixture ran to
+completion and the binary-export test verified the circular strand flag.
+The matrix freshness test passed 1/1 and the canonical examples-docs
+`parity-matrix-check` reported `ok`.
+
+The matching-base CLI (SHA-256
+`44ce4a33d2ae35cdf80efcb6a33889c5979c6052d61f10ed907d208465bedbc9`) exported
+synthetic 40 bp linear and circular records through the real shared shell.
+The DNA packet held `0x02` for linear and `0x03` for circular. Bases, feature
+geometry and notes survived reload, and a second export preserved the
+existing file. In SnapGene 9.0.1 both unmodified `.dna` files displayed
+40 bp on double-track maps with the expected line or ring topology and
+reverse feature. This verifies the actual producer after the flag fix,
+not the earlier patched scratch copy. The files were unchanged by inspection:
+circular SHA-256 `957012170d423d822689bbf31a3e95bfab8799a2ae7ae8481a129b97ee684d51`,
+linear SHA-256 `2e977ac70bf475b070d5eb3639c50f1caa14bb3fa6c099e8313b48a7b238a91c`.
+
+The same build's standard GenBank and SnapGene GenBank exports were also
+compared in SnapGene 9.0.1 against that circular `.dna`. All three showed
+40 bp, the reverse origin-crossing gene at `32..6`, the marker at `7..11`,
+its original note, and the same description, accession and comment. The
+dialect rendered the marker dark gray; standard GenBank used its default
+lighter gray. The `.dna` displayed the original `SYNTHETIC_01` map title and
+SnapGene's default feature color; the GenBank map titles used their filenames.
+Fresh GENtle reloads agreed on all bases, topology, kinds, coordinates and
+original feature notes. The native inspection did not change file bytes:
+standard SHA-256 `139e22d26b4381c84f80d63d6b2a2e83a5ef0ad8ea0d9cb7dd812d88881aca49`,
+dialect SHA-256 `065435985afa36dd710a2cb0c0ba5751d6965c0b647bfd6fc25e7f01a2b0eb6b`.
+
+The [hosted run](https://github.com/smoe/gentle_rs/actions/runs/47841841260)
+at the committed SHA passed `cargo check -q` on
+[macOS](https://github.com/smoe/gentle_rs/actions/runs/47841841260/job/146707251534)
+and [Windows](https://github.com/smoe/gentle_rs/actions/runs/47841841260/job/146707251133).
+Both jobs then rejected the test-generated glossary smoke arguments for `taxonomy
+resolve`, `taxonomy fetch`, and `codon-optimization prepare`/`assess`;
+the [release-safety job](https://github.com/smoe/gentle_rs/actions/runs/47841841260/job/146707251763)
+failed only on the exact-version checks for `egui`, `eframe` and `egui_extras`
+in both newline modes. Job step results explicitly mark the standalone
+SnapGene reader/cache, script-interface compile and full-suite steps as
+skipped on both desktop platforms. Neither failure is a SnapGene export
+failure. The separate macOS return below covers the native workflows;
+the standalone writer and actual inventory VM tests remain open.
+The existing owner test executable also reproduced the four invalid glossary
+smoke arguments; the per-flag test passed. The local pin guard also flags the
+owner's separate, uncommitted `lopdf` requirement. Neither Cargo file nor the
+merge was changed by these checks.
+
+In a disposable copy using the owner's lockfile and the proposed exact pins,
+62 of 63 Python release-candidate tests passed on the first run. The archive
+omitted a tracked `export-ignore` tutorial ledger and its three referenced
+reports. The remaining test passed separately with those four committed
+blobs restored byte for byte. This is Python release-policy evidence, not
+Rust or hosted CI acceptance.
+
+Actual-process adapter check on the same macOS build: direct CLI, shared
+CLI shell and MCP stdio returned identical inventory inspection and catalog
+review reports without writing the project. The local catalog yielded one
+forward `1..14` proposal; an unconfirmed MCP request was rejected before
+looking up the intentionally missing snapshot. Unconfirmed inventory tracking
+left the file unchanged. Confirmed tracking returned the same Designed record
+and saved the same inventory and source reports, including the draft, through
+CLI and MCP. Full state matched after sorting existing restriction-enzyme
+group caches; their array order also varied between two identical CLI runs.
+MCP binary SHA-256:
+`03983732fa83297234d91c580b41d8c39ea0ad446d25aa7efe0853bfc74441eb`.
+
+### Native MacOS Workflow Return
+
+On 2026-12-07, the existing owner GUI at source base `71acb958` ran in a
+temporary app bundle with disposable synthetic projects. GUI binary SHA-256:
+`bb65dce66688f8ae693a037f9b2525dced327b1ffe61e5043e9da4b0a0e0b29b`.
+This is native macOS evidence, not a clean-lockfile, Windows or release pass.
+
+- **SnapGene native save:** Both **Export for SnapGene** choices created
+  files through the native picker, with `.dna` and `.gb` suffixes added.
+  The `.dna` basename included spaces, an apostrophe and Unicode. Both files
+  matched the already inspected CLI files byte for byte. The scratch project
+  remained saved with one sequence and `Undo 0 / Redo 0`. In the separate
+  cancellation case no `.dna` file was created; sequence count and History
+  were unchanged, but no dirty-marker claim is made for that case.
+- **Direct ligation:** The two blunt orders yielded one reviewed 28 bp
+  circular product after rotation deduplication. Dismissing the review
+  kept both inputs and History unchanged; applying added one product and
+  one `Ligation` undo step.
+- **Gibson:** A 68 bp destination and reverse-complemented 48 bp insert
+  showed two 20 bp junctions. Changing the insert cleared the preview;
+  duplicate inputs disabled review. Explicit Apply added one
+  `ApplyGibsonAssemblyPlan` History entry and three records. Undo and Redo
+  moved the plan as one step. The saved 116 bp linear product matched the
+  expected bases exactly, and all four input records kept their bases and
+  topology. Project SHA-256:
+  `1c71c42d30cc2968af95680cd62e85e402a028be96e8fa02ea087fc9e6b4f67e`.
+  In a separate two-input project, a distinct 8 bp insert produced planner
+  errors on both ends and left Apply disabled. Clicking it added no output;
+  the two inputs and `Undo 0 / Redo 0` remained, and the saved project bytes
+  were unchanged.
+- **In-Fusion:** The local 15 bp ends matched in one order; the opposite
+  order reported an explicit mismatch. Neither run offered Apply or added
+  a record or History entry. The only pre-existing History entry was an
+  unrelated `SetDisplayVisibility` toggle.
+- **Catalog:** One local, hash-bound synthetic hit appeared during review.
+  Dismissal kept History unchanged. Explicit Add produced one feature;
+  Undo removed it and left the original bases unchanged.
+- **Inventory:** Inspect and dismiss did not add stock. Explicitly tracking
+  the synthetic qPCR probe and recording a review reference produced one
+  record. Undo reverted Reviewed to Designed; Redo and save/reopen retained
+  Reviewed and its reference. The saved source reports and seeded order
+  draft matched a recreated test-fixture snapshot except for its generated
+  timestamp. No order action was invoked.
+
+Do not repeat these native cases unless affected paths change. No extra Rust
+build or push was performed.
+
+### Remaining External Checks
+
+After the owner selects and pushes the next clean revision, confirm the SHA
+and both committed lockfiles. The public `main` run list still showed
+`47841841260` as the newest completed run on 2026-12-07; it failed as above.
+The glossary smoke inputs and release pins were repaired in `18057787` and
+`4125b1ef`. The pin commit changes only the `lopdf` package in `Cargo.lock`;
+the other local lockfile updates were not included. In an isolated copy the
+pin guard passed 8/8, and locked offline metadata resolved the standard and
+`script-interfaces` profiles without compiling Rust.
+
+At `4125b1ef` the next release-policy check failed on two deprecated
+`Id::new` calls in the cut-to-cut selection tests. The warning repair is a
+separate test-only commit. At the pushed tip, confirm the egui source guard
+and affected cut-to-cut tests; keep this check separate from SnapGene and
+inventory acceptance.
+
+Owner nextest rerun `41d94790-7b24-44c1-91fe-f178adbfec69` reported six
+failures, with 5,468 previously passing tests left out. It still used the old
+glossary inputs fixed by `18057787`. The other five failures are addressed by
+fact-annotating `InspectPrimerInventory`, `ApplyPrimerInventoryChange` and
+`SuggestVendorPlasmidAnnotations`, and projecting the three raw operations as
+GUI shell passthrough instead of menu/palette entries. Runtime handlers and
+approval gates are unchanged. On the pushed repair, rerun only those six
+failing names, the new `introspection_keeps_primer_inventory_and_vendor_review_approval_contract`
+test and the canonical `parity-matrix-check`. The updated matrix passed the
+LF/CRLF checkout test locally; the Rust reruns need a new build on the
+verification host. Do not repeat the previously passing tests for this repair.
+
+Check the affected hosted CI steps for the exact pushed SHA. Accept the
+standalone writer result from CI if its tests ran and passed; do not repeat
+it on Glen's host in that case. Use an isolated `CARGO_TARGET_DIR` for any
+remaining Rust checks:
+
+- Standalone SnapGene reader/writer: `cargo test --locked --manifest-path
+  packages/snapgene-reader/Cargo.toml --features gb-io`. Confirm the writer
+  round trip, rejection tests and linear/circular double-strand flag ran.
+- Actual inventory VMs: compile with `cargo check --locked
+  --no-default-features --features script-interfaces --tests -j1`, then
+  run `js_interface::tests::primer_inventory_js_vm_matches_engine_and_keeps_source_file`
+  and `lua_interface::tests::primer_inventory_lua_vm_matches_engine_and_keeps_source_file`
+  as exact library-test filters with the same features. Record a nonzero
+  test count for each and report source/lockfile identity and exit status.
+
 ## Five-Feature Test Binary Evidence
 
 On 2026-12-07, an existing macOS test binary with embedded source base
@@ -71,7 +237,8 @@ synthetic design, close without tracking, reopen, track it, record a review
 reference, then save/reopen and Undo/Redo a further status step. Verify the
 existing order form and source report remain unchanged. Exercise the same
 read/write payloads through the CLI, MCP, JS and Lua `op` paths. Confirm no
-provider or purchasing action occurs. Current-source and native acceptance remain open.
+provider or purchasing action occurs. See the owner-build macOS and MCP
+results above; clean-source VM and cross-adapter acceptance remain open.
 
 ## Vendor Catalog Annotation Review
 
@@ -96,18 +263,18 @@ a rotationally equivalent circle is counted once, and a one-way compatible
 pair still produces only one linear product. After changing one fragment to
 different bases of the same length, the old review must refuse to apply.
 
-Native acceptance remains open: from Sequence Tools review two synthetic
+Native checklist (macOS results above): from Sequence Tools review two synthetic
 stored fragments, change a selection, close without applying, then replay and
 create only the reviewed products. Confirm the preview never changes History
-and apply creates one ordinary `Ligation` entry. No native run or new local
-Rust build was performed.
+and apply creates one ordinary `Ligation` entry.
 
 On the same native host, preview Gibson with a linear destination and an
 oriented insert. Check that Apply is blocked on errors, result creation uses
 one ordinary `ApplyGibsonAssemblyPlan` entry, and changing a fragment
 invalidates the preview. Exercise In-Fusion with matching and mismatching
 overlaps in the chosen order. It must not import or execute a template, create
-outputs, or modify History. No native execution has been run locally.
+outputs, or modify History. The macOS pass above exercised selected-input
+invalidation; the Rust regression also covers in-place changes.
 
 ## SnapGene Sequence Exports
 
@@ -123,7 +290,7 @@ geometry, unchanged destination bytes, and refusal of inexact locations and
 non-DNA records. Run the reusable writer regressions separately with
 `cargo test --locked --manifest-path packages/snapgene-reader/Cargo.toml --features gb-io`.
 See the cached-binary result above for the tests that did run. The standalone
-writer and current-source tests remain open. Local Rust formatting,
+writer and clean-checkout acceptance remain open. Local Rust formatting,
 documentation status, Python maintenance tests and whitespace checks passed.
 Existing `Cargo.lock`, `paper` and untracked artifacts remain out of scope.
 
@@ -155,13 +322,10 @@ The export adapter now sets the double-stranded bit, with linear/circular
 wire tests and a shared `SaveFile` assertion. The scratch copy diagnoses
 the format; it does not replace testing a newly built exporter.
 
-For remaining native acceptance, export standard GenBank, SnapGene GenBank and
-binary `.dna` copies of one synthetic circular record from the exact revision.
-Open them in SnapGene 9 (installed bundle: 9.0.1) and record the application
-version and whether name, sequence, topology, annotations, notes,
-strand and supported colors are retained. Also cancel the GENtle save picker
-and confirm no file was created. Do not use proprietary/vendor fixtures or
-interpret this as a lossless vendor-document round-trip.
+The owner-build return above covers the three-way native comparison and the
+macOS save-picker cancel case. Repeat only if the affected exporter changes.
+Do not use proprietary/vendor fixtures or interpret this as a lossless
+vendor-document round-trip.
 
 Partial local evidence: the existing CLI reports source base `35eed407` and
 binary SHA-256 `329c0abb5aa98824479b321503e9f66069da5fd25d47741cdc2bdd70b9ebd8c8`.

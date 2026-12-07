@@ -7914,12 +7914,6 @@ fn engine_operation_surfacing(op_name: &str) -> CapabilitySurfacingSet {
         lua: AdapterSurfacing::ShellPassthrough,
         clawbio: AdapterSurfacing::NotApplicable,
     };
-    if matches!(
-        op_name,
-        "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "SuggestVendorPlasmidAnnotations"
-    ) {
-        surfacing.gui = AdapterSurfacing::Prominent;
-    }
     apply_parity_matrix_overrides(CapabilitySource::EngineOperation, op_name, &mut surfacing);
     surfacing
 }

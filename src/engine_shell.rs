@@ -22475,6 +22475,38 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         rna_panel_descriptor("rna-reads panel-cancel"),
         rna_panel_descriptor("ExportRnaReadPanelSummary"),
         rna_panel_descriptor("rna-reads panel-export-summary"),
+        no_project_inspection_operation_descriptor(
+            "InspectPrimerInventory",
+            "List the project primer inventory and optionally review one exact saved design, without recording an event or changing the project.",
+            vec![json!({"name": "SOURCE", "subject_kind": "other", "required": false,
+                "detail": "Optional source with design_kind, report_id, rank and role (forward, reverse or probe)."})],
+        ),
+        json!({
+            "id": "ApplyPrimerInventoryChange", "kind": "operation",
+            "mutating": "true", "requires_confirmation": true,
+            "args": [{"name": "CHANGE", "subject_kind": "other", "required": true,
+                "detail": "track binds a saved design and expected_design_sha256; record_status binds an existing record, expected_record_sha256 and an evidence reference."}],
+            "reads": [], "effects": [], "precondition_expr": {"all": []},
+            "description": "Record a reviewed design or one evidence-backed status transition in project inventory. No supplier, order or instrument action is performed.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("ApplyPrimerInventoryChange")
+        }),
+        json!({
+            "id": "SuggestVendorPlasmidAnnotations", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [
+                {"name": "SEQ_ID", "subject_kind": "sequence", "required": true,
+                    "detail": "Loaded target sequence carried by seq_id."},
+                {"name": "SNAPSHOT_PATH", "subject_kind": "other", "required": true,
+                    "detail": "Local checksum-bound vendor catalog manifest carried by snapshot_path."}
+            ],
+            "reads": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}],
+            "effects": [],
+            "precondition_expr": {"all": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}]},
+            "description": "Read a local vendor snapshot and propose matches for review without adding features, writing the project or contacting the vendor.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("SuggestVendorPlasmidAnnotations")
+        }),
         genome_edit_intent_capability_descriptor(),
         taxonomy_capability_descriptor("ResolveNcbiTaxonomy", false),
         taxonomy_capability_descriptor("FetchNcbiTaxonomy", true),
@@ -32585,6 +32617,10 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect readiness"
         | "introspect verify-effects"
         | "introspect all" => Some(vec![]),
+        "InspectPrimerInventory" | "ApplyPrimerInventoryChange" => Some(vec![]),
+        "SuggestVendorPlasmidAnnotations" => Some(vec![
+            json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
+        ]),
         "sequence create" => Some(vec![]),
         "regions create"
         | "CreateGenomicRegion"

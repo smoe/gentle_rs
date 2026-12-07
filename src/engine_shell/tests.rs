@@ -33689,6 +33689,43 @@ fn tss_factor_tutorial_exposes_outer_export_and_explicit_prepared_reference_step
 }
 
 #[test]
+fn introspection_keeps_primer_inventory_and_vendor_review_approval_contract() {
+    let capabilities = introspection_capability_descriptors(Some("operation"));
+    let (_, inspect, track) = crate::engine::primer_inventory_adapter_fixture();
+    let suggest = Operation::SuggestVendorPlasmidAnnotations {
+        seq_id: "synthetic_target".into(),
+        snapshot_path: "not-read-by-introspection.json".into(),
+    };
+
+    for (id, operation, mutation, confirmation, reads) in [
+        ("InspectPrimerInventory", inspect, "false", false, vec![]),
+        ("ApplyPrimerInventoryChange", track, "true", true, vec![]),
+        (
+            "SuggestVendorPlasmidAnnotations",
+            suggest,
+            "external",
+            true,
+            vec![json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}})],
+        ),
+    ] {
+        let descriptor = capabilities.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(descriptor["annotation_status"], "fact_annotated", "{id}");
+        assert_eq!(descriptor["registry"]["source"], "engine_operation", "{id}");
+        assert_eq!(descriptor["mutating"], mutation, "{id}");
+        assert_eq!(descriptor["requires_confirmation"], confirmation, "{id}");
+        assert_eq!(descriptor["reads"], json!(&reads), "{id}");
+        assert_eq!(descriptor["precondition_expr"], json!({"all": &reads}), "{id}");
+        assert_eq!(capability_precondition_atoms(id), Some(reads), "{id}");
+        assert_eq!(descriptor["effects"], json!([]), "{id}");
+
+        let command = ShellCommand::Op {
+            payload: serde_json::to_string(&operation).unwrap(),
+        };
+        assert_eq!(command.is_state_mutating(), confirmation, "{id}");
+    }
+}
+
+#[test]
 fn execute_introspect_capabilities_projects_full_registry_with_fact_annotations() {
     let mut engine = GentleEngine::default();
 
