@@ -94,6 +94,7 @@ use crate::{
     render_dna::RenderDna,
     render_dna::RestrictionEnzymePosition,
     render_dna::kozak::{KozakStartCache, MARKER_COLOR},
+    restriction_enzyme::RestrictionEnzymeKey,
 };
 use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, PointerState, Pos2, Rect, Shape, Stroke, StrokeKind,
@@ -378,6 +379,14 @@ impl RenderDnaCircular {
             .cloned()
     }
 
+    pub(super) fn restriction_label_at(&self, pos: Pos2) -> Option<RestrictionEnzymeKey> {
+        self.restriction_enzyme_sites
+            .iter()
+            .rev()
+            .find(|site| site.label_contains(pos))
+            .map(|site| site.key().clone())
+    }
+
     /// Finds the feature at a given position.
     fn get_clicked_feature(&self, pos: Pos2) -> Option<&FeaturePosition> {
         let (angle, distance) = self.get_angle_distance(pos);
@@ -536,39 +545,24 @@ impl RenderDnaCircular {
 
     /// Draws a filled circular section
     fn draw_circle_section(&self, start: u64, end: u64, color: Color32, painter: &egui::Painter) {
-        let center = self.area.center();
-        let radius = self.radius;
-
-        // Generate points to create the filled section
-        let num_points = 500; // More points = smoother curve
-        let points: Vec<Pos2> = (0..=num_points)
-            .map(|i| {
-                let pos = start + (end - start) * i / num_points;
-                self.pos2xy(pos as i64, radius)
-                // let t = i as f32 / num_points as f32;
-                // let angle = start_angle + t * (end_angle - start_angle);
-                // let x = center.x + radius * angle.cos();
-                // let y = center.y + radius * angle.sin();
-                // Pos2::new(x, y)
-            })
-            .collect();
-
-        // Create a vector of points including the center to form a filled shape
-        let mut filled_points = vec![center];
-        filled_points.extend(points);
-
-        // Draw the filled section
-        let fill_color = color.to_owned();
-        let stroke = Stroke::new(2.0_f32, color);
-
-        let shape = Shape::convex_polygon(filled_points, fill_color, stroke);
-
-        painter.add(shape);
+        let length = self.sequence_length.max(1) as f64;
+        let first = start as f64 / length;
+        let span = end.saturating_sub(start) as f64 / length;
+        // A sector wider than a semicircle is not a convex polygon.
+        let pieces = (span * 2.0).ceil() as usize;
+        for piece in 0..pieces {
+            let points = std::iter::once(self.center).chain((0..=64).map(|step| {
+                let turn = first + span * (piece as f64 + step as f64 / 64.0) / pieces as f64;
+                let angle = (turn - 0.25) * std::f64::consts::TAU;
+                self.center + egui::vec2(angle.cos() as f32, angle.sin() as f32) * self.radius
+            }));
+            painter.add(Shape::convex_polygon(points.collect(), color, Stroke::NONE));
+        }
     }
 
     /// Draws the selected region on the circular DNA
     fn draw_selection(&self, painter: &egui::Painter) {
-        let selection = match self.display.read().unwrap().selection() {
+        let selection = match self.display.read().unwrap().map_selection() {
             Some(selection) => selection,
             None => return,
         };
@@ -1737,11 +1731,10 @@ impl RenderDnaCircular {
                 painter.line_segment([p1, p2], Stroke::new(2.0_f32, Color32::BLACK));
             }
             last_rect = painter.text(p4, align, label, font_tick.to_owned(), font_color);
-            self.restriction_enzyme_sites
-                .push(RestrictionEnzymePosition::new(
-                    last_rect.to_owned(),
-                    restriction_enzyme_key.to_owned(),
-                ));
+            self.restriction_enzyme_sites.push(
+                RestrictionEnzymePosition::new(last_rect, restriction_enzyme_key)
+                    .with_label_area(last_rect),
+            );
         }
     }
 

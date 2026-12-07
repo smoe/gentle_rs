@@ -10,6 +10,21 @@ The DNA map supports mouse interactions:
 - Click: selects a feature
 - Double-click: creates a sequence selection from the clicked feature or restriction site
 
+### Select Between Restriction Cuts
+
+Drag from one visible restriction-enzyme label to another. GENtle highlights
+the DNA between the two displayed reference-strand cut boundaries, not between
+the ends of the recognition motifs. The map shows the length in bp during the
+drag, and the viewer reports it after release.
+
+On a ring map, follow the desired arc with the mouse. Dragging past position 1
+can select a continuous interval across the origin. Both directions are
+supported; the two arcs between the same cuts can have different lengths.
+Releasing outside a label or on another label for the same cut leaves the old
+selection intact. This gesture does not digest DNA, change the PCR ROI, or
+edit the project. Double-clicking an individual restriction site still uses
+the existing site selection.
+
 ### Unified scroll/zoom policy
 
 Across GUI panes, GENtle uses one interaction policy:

@@ -71,6 +71,7 @@ mod latency_diagnostics;
 
 #[path = "main_area_dna/formula_controls.rs"]
 mod formula_controls;
+mod restriction_range_drag;
 mod selection_navigation;
 
 mod conservation_alignment_ui;
@@ -1892,6 +1893,7 @@ pub struct MainAreaDna {
     show_feature_location_editor: bool,
     feature_location_editor_ui: FeatureLocationEditorUiState,
     linear_drag_selection_anchor_bp: Option<usize>,
+    restriction_range_drag: Option<restriction_range_drag::RestrictionRangeDrag>,
     linear_selection_resize_drag: Option<LinearSelectionResizeDrag>,
     linear_pan_drag_origin_bp: Option<(usize, f32)>,
     linear_view_start_1based_input: String,
@@ -2800,6 +2802,7 @@ impl MainAreaDna {
             show_feature_location_editor: false,
             feature_location_editor_ui: FeatureLocationEditorUiState::default(),
             linear_drag_selection_anchor_bp: None,
+            restriction_range_drag: None,
             linear_selection_resize_drag: None,
             linear_pan_drag_origin_bp: None,
             linear_view_start_1based_input: String::new(),
@@ -3255,6 +3258,7 @@ impl MainAreaDna {
 
     fn replace_active_dna(&mut self, dna: DNAsequence, clear_feature_focus: bool) {
         crate::gentle_gui_profile_scope!("MainAreaDna::replace_active_dna");
+        self.clear_restriction_range_drag();
         let previous_is_circular = self
             .dna
             .read()
@@ -27707,6 +27711,12 @@ impl MainAreaDna {
                 !self.is_circular() && matches!(self.primary_map_mode, PrimaryMapMode::Splicing);
             let primary_dotplot_mode =
                 !self.is_circular() && matches!(self.primary_map_mode, PrimaryMapMode::Dotplot);
+            if primary_splicing_mode
+                || primary_dotplot_mode
+                || matches!(self.primary_map_mode, PrimaryMapMode::Tss)
+            {
+                self.clear_restriction_range_drag();
+            }
             if primary_splicing_mode {
                 self.render_primary_splicing_map_ui(ui);
             } else if primary_dotplot_mode {
@@ -27983,7 +27993,8 @@ impl MainAreaDna {
                     }
                 }
 
-                if !self.is_circular() {
+                let restriction_drag_handled = self.handle_restriction_range_drag(&response, ui);
+                if !self.is_circular() && !restriction_drag_handled {
                     self.handle_linear_map_drag_for_pcr_paint(&response, ctx);
                     if self.linear_pan_drag_origin_bp.is_some() {
                         ui.output_mut(|o| o.cursor_icon = egui::CursorIcon::Grabbing);
@@ -28256,7 +28267,7 @@ impl MainAreaDna {
                     }
                 });
 
-                if response.clicked() {
+                if !restriction_drag_handled && response.clicked() {
                     let additive = ctx.input(|i| i.modifiers.command);
                     let previous_selected = self.map_dna.get_selected_feature_id();
                     let previous_reasoning = self.map_dna.get_selected_reasoning_evidence_id();
@@ -28303,7 +28314,7 @@ impl MainAreaDna {
                     }
                 }
 
-                if response.double_clicked() {
+                if !restriction_drag_handled && response.double_clicked() {
                     let previous_selected = self.map_dna.get_selected_feature_id();
                     let previous_reasoning = self.map_dna.get_selected_reasoning_evidence_id();
                     let previous_restriction = self

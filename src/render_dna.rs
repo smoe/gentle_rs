@@ -78,7 +78,9 @@ use crate::{
     repeat_features::{is_repeat_feature, repeat_feature_display},
     restriction_enzyme::RestrictionEnzymeKey,
 };
-use eframe::egui::{self, Color32, PointerState, Rect, Response, Sense, Stroke, Ui, Vec2, Widget};
+use eframe::egui::{
+    self, Color32, PointerState, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, Widget,
+};
 use gb_io::seq::Feature;
 use std::{
     collections::BTreeSet,
@@ -93,6 +95,7 @@ pub struct RestrictionEnzymePosition {
     pub area: Rect,
     pub hit_areas: Vec<Rect>,
     pub key: RestrictionEnzymeKey,
+    label_area: Option<Rect>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +111,7 @@ impl RestrictionEnzymePosition {
             area,
             hit_areas: vec![area],
             key,
+            label_area: None,
         }
     }
 
@@ -121,7 +125,17 @@ impl RestrictionEnzymePosition {
             area,
             hit_areas,
             key,
+            label_area: None,
         }
+    }
+
+    pub(crate) fn with_label_area(mut self, area: Rect) -> Self {
+        self.label_area = Some(area);
+        self
+    }
+
+    pub(crate) fn label_contains(&self, pos: Pos2) -> bool {
+        self.label_area.is_some_and(|area| area.contains(pos))
     }
 
     pub fn key(&self) -> &RestrictionEnzymeKey {
@@ -255,6 +269,13 @@ impl RenderDna {
                 .read()
                 .ok()
                 .and_then(|r| r.hovered_restriction_enzyme()),
+        }
+    }
+
+    pub(crate) fn restriction_label_at(&self, pos: Pos2) -> Option<RestrictionEnzymeKey> {
+        match self {
+            Self::Circular(renderer) => renderer.read().ok()?.restriction_label_at(pos),
+            Self::Linear(renderer) => renderer.read().ok()?.restriction_label_at(pos),
         }
     }
 

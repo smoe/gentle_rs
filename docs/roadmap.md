@@ -158,6 +158,8 @@ Review existing workflows first; this is not a parity target or release gate.
 
 - Check the [circular presentation export](gui/toolbar-buttons.md) selection,
   position-1 tick and comparison PNG save flow on native hosts.
+- Check [cut-to-cut label dragging](gui/map-interactions.md#select-between-restriction-cuts)
+  on native linear and ring maps, including both arcs and cancellation.
 - Check the opt-in [Kozak context marker](gui/dna-window-panels.md) on native
   linear and circular maps, including reverse-strand CDS starts.
 - Verify the [read-only preview](glen_next_verification_handoff.md#read-only-sequence-file-preview)

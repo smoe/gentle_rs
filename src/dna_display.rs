@@ -112,7 +112,18 @@ impl Selection {
         if self.from < self.to {
             vec![(self.from, self.to)]
         } else {
-            vec![(self.to, self.sequence_length), (0, self.from)]
+            [(self.from, self.sequence_length), (0, self.to)]
+                .into_iter()
+                .filter(|(from, to)| from < to)
+                .collect()
+        }
+    }
+
+    pub(crate) fn length_bp(&self) -> usize {
+        if self.from < self.to {
+            self.to - self.from
+        } else {
+            self.sequence_length.saturating_sub(self.from) + self.to
         }
     }
 
@@ -397,6 +408,7 @@ pub struct DnaDisplay {
     aa_letters: AminoAcidLetters,
     aa_frame: AminoAcidFrame,
     selection: Option<Selection>,
+    map_selection_preview: Option<Selection>,
     linear_view_start_bp: usize,
     linear_view_span_bp: usize,
     linear_view_vertical_offset_px: f32,
@@ -986,6 +998,21 @@ impl DnaDisplay {
         self.selection.clone()
     }
 
+    pub(crate) fn map_selection(&self) -> Option<Selection> {
+        self.map_selection_preview
+            .as_ref()
+            .or(self.selection.as_ref())
+            .cloned()
+    }
+
+    pub(crate) fn set_map_selection_preview(&mut self, preview: Option<Selection>) -> bool {
+        if self.map_selection_preview == preview {
+            return false;
+        }
+        self.map_selection_preview = preview;
+        true
+    }
+
     pub fn select(&mut self, selection: Selection) {
         self.selection = Some(selection);
     }
@@ -1268,6 +1295,7 @@ impl Default for DnaDisplay {
             aa_letters: AminoAcidLetters::Single,
             aa_frame: AminoAcidFrame::None,
             selection: None,
+            map_selection_preview: None,
             linear_view_start_bp: 0,
             linear_view_span_bp: 0,
             linear_view_vertical_offset_px: 0.0,

@@ -2394,6 +2394,14 @@ impl RenderDnaLinear {
             .cloned()
     }
 
+    pub(super) fn restriction_label_at(&self, pos: Pos2) -> Option<RestrictionEnzymeKey> {
+        self.restriction_enzyme_sites
+            .iter()
+            .rev()
+            .find(|site| site.label_contains(pos))
+            .map(|site| site.key().clone())
+    }
+
     fn get_clicked_feature(&self, pos: Pos2) -> Option<&FeaturePosition> {
         self.features.iter().find(|feature| feature.contains(pos))
     }
@@ -2719,7 +2727,7 @@ impl RenderDnaLinear {
             .read()
             .map(|display| {
                 (
-                    display.selection(),
+                    display.map_selection(),
                     display.linear_show_double_strand_bases(),
                     display.linear_helical_parallel_strands(),
                     display.reverse_strand_visual_opacity(),
@@ -3970,12 +3978,11 @@ impl RenderDnaLinear {
             } else {
                 (tick_rect, vec![tick_rect], None)
             };
-            self.restriction_enzyme_sites
-                .push(RestrictionEnzymePosition::with_hit_areas(
-                    area,
-                    key.clone(),
-                    hit_areas,
-                ));
+            let mut site = RestrictionEnzymePosition::with_hit_areas(area, key.clone(), hit_areas);
+            if let Some(label) = &label {
+                site = site.with_label_area(label.rect.expand(2.0));
+            }
+            self.restriction_enzyme_sites.push(site);
             self.restriction_site_presentations
                 .push(RestrictionSitePresentation {
                     top_x,
@@ -4115,6 +4122,24 @@ impl RenderDnaLinear {
         self.draw_name_and_length(&painter, viewport);
         self.draw_gc_contents(&painter, viewport);
         self.draw_methylation_sites(&painter, viewport, detail);
+        if !self.sequence_base_render_status(viewport).bases_visible()
+            && let Some(selection) = self.display.read().ok().and_then(|d| d.map_selection())
+        {
+            for (from, to) in selection.parts() {
+                let from = from.max(viewport.start);
+                let to = to.min(viewport.end);
+                if from < to {
+                    painter.rect_filled(
+                        Rect::from_min_max(
+                            Pos2::new(self.bp_to_x(from, viewport), self.baseline_y() - 5.0),
+                            Pos2::new(self.bp_to_x(to, viewport), self.baseline_y() + 5.0),
+                        ),
+                        0.0,
+                        Color32::LIGHT_GRAY,
+                    );
+                }
+            }
+        }
         self.draw_backbone(&painter, viewport);
         self.draw_kozak_contexts(&painter, viewport);
         self.draw_bp_ticks(&painter, viewport);
@@ -5896,6 +5921,13 @@ mod tests {
             .expect("restriction site")
             .clone();
         assert_eq!(site.hit_areas.len(), 2);
+        assert_eq!(
+            renderer
+                .restriction_label_at(site.hit_areas[1].center())
+                .as_ref(),
+            Some(site.key())
+        );
+        assert!(!site.label_contains(site.hit_areas[0].center()));
         let mut hit_areas = site.hit_areas.clone();
         hit_areas.sort_by(|left, right| left.center().y.total_cmp(&right.center().y));
         let top = hit_areas[0];
@@ -5910,6 +5942,7 @@ mod tests {
             !site.contains(gap_point),
             "separate restriction hit areas should not treat the inter-label gap as hovered"
         );
+        assert!(!site.label_contains(gap_point));
     }
 
     #[test]

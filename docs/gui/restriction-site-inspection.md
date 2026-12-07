@@ -24,6 +24,8 @@ These topic links do not imply identical feature coverage across interfaces.
   - `3'` overhang cuts use amber staggered markers
   - when the linear DNA view is zoomed far enough to show sequence letters, the
     top and bottom strand cuts are drawn at their actual offset positions
+- Drag between visible enzyme labels to [select between cuts](map-interactions.md#select-between-restriction-cuts)
+  without running a digest.
 
 <!-- manual-page-nav:start -->
 

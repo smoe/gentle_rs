@@ -27,6 +27,12 @@
 - Record each material-status step with a local evidence reference. Keep
   order drafts separate, reject stale writes and preserve ordinary Undo/Redo.
 
+## 2026-12-05 - Select Between Restriction-Enzyme Labels
+
+- Drag between visible labels to select the reference-strand cut interval and
+  read its length in bp. On rings, follow the desired arc across position 1
+  when needed. No sequence edit or PCR painting occurs.
+
 ## 2026-12-05 - Suggest Annotations From Vendor Catalog Snapshots
 
 - Scan an explicitly selected staged snapshot for exact, unique feature
