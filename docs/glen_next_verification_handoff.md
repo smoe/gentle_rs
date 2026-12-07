@@ -50,7 +50,7 @@ in both newline modes. Job step results explicitly mark the standalone
 SnapGene reader/cache, script-interface compile and full-suite steps as
 skipped on both desktop platforms. Neither failure is a SnapGene export
 failure. The separate macOS return below covers the native workflows;
-the standalone writer and actual inventory VM tests remain open.
+the writer and actual inventory VM checks were still open at this base.
 The existing owner test executable also reproduced the four invalid glossary
 smoke arguments; the per-flag test passed. The local pin guard also flags the
 owner's separate, uncommitted `lopdf` requirement. Neither Cargo file nor the
@@ -127,10 +127,28 @@ build or push was performed.
 The requested `a8273e14` is an ancestor of pushed `main`
 `91a0d6c5ba62ba6fef30960a0a71110c22444c31`; only the root `Cargo.lock`
 changed between them. Keep results bound to the exact tested SHA and both
-committed lockfiles. For current `main`, [CI run 47931702050](https://github.com/smoe/gentle_rs/actions/runs/47931702050)
-was still running when checked on 2026-12-07: Release Safety passed, while
-macOS and Windows were still in Cargo check. No later steps are accepted
-from that observation.
+committed lockfiles. [CI run 47931702050](https://github.com/smoe/gentle_rs/actions/runs/47931702050)
+was still running when checked on 2026-12-07. The completed
+[Release Safety job](https://github.com/smoe/gentle_rs/actions/runs/47931702050/job/147021548479)
+passed 63 release-policy tests, all 12 egui guard tests and the LF/CRLF
+parity-matrix checkout test. The glossary smoke passed on both platforms.
+Windows also passed JavaScript, Lua, bundled script-interface and all-feature
+Cargo checks, the binary build and the CLI/MCP process-boundary step. At the
+2026-12-08 check, macOS had passed the default and JavaScript Cargo checks;
+its Lua Cargo check and the Windows script-adapter version smoke were running.
+
+On 2026-12-08, the [Windows job](https://github.com/smoe/gentle_rs/actions/runs/47931702050/job/147021547872)
+reported success for **Standalone SnapGene reader and vendor catalog cache**.
+Its unfiltered `cargo test --locked --manifest-path
+packages/snapgene-reader/Cargo.toml --features gb-io` covers the four writer
+regressions in the committed test inventory: deterministic round trip,
+invalid geometry and opaque input rejection, incompatible molecule rejection,
+and double-strand bits for linear and circular DNA. The same step runs the
+Python catalog cache tests. This is step-level evidence; per-test logs are
+available after the job ends. Do not repeat this suite at `91a0d6c5` on
+Glen's host. The macOS writer, canonical parity and desktop full suites were
+still pending. Feature compilation and the LF/CRLF guard do not establish
+actual inventory VM execution or canonical matrix freshness.
 The glossary smoke inputs and release pins were repaired in `18057787` and
 `4125b1ef`. The pin commit changes only the `lopdf` package in `Cargo.lock`;
 the other local lockfile updates were not included. In an isolated copy the
@@ -139,9 +157,11 @@ pin guard passed 8/8, and locked offline metadata resolved the standard and
 
 At `4125b1ef` the next release-policy check failed on two deprecated
 `Id::new` calls in the cut-to-cut selection tests. The warning repair is a
-separate test-only commit. At the pushed tip, confirm the egui source guard
-and affected cut-to-cut tests; keep this check separate from SnapGene and
-inventory acceptance.
+separate test-only commit. The egui source guard has passed as noted above;
+check only the affected cut-to-cut Rust tests if not covered by the same-SHA
+full suite (`cargo test --locked --lib cut_to_cut_`: three tests in
+`main_area_dna::restriction_range_drag::tests`). Keep that check separate
+from SnapGene and inventory acceptance.
 
 Owner nextest rerun `41d94790-7b24-44c1-91fe-f178adbfec69` reported six
 failures, with 5,468 previously passing tests left out. It still used the old
@@ -149,20 +169,33 @@ glossary inputs fixed by `18057787`. The other five failures are addressed by
 fact-annotating `InspectPrimerInventory`, `ApplyPrimerInventoryChange` and
 `SuggestVendorPlasmidAnnotations`, and projecting the three raw operations as
 GUI shell passthrough instead of menu/palette entries. Runtime handlers and
-approval gates are unchanged. On the pushed repair, rerun only those six
-failing names, the new `introspection_keeps_primer_inventory_and_vendor_review_approval_contract`
-test and the canonical `parity-matrix-check`. The updated matrix passed the
-LF/CRLF checkout test locally; the Rust reruns need a new build on the
-verification host. Do not repeat the previously passing tests for this repair.
+approval gates are unchanged. Check the six affected names, the new
+`introspection_keeps_primer_inventory_and_vendor_review_approval_contract`
+test and the canonical `parity-matrix-check` in same-SHA CI first. Run only
+the checks still missing afterwards; both glossary results and the
+LF/CRLF test already have evidence. Do not repeat the previously passing
+tests for this repair.
+
+Exact test names for a targeted rerun, if not already covered:
+
+| Target | Test |
+| --- | --- |
+| `--lib` | `engine_shell::tests::execute_introspect_all_capability_section_has_full_fact_annotations` |
+| `--lib` | `engine_shell::tests::execute_introspect_capabilities_projects_full_registry_with_fact_annotations` |
+| `--lib` | `engine_shell::tests::glossary_cli_usage_smoke_commands_parse` |
+| `--lib` | `engine_shell::tests::introspection_keeps_primer_inventory_and_vendor_review_approval_contract` |
+| `--test capability_registry_parity` | `engine_operations_are_reachable_on_shell_route_adapters` |
+| `--test capability_registry_parity` | `gui_prominent_projections_match_menu_palette_oracle` |
+| `--test capability_registry_parity` | `prominent_projections_match_user_facing_listings` |
 
 Check the affected hosted CI steps for the exact pushed SHA. Accept the
 standalone writer result from CI if its tests ran and passed; do not repeat
 it on Glen's host in that case. Use an isolated `CARGO_TARGET_DIR` for any
 remaining Rust checks:
 
-- Standalone SnapGene reader/writer: `cargo test --locked --manifest-path
-  packages/snapgene-reader/Cargo.toml --features gb-io`. Confirm the writer
-  round trip, rejection tests and linear/circular double-strand flag ran.
+- Standalone SnapGene reader/writer: the Windows step above covers this at
+  `91a0d6c5`. Read its per-test logs once available; repeat only if a later
+  revision changes the affected sources or the receipt is incomplete.
 - Actual inventory VMs: compile with `cargo check --locked
   --no-default-features --features script-interfaces --tests -j1`, then
   run `js_interface::tests::primer_inventory_js_vm_matches_engine_and_keeps_source_file`
