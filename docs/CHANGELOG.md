@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-08 - Prevent A Stack Overflow In Desktop Primer Preview
+
+- Give the detached primer-preview worker an explicit 16 MiB stack so native
+  launches do not depend on Cargo's test-thread environment. A worker
+  regression checks that successful dispatch leaves the live project and
+  journal untouched. See the [native acceptance receipt](glen_next_verification_handoff.md#primer-library-preview-native-macos-acceptance).
+
 ## 2026-12-07 - Preview Existing Primer Tables Without Editing Projects
 
 - Preview CSV/TSV oligos against explicitly selected loaded sequences in

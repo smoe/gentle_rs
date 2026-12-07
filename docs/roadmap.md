@@ -183,9 +183,9 @@ Review existing workflows first; this is not a parity target or release gate.
 
 In priority order, informed by the [9.0 release notes](https://www.snapgene.com/updates/snapgene-version-9-0-0):
 
-1. Reusable primer library: verify the [CSV/TSV preview](cli/primers.md#preview-an-existing-primer-table)
-   natively. Choose persistence and explicit annotation separately. Keep
-   library membership distinct from physical stock and assay-pair import.
+1. Reusable primer library: choose persistence and explicit annotation
+   separately from the [native preview baseline](glen_next_verification_handoff.md#primer-library-preview-native-macos-acceptance).
+   Keep library membership distinct from physical stock and assay-pair import.
    Assess GenBank `primer_bind` interchange separately; never infer missing
    oligo data.
 2. Read-only search in the loaded project: sequence, feature, primer and report

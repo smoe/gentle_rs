@@ -5,7 +5,7 @@ use crate::{
     app::native_file_picker::{FileSelection, native_file_sheet_available, poll_file_selection},
     background_engine::execute_read_only_operation_on_engine_snapshot,
     egui_compat::{HostedWindowSpec, show_hosted_window},
-    engine::Operation,
+    engine::{GentleEngine, Operation},
 };
 use eframe::egui;
 use egui_extras::{Column, TableBuilder};
@@ -16,11 +16,38 @@ use gentle_protocol::primer_library::{
 use std::{
     collections::BTreeSet,
     fmt,
-    sync::{Mutex, mpsc},
+    sync::{Arc, Mutex, RwLock, mpsc},
     task::Poll,
 };
 
 type PreviewResult = Result<Box<PrimerLibraryPreview>, String>;
+
+fn spawn_preview_worker(
+    engine: Arc<RwLock<GentleEngine>>,
+    request: PrimerLibraryPreviewRequest,
+    repaint: impl FnOnce() + Send + 'static,
+) -> std::io::Result<mpsc::Receiver<PreviewResult>> {
+    let (send, receive) = mpsc::channel();
+    // Engine dispatch needs the same explicit stack as other desktop workers.
+    std::thread::Builder::new()
+        .name("primer-library-preview".into())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            let result = execute_read_only_operation_on_engine_snapshot(
+                &engine,
+                Operation::PreviewPrimerLibrary { request },
+            )
+            .map_err(|error| error.message)
+            .and_then(|result| {
+                result
+                    .primer_library_preview
+                    .ok_or_else(|| "No primer preview was returned".into())
+            });
+            let _ = send.send(result);
+            repaint();
+        })?;
+    Ok(receive)
+}
 
 #[derive(Default)]
 pub(super) struct PrimerLibraryUi {
@@ -336,32 +363,54 @@ impl MainAreaDna {
         }
         if preview && let Some(engine) = self.engine.clone() {
             state.clear_report();
-            let operation = Operation::PreviewPrimerLibrary {
-                request: PrimerLibraryPreviewRequest {
-                    path: state.path.trim().to_owned(),
-                    seq_ids: state.selected.iter().cloned().collect(),
-                },
+            let request = PrimerLibraryPreviewRequest {
+                path: state.path.trim().to_owned(),
+                seq_ids: state.selected.iter().cloned().collect(),
             };
-            let (send, receive) = mpsc::channel();
             let wake = ctx.clone();
             let viewport = ctx.viewport_id();
-            match std::thread::Builder::new()
-                .name("primer-library-preview".into())
-                .spawn(move || {
-                    let result = execute_read_only_operation_on_engine_snapshot(&engine, operation)
-                        .map_err(|error| error.message)
-                        .and_then(|result| {
-                            result
-                                .primer_library_preview
-                                .ok_or_else(|| "No primer preview was returned".into())
-                        });
-                    let _ = send.send(result);
-                    wake.request_repaint_of(viewport);
-                }) {
-                Ok(_) => state.running = Some(Mutex::new(receive)),
+            match spawn_preview_worker(engine, request, move || wake.request_repaint_of(viewport)) {
+                Ok(receive) => state.running = Some(Mutex::new(receive)),
                 Err(error) => state.status = format!("Could not start primer preview: {error}"),
             }
         }
         self.primer_library = state;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{dna_sequence::DNAsequence, engine::ProjectState};
+
+    #[test]
+    fn primer_library_ui_worker_dispatches_without_committing_the_snapshot() {
+        // Invented local oligo and target, not a biological assay.
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("preview.csv");
+        std::fs::write(&path, b"Name,Sequence\nSynthetic,ACCT\n").unwrap();
+        let mut state = ProjectState::default();
+        state.sequences.insert(
+            "target".into(),
+            DNAsequence::from_sequence("ACGACCTAACG").unwrap(),
+        );
+        let shared = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+        let before = serde_json::to_value(shared.read().unwrap().state()).unwrap();
+        let request = PrimerLibraryPreviewRequest {
+            path: path.to_str().unwrap().into(),
+            seq_ids: vec!["target".into()],
+        };
+        let receiver = spawn_preview_worker(shared.clone(), request, || {}).unwrap();
+        let preview = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            preview.primers[0].matches[0].status,
+            PrimerLibraryMatchStatus::Unique
+        );
+        let engine = shared.read().unwrap();
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.journal_len(), 0);
     }
 }

@@ -1,5 +1,40 @@
 # Glen: Next Verification And Return
 
+## Primer Library Preview: Native macOS Acceptance
+
+On macOS 27.2.1 arm64, the original build at `509cfcd8` aborted on the first
+CSV preview: the `primer-library-preview` thread hit its stack guard in
+`GentleEngine::apply_with_progress`. The saved scratch project was unchanged.
+The worker-only repair makes its 16 MiB stack explicit. It does not change the
+engine operation, matching rules, project persistence or report schema.
+
+The rebuilt binary used source base `509cfcd8` plus the worker repair,
+`--locked --offline --no-default-features --features desktop-gui`, dev debug
+level 0 and no incremental compilation. Binary SHA-256:
+`e48379ff8b1296e62e72bc68e39d4b1c070edc4e92a8b04b48fc8165c7be1062`.
+It ran outside Cargo, with `RUST_MIN_STACK` unset and an isolated `HOME`.
+
+- Use two invented `ACGACCTAACG` targets, one linear and one circular. Preview
+  a CSV containing `ACCT`, `ACG`, `GGGG`, `CGACG`, then a TSV with `TAGG` in
+  place of `ACCT`. Select both loaded targets and switch between their tables.
+  Both inputs showed 1 unique, 1 ambiguous, 2 unmatched on the linear target
+  and 2 unique, 1 ambiguous, 1 unmatched on the circular target. Confirmed
+  `4..7` forward for the CSV, `5..8` reverse for the TSV, two placements for
+  the repeated oligo and `10..3` only on the circular target.
+- Opening or closing the parent Sequence Tools changes its existing saved UI
+  state. For the isolated replay, open it first and save the synthetic project
+  before either preview. Dismiss only the preview at the end. Project status
+  remained saved, with two sequences, two containers and `Undo 0 / Redo 0`.
+  Project SHA-256 remained
+  `4521bb02981455c03aeb4300a0f3a0160ab703eb9aadf953da4f6c096c6e65b1`;
+  both input tables also stayed byte-identical.
+
+Eight focused primer-library tests passed, including a test of the actual
+GUI worker run with `RUST_MIN_STACK` unset. This is native macOS evidence for
+the corrected build, not a clean-commit or Windows/Linux GUI receipt. The
+manual run used the path field, not the native file chooser. Annotation and
+stock tracking remain deferred.
+
 ## 71acb958 Owner Build Return
 
 On 2026-12-07 the owner's macOS binaries embedded source base
