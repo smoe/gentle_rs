@@ -1992,6 +1992,8 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         );
     }
     match path {
+        // Parser only: the glossary smoke never executes this remote command.
+        "taxonomy fetch" => Some("taxonomy fetch 9606"),
         "rna-reads panel-demo" => Some("rna-reads panel-demo synthetic-demo"),
         "rna-reads panel-show" => Some("rna-reads panel-show synthetic-report.json --rows 4"),
         "racks set-carrier-pitch" => Some("racks set-carrier-pitch demo 14"),
@@ -2179,6 +2181,40 @@ fn smoke_command_line_for_glossary_command(
     command: &GlossaryCommandFixture,
     scratch: &Path,
 ) -> String {
+    let path = command.path.as_str();
+    if matches!(
+        path,
+        "taxonomy resolve" | "codon-optimization prepare" | "codon-optimization assess"
+    ) {
+        use gentle_protocol::taxonomy::{ASSESS_USAGE_REQUEST_SCHEMA, PREPARE_SCHEMA, QUERY_SCHEMA};
+
+        // Parser-only requests with an invented local taxonomy source.
+        let host = json!({
+            "schema": QUERY_SCHEMA,
+            "query": "synthetic host",
+            "snapshot": {"path": "synthetic-taxonomy.json", "snapshot_label": "parser fixture"}
+        });
+        let request = if path == "taxonomy resolve" {
+            host
+        } else {
+            let preparation = json!({
+                "schema": PREPARE_SCHEMA, "host": host, "compartment": "primary"
+            });
+            if path == "codon-optimization prepare" {
+                preparation
+            } else {
+                json!({
+                    "schema": ASSESS_USAGE_REQUEST_SCHEMA,
+                    "purpose": "synthetic_coding_insert",
+                    "target": {"kind": "inline_sequence", "sequence": "ATGAAATAA"},
+                    "cds": {"start_0based": 0, "end_0based_exclusive": 9},
+                    "protein_sequence": "MK",
+                    "preparation": preparation
+                })
+            }
+        };
+        return format!("{path} {}", quote_shell_arg(&request.to_string()));
+    }
     let observed_descriptor = match command.path.as_str() {
         "rna-reads allele-hash-screen --interpret-cdna" => Some(cdna_interpretation_descriptor(&command.path)),
         "rna-reads coding-models-derive" => Some(coding_models_descriptor(&command.path)),
