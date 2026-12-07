@@ -5,6 +5,8 @@ use crate::{
 };
 use gb_io::seq::{Feature, Location, Seq, Source, Topology};
 
+const DNA_FLAG_DOUBLE_STRANDED: u8 = 0x02;
+
 impl TryFrom<&SnapGeneFile> for Seq {
     type Error = SnapGeneError;
 
@@ -104,7 +106,7 @@ impl TryFrom<&Seq> for SnapGeneFile {
             export_version: 1,
             import_version: 1,
             dna: DnaPacket {
-                flags: u8::from(seq.is_circular()),
+                flags: DNA_FLAG_DOUBLE_STRANDED | u8::from(seq.is_circular()),
                 sequence,
                 topology: if seq.is_circular() {
                     SequenceTopology::Circular

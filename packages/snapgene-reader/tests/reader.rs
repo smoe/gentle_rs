@@ -285,6 +285,31 @@ fn writer_adapter_refuses_incompatible_molecule_type_even_for_dna_like_text() {
 
 #[cfg(feature = "gb-io")]
 #[test]
+fn writer_adapter_encodes_double_stranded_linear_and_circular_dna() {
+    use snapgene_reader::SequenceTopology;
+
+    let mut seq = gb_io::seq::Seq::empty();
+    seq.seq = b"ACGTACGT".to_vec();
+    seq.molecule_type = Some("DNA".into());
+    for (topology, flags, expected_topology) in [
+        (gb_io::seq::Topology::Linear, 0x02, SequenceTopology::Linear),
+        (
+            gb_io::seq::Topology::Circular,
+            0x03,
+            SequenceTopology::Circular,
+        ),
+    ] {
+        seq.topology = topology;
+        let record = snapgene_reader::SnapGeneFile::try_from(&seq).unwrap();
+        let decoded = parse_bytes(&write_bytes(&record).unwrap()).unwrap();
+        assert_eq!(decoded.dna.flags, flags);
+        assert_eq!(decoded.dna.topology, expected_topology);
+        assert_eq!(decoded.dna.sequence, "ACGTACGT");
+    }
+}
+
+#[cfg(feature = "gb-io")]
+#[test]
 fn test_fixture_adapter_parity_core_fields() {
     let parsed = parse_bytes(include_bytes!("data/toy.small.dna")).expect("parse fixture");
     let seq = gb_io::seq::Seq::try_from(&parsed).expect("adapt fixture");

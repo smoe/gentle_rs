@@ -167,7 +167,7 @@ Review existing workflows first; this is not a parity target or release gate.
   annotated sequence using the [existing formats](sequence_format_parity.md).
 - Compare ordinary GenBank, [GenBank for SnapGene](sequence_format_parity.md#genbank-for-snapgene)
   and [binary SnapGene DNA](sequence_format_parity.md#binary-snapgene-dna) in
-  the installed Viewer using one synthetic record.
+  SnapGene 9 using one synthetic record; keep 7.1.1 as a fallback.
 - Make assembly history visible from the product map. Link recorded fragment
   spans back to the existing [Gibson lineage](gui/gibson-workspace.md); mark
   missing provenance rather than guessing it. Keep simulated products and gels

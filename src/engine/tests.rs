@@ -27921,7 +27921,8 @@ fn annotated_format_parity_snapgene_genbank_through_shared_shell() {
     // Invented circular DNA and annotations, independent of any vendor file.
     let mut record = Seq::empty();
     record.seq = b"ACGT".repeat(10);
-    record.name = Some("Synthetic test vector".into());
+    // Both ordinary serializers need to accept this baseline record.
+    record.name = Some("Synthetic_vector".into());
     record.topology = Topology::Circular;
     record.features = vec![
         Feature {
@@ -28046,6 +28047,10 @@ fn annotated_format_parity_snapgene_dna_save_and_reload() {
     .unwrap();
     execute_shell_command(&mut engine, &command).unwrap();
     let parsed = snapgene_reader::parse_path(&path).unwrap();
+    assert_eq!(
+        parsed.dna.flags, 0x03,
+        "SnapGene must see circular double-stranded DNA"
+    );
     assert!(
         parsed.primers.is_empty(),
         "a binding annotation is not a primer molecule"

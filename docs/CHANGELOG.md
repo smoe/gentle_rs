@@ -1,5 +1,20 @@
 # GENtle Changelog
 
+## 2026-12-07 - Mark Binary SnapGene Exports As Double-Stranded
+
+- Set the double-stranded DNA flag independently of topology. SnapGene 9
+  otherwise opens the binary export as single-stranded even though GENtle's
+  own round-trip retains the sequence and annotations.
+- Cover the strand flag for both topologies and through shared `SaveFile`.
+  The import path and both GenBank variants are unchanged.
+
+## 2026-12-07 - Fix SnapGene GenBank Parity Fixture
+
+- Use an EMBL-valid synthetic record ID so the test reaches the opt-in
+  SnapGene export after capturing ordinary GenBank and EMBL baselines.
+  Record the cached macOS test-binary results in the Glen handoff.
+  No production format behavior changed.
+
 ## 2026-12-05 - Restore egui 0.38 Desktop Compilation
 
 - Align the active vendored CommonMark viewer/backend manifests with the owner's

@@ -1,5 +1,57 @@
 # Glen: Next Verification And Return
 
+## Five-Feature Test Binary Evidence
+
+On 2026-12-07, an existing macOS test binary with embedded source base
+`0407f850ab45133f2e690cbac57093234090dab1` ran 17 focused tests directly,
+without Cargo or a rebuild. Binary SHA-256:
+`4f0bfd9d8a35921d3b81985b02f061b9a66af86171cc30fc3a282f878cd484a3`.
+This binary predates current `main` and is not clean-checkout evidence.
+
+- SnapGene exports and save picker: 4/5 passed, including binary DNA
+  save/reload. The shared-shell GenBank test stopped before export when
+  preparing its ordinary EMBL baseline: the invented record ID had spaces.
+  The fixture now uses an EMBL-valid ID; neither exporter changed. Re-run
+  `annotated_format_parity_snapgene_genbank_through_shared_shell` on the fix.
+  The ordinary GenBank/EMBL shared-shell regression separately passed 1/1.
+- Two-fragment cloning: 5/5 passed. Vendor annotation review: 3/3 passed.
+- Primer inventory: 4/4 passed, including MCP. This binary had no inventory
+  JS or Lua VM tests selected; those and the canonical parity check remain open.
+
+The targeted tests do not establish native GUI behavior. The owner selected
+SnapGene 9 as the primary compatibility target, with 7.1.1 held in reserve
+only if a version-specific format problem appears.
+
+Parity cross-check: the existing `35eed407`-base generator reproduced the
+matrix at the feature commit's parent byte for byte. Independently projecting
+the three newly registered operations and adapter totals onto that baseline
+matched the current matrix exactly (SHA-256:
+`4af4c7ad547b9d4226460f94a1acda3b29197df6d70f6b8e8685b1270b15d351`).
+The canonical current-source generator and VM runs remain open.
+
+Follow-up CLI smoke: the older `35eed407`-base binary documented below
+accepted the corrected 40 bp `Synthetic_vector` fixture through the real
+shell `LoadFile` and `SaveFile` paths. Ordinary GenBank and EMBL baselines
+were byte-identical before and after the SnapGene export. The dialect kept
+both the reverse and origin-spanning features, bases and circular topology.
+The path with an apostrophe and Unicode worked; a second export refused to
+overwrite it. SnapGene GenBank output SHA-256:
+`0d9d0f5cf857ee024d5468584a699d7b98e3e4ab88b951d5b44af76cd9d228fc`.
+This isolates the fixture correction; it is not the rebuilt Rust
+regression or the native SnapGene 9 check.
+
+Backup only, no scheduled verification: on 2026-12-07 the official
+[archived macOS disk image](https://cdn.snapgene.com/downloads/archive/SnapGeneViewer/7.x/7.1/7.1.1/snapgene_viewer_7.1.1_mac.dmg)
+verified with `hdiutil verify` and mounted read-only. Its bundle identifies
+itself as `com.gslbiotech.snapgeneviewer`, version `7.1.1`; macOS
+`codesign --verify --all-architectures --deep --strict` passed outside the
+agent sandbox. DMG SHA-256:
+`f1ccf7d9ccc5d7028effb135187ab5d0904a8976570fc7e1878b0ff426640c3e`.
+The owner observed an automatic update of the previously installed version 7.
+If the backup is needed, use it offline without replacing the installed
+SnapGene and confirm its version in About. No Viewer was launched or installed
+in this check.
+
 ## Primer Inventory
 
 On the exact pushed revision, compile first, then run
@@ -19,7 +71,7 @@ synthetic design, close without tracking, reopen, track it, record a review
 reference, then save/reopen and Undo/Redo a further status step. Verify the
 existing order form and source report remain unchanged. Exercise the same
 read/write payloads through the CLI, MCP, JS and Lua `op` paths. Confirm no
-provider or purchasing action occurs. Rust and native acceptance remain open.
+provider or purchasing action occurs. Current-source and native acceptance remain open.
 
 ## Vendor Catalog Annotation Review
 
@@ -31,7 +83,7 @@ headless adapters: host approval before local file read, no project write.
 Native smoke: open **Sequence
 Tools > Suggest catalog annotations...**, choose a synthetic staged snapshot,
 scan, dismiss, then add one proposal and undo it. Confirm the scan does not
-edit the project or contact the vendor. Local Rust execution remains pending.
+edit the project or contact the vendor. Current-source Rust execution remains pending.
 
 ## Two-Fragment Cloning Workspace
 
@@ -47,15 +99,15 @@ different bases of the same length, the old review must refuse to apply.
 Native acceptance remains open: from Sequence Tools review two synthetic
 stored fragments, change a selection, close without applying, then replay and
 create only the reviewed products. Confirm the preview never changes History
-and apply creates one ordinary `Ligation` entry. No native run or local Rust
-build was performed for this change.
+and apply creates one ordinary `Ligation` entry. No native run or new local
+Rust build was performed.
 
 On the same native host, preview Gibson with a linear destination and an
 oriented insert. Check that Apply is blocked on errors, result creation uses
 one ordinary `ApplyGibsonAssemblyPlan` entry, and changing a fragment
 invalidates the preview. Exercise In-Fusion with matching and mismatching
 overlaps in the chosen order. It must not import or execute a template, create
-outputs, or modify History. No Rust or native execution has been run locally.
+outputs, or modify History. No native execution has been run locally.
 
 ## SnapGene Sequence Exports
 
@@ -70,14 +122,43 @@ stale-project refusal. The binary regression also checks reverse compound
 geometry, unchanged destination bytes, and refusal of inexact locations and
 non-DNA records. Run the reusable writer regressions separately with
 `cargo test --locked --manifest-path packages/snapgene-reader/Cargo.toml --features gb-io`.
-These Rust tests have not run locally. Local Rust formatting,
+See the cached-binary result above for the tests that did run. The standalone
+writer and current-source tests remain open. Local Rust formatting,
 documentation status, Python maintenance tests and whitespace checks passed.
 Existing `Cargo.lock`, `paper` and untracked artifacts remain out of scope.
 
+Native comparison on macOS, 2026-12-07: SnapGene 9.0.1 opened the 40-base
+synthetic `SaveFile` snapshot from the cached test binary above and both
+GenBank exports of that same record from the older CLI. Both GenBank
+variants displayed a 40 bp ring with the origin-spanning reverse feature and
+the binding annotation; the dialect showed the GENtle submission reference.
+
+For the separate 120 bp color fixture, About confirmed 9.0.1. Both GenBank
+variants showed the same four feature rows and coordinates, with forward
+`toyA`, reverse `toyB`, `barcode`, and `source` (hidden on the map in
+both). The dialect drew `toyA` and `toyB` in blue and `barcode` in dark
+gray; standard GenBank used the default gray. Both showed the description,
+accession `TOY000001` and fixture comment. Map titles followed filenames,
+not the original record identifier. Reading them did not change either file.
+Do not repeat this visual comparison when the checked bytes are unchanged:
+standard SHA-256 `56c1639ed0cedd506624242edb89a67f11d97070642274d0dfdf7299e1bee0ef`,
+dialect SHA-256 `cc1bd1b11ea7cb9f52d515c224aacba99da2d7088e283f7f975885df97ad4a4c`.
+
+The original binary snapshot opened with the same name and annotations
+but as **single-stranded** DNA (one strand, `40 bases`). Its SHA-256 was
+`5a421054f2edbdeee8784638583f672644b75931544c1415ff8337d6cc77107f`.
+Changing only the DNA packet flag byte from `0x01` to `0x03` in a scratch
+copy made SnapGene show the double ring, `40 bp` and both complementary
+strands with the same geometry. Scratch-copy SHA-256:
+`4c29544704db33c0a8267cc4ae6379e0e53368a784d0baa9cf8e43da9830c2b2`.
+The export adapter now sets the double-stranded bit, with linear/circular
+wire tests and a shared `SaveFile` assertion. The scratch copy diagnoses
+the format; it does not replace testing a newly built exporter.
+
 For remaining native acceptance, export standard GenBank, SnapGene GenBank and
 binary `.dna` copies of one synthetic circular record from the exact revision.
-Open them in SnapGene Viewer 7.1.1 and record the application version and
-whether name, sequence, topology, annotations, notes,
+Open them in SnapGene 9 (installed bundle: 9.0.1) and record the application
+version and whether name, sequence, topology, annotations, notes,
 strand and supported colors are retained. Also cancel the GENtle save picker
 and confirm no file was created. Do not use proprietary/vendor fixtures or
 interpret this as a lossless vendor-document round-trip.
