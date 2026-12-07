@@ -124,9 +124,13 @@ build or push was performed.
 
 ### Remaining External Checks
 
-After the owner selects and pushes the next clean revision, confirm the SHA
-and both committed lockfiles. The public `main` run list still showed
-`47841841260` as the newest completed run on 2026-12-07; it failed as above.
+The requested `a8273e14` is an ancestor of pushed `main`
+`91a0d6c5ba62ba6fef30960a0a71110c22444c31`; only the root `Cargo.lock`
+changed between them. Keep results bound to the exact tested SHA and both
+committed lockfiles. For current `main`, [CI run 47931702050](https://github.com/smoe/gentle_rs/actions/runs/47931702050)
+was still running when checked on 2026-12-07: Release Safety passed, while
+macOS and Windows were still in Cargo check. No later steps are accepted
+from that observation.
 The glossary smoke inputs and release pins were repaired in `18057787` and
 `4125b1ef`. The pin commit changes only the `lopdf` package in `Cargo.lock`;
 the other local lockfile updates were not included. In an isolated copy the
@@ -403,6 +407,32 @@ History are unchanged. Then use **Open Sequence...** to import separately.
 Check native and embedded window layouts on macOS, and source rename/delete
 on Windows while the preview stays open. The automated CI pass does not
 replace these native checks.
+
+### Glen's Historical Maintenance Return at d58e1746
+
+The weekly review from `04660d43` to `d58e1746` covered only
+`docs/testing.md` and `src/app/sequence_preview.rs`. Glen reported drift
+scan 2 OK, release-gate scan 4 OK, documentation status OK, 55 examples
+passing `gentle_examples_docs --check`, and `cargo check --locked -q`
+passing in an isolated target. This is separate from the earlier routine
+filter run that was stopped when it inherited a shared target. Later
+no-diff scans through 2026-12-07 reported no new findings or test runs.
+These historical results do not close any gate on newer revisions.
+
+Two active chapters still need a subject-matter human re-review:
+[02.01 pGEX branch and reverse complement](tutorial/generated/chapters/02-01_load_branch_reverse_complement_pgex_fasta.md)
+(source last changed `2a6203ef`, 2026-10-01) and
+[08.03 offline promoter artifacts](tutorial/generated/chapters/08-03_promoter_design_artifact_slice_offline.md)
+(source last changed `ae21fc05`, 2026-10-02). Their recorded human review
+dates are both 2026-05-18; a Codex review does not renew them. Update only
+the corresponding [review entries](tutorial/review_manifest.json) after
+actual human confirmation, then rerun the documentation and generator checks.
+
+The [.14 ledger](release_notes/release_notes_v0.1.0-internal.14.md#acceptance-ledger)
+remains pending: no selected candidate SHA, full Linux release run, native
+package/GUI smokes, or candidate-specific CUT&RUN/TP73 release proof was
+reported by this review. OpenClaw service and index status is operational,
+not GENtle product or release evidence.
 
 ## Linux Release Validation
 
