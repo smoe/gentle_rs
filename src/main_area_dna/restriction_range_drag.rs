@@ -295,7 +295,7 @@ mod tests {
             sweep
         });
         RestrictionRangeDrag {
-            canvas: egui::Id::new("test_canvas"),
+            canvas: egui::Id::unique("cut_to_cut_geometry_fixture"),
             start_cut,
             sequence_length: 100,
             restriction_generation: 0,
@@ -380,7 +380,7 @@ mod tests {
                     |ui| {
                         let response = ui.interact(
                             map,
-                            egui::Id::new("cut_to_cut_map"),
+                            ui.make_persistent_id("cut_to_cut_map"),
                             egui::Sense::click_and_drag(),
                         );
                         area.handle_cut_selection_input(&response, ui, label_at);
