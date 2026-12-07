@@ -5641,6 +5641,31 @@ mod tests {
     }
 
     #[test]
+    fn primer_library_mcp_preview_requires_confirmation_and_preserves_input_bytes() {
+        // Inline synthetic nucleotide and primer strings; no biological assay.
+        let root = tempfile::tempdir().unwrap();
+        let project_path = root.path().join("preview project.json");
+        let csv_path = root.path().join("primer table.tsv");
+        let mut project = ProjectState::default();
+        project.sequences.insert("target".into(), crate::dna_sequence::DNAsequence::from_sequence("ACGACCTAACG").unwrap());
+        project.save_to_path(project_path.to_str().unwrap()).unwrap();
+        let before = fs::read(&project_path).unwrap();
+        let tsv = b"Name\tSequence\r\nFirst\tACCT\r\n";
+        fs::write(&csv_path, tsv).unwrap();
+        let operation = json!({"PreviewPrimerLibrary":{"request":{"path":csv_path,"seq_ids":["target"]}}});
+        let state_path = project_path.to_str().unwrap();
+        let denied = op_tool_result(state_path, &json!({"operation":operation}));
+        assert_eq!(denied["isError"], true);
+        let response = op_tool_result(state_path, &json!({"confirm":true,"operation":operation}));
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["primer_library_preview"];
+        assert_eq!(report["schema"], "gentle.primer_library_preview.v1");
+        assert_eq!(report["primers"][0]["matches"][0]["status"], "unique");
+        assert_eq!(fs::read(project_path).unwrap(), before);
+        assert_eq!(fs::read(csv_path).unwrap(), tsv);
+    }
+
+    #[test]
     fn observed_sam_mcp_reports_offline_inspection_and_approval_preserve_state_bytes() {
         let (root, request) = GentleEngine::observed_sam_test_fixture();
         let state = root.path().join("SAM project.json");

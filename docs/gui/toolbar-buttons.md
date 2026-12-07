@@ -520,6 +520,14 @@ Select a tracked record and provide a local evidence reference to record its
 next status. Saving a design or drafting an order does not record physical
 stock. See the [primer inventory contract](../protocol.md#primer-inventory).
 
+Under **Sequence Tools > Preview primer library...**, choose a CSV/TSV table
+and check which loaded sequences to inspect. Click **Preview exact matches**,
+then switch targets above the result table. The table shows each primer's
+unique, ambiguous or unmatched status for that target, with 1-based positions
+and strand for up to two placements. Hover over the primer name for its
+sequence and table notes. Nothing is annotated, saved or counted as stock;
+rerun the preview if the inputs change.
+
 <!-- manual-page-nav:start -->
 
 ---

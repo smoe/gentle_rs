@@ -16,6 +16,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
         op,
         Operation::AlignSequences { .. }
             | Operation::InspectPrimerInventory { .. }
+            | Operation::PreviewPrimerLibrary { .. }
             | Operation::SuggestVendorPlasmidAnnotations { .. }
             | Operation::ScreenTranscriptionTermination { .. }
             | Operation::ResolveNcbiTaxonomy { .. }

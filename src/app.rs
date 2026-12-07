@@ -12759,6 +12759,7 @@ Error: `{err}`"
                 feature_location_edit_report: None,
                 feature_record_curation_report: None,
                 primer_inventory: None,
+                primer_library_preview: None,
                 vendor_annotation_review: None,
                 tss_inventory: None,
                 tss_collection: None,

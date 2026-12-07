@@ -5913,6 +5913,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primer_inventory: Option<Box<gentle_protocol::primer_inventory::PrimerInventoryReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primer_library_preview: Option<Box<gentle_protocol::primer_library::PrimerLibraryPreview>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vendor_annotation_review: Option<Box<super::VendorAnnotationReview>>,
 }
 

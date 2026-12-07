@@ -33726,6 +33726,22 @@ fn introspection_keeps_primer_inventory_and_vendor_review_approval_contract() {
 }
 
 #[test]
+fn primer_library_preview_declares_host_read_confirmation_without_project_effects() {
+    let rows = introspection_capability_descriptors(Some("operation"));
+    let id = "PreviewPrimerLibrary";
+    let descriptor = rows.iter().find(|row| row["id"] == id).unwrap();
+    assert_eq!(descriptor["annotation_status"], "fact_annotated");
+    assert_eq!(descriptor["registry"]["source"], "engine_operation");
+    assert_eq!(descriptor["mutating"], "external");
+    assert_eq!(descriptor["requires_confirmation"], true);
+    assert_eq!(descriptor["effects"], json!([]));
+    let command = ShellCommand::Op { payload: json!({
+        "PreviewPrimerLibrary": {"request": {"path": "not-read-by-introspection.csv", "seq_ids": ["s"]}}
+    }).to_string() };
+    assert!(command.is_state_mutating());
+}
+
+#[test]
 fn execute_introspect_capabilities_projects_full_registry_with_fact_annotations() {
     let mut engine = GentleEngine::default();
 

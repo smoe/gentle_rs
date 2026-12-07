@@ -1380,6 +1380,8 @@ mod rna_reads;
 mod sequence_design;
 #[path = "engine/analysis/taxonomy.rs"]
 mod taxonomy;
+#[path = "engine/analysis/primer_library.rs"]
+mod primer_library;
 #[path = "engine/analysis/vendor_plasmid_annotations.rs"]
 mod vendor_plasmid_annotations;
 pub use vendor_plasmid_annotations::{
@@ -4885,6 +4887,9 @@ pub enum Operation {
     InspectPrimerInventory {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<gentle_protocol::primer_inventory::PrimerInventorySource>,
+    },
+    PreviewPrimerLibrary {
+        request: gentle_protocol::primer_library::PrimerLibraryPreviewRequest,
     },
     ApplyPrimerInventoryChange {
         change: gentle_protocol::primer_inventory::PrimerInventoryChange,
@@ -10695,6 +10700,7 @@ impl GentleEngine {
                 | Operation::InspectTssInventory { .. }
                 | Operation::GetTssCollection { .. }
                 | Operation::InspectPrimerInventory { .. }
+                | Operation::PreviewPrimerLibrary { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }
                 | Operation::ListTssCollections { .. }
                 | Operation::ExportTssViewSvg { .. }

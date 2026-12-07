@@ -16130,6 +16130,36 @@ Notes:
 }
 ```
 
+## Primer library preview
+
+`PreviewPrimerLibrary` takes `request: { path, seq_ids }`. `path` is an explicit
+regular, non-symlink, local `.csv` or `.tsv` file (UTF-8, optional BOM). The file
+suffix selects the delimiter. Headers are case-insensitive and must be unique:
+`Name` and `Sequence` are required; `Description` and `Labels` are optional
+text. Other columns are ignored. Invalid rows fail the whole preview with a
+row diagnostic. Data row numbers are one-based, excluding the header.
+
+The result is `OpResult.primer_library_preview` (`gentle.primer_library_preview.v1`).
+It records the raw input SHA-256, ordered targets with length, topology and
+SHA-256 of stored forward bases, and the input rows in table order. Case and
+whitespace in oligos are normalized and U is read as T; only A/C/G/T are
+admitted after normalization. Duplicate oligos retain separate rows and the
+same sequence-derived `oligo_id`. Selection is 1-16 distinct, nonempty loaded
+nucleotide sequences. Limits are 512 KiB per table, 256 primer rows, 128 bases
+per oligo, and 2 million target bases total. The product of the total target
+length and primer row count must not exceed 64 million.
+
+Each primer/target result has `unique`, `ambiguous`, or `unmatched` status by
+exact string comparison of the full oligo and its reverse complement against
+uppercase stored bases. Ambiguous target bases are not wildcards. Distinct
+orientations at the same interval (including palindromes) are ambiguous.
+`placements` holds up to two witnesses, not a total count for ambiguous rows.
+Offsets are zero-based, end-exclusive on the stored forward strand. A circular
+origin-spanning hit has an unrolled end beyond target length; `reverse` gives
+the placement strand. No PCR, thermodynamic, specificity or stock conclusion
+is implied. File access is confirmation-gated through generic MCP `op`;
+the preview preserves project contents and does not create an undo step.
+
 ## Primer inventory
 
 `InspectPrimerInventory` is read-only. Without `source` it lists tracked

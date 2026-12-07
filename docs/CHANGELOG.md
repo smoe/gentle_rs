@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-07 - Preview Existing Primer Tables Without Editing Projects
+
+- Preview CSV/TSV oligos against explicitly selected loaded sequences in
+  Sequence Tools or through the shared `PreviewPrimerLibrary` operation.
+  Report exact unique, ambiguous or unmatched placements per primer and target,
+  including circular origin spans, input digests and stable oligo identity.
+  No annotations, inventory events, design or stock claims are produced.
+
 ## 2026-12-07 - Mark Binary SnapGene Exports As Double-Stranded
 
 - Set the double-stranded DNA flag independently of topology. SnapGene 9

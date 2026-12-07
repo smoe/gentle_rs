@@ -40810,6 +40810,7 @@ impl GentleEngine {
             feature_location_edit_report: None,
             feature_record_curation_report: None,
             primer_inventory: None,
+            primer_library_preview: None,
             vendor_annotation_review: None,
             gel_image: None,
             gel_image_analysis: None,
@@ -46897,6 +46898,9 @@ impl GentleEngine {
                 }
                 Operation::InspectPrimerInventory { source } => {
                     result.primer_inventory = Some(Box::new(self.inspect_primer_inventory(source.as_ref())?));
+                }
+                Operation::PreviewPrimerLibrary { request } => {
+                    result.primer_library_preview = Some(Box::new(self.preview_primer_library(request)?));
                 }
                 Operation::ApplyPrimerInventoryChange { change } => {
                     result.primer_inventory = Some(Box::new(self.apply_primer_inventory_change(change)?));

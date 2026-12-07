@@ -29,6 +29,7 @@ pub mod genomic_motif_evidence;
 pub mod genomic_regions;
 pub mod isoform_evidence;
 pub mod primer_inventory;
+pub mod primer_library;
 /// Drawing-backed tube visualization profiles and shared rack processing limits.
 pub mod labware;
 /// Simulator-neutral, unqualified rack equipment descriptions and local frames.
@@ -5983,6 +5984,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "PcrOverlapExtensionMutagenesis",
     "DesignQpcrAssays",
     "InspectPrimerInventory",
+    "PreviewPrimerLibrary",
     "ApplyPrimerInventoryChange",
     "SuggestVendorPlasmidAnnotations",
     "BuildTranscriptAssayCdnaSimilarityMap",
@@ -8081,6 +8083,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         operation,
         "ExportRackEquipmentJson"
             | "SuggestVendorPlasmidAnnotations"
+            | "PreviewPrimerLibrary"
             | "PrepareTranscriptAssayPanelMultiReferenceSpecificityHandoff"
             | "ComputeTssTfbsProfiles"
             | "PlanDnaSequenceDesign"

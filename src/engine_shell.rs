@@ -22482,6 +22482,20 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 "detail": "Optional source with design_kind, report_id, rank and role (forward, reverse or probe)."})],
         ),
         json!({
+            "id": "PreviewPrimerLibrary", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [
+                {"name": "PATH", "subject_kind": "other", "required": true,
+                    "detail": "Explicit local CSV/TSV file with Name and Sequence columns (existing oligos in 5'-to-3' order), carried by request.path."},
+                {"name": "SEQ_IDS", "subject_kind": "other", "required": true,
+                    "detail": "One to sixteen distinct loaded nucleotide sequence IDs in request.seq_ids. The operation validates each target before reading the table."}
+            ],
+            "reads": [], "effects": [], "precondition_expr": {"all": []},
+            "description": "Read a specified local primer table and preview unique, ambiguous, or unmatched exact placements per selected sequence. No project, annotation, or stock changes.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("PreviewPrimerLibrary")
+        }),
+        json!({
             "id": "ApplyPrimerInventoryChange", "kind": "operation",
             "mutating": "true", "requires_confirmation": true,
             "args": [{"name": "CHANGE", "subject_kind": "other", "required": true,
@@ -32617,7 +32631,7 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect readiness"
         | "introspect verify-effects"
         | "introspect all" => Some(vec![]),
-        "InspectPrimerInventory" | "ApplyPrimerInventoryChange" => Some(vec![]),
+        "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary" => Some(vec![]),
         "SuggestVendorPlasmidAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
         ]),
@@ -67378,6 +67392,7 @@ fn execute_op_command(
             | Operation::FetchNcbiTaxonomy { .. }
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
+            | Operation::PreviewPrimerLibrary { .. }
             | Operation::GelWorkbench { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::SaveGelImageDraft { .. }

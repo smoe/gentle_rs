@@ -183,12 +183,11 @@ Review existing workflows first; this is not a parity target or release gate.
 
 In priority order, informed by the [9.0 release notes](https://www.snapgene.com/updates/snapgene-version-9-0-0):
 
-1. Reusable primer library: build on inventory identity and provenance. Keep
-   [external pair import](cli/primers.md) separate. Start with a labelled CSV/TSV list,
-   read-only matching on selected sequences with unmatched and ambiguous rows,
-   then explicit annotation. Keep library membership distinct from physical
-   stock; share the operation across GUI, CLI and MCP. Assess GenBank
-   `primer_bind` interchange separately; never infer missing oligo data.
+1. Reusable primer library: verify the [CSV/TSV preview](cli/primers.md#preview-an-existing-primer-table)
+   natively. Choose persistence and explicit annotation separately. Keep
+   library membership distinct from physical stock and assay-pair import.
+   Assess GenBank `primer_bind` interchange separately; never infer missing
+   oligo data.
 2. Read-only search in the loaded project: sequence, feature, primer and report
    hits carry their type, source and navigable ID. Keep action search separate;
    defer recursive folder indexing.

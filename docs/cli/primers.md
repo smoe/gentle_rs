@@ -41,6 +41,27 @@ The inner agent can use `primers preflight` through its reviewed shared-shell
 route. These are host diagnostics: paths, versions and probe times are not
 portable fixed-hash tutorial outputs.
 
+## Preview An Existing Primer Table
+
+Save a spreadsheet as UTF-8 CSV or TSV with `Name` and `Sequence` headers
+(case-insensitive). `Description` and `Labels` are optional; other columns are
+ignored. Each row is one existing oligo, written 5'-to-3'. For example, with
+one or more already loaded sequence IDs:
+
+```bash
+gentle_cli --state project.gentle.json op \
+  '{"PreviewPrimerLibrary":{"request":{"path":"primers.csv","seq_ids":["vector_a","vector_b"]}}}'
+```
+
+Inspect `result.primer_library_preview`. Each primer is evaluated separately
+for each selected sequence: `unique` means one exact oriented placement,
+`ambiguous` means at least two, and `unmatched` means no exact placement in the
+stored bases. A primer may be unique in more than one selected sequence. This
+checks full supplied oligos, not just an annealing segment; it does not assess
+PCR specificity or confirm physical stock. The input and project are not
+written. MCP uses the same operation through `op` with `confirm: true` for the
+local file read. See the [preview contract](../protocol.md#primer-library-preview).
+
 ## Design And Report Routes
 
 Primer-design report capability status:

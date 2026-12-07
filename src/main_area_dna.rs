@@ -83,6 +83,7 @@ mod plasmid_presentation_ui;
 mod fragment_ligation_ui;
 mod vendor_annotation_ui;
 mod primer_inventory_ui;
+mod primer_library_ui;
 mod snapgene_export_ui;
 mod source_annotation;
 mod tss_view;
@@ -1439,6 +1440,7 @@ pub struct MainAreaDna {
     fragment_ligation: fragment_ligation_ui::FragmentLigationUi,
     vendor_annotation: vendor_annotation_ui::VendorAnnotationUi,
     primer_inventory: primer_inventory_ui::PrimerInventoryUi,
+    primer_library: primer_library_ui::PrimerLibraryUi,
     snapgene_export: snapgene_export_ui::ExportPicker,
     dna_presentation_mode: DnaPresentationMode,
     tss_ui: tss_view::TssUiState,
@@ -2344,6 +2346,7 @@ impl MainAreaDna {
             fragment_ligation: fragment_ligation_ui::FragmentLigationUi::default(),
             vendor_annotation: vendor_annotation_ui::VendorAnnotationUi::default(),
             primer_inventory: primer_inventory_ui::PrimerInventoryUi::default(),
+            primer_library: primer_library_ui::PrimerLibraryUi::default(),
             snapgene_export: snapgene_export_ui::ExportPicker::default(),
             dna_presentation_mode: DnaPresentationMode::Region,
             tss_ui: tss_view::TssUiState::default(),
@@ -4541,6 +4544,7 @@ impl MainAreaDna {
         self.render_fragment_ligation_workspace(ctx);
         self.render_vendor_annotation_workspace(ctx);
         self.render_primer_inventory(ctx);
+        self.render_primer_library(ctx);
         self.poll_snapgene_export(ctx);
         self.render_error_popup(ctx);
         self.render_anchor_prepared_choice_popup(ctx);
@@ -4645,6 +4649,7 @@ impl MainAreaDna {
         self.render_fragment_ligation_workspace(ui.ctx());
         self.render_vendor_annotation_workspace(ui.ctx());
         self.render_primer_inventory(ui.ctx());
+        self.render_primer_library(ui.ctx());
         self.poll_snapgene_export(ui.ctx());
         self.render_error_popup(ui.ctx());
         self.render_anchor_prepared_choice_popup(ui.ctx());
@@ -7047,6 +7052,9 @@ impl MainAreaDna {
                         }
                         if ui.button("Primer inventory...").clicked() {
                             self.open_primer_inventory();
+                        }
+                        if ui.button("Preview primer library...").clicked() {
+                            self.open_primer_library();
                         }
                         if ui.button(Self::tr("tata.title")).clicked() { self.open_tata_boxes(); }
                         ui.separator();
