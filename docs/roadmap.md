@@ -1,6 +1,6 @@
 # GENtle Roadmap
 
-Last session: 2026-12-04. Routine CI requires macOS and Windows. Glen runs
+Last session: 2026-12-07. Routine CI requires macOS and Windows. Glen runs
 Linux validation on selected release candidates only. Manual native Windows
 GUI acceptance remains non-blocking.
 See the [Glen handoff](glen_next_verification_handoff.md).
@@ -152,8 +152,8 @@ See [contextual availability](contextual_action_availability_plan.md).
 
 ### Viewer-First Review Follow-Ups
 
-Inspiration: the [SnapGene Viewer description](https://www.snapgene.com/snapgene-viewer)
-and the captioned [SnapGene Academy demo](https://www.snapgene.com/series/snapgene-tour).
+Local macOS reference: SnapGene 9.0.1 in [Viewer mode](https://support.snapgene.com/hc/en-us/articles/30921331709076).
+Use it for available views and interchange; locked features are documentation-only.
 Review existing workflows first; this is not a parity target or release gate.
 
 - Check the [circular presentation export](gui/toolbar-buttons.md) selection,
@@ -167,7 +167,7 @@ Review existing workflows first; this is not a parity target or release gate.
   annotated sequence using the [existing formats](sequence_format_parity.md).
 - Compare ordinary GenBank, [GenBank for SnapGene](sequence_format_parity.md#genbank-for-snapgene)
   and [binary SnapGene DNA](sequence_format_parity.md#binary-snapgene-dna) in
-  the installed Viewer using one synthetic record.
+  Viewer 9.0.1 using one synthetic record. Keep older version receipts separate.
 - Make assembly history visible from the product map. Link recorded fragment
   spans back to the existing [Gibson lineage](gui/gibson-workspace.md); mark
   missing provenance rather than guessing it. Keep simulated products and gels
@@ -177,6 +177,26 @@ Review existing workflows first; this is not a parity target or release gate.
 - Verify [primer inventory](glen_next_verification_handoff.md#primer-inventory)
   save/reopen, Undo/Redo and shared-operation parity without implying stock
   from a design or order draft.
+
+#### SnapGene 9 Adoption Candidates
+
+In priority order, informed by the [9.0 release notes](https://www.snapgene.com/updates/snapgene-version-9-0-0):
+
+1. Reusable primer library: build on inventory identity and provenance. Keep
+   [external pair import](cli/primers.md) separate. Start with a labelled CSV/TSV list,
+   read-only matching on selected sequences with unmatched and ambiguous rows,
+   then explicit annotation. Keep library membership distinct from physical
+   stock; share the operation across GUI, CLI and MCP. Assess GenBank
+   `primer_bind` interchange separately; never infer missing oligo data.
+2. Read-only search in the loaded project: sequence, feature, primer and report
+   hits carry their type, source and navigable ID. Keep action search separate;
+   defer recursive folder indexing.
+3. Add a record-selection preview for multi-record imports. Reuse equal-scale
+   map comparison; consider display-only rotation without moving position 1.
+   Split views and [8.2 metadata, tooltip and trace polish](https://www.snapgene.com/updates/snapgene-version-8-2-0)
+   follow demonstrated need.
+
+Cloud CRISPR scoring is not an adoption candidate.
 
 ## Phase E: Integration Polish And Deferred Policy Items
 
@@ -223,9 +243,6 @@ Existing implementations retain their own verification ledgers.
 - Opt-in Mistral conformance without implicit model calls.
 - Restriction cut-offset/usage audit, detail popovers and linear-SVG clipping.
 - Named, reusable enzyme display sets over the existing preferred-enzyme filter.
-- Review a delimited primer list against selected sequences, showing unmatched
-  and ambiguous hits before applying annotations. The existing external-pair
-  import is a [different contract](cli/primers.md).
 - Portable report/finding inspection and exhaustive operation-effect metadata.
 - Larger cohort/locus navigation without collapsing reads or hard-coded genes.
 - Explicit observed-junction `relative_to`; separate spliced-view conflicts.
