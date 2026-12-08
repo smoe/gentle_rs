@@ -17,6 +17,19 @@ Project aliases:
 - `save-project PATH` aliases `export-state PATH`
 - `load-project PATH` aliases `import-state PATH`
 
+### Search the loaded project
+
+```bash
+gentle_cli --state project.gentle.json op '{"SearchProject":{"request":{"action":"search","query":"demo","kind":"feature"}}}'
+```
+
+Omit `kind` to search all four types: `sequence`, `feature`, `primer` and
+`report`. Copy the exact `target` from a hit into
+`SearchProject.request: {"action":"inspect","target":...}` to read that record.
+Both actions return `result.project_search`. The same payload works in the
+generic MCP `op` tool with its normal host confirmation. No project save or
+folder scan is performed. See the [search contract](../protocol.md#loaded-project-search).
+
 ### Unavailable Candidate Sidecars
 
 A permissive load can open unaffected sequences when a candidate sidecar is

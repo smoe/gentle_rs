@@ -154,6 +154,7 @@
   "dialog.configuration.title": "Configuration",
   "menu.edit": "Edit",
   "menu.edit.command_palette": "Command Palette...",
+  "menu.edit.project_search": "Search Loaded Project...",
   "menu.edit.operation_history": "Operation History...",
   "menu.edit.redo": "Redo",
   "menu.edit.undo": "Undo",

@@ -16130,6 +16130,34 @@ Notes:
 }
 ```
 
+## Loaded project search
+
+`SearchProject` takes `request: { action: "search", query, kind? }` or
+`request: { action: "inspect", target }`. The first action does case-insensitive
+text matching on IDs, names, accessions, annotation qualifiers, specified
+report fields and saved oligo sequences, not sequence alignment or report
+full-text search. The trimmed query must be nonempty and at most 256 UTF-8 bytes.
+An optional kind filters `sequence`, `feature`, `primer` or `report`.
+`primer_bind` annotations, saved PCR/qPCR and selected transcript-assay oligos,
+imported primer-pair oligos and tracked primer records are searchable as
+primers. Report collections
+include primer and assay analyses, RNA reads, CUT&RUN, sequencing confirmation,
+gene-set analyses, protein derivation, UniProt audit and reference comparisons
+such as dotplots. Arbitrary metadata and file references are not searched.
+
+`OpResult.project_search` has schema `gentle.project_search.v1`. Search results
+contain `total_matches` and at most 100 `hits`, ordered by exact, prefix and
+substring matches, then type, title and target. Each hit includes a type, title,
+source, matched field/value and a project-local `target`. Pass the target
+unchanged to `inspect`: report IDs are scoped by collection, and fingerprints
+reject an annotation or embedded primer that changed since the search. The
+inspector returns JSON text in `detail.preview` (32 KiB maximum); when
+`detail.truncated` is true the text is an excerpt, not necessarily valid JSON.
+
+The operation does not read additional files, alter project contents, trigger
+an implicit save or create an undo step. Generic MCP and CLI `op` keep their
+normal host rules. GUI navigation does not persist the chosen position.
+
 ## Primer library preview
 
 `PreviewPrimerLibrary` takes `request: { path, seq_ids }`. `path` is an explicit

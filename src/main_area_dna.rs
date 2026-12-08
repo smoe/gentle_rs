@@ -14845,6 +14845,10 @@ impl MainAreaDna {
     }
 
     fn set_linear_viewport(&self, start_bp: usize, span_bp: usize) {
+        self.set_linear_viewport_in_view(start_bp, span_bp, true);
+    }
+
+    fn set_linear_viewport_in_view(&self, start_bp: usize, span_bp: usize, persist: bool) {
         let sequence_length = self.dna.read().expect("DNA lock poisoned").len();
         if sequence_length == 0 {
             return;
@@ -14861,7 +14865,7 @@ impl MainAreaDna {
             .write()
             .expect("DNA display lock poisoned")
             .set_linear_viewport(start, span);
-        let Some(engine) = &self.engine else {
+        let Some(engine) = self.engine.as_ref().filter(|_| persist) else {
             return;
         };
         let mut guard = engine.write().expect("Engine lock poisoned");
@@ -15145,19 +15149,54 @@ impl MainAreaDna {
             .select(Selection::new(start, end, sequence_length));
         self.map_sequence.request_scroll_to_selection();
 
-        if center_linear_view && !self.is_circular() {
-            let center = start.saturating_add(end.saturating_sub(start) / 2);
-            let (_, span, len) = self.current_linear_viewport();
-            if len > 0 {
-                let span = span.clamp(1, len);
-                let max_start = len.saturating_sub(span);
-                let new_start = center.saturating_sub(span / 2).min(max_start);
-                self.set_linear_viewport(new_start, span);
-            }
+        if center_linear_view {
+            self.center_linear_viewport_on_feature(start, end, true);
+        }
+    }
+
+    fn center_linear_viewport_on_feature(&self, start: usize, end: usize, persist: bool) {
+        if self.is_circular() {
+            return;
+        }
+        let center = start.saturating_add(end.saturating_sub(start) / 2);
+        let (_, span, len) = self.current_linear_viewport();
+        if len > 0 {
+            let span = span.clamp(1, len);
+            let max_start = len.saturating_sub(span);
+            let new_start = center.saturating_sub(span / 2).min(max_start);
+            self.set_linear_viewport_in_view(new_start, span, persist);
         }
     }
 
     fn focus_feature(&mut self, feature_id: usize) {
+        self.focus_feature_in_view(feature_id, true);
+    }
+
+    pub(crate) fn focus_project_search_feature(
+        &mut self,
+        feature_id: usize,
+        sha256: &str,
+    ) -> Result<(), String> {
+        let matches = self.dna.read().ok().is_some_and(|dna| {
+            dna.features().get(feature_id).is_some_and(|feature| {
+                crate::feature_location::feature_fingerprint_sha256(feature)
+                    .is_ok_and(|fingerprint| fingerprint == sha256)
+            })
+        });
+        if !matches {
+            let error = "The annotation has changed; search the project again.";
+            self.op_status = error.into();
+            return Err(error.into());
+        }
+        self.sync_from_engine_display();
+        self.focus_feature_in_view(feature_id, false);
+        if let Some((start, end)) = self.feature_bounds(feature_id) {
+            self.center_linear_viewport_on_feature(start, end, false);
+        }
+        Ok(())
+    }
+
+    fn focus_feature_in_view(&mut self, feature_id: usize, center_linear_view: bool) {
         if self.focused_feature_id == Some(feature_id)
             && self.multi_selected_feature_ids.len() == 1
             && self.multi_selected_feature_ids.contains(&feature_id)
@@ -15171,8 +15210,8 @@ impl MainAreaDna {
         self.map_dna.select_feature(Some(feature_id));
         self.sync_linear_external_feature_labels();
         self.pending_feature_tree_scroll_to = Some(feature_id);
-        self.pending_linear_vertical_fit_feature_id = Some(feature_id);
-        self.apply_feature_selection_range(feature_id, true);
+        self.pending_linear_vertical_fit_feature_id = center_linear_view.then_some(feature_id);
+        self.apply_feature_selection_range(feature_id, center_linear_view);
     }
 
     fn toggle_feature_multi_select(&mut self, feature_id: usize) {

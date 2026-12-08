@@ -154,6 +154,7 @@
   "dialog.configuration.title": "配置",
   "menu.edit": "编辑",
   "menu.edit.command_palette": "命令面板...",
+  "menu.edit.project_search": "搜索当前项目...",
   "menu.edit.operation_history": "操作历史...",
   "menu.edit.redo": "重做",
   "menu.edit.undo": "撤销",

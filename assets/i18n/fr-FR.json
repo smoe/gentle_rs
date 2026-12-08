@@ -154,6 +154,7 @@
   "dialog.configuration.title": "Configuration",
   "menu.edit": "Édition",
   "menu.edit.command_palette": "Palette de commandes...",
+  "menu.edit.project_search": "Rechercher dans le projet ouvert...",
   "menu.edit.operation_history": "Historique des opérations...",
   "menu.edit.redo": "Rétablir",
   "menu.edit.undo": "Annuler",

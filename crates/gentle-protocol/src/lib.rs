@@ -30,6 +30,7 @@ pub mod genomic_regions;
 pub mod isoform_evidence;
 pub mod primer_inventory;
 pub mod primer_library;
+pub mod project_search;
 /// Drawing-backed tube visualization profiles and shared rack processing limits.
 pub mod labware;
 /// Simulator-neutral, unqualified rack equipment descriptions and local frames.
@@ -5985,6 +5986,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "DesignQpcrAssays",
     "InspectPrimerInventory",
     "PreviewPrimerLibrary",
+    "SearchProject",
     "ApplyPrimerInventoryChange",
     "SuggestVendorPlasmidAnnotations",
     "BuildTranscriptAssayCdnaSimilarityMap",
@@ -8149,6 +8151,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         || operation == "GetPrimerPairMultiReferenceSpecificitySummary"
         || operation == "GetTranscriptAssayPanelMultiReferenceSpecificitySummary"
         || operation == "SearchPrimerBank"
+        || operation == "SearchProject"
         || operation == "ScreenPrimerVariants"
         || operation == "TestCdnaPcr"
         || operation == "TestCdnaQpcr"

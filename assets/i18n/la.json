@@ -154,6 +154,7 @@
   "dialog.configuration.title": "Configuratio",
   "menu.edit": "Emendare",
   "menu.edit.command_palette": "Tabula iussorum...",
+  "menu.edit.project_search": "Quaere in incepto aperto...",
   "menu.edit.operation_history": "Historia operationum...",
   "menu.edit.redo": "Iterare",
   "menu.edit.undo": "Rescindere",

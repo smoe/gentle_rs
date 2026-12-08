@@ -5666,6 +5666,34 @@ mod tests {
     }
 
     #[test]
+    fn project_search_mcp_inspects_a_returned_target_without_saving() {
+        let root = tempfile::tempdir().unwrap();
+        let project_path = root.path().join("loaded project.json");
+        let path = project_path.to_str().unwrap();
+        let mut project = ProjectState::default();
+        project.sequences.insert(
+            "synthetic-record".into(),
+            crate::dna_sequence::DNAsequence::from_sequence("ACGT").unwrap(),
+        );
+        project.save_to_path(path).unwrap();
+        let before = fs::read(&project_path).unwrap();
+        let response = op_tool_result(path, &json!({"confirm":true,"operation":{
+            "SearchProject":{"request":{"action":"search","query":"synthetic-record"}}
+        }}));
+        assert_ne!(response["isError"], true, "{response}");
+        let result = &response["structuredContent"]["result"]["project_search"];
+        assert_eq!(result["total_matches"], 1);
+        let target = &result["hits"][0]["target"];
+        let response = op_tool_result(path, &json!({"confirm":true,"operation":{
+            "SearchProject":{"request":{"action":"inspect","target":target}}
+        }}));
+        assert_ne!(response["isError"], true, "{response}");
+        let detail = &response["structuredContent"]["result"]["project_search"]["detail"];
+        assert_eq!(&detail["target"], target);
+        assert_eq!(fs::read(project_path).unwrap(), before);
+    }
+
+    #[test]
     fn observed_sam_mcp_reports_offline_inspection_and_approval_preserve_state_bytes() {
         let (root, request) = GentleEngine::observed_sam_test_fixture();
         let state = root.path().join("SAM project.json");

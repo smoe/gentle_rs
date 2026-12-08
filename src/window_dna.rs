@@ -41,6 +41,7 @@ enum DeferredAnalysisFocus {
     TssInventory,
     TssView,
     SplicingExpert(usize),
+    ProjectSearchFeature { index: usize, sha256: String },
     GenomicRegionManager,
     RnaReadReport(String),
     PrimerDesign(String),
@@ -143,6 +144,17 @@ impl WindowDna {
             self.deferred_analysis_focus = Some(DeferredAnalysisFocus::TssView);
         } else if let Err(error) = self.main_area.set_tss_view(true) {
             self.deferred_load_message = Some(error);
+        }
+    }
+
+    pub(crate) fn focus_project_search_feature(&mut self, index: usize, sha256: String) {
+        if self.pending_dna_load.is_some() {
+            self.deferred_analysis_focus = Some(DeferredAnalysisFocus::ProjectSearchFeature {
+                index,
+                sha256,
+            });
+        } else {
+            let _ = self.main_area.focus_project_search_feature(index, &sha256);
         }
     }
     pub(crate) fn set_tss_view(&mut self, enabled: bool) -> Result<(), String> {
@@ -287,6 +299,9 @@ impl WindowDna {
             }
             DeferredAnalysisFocus::GenomicRegionManager => {
                 self.main_area.open_genomic_region_manager(None);
+            }
+            DeferredAnalysisFocus::ProjectSearchFeature { index, sha256 } => {
+                self.focus_project_search_feature(index, sha256);
             }
             DeferredAnalysisFocus::RnaReadReport(report_id) => {
                 self.main_area.focus_rna_read_report(&report_id);

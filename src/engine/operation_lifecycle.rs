@@ -17,6 +17,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
         Operation::AlignSequences { .. }
             | Operation::InspectPrimerInventory { .. }
             | Operation::PreviewPrimerLibrary { .. }
+            | Operation::SearchProject { .. }
             | Operation::SuggestVendorPlasmidAnnotations { .. }
             | Operation::ScreenTranscriptionTermination { .. }
             | Operation::ResolveNcbiTaxonomy { .. }
@@ -77,6 +78,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
     match op {
         Operation::ResolveNcbiTaxonomy { .. }
         | Operation::InspectPrimerInventory { .. }
+        | Operation::SearchProject { .. }
         | Operation::PrepareCodonOptimization { .. }
         | Operation::AssessCodonUsage { .. } => {
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)

@@ -22495,6 +22495,12 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("PreviewPrimerLibrary")
         }),
+        no_project_inspection_operation_descriptor(
+            "SearchProject",
+            "Search or inspect loaded sequences, annotations, primers and saved reports. Does not read external files or change the project.",
+            vec![json!({"name": "REQUEST", "subject_kind": "other", "required": true,
+                "detail": "Tagged request: search with query and optional kind, or inspect with the exact returned target."})],
+        ),
         json!({
             "id": "ApplyPrimerInventoryChange", "kind": "operation",
             "mutating": "true", "requires_confirmation": true,
@@ -32631,7 +32637,8 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect readiness"
         | "introspect verify-effects"
         | "introspect all" => Some(vec![]),
-        "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary" => Some(vec![]),
+        "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
+        | "SearchProject" => Some(vec![]),
         "SuggestVendorPlasmidAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
         ]),
@@ -67393,6 +67400,7 @@ fn execute_op_command(
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
             | Operation::PreviewPrimerLibrary { .. }
+            | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::SaveGelImageDraft { .. }

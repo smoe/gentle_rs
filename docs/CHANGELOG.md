@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-08 - Search Records In The Loaded Project
+
+- Search sequences, annotations, primers and saved reports from the Edit menu
+  or the shared `SearchProject` operation. Typed, source-labelled results lead
+  back to the exact annotation or saved record without persisting view changes,
+  editing the project or scanning directories.
+
 ## 2026-12-08 - Prevent A Stack Overflow In Desktop Primer Preview
 
 - Give the detached primer-preview worker an explicit 16 MiB stack so native

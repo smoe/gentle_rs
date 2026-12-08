@@ -126,6 +126,12 @@ impl Window {
         }
     }
 
+    pub(crate) fn focus_project_search_feature(&mut self, index: usize, sha256: String) {
+        match self {
+            Self::Dna(window) => window.focus_project_search_feature(index, sha256),
+        }
+    }
+
     pub(crate) fn focus_tss_inventory(&mut self) {
         match self {
             Self::Dna(window) => window.focus_tss_inventory(),

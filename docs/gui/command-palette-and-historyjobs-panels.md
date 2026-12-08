@@ -40,6 +40,21 @@ launcher can be used, not that its analysis passed scientific validation.
   - Edit-menu checkpoint counts use the same nonblocking live snapshot as its
     buttons, not the status-bar cache. A busy project reports unavailable
     history instead of stale counts; the history limit remains in Operation History
+- Loaded project search:
+  - open via `Edit -> Search Loaded Project...`; unlike the Command Palette,
+    this searches data in the current project, not actions
+  - enter a name, ID, annotation text or saved primer sequence, then press
+    Enter or **Search**; filter to Sequence, Feature, Primer or Report if needed
+  - each result shows its type and source. Click a sequence or annotation
+    to open the sequence and, for annotations, select the matching span.
+    Standalone protein records open in the read-only inspector instead
+  - primer designs and saved reports open their exact stored record in the
+    inspector. **Open source report** takes a designed or imported primer to
+    its parent report. Large records are marked as excerpts
+  - primer-binding annotations are listed as primers; searching them does not
+    infer an oligo from its binding coordinates
+  - the search does not read folders or loose reports, add annotations, track
+    stock, save the project or persist the temporary navigation position
 - Operation History panel:
   - open via `Edit -> Operation History...` or `Window -> Show Operation History`
   - includes undo/redo buttons, available counts, history limit, next transition

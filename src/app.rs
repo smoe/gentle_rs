@@ -69,6 +69,7 @@ pub(crate) mod tss_collection_ui;
 
 #[path = "app/history_ui.rs"]
 mod history_ui;
+mod project_search_ui;
 
 #[path = "app/root_ui.rs"]
 mod root_ui;
@@ -1139,6 +1140,7 @@ pub struct GENtleApp {
     command_palette_query: String,
     command_palette_selected: usize,
     command_palette_focus_query: bool,
+    project_search_ui: project_search_ui::ProjectSearchUi,
     external_services_ui: ExternalServicesUiState,
     protein_expression_ui: protein_expression_ui::ProteinExpressionUiState,
     rna_panel_ui: rna_panel_ui::RnaPanelUiState,
@@ -3112,6 +3114,7 @@ impl Default for GENtleApp {
             command_palette_query: String::new(),
             command_palette_selected: 0,
             command_palette_focus_query: false,
+            project_search_ui: project_search_ui::ProjectSearchUi::default(),
             external_services_ui: ExternalServicesUiState::default(),
             protein_expression_ui: protein_expression_ui::ProteinExpressionUiState::default(),
             rna_panel_ui: rna_panel_ui::RnaPanelUiState::default(),
@@ -12760,6 +12763,7 @@ Error: `{err}`"
                 feature_record_curation_report: None,
                 primer_inventory: None,
                 primer_library_preview: None,
+                project_search: None,
                 vendor_annotation_review: None,
                 tss_inventory: None,
                 tss_collection: None,
@@ -17269,6 +17273,10 @@ Error: `{err}`"
                 );
                 if palette_resp.clicked() {
                     self.open_command_palette_dialog();
+                    ui.close();
+                }
+                if ui.button(self.tr("menu.edit.project_search")).clicked() {
+                    self.open_project_search();
                     ui.close();
                 }
                 let history_resp = self.track_hover_status(
@@ -26088,6 +26096,7 @@ impl GENtleApp {
                 self.render_about_dialog(ctx);
                 self.render_about_details_dialog(ctx);
                 self.render_command_palette_dialog(ctx);
+                self.render_project_search(ctx);
                 self.render_jobs_panel(ctx);
                 self.render_history_panel(ctx);
                 self.render_unsaved_changes_dialog(ctx);

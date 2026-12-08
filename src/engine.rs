@@ -1382,6 +1382,8 @@ mod sequence_design;
 mod taxonomy;
 #[path = "engine/analysis/primer_library.rs"]
 mod primer_library;
+#[path = "engine/state/project_search.rs"]
+mod project_search;
 #[path = "engine/analysis/vendor_plasmid_annotations.rs"]
 mod vendor_plasmid_annotations;
 pub use vendor_plasmid_annotations::{
@@ -4890,6 +4892,9 @@ pub enum Operation {
     },
     PreviewPrimerLibrary {
         request: gentle_protocol::primer_library::PrimerLibraryPreviewRequest,
+    },
+    SearchProject {
+        request: gentle_protocol::project_search::ProjectSearchRequest,
     },
     ApplyPrimerInventoryChange {
         change: gentle_protocol::primer_inventory::PrimerInventoryChange,
@@ -10701,6 +10706,7 @@ impl GentleEngine {
                 | Operation::GetTssCollection { .. }
                 | Operation::InspectPrimerInventory { .. }
                 | Operation::PreviewPrimerLibrary { .. }
+                | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }
                 | Operation::ListTssCollections { .. }
                 | Operation::ExportTssViewSvg { .. }

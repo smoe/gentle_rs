@@ -40811,6 +40811,7 @@ impl GentleEngine {
             feature_record_curation_report: None,
             primer_inventory: None,
             primer_library_preview: None,
+            project_search: None,
             vendor_annotation_review: None,
             gel_image: None,
             gel_image_analysis: None,
@@ -46901,6 +46902,9 @@ impl GentleEngine {
                 }
                 Operation::PreviewPrimerLibrary { request } => {
                     result.primer_library_preview = Some(Box::new(self.preview_primer_library(request)?));
+                }
+                Operation::SearchProject { request } => {
+                    result.project_search = Some(Box::new(self.project_search(request)?));
                 }
                 Operation::ApplyPrimerInventoryChange { change } => {
                     result.primer_inventory = Some(Box::new(self.apply_primer_inventory_change(change)?));

@@ -154,6 +154,7 @@
   "dialog.configuration.title": "Konfiguration",
   "menu.edit": "Bearbeiten",
   "menu.edit.command_palette": "Befehlspalette...",
+  "menu.edit.project_search": "Geladenes Projekt durchsuchen...",
   "menu.edit.operation_history": "Operationsverlauf...",
   "menu.edit.redo": "Wiederholen",
   "menu.edit.undo": "Rückgängig",

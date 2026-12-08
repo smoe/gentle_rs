@@ -1584,6 +1584,7 @@ fn handle_imported_sequencing_trace_result_selects_trace_and_appends_to_run() {
         feature_record_curation_report: None,
         primer_inventory: None,
         primer_library_preview: None,
+        project_search: None,
         vendor_annotation_review: None,
         tss_inventory: None,
         tss_collection: None,
@@ -5771,6 +5772,7 @@ fn handle_operation_success_captures_protocol_cartoon_preview_payload() {
             feature_record_curation_report: None,
             primer_inventory: None,
             primer_library_preview: None,
+            project_search: None,
             vendor_annotation_review: None,
             tss_inventory: None,
             tss_collection: None,
@@ -9281,6 +9283,36 @@ fn feature_multi_select_toggle_adds_and_removes_ids() {
     area.toggle_feature_multi_select(1);
     assert_eq!(area.multi_selected_feature_ids, BTreeSet::from([0usize]));
     assert_eq!(area.get_selected_feature_id(), Some(0));
+}
+
+#[test]
+fn project_search_focus_selects_the_exact_annotation_without_persisting_display() {
+    let mut dna = DNAsequence::from_sequence(&"ACGT".repeat(100)).unwrap();
+    let feature = Feature {
+        kind: "misc_feature".into(),
+        location: Location::simple_range(290, 315),
+        qualifiers: vec![("label".into(), Some("synthetic marker".into()))],
+    };
+    let sha256 = crate::feature_location::feature_fingerprint_sha256(&feature).unwrap();
+    dna.features_mut().push(feature);
+    let mut state = ProjectState::default();
+    state.sequences.insert("map".into(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("map".into()), Some(engine.clone()));
+    area.set_linear_viewport(0, 40);
+    let before = serde_json::to_value(engine.read().unwrap().state()).unwrap();
+
+    assert!(area.focus_project_search_feature(0, "sha256:stale").is_err());
+    assert_eq!(area.get_selected_feature_id(), None);
+    area.focus_project_search_feature(0, &sha256).unwrap();
+    assert_eq!(area.get_selected_feature_id(), Some(0));
+    assert_eq!(area.pending_feature_tree_scroll_to, Some(0));
+    assert_eq!(area.pending_linear_vertical_fit_feature_id, None);
+    assert_eq!(area.current_linear_viewport(), (282, 40, 400));
+    assert_eq!(
+        serde_json::to_value(engine.read().unwrap().state()).unwrap(),
+        before
+    );
 }
 
 #[test]

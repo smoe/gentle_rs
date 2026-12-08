@@ -154,6 +154,7 @@
   "dialog.configuration.title": "設定",
   "menu.edit": "編集",
   "menu.edit.command_palette": "コマンドパレット...",
+  "menu.edit.project_search": "開いているプロジェクトを検索...",
   "menu.edit.operation_history": "操作履歴...",
   "menu.edit.redo": "やり直し",
   "menu.edit.undo": "元に戻す",
