@@ -1846,6 +1846,18 @@ impl GentleEngine {
                 ..ProjectFact::default()
             });
         }
+        for report in self.list_guide_off_target_reports() {
+            facts.push(ProjectFact {
+                fact: "guide_off_target_report.exists".to_string(),
+                subject: fact_subject(FactSubjectKind::Other, report.report_id),
+                value: Some(serde_json::json!({
+                    "guide_set_id": report.guide_set_id,
+                    "status": report.status,
+                    "hit_count": report.hit_count,
+                })),
+                ..ProjectFact::default()
+            });
+        }
 
         for report in restriction_reports {
             Self::push_restriction_scan_facts(&mut facts, report);
@@ -2943,6 +2955,9 @@ impl GentleEngine {
             | Operation::ExportGuideOligos { guide_set_id, .. }
             | Operation::ExportGuideProtocolText { guide_set_id, .. } => {
                 Self::push_unique_token(&mut summary.guide_set_ids, guide_set_id);
+            }
+            Operation::ImportGuideOffTargetReport { request } => {
+                Self::push_unique_token(&mut summary.file_paths, &request.path);
             }
             _ => {}
         }

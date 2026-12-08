@@ -46022,6 +46022,237 @@ fn test_guide_set_duplicate_ids_rejected() {
     assert!(err.message.contains("Duplicate guide_id"));
 }
 
+#[cfg(unix)]
+fn test_guide_off_target_report(guide_set: &GuideSet) -> GuideOffTargetReport {
+    let digest = |base: char| format!("sha256:{}", base.to_string().repeat(64));
+    GuideOffTargetReport {
+        schema: "gentle.guide_off_target_report.v1".to_string(),
+        report_id: "tp73_crispritz".to_string(),
+        guide_set_id: guide_set.guide_set_id.clone(),
+        generated_at_unix_ms: 1_796_757_184_000,
+        request_sha256: digest('1'),
+        guide_set_sha256: sha256_prefixed_str(
+            &canonical_json_string(guide_set).expect("serialize guide set"),
+        ),
+        status: "search_complete".to_string(),
+        reference_id: "synthetic_chr1".to_string(),
+        reference_path: "/producer/reference".to_string(),
+        reference_kind: GuideOffTargetReferenceKind::PlainFastaDirectory,
+        reference_validation: "manifest_sha256_verified".to_string(),
+        reference_manifest_path: Some("reference-manifest.json".to_string()),
+        reference_manifest_sha256: Some(digest('2')),
+        nuclease: "SpCas9".to_string(),
+        pam_pattern: "NNNNNNNNNNNNNNNNNNNNNGG".to_string(),
+        pam_length: 3,
+        pam_side: GuidePamSide::ThreePrime,
+        max_mismatches: 2,
+        max_dna_bulges: 0,
+        max_rna_bulges: 0,
+        coordinate_semantics:
+            "Raw CRISPRitz Position and Cluster Position values; no GENtle coordinate conversion applied"
+                .to_string(),
+        tool: GuideOffTargetToolProvenance {
+            executable_path: "/producer/bin/crispritz".to_string(),
+            executable_sha256: digest('3'),
+            version_output: "CRISPRitz v2.10.0".to_string(),
+            arguments: vec!["search".to_string(), "reference".to_string()],
+            guide_input_sha256: digest('4'),
+            pam_input_sha256: digest('5'),
+            raw_output_sha256: digest('6'),
+            stdout_sha256: digest('7'),
+            stderr_sha256: digest('8'),
+            stdout_excerpt: String::new(),
+            stderr_excerpt: String::new(),
+        },
+        hits: vec![GuideOffTargetHit {
+            bulge_type: "X".to_string(),
+            crispritz_crrna: "GACCTGTTGACGATGTTCCANNN".to_string(),
+            crispritz_dna: "GACCTGTTGACGATGTTCCAAGG".to_string(),
+            chromosome: "chr1".to_string(),
+            crispritz_position: 346,
+            crispritz_cluster_position: 346,
+            direction: "+".to_string(),
+            mismatches: 0,
+            bulge_size: 0,
+            total_differences: 0,
+            guide_ids: vec!["g1".to_string()],
+        }],
+        warnings: vec!["Computational evidence only.".to_string()],
+        clinical_use: false,
+        ordering_ready: false,
+        import_receipt: None,
+    }
+}
+
+fn test_engine_with_off_target_guide_set() -> GentleEngine {
+    let mut engine = GentleEngine::from_state(ProjectState::default());
+    engine
+        .apply(Operation::UpsertGuideSet {
+            guide_set_id: "tp73_guides".to_string(),
+            guides: vec![GuideCandidate {
+                guide_id: "g1".to_string(),
+                seq_id: "tp73".to_string(),
+                start_0based: 100,
+                end_0based_exclusive: 120,
+                strand: "+".to_string(),
+                protospacer: "GACCTGTTGACGATGTTCCA".to_string(),
+                pam: "AGG".to_string(),
+                nuclease: "SpCas9".to_string(),
+                cut_offset_from_protospacer_start: 17,
+                rank: Some(1),
+            }],
+        })
+        .expect("upsert guide set");
+    engine
+}
+
+#[test]
+fn test_guide_off_target_import_is_read_only_undoable_and_cascades_on_delete() {
+    let dir = tempdir().expect("tempdir");
+    let path = dir.path().join("report.json");
+    let mut engine = test_engine_with_off_target_guide_set();
+    let guide_set = engine
+        .inspect_guide_set_page("tp73_guides", 10, 0)
+        .expect("guide set")
+        .0;
+    let report = test_guide_off_target_report(&guide_set);
+    let bytes = serde_json::to_vec_pretty(&report).expect("serialize report");
+    fs::write(&path, &bytes).expect("write report");
+    let expected_sha256 = sha256_prefixed_bytes(&bytes);
+
+    let result = engine
+        .apply(Operation::ImportGuideOffTargetReport {
+            request: GuideOffTargetImportRequest {
+                path: path.display().to_string(),
+                expected_sha256: expected_sha256.clone(),
+                max_hits: Some(10),
+            },
+        })
+        .expect("import report");
+    let imported = result
+        .guide_off_target_report
+        .as_deref()
+        .expect("imported report result");
+    assert_eq!(imported.hits.len(), 1);
+    assert_eq!(
+        imported
+            .import_receipt
+            .as_ref()
+            .map(|receipt| receipt.source_sha256.as_str()),
+        Some(expected_sha256.as_str())
+    );
+    assert!(
+        imported
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("did not execute")),
+        "import warning should state that GENtle did not run the producer"
+    );
+
+    engine.undo_last_operation().expect("undo import");
+    assert!(engine.list_guide_off_target_reports().is_empty());
+    assert_eq!(
+        engine.list_guide_sets().len(),
+        1,
+        "undo keeps the input guide set"
+    );
+
+    engine
+        .apply(Operation::ImportGuideOffTargetReport {
+            request: GuideOffTargetImportRequest {
+                path: path.display().to_string(),
+                expected_sha256,
+                max_hits: Some(10),
+            },
+        })
+        .expect("re-import report");
+    engine
+        .apply(Operation::DeleteGuideSet {
+            guide_set_id: "tp73_guides".to_string(),
+        })
+        .expect("delete guide set");
+    assert!(engine.list_guide_off_target_reports().is_empty());
+}
+
+#[test]
+fn test_guide_off_target_import_rejects_changed_file_without_state_change() {
+    let dir = tempdir().expect("tempdir");
+    let path = dir.path().join("report.json");
+    let mut engine = test_engine_with_off_target_guide_set();
+    let guide_set = engine
+        .inspect_guide_set_page("tp73_guides", 10, 0)
+        .expect("guide set")
+        .0;
+    let bytes = serde_json::to_vec_pretty(&test_guide_off_target_report(&guide_set))
+        .expect("serialize report");
+    fs::write(&path, &bytes).expect("write report");
+    let expected_sha256 = sha256_prefixed_bytes(&bytes);
+    fs::write(&path, [bytes.as_slice(), b"\n"].concat()).expect("change report bytes");
+    let before = engine
+        .state()
+        .metadata
+        .get(GUIDE_DESIGN_METADATA_KEY)
+        .cloned();
+
+    let error = engine
+        .apply(Operation::ImportGuideOffTargetReport {
+            request: GuideOffTargetImportRequest {
+                path: path.display().to_string(),
+                expected_sha256,
+                max_hits: Some(10),
+            },
+        })
+        .expect_err("changed report must fail");
+    assert!(error.message.contains("SHA-256 mismatch"));
+    assert_eq!(
+        before,
+        engine
+            .state()
+            .metadata
+            .get(GUIDE_DESIGN_METADATA_KEY)
+            .cloned()
+    );
+}
+
+#[test]
+fn test_guide_off_target_import_rejects_stale_guide_set_without_state_change() {
+    let dir = tempdir().expect("tempdir");
+    let path = dir.path().join("report.json");
+    let mut engine = test_engine_with_off_target_guide_set();
+    let guide_set = engine
+        .inspect_guide_set_page("tp73_guides", 10, 0)
+        .expect("guide set")
+        .0;
+    let mut report = test_guide_off_target_report(&guide_set);
+    report.guide_set_sha256 = format!("sha256:{}", "f".repeat(64));
+    let bytes = serde_json::to_vec_pretty(&report).expect("serialize report");
+    fs::write(&path, &bytes).expect("write report");
+    let before = engine
+        .state()
+        .metadata
+        .get(GUIDE_DESIGN_METADATA_KEY)
+        .cloned();
+
+    let error = engine
+        .apply(Operation::ImportGuideOffTargetReport {
+            request: GuideOffTargetImportRequest {
+                path: path.display().to_string(),
+                expected_sha256: sha256_prefixed_bytes(&bytes),
+                max_hits: Some(10),
+            },
+        })
+        .expect_err("stale guide-set hash must fail");
+    assert!(error.message.contains("Guide-set SHA-256 mismatch"));
+    assert_eq!(
+        before,
+        engine
+            .state()
+            .metadata
+            .get(GUIDE_DESIGN_METADATA_KEY)
+            .cloned()
+    );
+}
+
 #[test]
 fn test_compute_dotplot_stores_and_retrieves_view() {
     let mut state = ProjectState::default();

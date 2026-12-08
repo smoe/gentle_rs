@@ -12584,6 +12584,7 @@ Error: `{err}`"
                 }
             })
             .map(|report| OpResult {
+                guide_off_target_report: None,
                 rna_primer_panel: None,
                 rt_primer_assessment: None,
                 cdna_allele_comparison: None,

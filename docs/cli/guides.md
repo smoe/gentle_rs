@@ -7,7 +7,7 @@ These topic links do not imply identical feature coverage across interfaces.
 
 Guide-design capability status:
 
-- `gentle_cli`: supported as first-class `guides ...` commands and shared-shell `guides ...` commands, backed by shared engine operations (`UpsertGuideSet`, `DeleteGuideSet`, `FilterGuidesPractical`, `GenerateGuideOligos`, `ExportGuideOligos`, `ExportGuideProtocolText`)
+- `gentle_cli`: supported as first-class `guides ...` commands and shared-shell `guides ...` commands, backed by shared engine operations (`UpsertGuideSet`, `DeleteGuideSet`, `FilterGuidesPractical`, `GenerateGuideOligos`, `ExportGuideOligos`, `ExportGuideProtocolText`, `ImportGuideOffTargetReport`)
 - `gentle_js`: supported via `apply_operation` with the same guide-design operations
 - `gentle_lua`: supported via `apply_operation` with the same guide-design operations
 
@@ -25,6 +25,9 @@ Guide-design capability status:
     - `guides oligos-show OLIGO_SET_ID`
     - `guides oligos-export GUIDE_SET_ID OUTPUT_PATH [--format csv_table|plate_csv|fasta] [--plate 96|384] [--oligo-set ID]`
     - `guides protocol-export GUIDE_SET_ID OUTPUT_PATH [--oligo-set ID] [--no-qc]`
+    - `guides off-target-import --path FILE --sha256 DIGEST [--max-hits N]`
+    - `guides off-target-list`
+    - `guides off-target-show REPORT_ID`
 
 Guide-design commands (`gentle_cli guides ...` and `gentle_cli shell 'guides ...'`):
 
@@ -53,6 +56,22 @@ Guide-design commands (`gentle_cli guides ...` and `gentle_cli shell 'guides ...
   - Exports oligo rows for ordering or plate layouts.
 - `guides protocol-export GUIDE_SET_ID OUTPUT_PATH [--oligo-set ID] [--no-qc]`
   - Exports a human-readable wet-lab protocol text for generated oligos.
+- `guides off-target-import --path FILE --sha256 DIGEST [--max-hits N]`
+  - Imports an already produced `gentle.guide_off_target_report.v1` report.
+  - GENtle does not start CRISPRitz or any other search tool. It verifies the
+    source-file checksum, report schema, guide-set identity, reference-manifest
+    provenance and hit consistency before changing project state.
+  - Changed, incomplete, oversized, stale or mismatched reports fail closed
+    without storing a partial report.
+- `guides off-target-list`
+  - Lists persisted off-target report summaries.
+- `guides off-target-show REPORT_ID`
+  - Returns the complete persisted hit and provenance report.
+
+Imported reports retain raw producer coordinates and explicitly set
+`clinical_use=false` and `ordering_ready=false`. Tool identity and command-line
+provenance are preserved as claims from the report bundle; importing does not
+attest that GENtle executed or independently verified the producing tool.
 
 <!-- manual-page-nav:start -->
 

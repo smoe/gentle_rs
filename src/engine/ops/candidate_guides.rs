@@ -569,22 +569,36 @@ impl GentleEngine {
             let _ = store.oligo_sets.remove(oligo_id);
         }
         let _ = store.latest_oligo_set_by_guide_set.remove(&guide_set_id);
+        let report_ids = store
+            .off_target_reports
+            .iter()
+            .filter(|(_, report)| report.guide_set_id == guide_set_id)
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        for report_id in &report_ids {
+            let _ = store.off_target_reports.remove(report_id);
+        }
+        let _ = store
+            .latest_off_target_report_by_guide_set
+            .remove(&guide_set_id);
         if removed {
             Self::append_guide_design_audit(
                 &mut store,
                 "DeleteGuideSet",
                 &guide_set_id,
                 json!({
-                    "removed_oligo_sets": oligo_ids.len()
+                    "removed_oligo_sets": oligo_ids.len(),
+                    "removed_off_target_reports": report_ids.len()
                 }),
             );
         }
         self.write_guide_design_store(store)?;
         if removed {
             result.messages.push(format!(
-                "Deleted guide set '{}' and {} associated oligo set(s)",
+                "Deleted guide set '{}', {} associated oligo set(s), and {} off-target report(s)",
                 guide_set_id,
-                oligo_ids.len()
+                oligo_ids.len(),
+                report_ids.len()
             ));
         } else {
             result
@@ -2641,6 +2655,295 @@ impl GentleEngine {
                 name
             ));
         }
+        Ok(())
+    }
+
+    fn off_target_invalid(message: impl Into<String>) -> EngineError {
+        EngineError {
+            code: ErrorCode::InvalidInput,
+            message: message.into(),
+            cause_chain: vec![],
+        }
+    }
+
+    fn normalize_off_target_sha256(value: &str, label: &str) -> Result<String, EngineError> {
+        let value = value.trim().to_ascii_lowercase();
+        let hex = value.strip_prefix("sha256:").unwrap_or(&value);
+        if hex.len() != 64 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(Self::off_target_invalid(format!(
+                "{label} must be a SHA-256 digest with 64 hexadecimal characters"
+            )));
+        }
+        Ok(format!("sha256:{hex}"))
+    }
+
+    fn validate_imported_off_target_report(
+        report: &GuideOffTargetReport,
+        guide_set: &GuideSet,
+        max_hits: usize,
+    ) -> Result<(), EngineError> {
+        if report.schema != "gentle.guide_off_target_report.v1" {
+            return Err(Self::off_target_invalid(format!(
+                "Unsupported guide off-target report schema '{}'",
+                report.schema
+            )));
+        }
+        if report.import_receipt.is_some() {
+            return Err(Self::off_target_invalid(
+                "Imported reports must be original producer output without an import_receipt",
+            ));
+        }
+        let normalized_report_id = Self::normalize_guide_set_id(&report.report_id)?;
+        if normalized_report_id != report.report_id {
+            return Err(Self::off_target_invalid(
+                "report_id is not in canonical GENtle identifier form",
+            ));
+        }
+        let normalized_guide_set_id = Self::normalize_guide_set_id(&report.guide_set_id)?;
+        if normalized_guide_set_id != report.guide_set_id
+            || report.guide_set_id != guide_set.guide_set_id
+        {
+            return Err(Self::off_target_invalid(format!(
+                "Report guide_set_id '{}' does not match loaded guide set '{}'",
+                report.guide_set_id, guide_set.guide_set_id
+            )));
+        }
+        if report.status != "search_complete" {
+            return Err(Self::off_target_invalid(format!(
+                "Only search_complete reports can be imported, observed '{}'",
+                report.status
+            )));
+        }
+        if report.clinical_use || report.ordering_ready {
+            return Err(Self::off_target_invalid(
+                "Imported reports must explicitly remain clinical_use=false and ordering_ready=false",
+            ));
+        }
+        if report.generated_at_unix_ms == 0 {
+            return Err(Self::off_target_invalid(
+                "generated_at_unix_ms must be non-zero",
+            ));
+        }
+        if report.hits.len() > max_hits {
+            return Err(Self::off_target_invalid(format!(
+                "Report contains {} hits, exceeding max_hits {max_hits}; refusing to truncate",
+                report.hits.len()
+            )));
+        }
+        if report.reference_id.trim().is_empty()
+            || report.nuclease.trim().is_empty()
+            || report.pam_pattern.trim().is_empty()
+            || report.pam_length == 0
+        {
+            return Err(Self::off_target_invalid(
+                "reference_id, nuclease, pam_pattern, and pam_length are required",
+            ));
+        }
+        if report.reference_validation != "manifest_sha256_verified" {
+            return Err(Self::off_target_invalid(
+                "Report reference_validation must be manifest_sha256_verified",
+            ));
+        }
+        let reference_manifest_sha256 =
+            report.reference_manifest_sha256.as_deref().ok_or_else(|| {
+                Self::off_target_invalid("Report is missing reference_manifest_sha256")
+            })?;
+        Self::normalize_off_target_sha256(reference_manifest_sha256, "reference_manifest_sha256")?;
+        if report
+            .reference_manifest_path
+            .as_deref()
+            .is_none_or(str::is_empty)
+        {
+            return Err(Self::off_target_invalid(
+                "Report is missing reference_manifest_path provenance",
+            ));
+        }
+        if report.coordinate_semantics.trim().is_empty() {
+            return Err(Self::off_target_invalid(
+                "Report is missing coordinate_semantics",
+            ));
+        }
+        for (value, label) in [
+            (&report.request_sha256, "request_sha256"),
+            (&report.guide_set_sha256, "guide_set_sha256"),
+            (&report.tool.executable_sha256, "tool.executable_sha256"),
+            (&report.tool.guide_input_sha256, "tool.guide_input_sha256"),
+            (&report.tool.pam_input_sha256, "tool.pam_input_sha256"),
+            (&report.tool.raw_output_sha256, "tool.raw_output_sha256"),
+            (&report.tool.stdout_sha256, "tool.stdout_sha256"),
+            (&report.tool.stderr_sha256, "tool.stderr_sha256"),
+        ] {
+            Self::normalize_off_target_sha256(value, label)?;
+        }
+        if report.tool.version_output.trim().is_empty() || report.tool.arguments.is_empty() {
+            return Err(Self::off_target_invalid(
+                "Report is missing tool version or argument provenance",
+            ));
+        }
+        let observed_guide_set_sha256 =
+            sha256_prefixed_str(&canonical_json_string(guide_set).map_err(|error| {
+                Self::off_target_invalid(format!(
+                    "Could not serialize loaded guide set for verification: {error}"
+                ))
+            })?);
+        if report.guide_set_sha256.to_ascii_lowercase() != observed_guide_set_sha256 {
+            return Err(Self::off_target_invalid(format!(
+                "Guide-set SHA-256 mismatch: report declares '{}', loaded guide set is '{}'",
+                report.guide_set_sha256, observed_guide_set_sha256
+            )));
+        }
+        let known_guide_ids = guide_set
+            .guides
+            .iter()
+            .map(|guide| guide.guide_id.as_str())
+            .collect::<HashSet<_>>();
+        for (index, hit) in report.hits.iter().enumerate() {
+            if !matches!(hit.bulge_type.as_str(), "X" | "DNA" | "RNA" | "RNA,DNA") {
+                return Err(Self::off_target_invalid(format!(
+                    "Hit {} has unsupported bulge_type '{}'",
+                    index + 1,
+                    hit.bulge_type
+                )));
+            }
+            if !matches!(hit.direction.as_str(), "+" | "-") {
+                return Err(Self::off_target_invalid(format!(
+                    "Hit {} has unsupported direction '{}'",
+                    index + 1,
+                    hit.direction
+                )));
+            }
+            if hit.mismatches.saturating_add(hit.bulge_size) != hit.total_differences {
+                return Err(Self::off_target_invalid(format!(
+                    "Hit {} has inconsistent mismatch/bulge/total counts",
+                    index + 1
+                )));
+            }
+            if hit.chromosome.trim().is_empty()
+                || hit.crispritz_crrna.trim().is_empty()
+                || hit.crispritz_dna.trim().is_empty()
+                || hit.guide_ids.is_empty()
+            {
+                return Err(Self::off_target_invalid(format!(
+                    "Hit {} is missing sequence, chromosome, or guide identity",
+                    index + 1
+                )));
+            }
+            for guide_id in &hit.guide_ids {
+                if !known_guide_ids.contains(guide_id.as_str()) {
+                    return Err(Self::off_target_invalid(format!(
+                        "Hit {} references unknown guide_id '{}'",
+                        index + 1,
+                        guide_id
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn op_import_guide_off_target_report(
+        &mut self,
+        request: GuideOffTargetImportRequest,
+        result: &mut OpResult,
+    ) -> Result<(), EngineError> {
+        const DEFAULT_MAX_HITS: usize = 100_000;
+        const ABSOLUTE_MAX_HITS: usize = 1_000_000;
+        const MAX_REPORT_BYTES: u64 = 128 * 1024 * 1024;
+
+        let max_hits = request.max_hits.unwrap_or(DEFAULT_MAX_HITS);
+        if max_hits == 0 || max_hits > ABSOLUTE_MAX_HITS {
+            return Err(Self::off_target_invalid(format!(
+                "max_hits must be between 1 and {ABSOLUTE_MAX_HITS}"
+            )));
+        }
+        let path = PathBuf::from(request.path.trim())
+            .canonicalize()
+            .map_err(|error| {
+                Self::off_target_invalid(format!(
+                    "Could not resolve off-target report '{}': {error}",
+                    request.path
+                ))
+            })?;
+        let metadata = path.metadata().map_err(|error| {
+            Self::off_target_invalid(format!(
+                "Could not inspect off-target report '{}': {error}",
+                path.display()
+            ))
+        })?;
+        if !metadata.is_file() || metadata.len() > MAX_REPORT_BYTES {
+            return Err(Self::off_target_invalid(format!(
+                "Off-target report must be a regular file no larger than {MAX_REPORT_BYTES} bytes"
+            )));
+        }
+        let expected_sha256 =
+            Self::normalize_off_target_sha256(&request.expected_sha256, "expected_sha256")?;
+        let bytes = std::fs::read(&path).map_err(|error| {
+            Self::off_target_invalid(format!(
+                "Could not read off-target report '{}': {error}",
+                path.display()
+            ))
+        })?;
+        let observed_sha256 = sha256_prefixed_bytes(&bytes);
+        if expected_sha256 != observed_sha256 {
+            return Err(Self::off_target_invalid(format!(
+                "Off-target report SHA-256 mismatch: expected {expected_sha256}, observed {observed_sha256}"
+            )));
+        }
+        let mut report: GuideOffTargetReport = serde_json::from_slice(&bytes).map_err(|error| {
+            Self::off_target_invalid(format!("Could not parse off-target report JSON: {error}"))
+        })?;
+        let store = self.read_guide_design_store();
+        if store.off_target_reports.contains_key(&report.report_id) {
+            return Err(Self::off_target_invalid(format!(
+                "Guide off-target report '{}' already exists; imported reports are immutable",
+                report.report_id
+            )));
+        }
+        let guide_set = store.guide_sets.get(&report.guide_set_id).ok_or_else(|| {
+            Self::off_target_invalid(format!(
+                "Guide set '{}' required by the report is not loaded",
+                report.guide_set_id
+            ))
+        })?;
+        Self::validate_imported_off_target_report(&report, guide_set, max_hits)?;
+
+        report.import_receipt = Some(GuideOffTargetImportReceipt {
+            source_path: path.to_string_lossy().to_string(),
+            source_sha256: observed_sha256.clone(),
+            imported_at_unix_ms: Self::now_unix_ms(),
+            validation: "report_sha256_and_embedded_provenance_verified".to_string(),
+        });
+        report.warnings.push(
+            "GENtle imported this read-only report and did not execute the producing search tool. Embedded tool identity is preserved provenance, not independently attested execution."
+                .to_string(),
+        );
+        let report_id = report.report_id.clone();
+        let guide_set_id = report.guide_set_id.clone();
+        let hit_count = report.hits.len();
+        let mut store = self.read_guide_design_store();
+        store
+            .off_target_reports
+            .insert(report_id.clone(), report.clone());
+        store
+            .latest_off_target_report_by_guide_set
+            .insert(guide_set_id.clone(), report_id.clone());
+        Self::append_guide_design_audit(
+            &mut store,
+            "ImportGuideOffTargetReport",
+            &guide_set_id,
+            json!({
+                "report_id": report_id,
+                "hit_count": hit_count,
+                "source_sha256": observed_sha256
+            }),
+        );
+        self.write_guide_design_store(store)?;
+        result.messages.push(format!(
+            "Imported read-only guide off-target report '{}' with {} hit(s)",
+            report_id, hit_count
+        ));
+        result.warnings.extend(report.warnings.clone());
+        result.guide_off_target_report = Some(Box::new(report));
         Ok(())
     }
 }

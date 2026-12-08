@@ -14515,6 +14515,7 @@ impl GentleEngine {
         let run_id = "interactive".to_string();
         let checkpoint = self.maybe_capture_checkpoint(&op);
         let mut result = OpResult {
+            guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,
             cdna_allele_comparison: None,
@@ -14733,6 +14734,7 @@ impl GentleEngine {
         let run_id = "interactive".to_string();
         let checkpoint = self.maybe_capture_checkpoint(&op);
         let mut result = OpResult {
+            guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,
             cdna_allele_comparison: None,

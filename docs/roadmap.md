@@ -261,7 +261,9 @@ Existing implementations retain their own verification ledgers.
   the [compatibility plan](primer_blast_local_compatibility_plan_20261116.md#revised-minimal-commit-order).
 - Advanced/Mutagenesis handoffs, persisted views and derived single-primer
   inspection: [residual scope](primer_design_specialist_plan.md).
-- GuideRNA ranking, macro packaging and separately approved base/prime S2:
+- GuideRNA search execution and cross-backend ranking (after the
+  provenance-bound, read-only report import),
+  macro packaging and separately approved base/prime S2:
   [editing preparation](base_prime_editing_preparation.md).
 - Lifecycle extensions beyond remaining Slice 3-6 verification: opaque wrappers,
   queues, durability and broader exporter safety remain outside those slices.

@@ -18,6 +18,17 @@
   a network call. Keep pair roles, source claims and missing literature
   citations visible and separate from computed exact oligo placements.
 
+## 2026-12-08 - Import Provenance-Bound Guide Off-Target Reports
+
+- Import externally produced reports through the shared guide operation
+  contract without starting CRISPRitz or another search process. Verify the
+  source checksum, guide-set identity, reference manifest and hit consistency
+  before persisting the report. Malformed, stale or oversized input fails
+  closed without changing project state.
+- Preserve CRISPRitz `Position` and `Cluster Position` values without silently
+  converting coordinates. Reports explicitly remain computational evidence,
+  not specificity confirmation, clinical guidance or an ordering decision.
+
 ## 2026-12-08 - Rotate Circular DNA Maps
 
 - Turn and reset circular DNA maps without changing sequence coordinates,

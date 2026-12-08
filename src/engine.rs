@@ -26,9 +26,9 @@ use crate::{
     DNA_LADDERS, RNA_LADDERS,
     amino_acids::{STOP_CODON, UNKNOWN_CODON},
     digest_utils::{
-        canonical_oligo_sequence, oligo_full_id, oligo_sequence_sha256, oligo_tube_id,
-        primer_pair_full_id, sha256_hex_str, sha256_prefixed_bytes, sha256_prefixed_str,
-        short_sha256_id,
+        canonical_json_string, canonical_oligo_sequence, oligo_full_id, oligo_sequence_sha256,
+        oligo_tube_id, primer_pair_full_id, sha256_hex_str,
+        sha256_prefixed_bytes, sha256_prefixed_str, short_sha256_id,
     },
     dna_sequence::DNAsequence,
     ensembl_protein::EnsemblProteinEntry,
@@ -2957,6 +2957,8 @@ struct GuideDesignStore {
     practical_filter_reports: HashMap<String, GuidePracticalFilterReport>,
     oligo_sets: HashMap<String, GuideOligoSet>,
     latest_oligo_set_by_guide_set: HashMap<String, String>,
+    off_target_reports: HashMap<String, GuideOffTargetReport>,
+    latest_off_target_report_by_guide_set: HashMap<String, String>,
     audit_log: Vec<GuideDesignAuditEntry>,
 }
 
@@ -6577,6 +6579,9 @@ pub enum Operation {
         path: String,
         #[serde(default)]
         include_qc_checklist: Option<bool>,
+    },
+    ImportGuideOffTargetReport {
+        request: GuideOffTargetImportRequest,
     },
     ExportFeaturesBed {
         query: SequenceFeatureQuery,
@@ -30320,6 +30325,39 @@ impl GentleEngine {
                 updated_at_unix_ms: set.updated_at_unix_ms,
             })
             .collect()
+    }
+
+    pub fn list_guide_off_target_reports(&self) -> Vec<GuideOffTargetReportSummary> {
+        let store = self.read_guide_design_store();
+        let mut reports = store
+            .off_target_reports
+            .values()
+            .map(|report| GuideOffTargetReportSummary {
+                report_id: report.report_id.clone(),
+                guide_set_id: report.guide_set_id.clone(),
+                status: report.status.clone(),
+                hit_count: report.hits.len(),
+                generated_at_unix_ms: report.generated_at_unix_ms,
+            })
+            .collect::<Vec<_>>();
+        reports.sort_by(|left, right| left.report_id.cmp(&right.report_id));
+        reports
+    }
+
+    pub fn guide_off_target_report(
+        &self,
+        report_id: &str,
+    ) -> Result<GuideOffTargetReport, EngineError> {
+        let report_id = Self::normalize_guide_set_id(report_id)?;
+        self.read_guide_design_store()
+            .off_target_reports
+            .get(&report_id)
+            .cloned()
+            .ok_or_else(|| EngineError {
+                code: ErrorCode::NotFound,
+                message: format!("Guide off-target report '{}' not found", report_id),
+                cause_chain: vec![],
+            })
     }
 
     pub fn inspect_guide_set_page(

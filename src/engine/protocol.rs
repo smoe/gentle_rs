@@ -2492,6 +2492,14 @@ const PROJECT_FACT_TYPE_SPECS: &[ProjectFactTypeSpec] = &[
         description: "A persisted practical guide-filter report exists for this guide-set id.",
     },
     ProjectFactTypeSpec {
+        name: "guide_off_target_report.exists",
+        domain: ProjectFactDomain::Project,
+        world: ProjectFactWorld::ClosedWorld,
+        requires_basis: false,
+        subject_kind: FactSubjectKind::Other,
+        description: "A persisted guide off-target search report with this id exists in current project metadata.",
+    },
+    ProjectFactTypeSpec {
         name: "restriction_site.present",
         domain: ProjectFactDomain::Project,
         world: ProjectFactWorld::OpenWorld,
@@ -5542,6 +5550,8 @@ pub struct Workflow {
 /// `created_seq_ids` and `changed_seq_ids` are the stable adapter-facing hint
 /// for which sequence windows/views may need refresh after an operation.
 pub struct OpResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_off_target_report: Option<Box<GuideOffTargetReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rna_read_ends: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16306,6 +16316,118 @@ pub struct GuideProtocolExportReport {
     pub oligo_set_id: String,
     pub path: String,
     pub guide_count: usize,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GuideOffTargetReferenceKind {
+    #[default]
+    PlainFastaDirectory,
+    CrispritzIndexDirectory,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GuidePamSide {
+    #[default]
+    ThreePrime,
+    FivePrime,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct GuideOffTargetImportRequest {
+    /// Path to an already-produced, immutable JSON report. GENtle never starts
+    /// the producing tool from this operation.
+    pub path: String,
+    /// Out-of-band SHA-256 for the exact report bytes.
+    pub expected_sha256: String,
+    /// Import bound. Reports are rejected rather than truncated.
+    pub max_hits: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct GuideOffTargetImportReceipt {
+    pub source_path: String,
+    pub source_sha256: String,
+    pub imported_at_unix_ms: u128,
+    pub validation: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct GuideOffTargetHit {
+    pub bulge_type: String,
+    pub crispritz_crrna: String,
+    pub crispritz_dna: String,
+    pub chromosome: String,
+    /// Raw CRISPRitz `Position` value. No GENtle coordinate conversion is applied.
+    pub crispritz_position: u64,
+    /// Raw CRISPRitz `Cluster Position` value. No GENtle coordinate conversion is applied.
+    pub crispritz_cluster_position: u64,
+    pub direction: String,
+    pub mismatches: usize,
+    pub bulge_size: usize,
+    pub total_differences: usize,
+    pub guide_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct GuideOffTargetToolProvenance {
+    pub executable_path: String,
+    pub executable_sha256: String,
+    pub version_output: String,
+    pub arguments: Vec<String>,
+    pub guide_input_sha256: String,
+    pub pam_input_sha256: String,
+    pub raw_output_sha256: String,
+    pub stdout_sha256: String,
+    pub stderr_sha256: String,
+    pub stdout_excerpt: String,
+    pub stderr_excerpt: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct GuideOffTargetReport {
+    pub schema: String,
+    pub report_id: String,
+    pub guide_set_id: String,
+    pub generated_at_unix_ms: u128,
+    pub request_sha256: String,
+    pub guide_set_sha256: String,
+    pub status: String,
+    pub reference_id: String,
+    pub reference_path: String,
+    pub reference_kind: GuideOffTargetReferenceKind,
+    pub reference_validation: String,
+    pub reference_manifest_path: Option<String>,
+    pub reference_manifest_sha256: Option<String>,
+    pub nuclease: String,
+    pub pam_pattern: String,
+    pub pam_length: usize,
+    pub pam_side: GuidePamSide,
+    pub max_mismatches: usize,
+    pub max_dna_bulges: usize,
+    pub max_rna_bulges: usize,
+    pub coordinate_semantics: String,
+    pub tool: GuideOffTargetToolProvenance,
+    pub hits: Vec<GuideOffTargetHit>,
+    pub warnings: Vec<String>,
+    pub clinical_use: bool,
+    pub ordering_ready: bool,
+    pub import_receipt: Option<GuideOffTargetImportReceipt>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuideOffTargetReportSummary {
+    pub report_id: String,
+    pub guide_set_id: String,
+    pub status: String,
+    pub hit_count: usize,
+    pub generated_at_unix_ms: u128,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

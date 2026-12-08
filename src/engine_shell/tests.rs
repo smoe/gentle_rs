@@ -20583,6 +20583,27 @@ fn execute_guides_commands_end_to_end() {
 }
 
 #[test]
+fn parse_guide_off_target_commands() {
+    let import = parse_shell_line(
+        "guides off-target-import --path report.json --sha256 abcdef --max-hits 42",
+    )
+    .expect("parse off-target import");
+    assert!(matches!(
+        import,
+        ShellCommand::GuidesOffTargetImport { path, expected_sha256, max_hits }
+            if path == "report.json" && expected_sha256 == "abcdef" && max_hits == Some(42)
+    ));
+    assert!(matches!(
+        parse_shell_line("guides off-target-list").expect("parse list"),
+        ShellCommand::GuidesOffTargetList
+    ));
+    assert!(matches!(
+        parse_shell_line("guides off-target-show report_1").expect("parse show"),
+        ShellCommand::GuidesOffTargetShow { report_id } if report_id == "report_1"
+    ));
+}
+
+#[test]
 fn execute_primers_design_list_show_export() {
     let mut state = ProjectState::default();
     state.sequences.insert(

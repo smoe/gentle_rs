@@ -1393,7 +1393,7 @@ pub(super) fn parse_candidates_command(tokens: &[String]) -> Result<ShellCommand
 pub(super) fn parse_guides_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "guides requires a subcommand: list, show, put, delete, filter, filter-show, oligos-generate, oligos-list, oligos-show, oligos-export, protocol-export"
+            "guides requires a subcommand: list, show, put, delete, filter, filter-show, oligos-generate, oligos-list, oligos-show, oligos-export, protocol-export, off-target-import, off-target-list, off-target-show"
                 .to_string(),
         );
     }
@@ -1710,8 +1710,65 @@ pub(super) fn parse_guides_command(tokens: &[String]) -> Result<ShellCommand, St
                 include_qc_checklist,
             })
         }
+        "off-target-import" => {
+            if tokens.len() < 6 {
+                return Err(
+                    "guides off-target-import requires --path FILE --sha256 DIGEST [--max-hits N]"
+                        .to_string(),
+                );
+            }
+            let mut path = None;
+            let mut expected_sha256 = None;
+            let mut max_hits = None;
+            let mut index = 2;
+            while index < tokens.len() {
+                match tokens[index].as_str() {
+                    "--path" if index + 1 < tokens.len() => {
+                        path = Some(tokens[index + 1].clone());
+                        index += 2;
+                    }
+                    "--sha256" if index + 1 < tokens.len() => {
+                        expected_sha256 = Some(tokens[index + 1].clone());
+                        index += 2;
+                    }
+                    "--max-hits" if index + 1 < tokens.len() => {
+                        max_hits = Some(tokens[index + 1].parse::<usize>().map_err(|_| {
+                            "guides off-target-import --max-hits must be an integer".to_string()
+                        })?);
+                        index += 2;
+                    }
+                    other => {
+                        return Err(format!(
+                            "Unknown option '{other}' for guides off-target-import"
+                        ));
+                    }
+                }
+            }
+            Ok(ShellCommand::GuidesOffTargetImport {
+                path: path
+                    .ok_or_else(|| "guides off-target-import requires --path FILE".to_string())?,
+                expected_sha256: expected_sha256.ok_or_else(|| {
+                    "guides off-target-import requires --sha256 DIGEST".to_string()
+                })?,
+                max_hits,
+            })
+        }
+        "off-target-list" => {
+            if tokens.len() != 2 {
+                return Err("guides off-target-list takes no options".to_string());
+            }
+            Ok(ShellCommand::GuidesOffTargetList)
+        }
+        "off-target-show" => {
+            if tokens.len() != 3 {
+                return Err("guides off-target-show requires REPORT_ID".to_string());
+            }
+            Ok(ShellCommand::GuidesOffTargetShow {
+                report_id: tokens[2].clone(),
+            })
+        }
         other => Err(format!(
-            "Unknown guides subcommand '{other}' (expected list, show, put, delete, filter, filter-show, oligos-generate, oligos-list, oligos-show, oligos-export, protocol-export)"
+            "Unknown guides subcommand '{other}' (expected list, show, put, delete, filter, filter-show, oligos-generate, oligos-list, oligos-show, oligos-export, protocol-export, off-target-import, off-target-list, off-target-show)"
         )),
     }
 }

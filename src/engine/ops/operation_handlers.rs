@@ -40756,6 +40756,7 @@ impl GentleEngine {
         let op_id = self.next_op_id();
         let mut parent_seq_ids: Vec<SeqId> = vec![];
         let mut result = OpResult {
+            guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,
             cdna_allele_comparison: None,
@@ -54014,6 +54015,9 @@ impl GentleEngine {
                         include_qc_checklist,
                         &mut result,
                     )?;
+                }
+                Operation::ImportGuideOffTargetReport { request } => {
+                    self.op_import_guide_off_target_report(request, &mut result)?;
                 }
                 Operation::ExportFeaturesBed {
                     query,
