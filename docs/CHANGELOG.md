@@ -22,9 +22,13 @@
 
 - Import externally produced reports through the shared guide operation
   contract without starting CRISPRitz or another search process. Verify the
-  source checksum, guide-set identity, reference manifest and hit consistency
-  before persisting the report. Malformed, stale or oversized input fails
-  closed without changing project state.
+  source checksum and guide-set digest; check required producer fields and hit
+  consistency before persisting the report. Manifest and tool provenance are
+  producer claims, not independently verified. Malformed, stale or oversized
+  input fails closed without changing project state.
+- List, show and project facts distinguish an unchanged guide-set binding
+  from historical evidence after replacement. Offline regression fixtures
+  cover this distinction and the provenance receipt without a Unix-only helper.
 - Preserve CRISPRitz `Position` and `Cluster Position` values without silently
   converting coordinates. Reports explicitly remain computational evidence,
   not specificity confirmation, clinical guidance or an ordering decision.

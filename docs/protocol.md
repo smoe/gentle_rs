@@ -5839,6 +5839,7 @@ Sequencing-trace evidence notes:
 - `GenerateGuideOligos { guide_set_id, template_id, apply_5prime_g_extension?, output_oligo_set_id?, passed_only? }`
 - `ExportGuideOligos { guide_set_id, oligo_set_id?, format: csv_table|plate_csv|fasta, path, plate_format? }`
 - `ExportGuideProtocolText { guide_set_id, oligo_set_id?, path, include_qc_checklist? }`
+- `ImportGuideOffTargetReport { request: { path, expected_sha256, max_hits? } }`
 - `ScoreCandidateSetExpression { set_name, metric, expression }`
 - `ScoreCandidateSetDistance { set_name, metric, feature_kinds[], feature_label_regex?, feature_geometry_mode?, feature_boundary_mode?, feature_strand_relation? }`
 - `FilterCandidateSet { input_set, output_set, metric, min?, max?, min_quantile?, max_quantile? }`
@@ -9988,6 +9989,7 @@ Guide-design semantics:
   - guide sets
   - practical-filter reports
   - oligo sets
+  - imported off-target reports
   - audit log entries for guide operations/exports
 - `UpsertGuideSet`:
   - normalizes guide fields and validates required properties
@@ -10009,6 +10011,20 @@ Guide-design semantics:
 - `ExportGuideProtocolText`:
   - exports a deterministic human-readable protocol text artifact
   - optional QC checklist can be included/excluded
+- `ImportGuideOffTargetReport`:
+  - reads only a caller-selected existing `gentle.guide_off_target_report.v1`
+    file, checks its bytes against the expected SHA-256, binds its guide-set
+    digest to the current project, and checks required fields and internal
+    consistency before saving an undoable, immutable report
+  - `import_receipt.validation = report_and_guide_set_sha256_verified_embedded_fields_checked`
+    describes the checks performed by GENtle. Reference-manifest and tool
+    provenance fields (including `reference_validation`) are claims from the
+    producer; GENtle neither reads the manifest nor executes a search
+  - listing, inspection and the `guide_off_target_report.exists` project fact
+    project a separate `guide_set_current` boolean. If the bound set is absent
+    or no longer matches the digest, this is `false`; neither the saved report
+    nor its original producer status is rewritten. Deleting a set via
+    `DeleteGuideSet` removes its associated reports as part of the same operation
 
 Candidate-set semantics:
 

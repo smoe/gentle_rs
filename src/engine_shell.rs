@@ -26217,7 +26217,7 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         ),
         guide_off_target_import_descriptor(
             "guides off-target-import",
-            "Import an existing read-only off-target report after SHA-256 and embedded provenance validation.",
+            "Import an existing off-target report after checking the report and guide-set digests and embedded fields. Producer claims are not independently verified.",
         ),
         guide_off_target_import_descriptor(
             "ImportGuideOffTargetReport",
@@ -59567,14 +59567,15 @@ fn execute_guides_command(
             })
         }
         ShellCommand::GuidesOffTargetShow { report_id } => {
-            let report = engine
+            let (report, guide_set_current) = engine
                 .guide_off_target_report(report_id)
                 .map_err(|e| e.to_string())?;
             Ok(ShellRunResult {
                 state_changed: false,
                 output: json!({
                     "schema": "gentle.guide_off_target_command.v1",
-                    "report": report
+                    "report": report,
+                    "guide_set_current": guide_set_current
                 }),
             })
         }

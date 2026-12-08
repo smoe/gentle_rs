@@ -30327,37 +30327,61 @@ impl GentleEngine {
             .collect()
     }
 
+    fn off_target_guide_set_sha256(guide_set: &GuideSet) -> Result<String, serde_json::Error> {
+        canonical_json_string(guide_set).map(|json| sha256_prefixed_str(&json))
+    }
+
+    fn stored_off_target_guide_set_sha256(store: &GuideDesignStore, id: &str) -> Option<String> {
+        Self::off_target_guide_set_sha256(store.guide_sets.get(id)?).ok()
+    }
+
+    /// List immutable imported reports with their current project binding status.
     pub fn list_guide_off_target_reports(&self) -> Vec<GuideOffTargetReportSummary> {
         let store = self.read_guide_design_store();
+        let mut current_digests = HashMap::new();
         let mut reports = store
             .off_target_reports
             .values()
-            .map(|report| GuideOffTargetReportSummary {
-                report_id: report.report_id.clone(),
-                guide_set_id: report.guide_set_id.clone(),
-                status: report.status.clone(),
-                hit_count: report.hits.len(),
-                generated_at_unix_ms: report.generated_at_unix_ms,
+            .map(|report| {
+                let digest = current_digests
+                    .entry(report.guide_set_id.as_str())
+                    .or_insert_with(|| {
+                        Self::stored_off_target_guide_set_sha256(&store, &report.guide_set_id)
+                    });
+                GuideOffTargetReportSummary {
+                    report_id: report.report_id.clone(),
+                    guide_set_id: report.guide_set_id.clone(),
+                    guide_set_current: report.matches_guide_set_digest(digest.as_deref()),
+                    status: report.status.clone(),
+                    hit_count: report.hits.len(),
+                    generated_at_unix_ms: report.generated_at_unix_ms,
+                }
             })
             .collect::<Vec<_>>();
         reports.sort_by(|left, right| left.report_id.cmp(&right.report_id));
         reports
     }
 
+    /// Return the immutable report and whether it still matches the current guide set.
     pub fn guide_off_target_report(
         &self,
         report_id: &str,
-    ) -> Result<GuideOffTargetReport, EngineError> {
+    ) -> Result<(GuideOffTargetReport, bool), EngineError> {
         let report_id = Self::normalize_guide_set_id(report_id)?;
-        self.read_guide_design_store()
+        let store = self.read_guide_design_store();
+        let report = store
             .off_target_reports
             .get(&report_id)
-            .cloned()
             .ok_or_else(|| EngineError {
                 code: ErrorCode::NotFound,
                 message: format!("Guide off-target report '{}' not found", report_id),
                 cause_chain: vec![],
-            })
+            })?;
+        let digest = Self::stored_off_target_guide_set_sha256(&store, &report.guide_set_id);
+        Ok((
+            report.clone(),
+            report.matches_guide_set_digest(digest.as_deref()),
+        ))
     }
 
     pub fn inspect_guide_set_page(

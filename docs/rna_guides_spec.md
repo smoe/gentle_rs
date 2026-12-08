@@ -33,8 +33,8 @@ Non-goals (later phases):
 
 - Full on-target efficacy model integration.
 - Search-tool execution, cross-backend off-target ranking and specificity
-  confirmation. External reports may be imported, but do not establish safety
-  or activity.
+  confirmation. External reports may be imported, but their producer provenance
+  is not independent verification. Import does not establish safety or activity.
 - Base/prime editor-specific edit window simulation.
 
 ## 2. Data model (implemented baseline)

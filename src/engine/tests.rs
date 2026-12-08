@@ -46022,7 +46022,6 @@ fn test_guide_set_duplicate_ids_rejected() {
     assert!(err.message.contains("Duplicate guide_id"));
 }
 
-#[cfg(unix)]
 fn test_guide_off_target_report(guide_set: &GuideSet) -> GuideOffTargetReport {
     let digest = |base: char| format!("sha256:{}", base.to_string().repeat(64));
     GuideOffTargetReport {
@@ -46115,7 +46114,9 @@ fn test_guide_off_target_import_is_read_only_undoable_and_cascades_on_delete() {
         .inspect_guide_set_page("tp73_guides", 10, 0)
         .expect("guide set")
         .0;
-    let report = test_guide_off_target_report(&guide_set);
+    let mut report = test_guide_off_target_report(&guide_set);
+    let missing_manifest = dir.path().join("producer manifest not supplied.json");
+    report.reference_manifest_path = Some(missing_manifest.to_string_lossy().into_owned());
     let bytes = serde_json::to_vec_pretty(&report).expect("serialize report");
     fs::write(&path, &bytes).expect("write report");
     let expected_sha256 = sha256_prefixed_bytes(&bytes);
@@ -46134,20 +46135,22 @@ fn test_guide_off_target_import_is_read_only_undoable_and_cascades_on_delete() {
         .as_deref()
         .expect("imported report result");
     assert_eq!(imported.hits.len(), 1);
+    let receipt = imported.import_receipt.as_ref().expect("import receipt");
+    assert_eq!(receipt.source_sha256, expected_sha256);
     assert_eq!(
-        imported
-            .import_receipt
-            .as_ref()
-            .map(|receipt| receipt.source_sha256.as_str()),
-        Some(expected_sha256.as_str())
+        receipt.validation,
+        "report_and_guide_set_sha256_verified_embedded_fields_checked"
     );
-    assert!(
-        imported
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("did not execute")),
-        "import warning should state that GENtle did not run the producer"
+    assert_eq!(imported.reference_validation, "manifest_sha256_verified");
+    assert_eq!(
+        imported.reference_manifest_path,
+        report.reference_manifest_path
     );
+    assert!(!missing_manifest.exists());
+    assert!(imported.warnings.iter().any(|warning| {
+        warning.contains("did not execute")
+            && warning.contains("reference manifest and tool provenance are producer claims")
+    }));
 
     engine.undo_last_operation().expect("undo import");
     assert!(engine.list_guide_off_target_reports().is_empty());
@@ -46172,6 +46175,118 @@ fn test_guide_off_target_import_is_read_only_undoable_and_cascades_on_delete() {
         })
         .expect("delete guide set");
     assert!(engine.list_guide_off_target_reports().is_empty());
+}
+
+#[test]
+fn test_guide_off_target_import_marks_saved_report_stale_after_guide_set_replacement() {
+    use crate::engine_shell::{execute_shell_command, parse_shell_line};
+
+    let dir = tempdir().expect("tempdir");
+    let path = dir.path().join("existing report.json");
+    let mut engine = test_engine_with_off_target_guide_set();
+    let (guide_set, ..) = engine.inspect_guide_set_page("tp73_guides", 10, 0).unwrap();
+    let report = test_guide_off_target_report(&guide_set);
+    let bytes = serde_json::to_vec(&report).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let result = engine
+        .apply(Operation::ImportGuideOffTargetReport {
+            request: GuideOffTargetImportRequest {
+                path: path.to_string_lossy().into_owned(),
+                expected_sha256: sha256_prefixed_bytes(&bytes),
+                max_hits: None,
+            },
+        })
+        .expect("import report");
+    let stored = serde_json::to_value(result.guide_off_target_report.unwrap()).unwrap();
+    let list_command = parse_shell_line("guides off-target-list").unwrap();
+    let show_command = parse_shell_line("guides off-target-show tp73_crispritz").unwrap();
+    let assert_binding = |engine: &mut GentleEngine, current: bool| {
+        let before = engine
+            .state()
+            .metadata
+            .get(GUIDE_DESIGN_METADATA_KEY)
+            .cloned();
+        let list = execute_shell_command(engine, &list_command).expect("list reports");
+        let show = execute_shell_command(engine, &show_command).expect("show report");
+        assert_eq!(
+            list.output["reports"][0]["guide_set_current"].as_bool(),
+            Some(current)
+        );
+        assert_eq!(show.output["guide_set_current"].as_bool(), Some(current));
+        assert_eq!(show.output["report"], stored);
+        let fact = engine
+            .project_fact_graph()
+            .facts
+            .into_iter()
+            .find(|fact| {
+                fact.fact == "guide_off_target_report.exists" && fact.subject.id == report.report_id
+            })
+            .expect("stored report fact");
+        assert_eq!(
+            fact.value.unwrap()["guide_set_current"].as_bool(),
+            Some(current)
+        );
+        assert!(!list.state_changed && !show.state_changed);
+        assert_eq!(
+            before,
+            engine
+                .state()
+                .metadata
+                .get(GUIDE_DESIGN_METADATA_KEY)
+                .cloned()
+        );
+    };
+
+    assert_binding(&mut engine, true);
+    let mut replacement = guide_set.guides;
+    replacement[0].guide_id = "replacement".to_string();
+    engine
+        .apply(Operation::UpsertGuideSet {
+            guide_set_id: guide_set.guide_set_id,
+            guides: replacement,
+        })
+        .expect("replace guide set");
+    assert_binding(&mut engine, false);
+    engine
+        .undo_last_operation()
+        .expect("restore original guide set");
+    assert_binding(&mut engine, true);
+}
+
+#[test]
+fn test_guide_off_target_import_rejects_malformed_manifest_claim_without_state_change() {
+    let dir = tempdir().expect("tempdir");
+    let path = dir.path().join("report.json");
+    let mut engine = test_engine_with_off_target_guide_set();
+    let (guide_set, ..) = engine.inspect_guide_set_page("tp73_guides", 10, 0).unwrap();
+    let mut report = test_guide_off_target_report(&guide_set);
+    report.reference_manifest_sha256 = Some("not-a-sha256".to_string());
+    let bytes = serde_json::to_vec(&report).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let before = engine
+        .state()
+        .metadata
+        .get(GUIDE_DESIGN_METADATA_KEY)
+        .cloned();
+
+    let error = engine
+        .apply(Operation::ImportGuideOffTargetReport {
+            request: GuideOffTargetImportRequest {
+                path: path.to_string_lossy().into_owned(),
+                expected_sha256: sha256_prefixed_bytes(&bytes),
+                max_hits: None,
+            },
+        })
+        .expect_err("malformed manifest digest must fail even with a matching file checksum");
+    assert!(error.message.contains("reference_manifest_sha256"));
+    assert_eq!(
+        before,
+        engine
+            .state()
+            .metadata
+            .get(GUIDE_DESIGN_METADATA_KEY)
+            .cloned()
+    );
 }
 
 #[test]

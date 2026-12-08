@@ -2741,7 +2741,7 @@ impl GentleEngine {
         }
         if report.reference_validation != "manifest_sha256_verified" {
             return Err(Self::off_target_invalid(
-                "Report reference_validation must be manifest_sha256_verified",
+                "Producer must declare reference_validation=manifest_sha256_verified",
             ));
         }
         let reference_manifest_sha256 =
@@ -2781,12 +2781,12 @@ impl GentleEngine {
             ));
         }
         let observed_guide_set_sha256 =
-            sha256_prefixed_str(&canonical_json_string(guide_set).map_err(|error| {
+            Self::off_target_guide_set_sha256(guide_set).map_err(|error| {
                 Self::off_target_invalid(format!(
                     "Could not serialize loaded guide set for verification: {error}"
                 ))
-            })?);
-        if report.guide_set_sha256.to_ascii_lowercase() != observed_guide_set_sha256 {
+            })?;
+        if !report.matches_guide_set_digest(Some(&observed_guide_set_sha256)) {
             return Err(Self::off_target_invalid(format!(
                 "Guide-set SHA-256 mismatch: report declares '{}', loaded guide set is '{}'",
                 report.guide_set_sha256, observed_guide_set_sha256
@@ -2911,10 +2911,10 @@ impl GentleEngine {
             source_path: path.to_string_lossy().to_string(),
             source_sha256: observed_sha256.clone(),
             imported_at_unix_ms: Self::now_unix_ms(),
-            validation: "report_sha256_and_embedded_provenance_verified".to_string(),
+            validation: "report_and_guide_set_sha256_verified_embedded_fields_checked".to_string(),
         });
         report.warnings.push(
-            "GENtle imported this read-only report and did not execute the producing search tool. Embedded tool identity is preserved provenance, not independently attested execution."
+            "GENtle imported this read-only report and did not execute the producing search tool. The reference manifest and tool provenance are producer claims, not independently verified by GENtle."
                 .to_string(),
         );
         let report_id = report.report_id.clone();

@@ -1852,6 +1852,7 @@ impl GentleEngine {
                 subject: fact_subject(FactSubjectKind::Other, report.report_id),
                 value: Some(serde_json::json!({
                     "guide_set_id": report.guide_set_id,
+                    "guide_set_current": report.guide_set_current,
                     "status": report.status,
                     "hit_count": report.hit_count,
                 })),

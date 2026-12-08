@@ -16421,10 +16421,18 @@ pub struct GuideOffTargetReport {
     pub import_receipt: Option<GuideOffTargetImportReceipt>,
 }
 
+impl GuideOffTargetReport {
+    pub(super) fn matches_guide_set_digest(&self, digest: Option<&str>) -> bool {
+        digest.is_some_and(|digest| self.guide_set_sha256.eq_ignore_ascii_case(digest))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GuideOffTargetReportSummary {
     pub report_id: String,
     pub guide_set_id: String,
+    /// True only when the current project guide set has the exact report digest.
+    pub guide_set_current: bool,
     pub status: String,
     pub hit_count: usize,
     pub generated_at_unix_ms: u128,
