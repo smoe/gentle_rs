@@ -1,5 +1,57 @@
 # Glen: Next Verification And Return
 
+## Next Push: JavaScript qPCR And Selected Sequence-File Import
+
+After the owner pushes, use the exact published SHA containing `64a55f78`
+(Glen's Deno repair, merged in `3315fa83`) and `4972f896` (selected record
+import). Use an isolated checkout and `CARGO_TARGET_DIR`. Only these two
+changes are in scope:
+
+- JavaScript: run the exact library test
+  `js_interface::tests::primer_inventory_js_vm_matches_engine_and_keeps_source_file`
+  with `--locked --no-default-features --features script-interfaces` and
+  `-- --exact --test-threads=1`. The repaired test includes both the stored
+  qPCR `assay` round trip and refusal of a changed probe without mutating
+  its input. Require 1/1 and an unchanged source project file.
+- Import: check `sequence_file_records_` and the current application preview
+  selection test `sequence_preview_review_follows_record_number_independently_of_import_selection`.
+  Use the shared [CLI preview/import operations](cli/projects.md#select-records-from-a-sequence-file)
+  on synthetic multi-record files. Confirm the preview is read-only, only
+  selected record numbers are imported, changed bytes cause refusal without
+  a partial edit, and one Undo removes the entire import. Preserve selected
+  annotation/topology and the separate legacy import route. On an available
+  GUI host, complete only the native cases still open below; otherwise mark
+  them `not_run`.
+
+Report the exact SHA, lockfile identity, profile, counts and exit status or
+native observation. Do not repeat the completed Lua, parity, writer, or
+historical preview/workflow checks. Do not dispatch unrelated CI, push,
+publish, or use private data.
+
+### Selected Import: Partial macOS Smoke
+
+On 2026-12-08, the existing owner build ran on macOS 27.2.1 (26B131) without
+rebuilding. It embeds base `2dad729d` and contains the pre-rebase import
+implementation (`4315946a`); the import sources did not change in the rebase to
+`4972f896`. Binary SHA-256:
+`d5cbca0a3a55582fe77ee657583cb346bc46e3031a433da36ef4ecae4d04ccb5`.
+This is an owner-build smoke, not an exact-SHA acceptance receipt.
+
+- The native picker opened a synthetic three-record FASTA from a path with a
+  space. The separate native preview opened and closed with `Status: saved`,
+  two original sequences and `Undo 0 / Redo 0`. Its inner controls were not
+  exposed by the accessibility interface used for this check.
+- With the preview embedded on macOS, all three record checkboxes started
+  clear. Browsing record 2 did not select it. Checking 1 and 3 enabled
+  **Import selected (2)**; import created one two-member container and
+  showed `Undo 1 / Redo 0`. The scratch project file remained byte-identical
+  because it was not saved.
+- An actual Undo and an explicit changed-file refusal message were not
+  confirmed through the UI. Do not infer either from the history counter or
+  from unchanged bytes. Standalone native import controls, those two cases,
+  and Windows native acceptance remain open. No result here changes the old
+  read-only preview acceptance or the outstanding human reviews.
+
 ## Primer Library Preview: Native macOS Acceptance
 
 On macOS 27.2.1 arm64, the original build at `509cfcd8` aborted on the first
@@ -159,31 +211,75 @@ build or push was performed.
 
 ### Remaining External Checks
 
-The requested `a8273e14` is an ancestor of pushed `main`
-`91a0d6c5ba62ba6fef30960a0a71110c22444c31`; only the root `Cargo.lock`
-changed between them. Keep results bound to the exact tested SHA and both
-committed lockfiles. [CI run 47931702050](https://github.com/smoe/gentle_rs/actions/runs/47931702050)
-was still running when checked on 2026-12-07. The completed
+The requested `a8273e14` precedes `91a0d6c5ba62ba6fef30960a0a71110c22444c31`;
+only the root `Cargo.lock` changed between them. The later published
+`a81340c1` changes only this handoff and has its own
+[CI run 47947512308](https://github.com/smoe/gentle_rs/actions/runs/47947512308).
+On 2026-12-08 the run finished successfully: macOS, Windows, Release Safety
+and the required platform summary passed. The [macOS job](https://github.com/smoe/gentle_rs/actions/runs/47947512308/job/147076716996)
+finished in 5 h 55 min. Its default workspace suite counted 5,278 passed,
+0 failed and 18 ignored in the main library. All four standalone SnapGene
+writer regressions and canonical parity in LF and CRLF checkouts passed.
+This verifies the unchanged Rust sources and lockfiles at `a81340c1`;
+it is not a retroactive pass for `91a0d6c5` or a JavaScript inventory VM pass.
+
+Local `main` then advanced through `c17dd258` to `2dad729d`, adding
+`PreviewPrimerLibrary` and `SearchProject` to the operation registry and
+parity matrix without changing the lockfile. Keep the evidence below bound
+to `91a0d6c5`; it does not verify the new registry entries. On the merged
+revision, use same-SHA CI for the updated introspection and parity checks
+rather than rerunning the old revision.
+On 2026-12-08, the targeted Python parity-matrix checkout test passed (1/1)
+using the unchanged `c17dd258` matrix and attributes in LF and CRLF modes.
+This verifies checkout bytes, not the merged revision's canonical generator.
+
+[CI run 47931702050](https://github.com/smoe/gentle_rs/actions/runs/47931702050)
+ended on 2026-12-08 with Windows and Release Safety green, macOS cancelled,
+and the required platform summary failed. The completed
 [Release Safety job](https://github.com/smoe/gentle_rs/actions/runs/47931702050/job/147021548479)
 passed 63 release-policy tests, all 12 egui guard tests and the LF/CRLF
 parity-matrix checkout test. The glossary smoke passed on both platforms.
 Windows also passed JavaScript, Lua, bundled script-interface and all-feature
-Cargo checks, the binary build and the CLI/MCP process-boundary step. At the
-2026-12-08 check, macOS had passed the default and JavaScript Cargo checks;
-its Lua Cargo check and the Windows script-adapter version smoke were running.
+Cargo checks, the binary build, CLI/MCP process-boundary step and script-adapter
+version smoke. The [macOS job](https://github.com/smoe/gentle_rs/actions/runs/47931702050/job/147021548422)
+passed its Cargo checks, script-adapter version smoke, pairwise alignment
+through V8/Lua/MCP, standalone SnapGene reader and vendor catalog cache,
+canonical parity with LF/CRLF tutorial checkout checks, and workflow example
+runtime tests. GitHub cancelled that job at its six-hour execution limit
+during `cargo test -q --locked --workspace`. The main library started about
+2 h 28 min into the step and reached a last printed progress count of
+5,220/5,296. There is no final result line or named test failure in that step;
+its verdict is incomplete. This observation supersedes the earlier CI
+snapshot in Glen's archive. No CI rerun was dispatched.
 
 On 2026-12-08, the [Windows job](https://github.com/smoe/gentle_rs/actions/runs/47931702050/job/147021547872)
-reported success for **Standalone SnapGene reader and vendor catalog cache**.
+finished successfully, including **Standalone SnapGene reader and vendor
+catalog cache**.
 Its unfiltered `cargo test --locked --manifest-path
 packages/snapgene-reader/Cargo.toml --features gb-io` covers the four writer
 regressions in the committed test inventory: deterministic round trip,
 invalid geometry and opaque input rejection, incompatible molecule rejection,
-and double-strand bits for linear and circular DNA. The same step runs the
-Python catalog cache tests. This is step-level evidence; per-test logs are
-available after the job ends. Do not repeat this suite at `91a0d6c5` on
-Glen's host. The macOS writer, canonical parity and desktop full suites were
-still pending. Feature compilation and the LF/CRLF guard do not establish
-actual inventory VM execution or canonical matrix freshness.
+and double-strand bits for linear and circular DNA. The log names all four
+passing writer tests; the reader integration target passed 15/15. The same
+step runs the Python catalog cache tests. The Windows **Examples and tutorial
+schema/drift checks** step also passed. Its log shows `gentle_examples_docs
+parity-matrix-check` against both committed-policy LF and CRLF checkouts via
+`scripts/check_tutorial_checkouts.py`; this is the canonical binary check,
+not just the earlier Python byte-freshness guard. Do not repeat the standalone
+writer suite or canonical parity at `91a0d6c5` on Glen's host. Neither
+script-interface compilation, the version
+smoke nor the pairwise-alignment filter runs the primer-inventory VM tests.
+
+The Windows **Full test suite** step (`cargo test -q --locked --workspace`)
+passed on 2026-12-08. The log counts 5,213 passed, 0 failed and 18 ignored
+in the main library. Its default desktop profile includes the five prior
+introspection and registry failures, the new inventory/vendor approval
+introspection test, the three `cut_to_cut_` tests and the application export
+regressions. This is coverage from the exact source inventory and a successful
+unfiltered step, not individually named log lines. The separate Windows
+engine step passed 916 tests with no failures and two ignored. Do not rerun
+these tests at `91a0d6c5`.
+
 The glossary smoke inputs and release pins were repaired in `18057787` and
 `4125b1ef`. The pin commit changes only the `lopdf` package in `Cargo.lock`;
 the other local lockfile updates were not included. In an isolated copy the
@@ -192,11 +288,9 @@ pin guard passed 8/8, and locked offline metadata resolved the standard and
 
 At `4125b1ef` the next release-policy check failed on two deprecated
 `Id::new` calls in the cut-to-cut selection tests. The warning repair is a
-separate test-only commit. The egui source guard has passed as noted above;
-check only the affected cut-to-cut Rust tests if not covered by the same-SHA
-full suite (`cargo test --locked --lib cut_to_cut_`: three tests in
-`main_area_dna::restriction_range_drag::tests`). Keep that check separate
-from SnapGene and inventory acceptance.
+separate test-only commit. Both the egui source guard and the three cut-to-cut
+Rust tests in `main_area_dna::restriction_range_drag::tests` have Windows
+evidence at `91a0d6c5`. This is separate from SnapGene and inventory acceptance.
 
 Owner nextest rerun `41d94790-7b24-44c1-91fe-f178adbfec69` reported six
 failures, with 5,468 previously passing tests left out. It still used the old
@@ -204,12 +298,10 @@ glossary inputs fixed by `18057787`. The other five failures are addressed by
 fact-annotating `InspectPrimerInventory`, `ApplyPrimerInventoryChange` and
 `SuggestVendorPlasmidAnnotations`, and projecting the three raw operations as
 GUI shell passthrough instead of menu/palette entries. Runtime handlers and
-approval gates are unchanged. Check the six affected names, the new
+approval gates are unchanged. The Windows suite covers the affected tests and
 `introspection_keeps_primer_inventory_and_vendor_review_approval_contract`
-test and the canonical `parity-matrix-check` in same-SHA CI first. Run only
-the checks still missing afterwards; both glossary results and the
-LF/CRLF test already have evidence. Do not repeat the previously passing
-tests for this repair.
+at `91a0d6c5`. Both glossary results and canonical parity also have evidence.
+Do not repeat the previously passing tests for this repair.
 
 Exact test names for a targeted rerun, if not already covered:
 
@@ -217,26 +309,45 @@ Exact test names for a targeted rerun, if not already covered:
 | --- | --- |
 | `--lib` | `engine_shell::tests::execute_introspect_all_capability_section_has_full_fact_annotations` |
 | `--lib` | `engine_shell::tests::execute_introspect_capabilities_projects_full_registry_with_fact_annotations` |
-| `--lib` | `engine_shell::tests::glossary_cli_usage_smoke_commands_parse` |
 | `--lib` | `engine_shell::tests::introspection_keeps_primer_inventory_and_vendor_review_approval_contract` |
 | `--test capability_registry_parity` | `engine_operations_are_reachable_on_shell_route_adapters` |
 | `--test capability_registry_parity` | `gui_prominent_projections_match_menu_palette_oracle` |
 | `--test capability_registry_parity` | `prominent_projections_match_user_facing_listings` |
 
-Check the affected hosted CI steps for the exact pushed SHA. Accept the
-standalone writer result from CI if its tests ran and passed; do not repeat
-it on Glen's host in that case. Use an isolated `CARGO_TARGET_DIR` for any
-remaining Rust checks:
+### Glen's Linux Return at 91a0d6c5
 
-- Standalone SnapGene reader/writer: the Windows step above covers this at
-  `91a0d6c5`. Read its per-test logs once available; repeat only if a later
-  revision changes the affected sources or the receipt is incomplete.
-- Actual inventory VMs: compile with `cargo check --locked
-  --no-default-features --features script-interfaces --tests -j1`, then
-  run `js_interface::tests::primer_inventory_js_vm_matches_engine_and_keeps_source_file`
-  and `lua_interface::tests::primer_inventory_lua_vm_matches_engine_and_keeps_source_file`
-  as exact library-test filters with the same features. Record a nonzero
-  test count for each and report source/lockfile identity and exit status.
+Glen ran in a clean detached checkout of `91a0d6c5`, tree
+`15d2bd37588dda940ecb370b0bd944e8c47c3f00`, on Debian x86-64 with
+Rust/Cargo 1.99.1 and an isolated `CARGO_TARGET_DIR`. The compile gate
+`cargo check --locked --no-default-features --features script-interfaces
+--tests -j1` passed. The two lockfile hashes match the committed bytes.
+
+- Lua inventory VM: 1/1 passed. The four named shell/introspection tests
+  passed 1/1 each; headless capability parity passed 30/30, matrix freshness
+  1/1, and the canonical generator reported `ok` at this SHA. Do not repeat.
+- JavaScript inventory VM: 0/1 passed on each of two runs (exit 101).
+  The first read-only inspection after `load_project` failed with
+  `NotFound: qPCR design report 'assay' not found`. The same fixture passes
+  direct engine checks and Lua. Glen identified loss of
+  `metadata.primer_design_reports.qpcr_reports` at the Deno state round trip.
+- The headless `cut_to_cut_` probe selected zero tests and is not evidence;
+  the Windows default suite covers the GUI-gated cases. A ptrace-only stack
+  overflow is excluded from the defect verdict.
+
+Glen's JavaScript/Deno repair is merged as described at the top. On the
+published repair SHA the remaining scoped checks are the exact
+`js_interface::tests::primer_inventory_js_vm_matches_engine_and_keeps_source_file`
+and a tampered-state refusal case, using the same profile in an isolated
+target. Keep the qPCR fixture and the shared `apply_operation` route. Report
+nonempty counts, exact source and lock identity, and exit status. Leave the Lua
+and already completed checks alone. Runtime acceptance of the repair is pending.
+
+Evidence: `gentle-verification-91a0d6c5-20261208.tar.gz`; archive SHA-256
+`9b8e8261ea6c5f35ad982a8123d578d85d80e3b72604c0724b5a36eed5531ce7`, manifest
+SHA-256 `1f058ff3b4894a81e1b11b1e75c2013491efaeec2824e63420a25f97ff1bdb8e`.
+All 90 listed file hashes were independently verified without extracting the
+archive to disk. No release gate or native preview acceptance is closed by
+this return.
 
 ## Five-Feature Test Binary Evidence
 
@@ -253,8 +364,8 @@ This binary predates current `main` and is not clean-checkout evidence.
   `annotated_format_parity_snapgene_genbank_through_shared_shell` on the fix.
   The ordinary GenBank/EMBL shared-shell regression separately passed 1/1.
 - Two-fragment cloning: 5/5 passed. Vendor annotation review: 3/3 passed.
-- Primer inventory: 4/4 passed, including MCP. This binary had no inventory
-  JS or Lua VM tests selected; those and the canonical parity check remain open.
+- Primer inventory: 4/4 passed, including MCP. This binary did not select
+  either inventory VM test. See Glen's Linux return above for later results.
 
 The targeted tests do not establish native GUI behavior. The owner selected
 SnapGene 9 as the primary compatibility target, with 7.1.1 held in reserve
@@ -265,7 +376,7 @@ matrix at the feature commit's parent byte for byte. Independently projecting
 the three newly registered operations and adapter totals onto that baseline
 matched the current matrix exactly (SHA-256:
 `4af4c7ad547b9d4226460f94a1acda3b29197df6d70f6b8e8685b1270b15d351`).
-The canonical current-source generator and VM runs remain open.
+See the revision-specific receipts above for canonical parity and VM results.
 
 Follow-up CLI smoke: the older `35eed407`-base binary documented below
 accepted the corrected 40 bp `Synthetic_vector` fixture through the real
@@ -292,25 +403,24 @@ in this check.
 
 ## Primer Inventory
 
-On the exact pushed revision, compile first, then run
-`cargo test --locked --lib primer_inventory_`. The synthetic regressions
+For the current rerun scope, see [Glen's Linux return](#glens-linux-return-at-91a0d6c5).
+The synthetic `cargo test --locked --lib primer_inventory_` regressions
 cover the shared `op` result and mutation classification, equal-sequence
 roles, qPCR probe selection, draft/stock separation, all status transitions,
 stale requests, tampering, save/reopen and Undo/Redo.
-Repeat the filter with `--features script-interfaces` for the two actual VM
-cases, or use that feature on the first run. JS and Lua return a changed state
-without writing the source file; the MCP case checks confirmation and
-persistence.
-Check the canonical parity generator and freshness test; the inventory and
-vendor review rows were projected from the registry without running it locally.
+The two actual VM cases require `--features script-interfaces`. Their contract
+is to return a changed state without writing the source file; the MCP case
+checks confirmation and persistence.
+For canonical parity and matrix freshness, use the same-SHA Windows evidence
+in [Remaining External Checks](#remaining-external-checks) rather than rerunning it.
 
-Native smoke: from **Sequence Tools > Primer inventory...**, inspect a saved
-synthetic design, close without tracking, reopen, track it, record a review
-reference, then save/reopen and Undo/Redo a further status step. Verify the
-existing order form and source report remain unchanged. Exercise the same
-read/write payloads through the CLI, MCP, JS and Lua `op` paths. Confirm no
-provider or purchasing action occurs. See the owner-build macOS and MCP
-results above; clean-source VM and cross-adapter acceptance remain open.
+Native smoke procedure for a changed GUI build: from **Sequence Tools > Primer
+inventory...**, inspect a saved synthetic design, close without tracking,
+reopen, track it, record a review reference, then save/reopen and Undo/Redo
+a further status step. Verify the
+existing order form and source report remain unchanged and no provider or
+purchasing action occurs. The owner-build macOS, CLI and MCP results above
+and Glen's passing Lua check do not need to be repeated for the Deno fix.
 
 ## Vendor Catalog Annotation Review
 
@@ -359,10 +469,10 @@ geometry, existing presentation notes, unchanged standard output, refusal to
 overwrite or use a mismatched suffix, and headless picker cancellation and
 stale-project refusal. The binary regression also checks reverse compound
 geometry, unchanged destination bytes, and refusal of inexact locations and
-non-DNA records. Run the reusable writer regressions separately with
-`cargo test --locked --manifest-path packages/snapgene-reader/Cargo.toml --features gb-io`.
-See the cached-binary result above for the tests that did run. The standalone
-writer and clean-checkout acceptance remain open. Local Rust formatting,
+non-DNA records. For the standalone writer regressions, use the same-SHA
+Windows evidence in [Remaining External Checks](#remaining-external-checks).
+The Windows clean-checkout application suite also passed at that SHA; see the
+cached-binary result above for separately verified cases. Local Rust formatting,
 documentation status, Python maintenance tests and whitespace checks passed.
 Existing `Cargo.lock`, `paper` and untracked artifacts remain out of scope.
 
