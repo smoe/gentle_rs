@@ -189,8 +189,9 @@ In priority order, informed by the [9.0 release notes](https://www.snapgene.com/
    oligo data.
 2. Verify [selected sequence-file imports](gui/loading-and-creating-sequences.md#preview-a-sequence-file)
    on native hosts: multi-record selection, changed-file refusal and one Undo.
-   Keep recursive folder indexing deferred; consider display-only rotation
-   without moving position 1.
+   Keep recursive folder indexing deferred.
+3. Verify [circular map rotation](gui/map-interactions.md#rotate-a-circular-map)
+   on a native host with a selected feature and restriction-cut interval.
    Split views and [8.2 metadata, tooltip and trace polish](https://www.snapgene.com/updates/snapgene-version-8-2-0)
    follow demonstrated need.
 

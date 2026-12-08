@@ -2,15 +2,15 @@
 //!
 //! This module implements the concrete renderer for circular (closed) DNA sequences
 //! such as plasmids, viral genomes, and circular chromosomes. It visualizes the
-//! sequence as a circular map with the origin at the top, features as radial
+//! sequence as a rotatable circular map, with features as radial
 //! segments, and analysis overlays as concentric rings.
 //!
 //! ## Core Responsibilities
 //!
 //! - **Circular Coordinate System**: Manages the transformation between linear
 //!   sequence coordinates and angular positions (0-360 degrees) on the circle.
-//!   The origin (position 0) is always at the top (angle 0 = -90 degrees in egui's
-//!   coordinate system where Y increases downward).
+//!   Drawing and hit testing use the same view rotation without changing
+//!   reference coordinates.
 //!
 //! - **Radial Feature Layout**: Renders features as arc segments at different radii
 //!   based on feature type and hierarchy. Inner features (e.g., CDS within genes) are
@@ -39,8 +39,8 @@
 //!
 //! ## Design Principles
 //!
-//! - **Origin at Top**: Position 0 is always rendered at the top of the circle
-//!   (12 o'clock position), matching common plasmid map conventions.
+//! - **Origin at Top by Default**: Position 0 is rendered at 12 o'clock unless
+//!   the view has been rotated.
 //!
 //! - **Clockwise Layout**: Sequence positions increase in clockwise direction,
 //!   consistent with standard circular genome representations.
@@ -139,8 +139,6 @@ struct FeatureSegmentPosition {
     /// Exclusive end boundary; may equal or exceed the molecule length.
     to: i64,
     to_90: i64,
-    angle_start: f32,
-    angle_stop: f32,
 }
 
 /// Represents the position and attributes of a feature (e.g., gene, CDS) on the circular DNA.
@@ -151,15 +149,10 @@ struct FeaturePosition {
     from: i64,
     /// Exclusive end of the unrolled envelope, not a 1-based base index.
     to: i64,
-    /// Representation as segment - start (degree: 0-360)
-    angle_start: f32,
-    /// Representation as segment - end (degree: 0-360)
-    angle_stop: f32,
     /// Minimal distance to center of circular feature
     inner: f32,
     /// Maximal distance to center of circular feature
     outer: f32,
-    to_90: i64,
     /// Directed features shall end with an arrow-like indication of the direction.
     is_pointy: bool,
     is_mcs: bool,
@@ -186,20 +179,40 @@ struct ConstructReasoningOverlayBand {
 }
 
 impl FeaturePosition {
-    /// Checks if a given angle and distance fall within the bounds of the feature.
-    fn contains_angle_distance(&self, angle: f32, distance: f32) -> bool {
+    fn contains_bp_distance(&self, bp: f64, distance: f32, length: f64) -> bool {
         if self.inner > distance || self.outer < distance {
             return false;
         }
         self.segments.iter().any(|segment| {
-            if segment.angle_stop < segment.angle_start {
-                // Feature extends over zero point
-                (angle >= segment.angle_start && angle <= 360.0)
-                    || (angle >= 0.0 && angle <= segment.angle_stop)
-            } else {
-                angle >= segment.angle_start && angle <= segment.angle_stop
-            }
+            (bp - segment.from as f64).rem_euclid(length) < (segment.to_90 - segment.from) as f64
         })
+    }
+}
+
+/// Window-local rotation, measured clockwise from the normal top orientation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CircularMapRotation(u16);
+
+impl CircularMapRotation {
+    pub(crate) fn new(degrees: u16) -> Self {
+        Self(degrees % 360)
+    }
+
+    pub(crate) fn degrees(self) -> u16 {
+        self.0
+    }
+
+    fn turns(self) -> f64 {
+        f64::from(self.0) / 360.0
+    }
+
+    fn screen_turn(self, reference_turn: f64) -> f64 {
+        (reference_turn + self.turns()).rem_euclid(1.0)
+    }
+
+    pub(crate) fn reference_turn(self, delta: Vec2) -> f64 {
+        (f64::from(delta.y).atan2(f64::from(delta.x)) / std::f64::consts::TAU + 0.25 - self.turns())
+            .rem_euclid(1.0)
     }
 }
 
@@ -209,6 +222,7 @@ pub struct RenderDnaCircular {
     dna: Arc<RwLock<DNAsequence>>,
     display: Arc<RwLock<DnaDisplay>>,
     sequence_length: i64,
+    rotation: CircularMapRotation,
     area: Rect,
     center: Pos2,
     radius: f32,
@@ -233,6 +247,7 @@ impl RenderDnaCircular {
         Self {
             dna,
             sequence_length: 0,
+            rotation: CircularMapRotation::default(),
             display,
             area: Rect::NOTHING,
             center: Pos2::ZERO,
@@ -251,6 +266,22 @@ impl RenderDnaCircular {
             gc_cache_hits: 0,
             gc_cache_misses: 0,
         }
+    }
+
+    pub(crate) fn rotation(&self) -> CircularMapRotation {
+        self.rotation
+    }
+
+    pub(crate) fn set_rotation(&mut self, rotation: CircularMapRotation) -> bool {
+        if self.rotation == rotation {
+            return false;
+        }
+        self.rotation = rotation;
+        self.hovered_feature_number = None;
+        self.hovered_reasoning_evidence_id = None;
+        self.hover_enzyme = None;
+        self.restriction_enzyme_sites.clear();
+        true
     }
 
     pub fn invalidate_sequence_derived_caches(&mut self) {
@@ -389,30 +420,25 @@ impl RenderDnaCircular {
 
     /// Finds the feature at a given position.
     fn get_clicked_feature(&self, pos: Pos2) -> Option<&FeaturePosition> {
-        let (angle, distance) = self.get_angle_distance(pos);
-        let angle = Self::normalize_angle(angle - 90.0);
-        let clicked_features = self
-            .features
+        let bp = self.reference_bp_at(pos)?;
+        let distance = pos.distance(self.center);
+        self.features
             .iter()
-            .filter(|feature| feature.contains_angle_distance(angle, distance))
-            .collect::<Vec<_>>();
-        clicked_features.first().map(|f| f.to_owned())
+            .find(|feature| feature.contains_bp_distance(bp, distance, self.sequence_length as f64))
     }
 
     fn get_clicked_construct_reasoning_overlay(
         &self,
         pos: Pos2,
     ) -> Option<ConstructReasoningOverlayBand> {
-        let (angle, distance) = self.get_angle_distance(pos);
-        let angle = Self::normalize_angle(angle - 90.0);
-        let pos_bp = ((angle / 360.0) * self.sequence_length.max(1) as f32).round() as usize;
+        let bp = self.reference_bp_at(pos)?;
+        let distance = pos.distance(self.center);
         self.construct_reasoning_overlay_bands()
             .into_iter()
             .find(|band| {
                 distance >= band.inner
                     && distance <= band.outer
-                    && pos_bp >= band.start_0based
-                    && pos_bp < band.end_0based_exclusive
+                    && (band.start_0based as f64..band.end_0based_exclusive as f64).contains(&bp)
             })
     }
 
@@ -502,9 +528,7 @@ impl RenderDnaCircular {
             if (delta.length() - radius).abs() > 5.0 {
                 return None;
             }
-            let angle = (delta.y.atan2(delta.x) + std::f32::consts::FRAC_PI_2)
-                .rem_euclid(std::f32::consts::TAU);
-            Some((angle / std::f32::consts::TAU * self.sequence_length as f32) as usize)
+            self.reference_bp_at(pos)
         });
         for band in bands {
             let arc = self.generate_arc_bp(radius, band.start as i64, band.end as i64);
@@ -513,7 +537,9 @@ impl RenderDnaCircular {
             }
         }
         let bp = pointer_bp?;
-        bands.iter().position(|band| (band.start..band.end).contains(&bp))
+        bands
+            .iter()
+            .position(|band| (band.start as f64..band.end as f64).contains(&bp))
     }
 
     pub fn render(&mut self, ui: &mut egui::Ui, area: Rect) {
@@ -575,15 +601,13 @@ impl RenderDnaCircular {
     /// Draws a filled circular section
     fn draw_circle_section(&self, start: u64, end: u64, color: Color32, painter: &egui::Painter) {
         let length = self.sequence_length.max(1) as f64;
-        let first = start as f64 / length;
-        let span = end.saturating_sub(start) as f64 / length;
+        let span = end.saturating_sub(start) as f64;
         // A sector wider than a semicircle is not a convex polygon.
-        let pieces = (span * 2.0).ceil() as usize;
+        let pieces = (span * 2.0 / length).ceil() as usize;
         for piece in 0..pieces {
             let points = std::iter::once(self.center).chain((0..=64).map(|step| {
-                let turn = first + span * (piece as f64 + step as f64 / 64.0) / pieces as f64;
-                let angle = (turn - 0.25) * std::f64::consts::TAU;
-                self.center + egui::vec2(angle.cos() as f32, angle.sin() as f32) * self.radius
+                let bp = start as f64 + span * (piece as f64 + step as f64 / 64.0) / pieces as f64;
+                self.position_on_ring(bp, self.radius)
             }));
             painter.add(Shape::convex_polygon(points.collect(), color, Stroke::NONE));
         }
@@ -642,14 +666,10 @@ impl RenderDnaCircular {
         format!("{label}: {}-{to} bp", from.saturating_add(1))
     }
 
-    /// Converts a position to an angle and geometric distance (Pythagoras) from the center.
-    fn get_angle_distance(&self, pos: Pos2) -> (f32, f32) {
-        let diff_x = pos.x - self.center.x;
-        let diff_y = pos.y - self.center.y;
-        let angle = diff_y.atan2(diff_x) * 180.0 / std::f32::consts::PI + 90.0;
-        let angle = Self::normalize_angle(angle);
-        let distance = (diff_x.powi(2) + diff_y.powi(2)).sqrt();
-        (angle, distance)
+    fn reference_bp_at(&self, pos: Pos2) -> Option<f64> {
+        let delta = pos - self.center;
+        (self.sequence_length > 0 && delta.is_finite() && delta != Vec2::ZERO)
+            .then(|| self.rotation.reference_turn(delta) * self.sequence_length as f64)
     }
 
     /// Draws an arc with an arrow indicating direction
@@ -808,10 +828,10 @@ impl RenderDnaCircular {
             let p3 = self.pos2xy(pos, self.radius * 0.85);
             painter.line_segment([p1, p2], BLACK_1.to_owned());
 
-            let align = if pos > self.sequence_length / 2 {
-                Align2::LEFT_CENTER
-            } else {
+            let align = if self.on_right_half(pos) {
                 Align2::RIGHT_CENTER
+            } else {
+                Align2::LEFT_CENTER
             };
             painter.text(
                 p3,
@@ -822,6 +842,22 @@ impl RenderDnaCircular {
             );
 
             pos += tick;
+        }
+        if self.rotation != CircularMapRotation::default() && self.sequence_length > 0 {
+            painter.line_segment(
+                [
+                    self.pos2xy(0, self.radius),
+                    self.pos2xy(0, self.radius * 0.81),
+                ],
+                Stroke::new(1.5, Color32::BLACK),
+            );
+            painter.text(
+                self.pos2xy(0, self.radius * 0.74),
+                Align2::CENTER_CENTER,
+                "Start (1)",
+                font_tick,
+                Color32::BLACK,
+            );
         }
     }
 
@@ -1240,11 +1276,8 @@ impl RenderDnaCircular {
             feature_number: 0,
             from: feature_from,
             to: feature_to,
-            angle_start: 0.0,
-            angle_stop: 0.0,
             inner: 0.0,
             outer: 0.0,
-            to_90: 0,
             is_pointy: RenderDna::is_feature_pointy(feature),
             is_mcs: RenderDna::is_mcs_feature(feature),
             color: feature_color,
@@ -1276,22 +1309,9 @@ impl RenderDnaCircular {
                     from: *range_start,
                     to: *range_end,
                     to_90,
-                    angle_start: self.angle(*range_start),
-                    angle_stop: self.angle(to_90),
                 }
             })
             .collect();
-        ret.to_90 = ret.segments.last().map(|s| s.to_90).unwrap_or(ret.to);
-        ret.angle_start = ret
-            .segments
-            .first()
-            .map(|s| s.angle_start)
-            .unwrap_or_default();
-        ret.angle_stop = ret
-            .segments
-            .last()
-            .map(|s| s.angle_stop)
-            .unwrap_or_default();
         ret.intron_arches = ranges
             .windows(2)
             .filter_map(|pair| {
@@ -1348,7 +1368,7 @@ impl RenderDnaCircular {
             feature_points.push(self.pos2xy(segment.from, ret.outer));
             feature_points.push(self.pos2xy(segment.from, ret.inner));
 
-            let points = self.generate_arc(ret.inner, segment.angle_start, segment.angle_stop);
+            let points = self.generate_arc_bp(ret.inner, segment.from, segment.to_90);
             feature_points.extend(points);
 
             let is_last_segment = segment_idx + 1 == ret.segments.len();
@@ -1358,8 +1378,8 @@ impl RenderDnaCircular {
 
             feature_points.push(self.pos2xy(segment.to_90, ret.outer));
 
-            let points = self.generate_arc(ret.outer, segment.angle_stop, segment.angle_start);
-            feature_points.extend(points);
+            let points = self.generate_arc_bp(ret.outer, segment.from, segment.to_90);
+            feature_points.extend(points.into_iter().rev());
 
             let stroke = Stroke {
                 width: feature_stroke_width,
@@ -1527,12 +1547,11 @@ impl RenderDnaCircular {
             let max_shift = span / 2;
             for offset in Self::segment_candidate_offsets(max_shift, step_bp) {
                 let candidate_bp = (middle + offset).clamp(segment.from, segment.to);
-                let candidate_bp_norm = candidate_bp.rem_euclid(self.sequence_length.max(1));
                 let point = self.pos2xy(candidate_bp, label_radius);
-                let align = if candidate_bp_norm > self.sequence_length / 2 {
-                    Align2::RIGHT_CENTER
-                } else {
+                let align = if self.on_right_half(candidate_bp) {
                     Align2::LEFT_CENTER
+                } else {
+                    Align2::RIGHT_CENTER
                 };
                 let rect = Self::label_rect_from_anchor(point, align, occupied_size).expand(2.0);
                 if occupied_label_rects
@@ -1574,23 +1593,6 @@ impl RenderDnaCircular {
         }
     }
 
-    /// Generates points for drawing an arc
-    fn generate_arc(&self, radius: f32, angle_start: f32, angle_stop: f32) -> Vec<Pos2> {
-        if angle_start == 0.0 && angle_stop == 360.0 {
-            return vec![];
-        }
-        let mut points = vec![];
-        let n = 100;
-        for i in 0..n {
-            let angle = angle_start + (angle_stop - angle_start) * (i as f32 / n as f32);
-            let angle = angle * std::f32::consts::PI / 180.0;
-            let x = self.center.x + radius * angle.cos();
-            let y = self.center.y + radius * angle.sin();
-            points.push(Pos2::new(x, y));
-        }
-        points
-    }
-
     fn generate_arc_bp(&self, radius: f32, start_bp: i64, end_bp: i64) -> Vec<Pos2> {
         if self.sequence_length <= 0 || end_bp <= start_bp {
             return vec![];
@@ -1601,8 +1603,8 @@ impl RenderDnaCircular {
 
         let mut points = Vec::with_capacity((n + 1) as usize);
         for i in 0..=n {
-            let pos = start_bp + (span * i) / n;
-            points.push(self.pos2xy(pos, radius));
+            let pos = start_bp as f64 + span as f64 * i as f64 / n as f64;
+            points.push(self.position_on_ring(pos, radius));
         }
         points
     }
@@ -1673,7 +1675,11 @@ impl RenderDnaCircular {
                         .then(|| (key.clone(), names.clone()))
                     })
                     .collect::<Vec<_>>();
-                visible_groups.sort_by(|(left, _), (right, _)| left.cmp(right));
+                visible_groups.sort_by(|(left, _), (right, _)| {
+                    self.screen_turn_at(left.pos() as f64)
+                        .total_cmp(&self.screen_turn_at(right.pos() as f64))
+                        .then_with(|| left.cmp(right))
+                });
                 (groups.len(), visible_groups)
             })
             .unwrap_or_default();
@@ -1703,11 +1709,13 @@ impl RenderDnaCircular {
             );
             return;
         }
-        let mut last_rect = Rect::NOTHING;
+        let mut last_rects = [Rect::NOTHING; 2];
         for (restriction_enzyme_key, names) in visible_groups {
             let pos = restriction_enzyme_key.pos() as i64;
+            let right_half = self.on_right_half(pos);
+            let last_rect = &mut last_rects[usize::from(right_half)];
             let label = names.join(", ");
-            let label = if pos < self.sequence_length / 2 {
+            let label = if right_half {
                 format!("{pos} {label}")
             } else {
                 format!("{label} {pos}")
@@ -1731,25 +1739,20 @@ impl RenderDnaCircular {
             let p2 = self.pos2xy(pos, self.radius * 1.15);
             let mut p3 = self.pos2xy(pos, self.radius * 1.25);
             p3.y = p2.y;
-            if pos < self.sequence_length / 2 {
-                while p3.y < last_rect.bottom() + 3.0 {
-                    p3.y += 1.0;
-                }
+            if right_half {
+                p3.y = p3.y.max(last_rect.bottom() + 3.0);
             } else {
-                while p3.y > last_rect.top() - 3.0 {
-                    p3.y -= 1.0;
-                }
-                p3.y = p3.y.max(0.0);
+                p3.y = p3.y.min(last_rect.top() - 3.0).max(0.0);
             }
             let mut p4 = self.pos2xy(pos, self.radius * 1.28);
             p4.y = p3.y;
             painter.line_segment([p1, p2], Stroke::new(1.2_f32, cut_color));
             painter.line_segment([p2, p3], GRAY_1.to_owned());
 
-            let align = if pos > self.sequence_length / 2 {
-                Align2::RIGHT_CENTER
-            } else {
+            let align = if right_half {
                 Align2::LEFT_CENTER
+            } else {
+                Align2::RIGHT_CENTER
             };
             if let Some(he) = &self.hover_enzyme
                 && he.key == restriction_enzyme_key
@@ -1759,11 +1762,13 @@ impl RenderDnaCircular {
             if selected_here {
                 painter.line_segment([p1, p2], Stroke::new(2.0_f32, Color32::BLACK));
             }
-            last_rect = painter.text(p4, align, label, font_tick.to_owned(), font_color);
-            self.restriction_enzyme_sites.push(
-                RestrictionEnzymePosition::new(last_rect, restriction_enzyme_key)
-                    .with_label_area(last_rect),
-            );
+            *last_rect = painter.text(p4, align, label, font_tick.to_owned(), font_color);
+            let site = RestrictionEnzymePosition::new(*last_rect, restriction_enzyme_key)
+                .with_label_area(*last_rect);
+            if selected_here {
+                self.selected_enzyme = Some(site.clone());
+            }
+            self.restriction_enzyme_sites.push(site);
         }
     }
 
@@ -1832,24 +1837,24 @@ impl RenderDnaCircular {
         true
     }
 
-    /// Determines if a feature should be drawn
-    fn normalize_angle(angle: f32) -> f32 {
-        angle.rem_euclid(360.0)
+    fn screen_turn_at(&self, bp: f64) -> f64 {
+        self.rotation
+            .screen_turn(bp / self.sequence_length.max(1) as f64)
     }
 
-    /// Converts a position to an angle
-    fn angle(&self, pos: i64) -> f32 {
-        let denom = self.sequence_length.max(1) as f32;
-        Self::normalize_angle(360.0 * (pos as f32) / denom - 90.0)
+    fn on_right_half(&self, bp: i64) -> bool {
+        self.screen_turn_at(bp as f64) <= 0.5
+    }
+
+    fn position_on_ring(&self, bp: f64, radius: f32) -> Pos2 {
+        let angle = (self.screen_turn_at(bp) - 0.25) * std::f64::consts::TAU;
+        let (sin, cos) = angle.sin_cos();
+        self.center + Vec2::new(cos as f32, sin as f32) * radius
     }
 
     /// Converts a position to Cartesian coordinates.
     fn pos2xy(&self, pos: i64, radius: f32) -> Pos2 {
-        let angle = self.angle(pos);
-        let t = angle * std::f32::consts::PI / 180.0;
-        let x = radius * t.cos() + self.center.x;
-        let y = radius * t.sin() + self.center.y;
-        Pos2 { x, y }
+        self.position_on_ring(pos as f64, radius)
     }
 }
 
@@ -1877,6 +1882,140 @@ mod tests {
         renderer.radius = 220.0;
         renderer.sequence_length = sequence_len as i64;
         renderer
+    }
+
+    #[test]
+    fn circular_rotation_moves_feature_shapes_and_hits_together_across_the_screen_seam() {
+        let feature = make_test_feature(Location::simple_range(220, 280));
+        let mut renderer = test_renderer_with_feature(feature, 1000);
+        renderer.layout_features();
+        let mid_radius = (renderer.features[0].inner + renderer.features[0].outer) * 0.5;
+        let original = renderer.center + Vec2::new(mid_radius, 0.0);
+        assert_eq!(
+            renderer
+                .get_clicked_feature(original)
+                .unwrap()
+                .feature_number,
+            0
+        );
+
+        assert!(renderer.set_rotation(CircularMapRotation::new(270)));
+        assert_eq!(
+            renderer.pos2xy(0, renderer.radius),
+            renderer.center - Vec2::new(renderer.radius, 0.0)
+        );
+        let top = renderer.center - Vec2::new(0.0, mid_radius);
+        assert!(renderer.get_clicked_feature(original).is_none());
+        assert_eq!(renderer.get_clicked_feature(top).unwrap().feature_number, 0);
+        for bp in [225, 275] {
+            let hit = renderer.pos2xy(bp, mid_radius);
+            assert!(renderer.get_clicked_feature(hit).is_some());
+        }
+
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            renderer.draw_features(ui.painter());
+            renderer.draw_circle_section(220, 280, Color32::LIGHT_GRAY, ui.painter());
+        });
+        output.textures_delta.clear();
+        let mut feature_shape = false;
+        let mut selection_shape = false;
+        for clipped in &output.shapes {
+            if let Shape::Path(path) = &clipped.shape {
+                if path.closed && path.fill == Color32::TRANSPARENT {
+                    feature_shape = true;
+                    assert!(path.points.iter().all(|p| p.y < renderer.center.y));
+                } else if path.fill == Color32::LIGHT_GRAY {
+                    selection_shape = true;
+                    assert_eq!(path.points[0], renderer.center);
+                    assert!(path.points[1..].iter().all(|p| p.y < renderer.center.y));
+                }
+            }
+        }
+        assert!(feature_shape && selection_shape);
+        assert!(renderer.set_rotation(CircularMapRotation::default()));
+        assert!(renderer.get_clicked_feature(top).is_none());
+        assert!(renderer.get_clicked_feature(original).is_some());
+    }
+
+    #[test]
+    fn circular_rotation_keeps_gibson_band_hover_bound_to_its_fragment() {
+        use crate::render_dna::GibsonOriginBand;
+
+        let mut renderer =
+            test_renderer_with_feature(make_test_feature(Location::simple_range(0, 1)), 1000);
+        let bands = [
+            GibsonOriginBand {
+                start: 5,
+                end: 15,
+                color: Color32::GREEN,
+            },
+            GibsonOriginBand {
+                start: 255,
+                end: 265,
+                color: Color32::RED,
+            },
+        ];
+        let pointer = renderer.pos2xy(260, renderer.radius + 5.0);
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert_eq!(
+                renderer.paint_gibson_origin_bands(ui.painter(), Some(pointer), &bands),
+                Some(1)
+            );
+            assert!(renderer.set_rotation(CircularMapRotation::new(90)));
+            assert_eq!(
+                renderer.paint_gibson_origin_bands(ui.painter(), Some(pointer), &bands),
+                Some(0)
+            );
+        });
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn circular_rotation_rebuilds_restriction_label_hit_rects_without_losing_selection() {
+        let mut renderer =
+            test_renderer_with_feature(make_test_feature(Location::simple_range(10, 20)), 1000);
+        let mut dna =
+            DNAsequence::from_sequence(&format!("{}GAATTC{}", "C".repeat(249), "C".repeat(745)))
+                .unwrap();
+        dna.set_circular(true);
+        *dna.restriction_enzymes_mut() =
+            crate::enzymes::Enzymes::default().restriction_enzymes_by_name(&["EcoRI"]);
+        dna.update_computed_features();
+        *renderer.dna.write().unwrap() = dna;
+        {
+            let mut display = renderer.display.write().unwrap();
+            display.set_show_restriction_enzyme_sites(true);
+            display.set_restriction_enzyme_display_mode(RestrictionEnzymeDisplayMode::AllInView);
+        }
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            renderer.draw_restriction_enzyme_sites(ui.painter());
+            assert_eq!(renderer.restriction_enzyme_sites.len(), 1);
+            let old = renderer.restriction_enzyme_sites[0].clone();
+            assert!(old.area.center().x > renderer.center.x);
+            assert_eq!(
+                renderer.restriction_label_at(old.area.center()),
+                Some(old.key.clone())
+            );
+            renderer.select_restriction_enzyme(Some(old.clone()));
+
+            assert!(renderer.set_rotation(CircularMapRotation::new(180)));
+            renderer.draw_restriction_enzyme_sites(ui.painter());
+            let rotated = &renderer.restriction_enzyme_sites[0];
+            assert!(rotated.area.center().x < renderer.center.x);
+            assert_eq!(renderer.restriction_label_at(old.area.center()), None);
+            assert_eq!(
+                renderer.restriction_label_at(rotated.area.center()),
+                Some(old.key)
+            );
+            assert_eq!(
+                renderer.selected_restriction_enzyme().as_ref(),
+                Some(rotated)
+            );
+        });
+        output.textures_delta.clear();
     }
 
     #[test]

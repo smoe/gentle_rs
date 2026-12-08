@@ -27412,6 +27412,41 @@ impl MainAreaDna {
         self.dna.read().expect("DNA lock poisoned").is_circular()
     }
 
+    fn set_circular_map_rotation(
+        &mut self,
+        rotation: crate::render_dna_circular::CircularMapRotation,
+    ) -> bool {
+        if !self.map_dna.set_circular_rotation(rotation) {
+            return false;
+        }
+        self.clear_restriction_range_drag();
+        true
+    }
+
+    fn render_circular_map_rotation(&mut self, ui: &mut egui::Ui) {
+        use crate::render_dna_circular::CircularMapRotation;
+
+        let Some(rotation) = self.map_dna.circular_rotation() else {
+            return;
+        };
+        let mut degrees = rotation.degrees();
+        ui.horizontal_wrapped(|ui| {
+            ui.add(egui::Slider::new(&mut degrees, 0..=359).text("Rotate view").suffix("°"))
+                .on_hover_text("Rotate the circular map clockwise without editing the sequence, changing position 1, or affecting exports.");
+            if ui
+                .add_enabled(degrees != 0, egui::Button::new("Reset rotation"))
+                .clicked()
+            {
+                degrees = 0;
+            }
+        });
+        if degrees != rotation.degrees()
+            && self.set_circular_map_rotation(CircularMapRotation::new(degrees))
+        {
+            ui.ctx().request_repaint();
+        }
+    }
+
     pub fn update_dna_map(&mut self) {
         crate::gentle_gui_profile_scope!("MainAreaDna::update_dna_map");
         let topology_changed = self.is_circular() != self.map_dna.is_circular();
@@ -27781,6 +27816,7 @@ impl MainAreaDna {
                     .show(ui, |ui| {
                         crate::gentle_gui_profile_scope!("MainAreaDna::dna_map_canvas");
                         ui.vertical(|ui| {
+                        self.render_circular_map_rotation(ui);
                         self.render_gibson_origins_legend(ui);
                         if !self.is_circular() {
                             self.render_source_annotation_comparison(ui, "dna_map", self.get_selected_feature_id());

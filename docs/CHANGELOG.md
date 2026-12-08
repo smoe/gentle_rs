@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-08 - Rotate Circular DNA Maps
+
+- Turn and reset circular DNA maps without changing sequence coordinates,
+  project data or exports. Features, restriction labels, Gibson fragment
+  origins and selections follow the view, including cut-to-cut selection.
+
 ## 2026-12-08 - Show Gibson Fragment Origins On The Product Map
 
 - Record Gibson product spans during assembly and show them on the linear or

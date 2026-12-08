@@ -10,6 +10,15 @@ The DNA map supports mouse interactions:
 - Click: selects a feature
 - Double-click: creates a sequence selection from the clicked feature or restriction site
 
+### Rotate a circular map
+
+Use **Rotate view** above a circular DNA map to turn it clockwise, or
+**Reset rotation** to return to the original orientation. Features, restriction
+sites, Gibson fragment origins and the selected region move with the map.
+The **Start (1)** marker still marks the first base, wherever it is drawn.
+Rotation affects only the open map view. It does not change the sequence,
+its coordinates, the saved project or exports.
+
 ### Select Between Restriction Cuts
 
 Drag from one visible restriction-enzyme label to another. GENtle highlights

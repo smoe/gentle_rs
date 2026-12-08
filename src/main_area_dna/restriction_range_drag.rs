@@ -2,7 +2,8 @@
 
 use super::MainAreaDna;
 use crate::{
-    dna_display::Selection, restriction_enzyme::RestrictionEnzymeKey, scroll_input_policy,
+    dna_display::Selection, render_dna_circular::CircularMapRotation,
+    restriction_enzyme::RestrictionEnzymeKey, scroll_input_policy,
 };
 use eframe::egui::{self, PointerButton, Pos2};
 
@@ -46,12 +47,9 @@ fn short_delta(from: f64, to: f64) -> f64 {
     (to - from + 0.5).rem_euclid(1.0) - 0.5
 }
 
-fn pointer_turn(pos: Pos2, center: Pos2) -> Option<f64> {
+fn pointer_turn(pos: Pos2, center: Pos2, rotation: CircularMapRotation) -> Option<f64> {
     let delta = pos - center;
-    (delta.length_sq() >= 64.0 && delta.is_finite()).then(|| {
-        (f64::from(delta.y).atan2(f64::from(delta.x)) / std::f64::consts::TAU + 0.25)
-            .rem_euclid(1.0)
-    })
+    (delta.length_sq() >= 64.0 && delta.is_finite()).then(|| rotation.reference_turn(delta))
 }
 
 fn cut_boundary(key: &RestrictionEnzymeKey, length: usize, circular: bool) -> Option<usize> {
@@ -142,6 +140,7 @@ impl MainAreaDna {
                 .flatten()
         };
         let center = response.rect.center();
+        let rotation = self.map_dna.circular_rotation().unwrap_or_default();
         let (origin, option_pan, cancel) = ctx.input(|i| {
             (
                 i.pointer.press_origin().map(&local),
@@ -172,7 +171,8 @@ impl MainAreaDna {
                 restriction_generation: generation,
                 sweep: circular.then(|| {
                     RingSweep::new(
-                        pointer_turn(origin, center).unwrap_or(start_cut as f64 / length as f64),
+                        pointer_turn(origin, center, rotation)
+                            .unwrap_or(start_cut as f64 / length as f64),
                     )
                 }),
             });
@@ -210,7 +210,7 @@ impl MainAreaDna {
                 for event in events {
                     match event {
                         egui::Event::PointerMoved(pos) => {
-                            if let Some(turn) = pointer_turn(local(*pos), center) {
+                            if let Some(turn) = pointer_turn(local(*pos), center, rotation) {
                                 sweep.track(turn);
                             }
                         }
@@ -220,7 +220,7 @@ impl MainAreaDna {
                     }
                 }
             });
-            if let Some(turn) = pos.and_then(|pos| pointer_turn(pos, center)) {
+            if let Some(turn) = pos.and_then(|pos| pointer_turn(pos, center, rotation)) {
                 sweep.track(turn);
             }
         }
@@ -341,6 +341,15 @@ mod tests {
 
     #[test]
     fn cut_to_cut_mouse_preview_and_release_are_view_only() {
+        assert_cut_to_cut_mouse_preview_and_release(false);
+    }
+
+    #[test]
+    fn circular_rotation_keeps_cut_to_cut_mouse_selection_in_reference_coordinates() {
+        assert_cut_to_cut_mouse_preview_and_release(true);
+    }
+
+    fn assert_cut_to_cut_mouse_preview_and_release(rotated: bool) {
         for commit_selection in [false, true] {
             let mut dna = DNAsequence::from_sequence(&"ACGT".repeat(25)).unwrap();
             dna.set_circular(true);
@@ -352,8 +361,22 @@ mod tests {
 
             let ctx = egui::Context::default();
             let map = egui::Rect::from_min_max(egui::pos2(40.0, 40.0), egui::pos2(360.0, 360.0));
-            let start = egui::pos2(132.0, 104.0);
-            let target = egui::pos2(268.0, 104.0);
+            if rotated {
+                assert!(area.set_circular_map_rotation(CircularMapRotation::new(180)));
+                assert_eq!(
+                    area.dna_display.read().unwrap().selection(),
+                    Some(old.clone())
+                );
+            }
+            let rotate_point = |pos: Pos2| {
+                if rotated {
+                    map.center() - (pos - map.center())
+                } else {
+                    pos
+                }
+            };
+            let start = rotate_point(egui::pos2(132.0, 104.0));
+            let target = rotate_point(egui::pos2(268.0, 104.0));
             let label_at = |pos: Pos2| {
                 if pos.distance(start) <= 5.0 {
                     Some(key(90))
@@ -409,8 +432,12 @@ mod tests {
             let expected = if commit_selection { wrapped } else { old };
             assert_eq!(
                 (selected, visible),
-                (Some(expected.clone()), Some(expected))
+                (Some(expected.clone()), Some(expected.clone()))
             );
+            if rotated {
+                assert!(area.set_circular_map_rotation(CircularMapRotation::default()));
+                assert_eq!(area.dna_display.read().unwrap().selection(), Some(expected));
+            }
             assert!(area.restriction_range_drag.is_none());
             assert!(area.pcr_paint_drag_interval.is_none());
             assert_eq!(engine.read().unwrap().mutation_revision(), before);

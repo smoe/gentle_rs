@@ -355,6 +355,9 @@ Circular ORF / map coordinate invariant:
 - Feature segments use 0-based half-open boundaries; an exclusive end equal
   to sequence length must not collapse to zero. Human feature hover labels
   convert to 1-based inclusive coordinates only at presentation.
+- Desktop map rotation is window-local presentation state. Drawing and pointer
+  input use inverse transforms; sequence coordinates, project state and exported
+  maps are unaffected.
 - Predicted ORFs remain separate from annotation-backed CDS interpretation;
   their existence does not establish translation or protein function.
 

@@ -73,7 +73,7 @@ use crate::{
     dna_sequence::DNAsequence,
     exon_frame::ExonLengthFrameCue,
     feature_location::collect_location_ranges_usize,
-    render_dna_circular::RenderDnaCircular,
+    render_dna_circular::{CircularMapRotation, RenderDnaCircular},
     render_dna_linear::RenderDnaLinear,
     repeat_features::{is_repeat_feature, repeat_feature_display},
     restriction_enzyme::RestrictionEnzymeKey,
@@ -186,6 +186,22 @@ impl RenderDna {
             RenderDna::Circular(_) => true,
             RenderDna::Linear(_) => false,
         }
+    }
+
+    pub(crate) fn circular_rotation(&self) -> Option<CircularMapRotation> {
+        let Self::Circular(renderer) = self else {
+            return None;
+        };
+        Some(renderer.read().ok()?.rotation())
+    }
+
+    pub(crate) fn set_circular_rotation(&self, rotation: CircularMapRotation) -> bool {
+        let Self::Circular(renderer) = self else {
+            return false;
+        };
+        renderer
+            .write()
+            .is_ok_and(|mut renderer| renderer.set_rotation(rotation))
     }
 
     pub(crate) fn paint_gibson_origin_bands(
