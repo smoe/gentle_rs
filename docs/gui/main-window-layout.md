@@ -16,6 +16,14 @@ view; opening a tool does not create a separate project.
 - [Physical arrangements and project layout](physical-arrangements-and-project-layout.md)
 - [Open windows and focus](open-windows-and-focus.md)
 
+### Bench calculator
+
+Use **Services > Bench calculator...** for mass/amount conversion with a
+known molar mass, mass from molarity and volume, or stock/diluent volumes.
+Inputs and results have explicit units. The calculator does not change the
+project or estimate molecular mass from sequence. See the
+[calculation examples](../cli/operation-examples.md#bench-calculator).
+
 <!-- manual-page-nav:start -->
 
 ---

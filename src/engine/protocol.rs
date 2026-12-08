@@ -5612,6 +5612,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codon_usage_assessment: Option<Box<gentle_protocol::taxonomy::CodonUsageAssessmentReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bench_calculation: Option<Box<gentle_protocol::bench_calculator::BenchCalculationReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dna_sequence_design_receipt:
         Option<gentle_protocol::sequence_design::DnaSequenceDesignReceipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

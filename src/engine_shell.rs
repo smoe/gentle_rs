@@ -22538,6 +22538,12 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         taxonomy_capability_descriptor("codon-optimization prepare", false),
         codon_usage_capability_descriptor("AssessCodonUsage"),
         codon_usage_capability_descriptor("codon-optimization assess"),
+        no_project_inspection_operation_descriptor(
+            "ComputeBenchCalculation",
+            "Convert mass and amount with a supplied molar mass, calculate mass from molarity and volume, or compute stock and diluent volumes. No state or file effects.",
+            vec![json!({"name":"REQUEST","required":true,"subject_kind":"other",
+                "detail":"Unit-bearing request.kind: mass_to_amount, amount_to_mass, mass_from_molarity, or dilution."})],
+        ),
         sequence_design_capability_descriptor("sequence-design plan", false),
         sequence_design_capability_descriptor("ApplyDnaSequenceDesign", true),
         sequence_design_capability_descriptor("sequence-design apply", true),
@@ -67421,6 +67427,7 @@ fn execute_op_command(
             | Operation::FetchNcbiTaxonomy { .. }
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
+            | Operation::ComputeBenchCalculation { .. }
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }

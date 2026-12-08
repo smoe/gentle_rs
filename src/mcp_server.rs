@@ -5641,6 +5641,24 @@ mod tests {
     }
 
     #[test]
+    fn bench_calculation_mcp_uses_shared_result_without_creating_a_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let project_path = dir.path().join("not-created.json");
+        let response = op_tool_result(project_path.to_str().unwrap(), &json!({
+            "confirm":true, "operation":{"ComputeBenchCalculation":{"request":{
+                "kind":"mass_to_amount", "mass":{"value":100,"unit":"ng"},
+                "molar_mass_g_per_mol":50000,"output_unit":"pmol"
+            }}}
+        }));
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["bench_calculation"];
+        assert_eq!(report["schema"], "gentle.bench_calculation.v1");
+        assert_eq!(report["result"]["amount"]["unit"], "pmol");
+        assert!((report["result"]["amount"]["value"].as_f64().unwrap() - 2.0).abs() < 1e-10);
+        assert!(!project_path.exists());
+    }
+
+    #[test]
     fn primer_library_mcp_preview_requires_confirmation_and_preserves_input_bytes() {
         // Inline synthetic nucleotide and primer strings; no biological assay.
         let root = tempfile::tempdir().unwrap();

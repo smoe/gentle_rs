@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-08 - Add A Unit-Aware Bench Calculator
+
+- Convert mass and amount with a supplied molar mass, compute mass from
+  molarity and volume, or calculate stock and diluent volumes. The GUI and
+  shared operation use the same read-only arithmetic and explicit units.
+
 ## 2026-12-08 - Look Up Selected Genes In qPrimerDB
 
 - Add an explicit one-gene qPrimerDB lookup to the primer library, keyed by

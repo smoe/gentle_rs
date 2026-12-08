@@ -40790,6 +40790,7 @@ impl GentleEngine {
             ncbi_taxonomy: None,
             codon_optimization_preparation: None,
             codon_usage_assessment: None,
+            bench_calculation: None,
             dna_sequence_design_receipt: None,
             op_id,
             created_seq_ids: vec![],
@@ -52370,6 +52371,9 @@ impl GentleEngine {
                 }
                 Operation::AssessCodonUsage { request } => {
                     result.codon_usage_assessment = Some(Box::new(self.assess_codon_usage(*request)?));
+                }
+                Operation::ComputeBenchCalculation { request } => {
+                    result.bench_calculation = Some(Box::new(Self::compute_bench_calculation(request)?));
                 }
                 Operation::PlanDnaSequenceDesign { request, path } => {
                     let output = path
