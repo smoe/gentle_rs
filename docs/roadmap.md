@@ -169,10 +169,9 @@ Review existing workflows first; this is not a parity target or release gate.
   and [binary SnapGene DNA](sequence_format_parity.md#binary-snapgene-dna) in
   SnapGene 9.0.1 in Viewer mode using one synthetic record. Keep 7.1.1 as a
   fallback and older-version receipts separate.
-- Make assembly history visible from the product map. Link recorded fragment
-  spans back to the existing [Gibson lineage](gui/gibson-workspace.md); mark
-  missing provenance rather than guessing it. Keep simulated products and gels
-  distinct from measured verification.
+- Check the [Gibson fragment-origin map](gui/gibson-workspace.md#fragment-origins-on-the-product-map)
+  on native linear and circular views, including a missing source and a
+  reopened project. Simulated assembly remains distinct from verification.
 - Verify [two-fragment cloning](gui/gibson-workspace.md) on a native host:
   direct ligation, Gibson preview/apply and read-only In-Fusion preflight.
 - Verify [primer inventory](glen_next_verification_handoff.md#primer-inventory)

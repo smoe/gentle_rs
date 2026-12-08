@@ -1,0 +1,309 @@
+//! Recorded product coordinates for completed in-silico Gibson assemblies.
+
+use super::GibsonAssemblyPreview;
+use crate::{
+    digest_utils::sha256_prefixed_bytes,
+    dna_sequence::DNAsequence,
+    engine::{GentleEngine, Operation},
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub(crate) const KEY: &str = "gibson_product_origins";
+const SCHEMA: &str = "gentle.gibson_product_origins.v1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GibsonSpanKind {
+    Destination,
+    Insert,
+    EngineeredOverlap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GibsonSourceSpan {
+    pub seq_id: String,
+    pub start_0based: usize,
+    pub end_0based_exclusive: usize,
+    pub reverse: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GibsonProductSpan {
+    pub kind: GibsonSpanKind,
+    pub fragment_id: Option<String>,
+    pub product_start_0based: usize,
+    pub product_end_0based_exclusive: usize,
+    pub source: Option<GibsonSourceSpan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GibsonSourceBinding {
+    pub node_id: String,
+    pub sequence_sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GibsonProductOrigins {
+    pub schema: String,
+    pub plan_id: String,
+    pub op_id: String,
+    pub product_node_id: String,
+    pub product_length_bp: usize,
+    pub product_circular: bool,
+    pub product_sequence_sha256: String,
+    pub spans: Vec<GibsonProductSpan>,
+    pub sources: BTreeMap<String, GibsonSourceBinding>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GibsonOriginUnavailable {
+    NotRecorded,
+    LegacyProduct,
+    Unreadable,
+    ProductChanged,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GibsonSourceStatus {
+    Available,
+    NotLoaded,
+    Unverified,
+}
+
+/// Project the same pieces, in the same order, as the executable assembly.
+/// Engineered overlap windows are not attributed base-for-base to a source.
+pub(super) fn assembly_spans(preview: &GibsonAssemblyPreview) -> Option<Vec<GibsonProductSpan>> {
+    let dest = &preview.destination;
+    let mut spans = Vec::new();
+    let mut cursor = 0;
+    let mut add = |kind, len, fragment_id, source| {
+        if len != 0 {
+            spans.push(GibsonProductSpan {
+                kind,
+                fragment_id,
+                product_start_0based: cursor,
+                product_end_0based_exclusive: cursor + len,
+                source,
+            });
+            cursor += len;
+        }
+    };
+    let dest_source = |start, end| {
+        Some(GibsonSourceSpan {
+            seq_id: dest.seq_id.clone(),
+            start_0based: start,
+            end_0based_exclusive: end,
+            reverse: false,
+        })
+    };
+    let (start, end) = match dest.opening_mode.as_str() {
+        "existing_termini" => (dest.length_bp, dest.length_bp),
+        "defined_site" => (
+            dest.opening_start_0based?,
+            dest.opening_end_0based_exclusive?,
+        ),
+        _ => return None,
+    };
+    let engineered = preview
+        .unique_restriction_site
+        .as_ref()
+        .filter(|row| row.status == "engineered");
+    let left_overlap = engineered
+        .filter(|row| row.terminal_side == "left")
+        .map_or(0, |row| row.overlap_sequence.len());
+    let right_overlap = engineered
+        .filter(|row| row.terminal_side == "right")
+        .map_or(0, |row| row.overlap_sequence.len());
+    let left_end = start.checked_sub(left_overlap)?;
+    add(
+        GibsonSpanKind::Destination,
+        left_end,
+        None,
+        dest_source(0, left_end),
+    );
+    add(GibsonSpanKind::EngineeredOverlap, left_overlap, None, None);
+    for insert in &preview.fragments {
+        add(
+            GibsonSpanKind::Insert,
+            insert.length_bp,
+            Some(insert.fragment_id.clone()),
+            Some(GibsonSourceSpan {
+                seq_id: insert.seq_id.clone(),
+                start_0based: 0,
+                end_0based_exclusive: insert.length_bp,
+                reverse: insert.orientation.eq_ignore_ascii_case("reverse"),
+            }),
+        );
+    }
+    add(GibsonSpanKind::EngineeredOverlap, right_overlap, None, None);
+    let right_start = end.checked_add(right_overlap)?;
+    add(
+        GibsonSpanKind::Destination,
+        dest.length_bp.checked_sub(right_start)?,
+        None,
+        dest_source(right_start, dest.length_bp),
+    );
+    Some(spans)
+}
+
+impl GibsonProductOrigins {
+    pub fn matches_product(&self, dna: &DNAsequence) -> bool {
+        self.product_length_bp == dna.len()
+            && self.product_circular == dna.is_circular()
+            && self.product_sequence_sha256 == sha256_prefixed_bytes(dna.forward_bytes())
+    }
+
+    fn has_valid_spans(&self) -> bool {
+        let mut cursor = 0;
+        for span in &self.spans {
+            let end = span.product_end_0based_exclusive;
+            if span.product_start_0based != cursor || end <= cursor || end > self.product_length_bp
+            {
+                return false;
+            }
+            match (&span.kind, &span.source) {
+                (GibsonSpanKind::EngineeredOverlap, None) => {}
+                (GibsonSpanKind::Destination | GibsonSpanKind::Insert, Some(source))
+                    if source.end_0based_exclusive.checked_sub(source.start_0based)
+                        == Some(end - cursor) => {}
+                _ => return false,
+            }
+            cursor = end;
+        }
+        cursor != 0 && cursor == self.product_length_bp
+    }
+}
+
+impl GentleEngine {
+    pub(crate) fn capture_gibson_product_origins(
+        &self,
+        product_seq_id: &str,
+        op_id: &str,
+        plan_id: &str,
+        spans: Vec<GibsonProductSpan>,
+    ) -> Option<GibsonProductOrigins> {
+        let state = self.state();
+        let product = state.sequences.get(product_seq_id)?;
+        let product_node_id = state.lineage.seq_to_node.get(product_seq_id)?;
+        let mut sources = BTreeMap::new();
+        for span in &spans {
+            let Some(source) = span.source.as_ref() else {
+                continue;
+            };
+            let dna = state.sequences.get(&source.seq_id)?;
+            let source_bytes = dna
+                .forward_bytes()
+                .get(source.start_0based..source.end_0based_exclusive)?;
+            let product_bytes = product
+                .forward_bytes()
+                .get(span.product_start_0based..span.product_end_0based_exclusive)?;
+            // Validate the declared geometry; never search for an alternative placement.
+            let agrees = if source.reverse {
+                bio::alphabets::dna::revcomp(source_bytes).eq_ignore_ascii_case(product_bytes)
+            } else {
+                source_bytes.eq_ignore_ascii_case(product_bytes)
+            };
+            if !agrees {
+                return None;
+            }
+            if !sources.contains_key(&source.seq_id)
+                && let Some(node_id) = state.lineage.seq_to_node.get(&source.seq_id)
+            {
+                sources.insert(
+                    source.seq_id.clone(),
+                    GibsonSourceBinding {
+                        node_id: node_id.clone(),
+                        sequence_sha256: sha256_prefixed_bytes(dna.forward_bytes()),
+                    },
+                );
+            }
+        }
+        let record = GibsonProductOrigins {
+            schema: SCHEMA.into(),
+            plan_id: plan_id.into(),
+            op_id: op_id.into(),
+            product_node_id: product_node_id.clone(),
+            product_length_bp: product.len(),
+            product_circular: product.is_circular(),
+            product_sequence_sha256: sha256_prefixed_bytes(product.forward_bytes()),
+            spans,
+            sources,
+        };
+        record.has_valid_spans().then_some(record)
+    }
+
+    /// Read saved map evidence without resolving a plan against present-day inputs.
+    pub fn gibson_product_origins(
+        &self,
+        seq_id: &str,
+    ) -> Result<GibsonProductOrigins, GibsonOriginUnavailable> {
+        let state = self.state();
+        let node_id = state
+            .lineage
+            .seq_to_node
+            .get(seq_id)
+            .ok_or(GibsonOriginUnavailable::NotRecorded)?;
+        let node = state
+            .lineage
+            .nodes
+            .get(node_id)
+            .ok_or(GibsonOriginUnavailable::NotRecorded)?;
+        let store = state.metadata.get(KEY);
+        if store.is_some_and(|store| !store.is_object()) {
+            return Err(GibsonOriginUnavailable::Unreadable);
+        }
+        let Some(value) = store.and_then(|store| store.get(node_id)) else {
+            let legacy = self.operation_log().iter().rev().any(|entry| {
+                node.created_by_op.as_ref() == Some(&entry.result.op_id)
+                    && matches!(entry.op, Operation::ApplyGibsonAssemblyPlan { .. })
+                    && entry
+                        .result
+                        .created_seq_ids
+                        .last()
+                        .is_some_and(|id| id == seq_id)
+            });
+            return Err(if legacy {
+                GibsonOriginUnavailable::LegacyProduct
+            } else {
+                GibsonOriginUnavailable::NotRecorded
+            });
+        };
+        let record: GibsonProductOrigins = serde_json::from_value(value.clone())
+            .map_err(|_| GibsonOriginUnavailable::Unreadable)?;
+        if record.schema != SCHEMA
+            || &record.product_node_id != node_id
+            || node.created_by_op.as_ref() != Some(&record.op_id)
+            || !record.has_valid_spans()
+        {
+            return Err(GibsonOriginUnavailable::Unreadable);
+        }
+        if !state
+            .sequences
+            .get(seq_id)
+            .is_some_and(|dna| record.matches_product(dna))
+        {
+            return Err(GibsonOriginUnavailable::ProductChanged);
+        }
+        Ok(record)
+    }
+
+    pub fn gibson_source_status(
+        &self,
+        source: &GibsonSourceSpan,
+        binding: Option<&GibsonSourceBinding>,
+    ) -> GibsonSourceStatus {
+        let Some(dna) = self.state().sequences.get(&source.seq_id) else {
+            return GibsonSourceStatus::NotLoaded;
+        };
+        if binding.is_some_and(|binding| {
+            self.state().lineage.seq_to_node.get(&source.seq_id) == Some(&binding.node_id)
+                && source.end_0based_exclusive <= dna.len()
+                && sha256_prefixed_bytes(dna.forward_bytes()) == binding.sequence_sha256
+        }) {
+            GibsonSourceStatus::Available
+        } else {
+            GibsonSourceStatus::Unverified
+        }
+    }
+}

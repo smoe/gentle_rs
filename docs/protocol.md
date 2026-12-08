@@ -4545,6 +4545,19 @@ Current v1 scope and limits:
   - records one operation-log row so GUI lineage/CLI state replay can reopen
     the specialist from the saved plan without silently re-running it
 
+Completed assembly apply also retains `gentle.gibson_product_origins.v1`
+under project metadata `gibson_product_origins`, keyed by product lineage
+node. The record binds the producing operation and plan ID, product length,
+topology and forward-base SHA-256. Its spans partition the product in
+0-based, end-exclusive product coordinates. Where known, each span gives
+source coordinates, orientation and fragment ID. Source bindings identify
+the assembly-time lineage node and forward-base SHA-256. The modified
+terminal overlap window, if present, records product coordinates but does
+not claim an unchanged source span. Unavailable or stale records do not
+authorize drawing a reconstructed map; older projects need no migration.
+This project-owned metadata is accessible through existing state exports and
+rolls back with the assembly. It is not evidence of experimental success.
+
 Normalization/derivation phases:
 
 1. Resolve the destination opening into explicit `dest_left` / `dest_right`

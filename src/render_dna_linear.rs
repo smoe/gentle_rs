@@ -4099,6 +4099,30 @@ impl RenderDnaLinear {
         }
     }
 
+    pub(crate) fn paint_gibson_origin_bands(
+        &self,
+        painter: &egui::Painter,
+        pointer: Option<Pos2>,
+        bands: &[crate::render_dna::GibsonOriginBand],
+    ) -> Option<usize> {
+        if !Self::is_rect_usable(self.area) || self.area.height() < 36.0 {
+            return None;
+        }
+        let viewport = self.viewport();
+        let y = self.area.top() + 26.0;
+        let mut hovered = None;
+        for (index, band) in bands.iter().enumerate() {
+            let Some((start, end)) = band.intersection(viewport.start, viewport.end) else { continue };
+            let left = self.bp_to_x(start, viewport);
+            let right = self.bp_to_x(end, viewport);
+            painter.line_segment([Pos2::new(left, y), Pos2::new(right, y)], Stroke::new(4.0, band.color));
+            if pointer.is_some_and(|p| (p.y - y).abs() <= 5.0 && left <= p.x && p.x < right) {
+                hovered = Some(index);
+            }
+        }
+        hovered
+    }
+
     pub fn render(&mut self, ui: &mut egui::Ui, area: Rect) {
         self.sequence_length = self.dna.read().map(|dna| dna.len()).unwrap_or(0);
         let area_changed = self.area != area;

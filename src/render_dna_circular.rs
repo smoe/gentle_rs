@@ -487,6 +487,35 @@ impl RenderDnaCircular {
     }
 
     /// Renders the circular DNA visualization
+    pub(crate) fn paint_gibson_origin_bands(
+        &self,
+        painter: &egui::Painter,
+        pointer: Option<Pos2>,
+        bands: &[crate::render_dna::GibsonOriginBand],
+    ) -> Option<usize> {
+        if self.radius < 12.0 || self.sequence_length <= 0 {
+            return None;
+        }
+        let radius = self.radius + 5.0;
+        let pointer_bp = pointer.and_then(|pos| {
+            let delta = pos - self.center;
+            if (delta.length() - radius).abs() > 5.0 {
+                return None;
+            }
+            let angle = (delta.y.atan2(delta.x) + std::f32::consts::FRAC_PI_2)
+                .rem_euclid(std::f32::consts::TAU);
+            Some((angle / std::f32::consts::TAU * self.sequence_length as f32) as usize)
+        });
+        for band in bands {
+            let arc = self.generate_arc_bp(radius, band.start as i64, band.end as i64);
+            if arc.len() > 1 {
+                painter.add(Shape::line(arc, Stroke::new(4.0, band.color)));
+            }
+        }
+        let bp = pointer_bp?;
+        bands.iter().position(|band| (band.start..band.end).contains(&bp))
+    }
+
     pub fn render(&mut self, ui: &mut egui::Ui, area: Rect) {
         let area_changed = self.area != area;
         self.area = area;

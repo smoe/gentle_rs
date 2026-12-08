@@ -24,6 +24,8 @@ use gb_io::seq::{Feature, Location};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub mod product_origins;
+
 pub const GIBSON_ASSEMBLY_PLAN_SCHEMA: &str = "gentle.gibson_assembly_plan.v1";
 pub const GIBSON_ASSEMBLY_PREVIEW_SCHEMA: &str = "gentle.gibson_assembly_preview.v1";
 
@@ -379,6 +381,7 @@ pub struct GibsonAssemblyExecutionPlan {
     pub preview: GibsonAssemblyPreview,
     pub parent_seq_ids: Vec<String>,
     pub outputs: Vec<GibsonExecutionOutput>,
+    pub product_spans: Vec<product_origins::GibsonProductSpan>,
 }
 
 #[derive(Debug, Clone)]
@@ -1631,10 +1634,12 @@ pub fn derive_gibson_execution_plan(
 
     let mut parent_seq_ids = vec![plan.destination.seq_id.trim().to_string()];
     parent_seq_ids.extend(fragment_seq_ids);
+    let product_spans = product_origins::assembly_spans(&preview).unwrap_or_default();
     Ok(GibsonAssemblyExecutionPlan {
         preview,
         parent_seq_ids,
         outputs,
+        product_spans,
     })
 }
 
@@ -5705,6 +5710,14 @@ mod tests {
             .expect("EcoRI in catalog");
         let sites = eco_ri.get_sites(&product.dna, None);
         assert_eq!(sites.len(), 1);
+        let span = execution.product_spans.iter()
+            .find(|span| span.kind == product_origins::GibsonSpanKind::EngineeredOverlap)
+            .expect("engineered overlap has its own unattributed map interval");
+        assert!(span.source.is_none());
+        assert_eq!(
+            &product.dna.forward_bytes()[span.product_start_0based..span.product_end_0based_exclusive],
+            engineered.overlap_sequence.as_bytes(),
+        );
     }
 
     #[test]
@@ -5757,6 +5770,57 @@ mod tests {
                 - execution.preview.destination.removed_span_bp.unwrap_or(0)
                 + execution.preview.insert.length_bp
         );
+    }
+
+    #[test]
+    fn gibson_product_origins_are_bound_to_product_and_survive_reopen_and_undo() {
+        use crate::engine::{Engine, Operation};
+        use product_origins::{GibsonOriginUnavailable, GibsonSourceStatus, GibsonSpanKind};
+        let mut engine = test_engine_with_sequences();
+        let plan = multi_insert_plan();
+        let result = engine.apply(Operation::ApplyGibsonAssemblyPlan {
+            plan_json: serde_json::to_string(&plan).unwrap(),
+        }).unwrap();
+        let product_id = result.created_seq_ids.last().unwrap();
+        let record = engine.gibson_product_origins(product_id).unwrap();
+        assert_eq!(record.op_id, result.op_id);
+        assert_eq!(record.plan_id, plan.id);
+        assert_eq!(record.spans.iter().map(|span| span.kind).collect::<Vec<_>>(), [
+            GibsonSpanKind::Destination, GibsonSpanKind::Insert, GibsonSpanKind::Insert, GibsonSpanKind::Destination,
+        ]);
+        assert_eq!(record.spans[0].product_end_0based_exclusive, 12);
+        assert_eq!(record.spans[3].source.as_ref().unwrap().start_0based, 18);
+        for span in &record.spans {
+            let source = span.source.as_ref().unwrap();
+            assert_eq!(engine.gibson_source_status(source, record.sources.get(&source.seq_id)), GibsonSourceStatus::Available);
+        }
+        assert!(record.matches_product(&engine.state().sequences[product_id]));
+        assert_eq!(engine.gibson_product_origins(&result.created_seq_ids[0]), Err(GibsonOriginUnavailable::NotRecorded));
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("gibson map.gentle.json");
+        engine.state().save_to_path(file.to_str().unwrap()).unwrap();
+        let reopened = ProjectState::load_from_path(file.to_str().unwrap()).unwrap();
+        let mut reopened = GentleEngine::from_state(reopened);
+        assert!(reopened.operation_log().is_empty());
+        assert_eq!(reopened.gibson_product_origins(product_id).unwrap(), record);
+        let source = record.spans[1].source.as_ref().unwrap();
+        reopened.state_mut().sequences.remove(&source.seq_id);
+        assert_eq!(reopened.gibson_source_status(source, record.sources.get(&source.seq_id)),
+            GibsonSourceStatus::NotLoaded);
+        assert_eq!(reopened.gibson_product_origins(product_id).unwrap(), record);
+        let mut changed = DNAsequence::from_sequence(&"A".repeat(record.product_length_bp)).unwrap();
+        changed.set_circular(record.product_circular);
+        reopened.state_mut().sequences.insert(product_id.clone(), changed);
+        assert_eq!(reopened.gibson_product_origins(product_id), Err(GibsonOriginUnavailable::ProductChanged));
+
+        engine.undo_last_operation().unwrap();
+        assert!(!engine.state().sequences.contains_key(product_id));
+        assert!(!engine.state().metadata.contains_key(product_origins::KEY));
+        engine.redo_last_operation().unwrap();
+        assert_eq!(engine.gibson_product_origins(product_id).unwrap(), record);
+        engine.state_mut().metadata.remove(product_origins::KEY);
+        assert_eq!(engine.gibson_product_origins(product_id), Err(GibsonOriginUnavailable::LegacyProduct));
     }
 
     #[test]
@@ -6231,6 +6295,10 @@ mod tests {
         plan.validation_policy.require_distinct_terminal_junctions = false;
 
         let execution = derive_gibson_execution_plan(&engine, &plan).expect("reverse execution");
+        let spans = &execution.product_spans;
+        assert_eq!(spans.len(), 2);
+        assert_eq!(spans[0].product_end_0based_exclusive, engine.state().sequences["destination_vector"].len());
+        assert!(spans[1].source.as_ref().unwrap().reverse);
         let product = execution
             .outputs
             .iter()

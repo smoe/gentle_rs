@@ -155,6 +155,21 @@ pub enum RenderDna {
     Linear(Arc<RwLock<RenderDnaLinear>>),
 }
 
+#[derive(Debug)]
+pub(crate) struct GibsonOriginBand {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) color: egui::Color32,
+}
+
+impl GibsonOriginBand {
+    pub(crate) fn intersection(&self, start: usize, end: usize) -> Option<(usize, usize)> {
+        let left = self.start.max(start);
+        let right = self.end.min(end);
+        (left < right).then_some((left, right))
+    }
+}
+
 impl RenderDna {
     pub fn new(dna: Arc<RwLock<DNAsequence>>, display: Arc<RwLock<DnaDisplay>>) -> Self {
         let is_circular = dna.read().map(|d| d.is_circular()).unwrap_or(true);
@@ -170,6 +185,20 @@ impl RenderDna {
         match self {
             RenderDna::Circular(_) => true,
             RenderDna::Linear(_) => false,
+        }
+    }
+
+    pub(crate) fn paint_gibson_origin_bands(
+        &self,
+        ui: &Ui,
+        response: &Response,
+        bands: &[GibsonOriginBand],
+    ) -> Option<usize> {
+        let painter = ui.painter_at(response.rect);
+        let pointer = response.hover_pos();
+        match self {
+            Self::Circular(renderer) => renderer.read().ok()?.paint_gibson_origin_bands(&painter, pointer, bands),
+            Self::Linear(renderer) => renderer.read().ok()?.paint_gibson_origin_bands(&painter, pointer, bands),
         }
     }
 
@@ -1935,7 +1964,7 @@ impl Widget for RenderDna {
 
 #[cfg(test)]
 mod tests {
-    use super::{RenderDna, kozak::MARKER_COLOR};
+    use super::{GibsonOriginBand, RenderDna, kozak::MARKER_COLOR};
     use crate::{dna_display::DnaDisplay, dna_sequence::DNAsequence};
     use eframe::egui::{self, Color32, Sense, Widget};
     use gb_io::seq::{Feature, Location};
@@ -1976,6 +2005,42 @@ mod tests {
             },
         );
         response.expect("map response")
+    }
+
+    #[test]
+    fn gibson_product_origins_paint_both_topologies_and_clip_to_linear_viewport() {
+        let visible = Color32::from_rgb(70, 116, 131);
+        let offscreen = Color32::from_rgb(152, 100, 177);
+        for circular in [false, true] {
+            let mut dna = DNAsequence::from_sequence(&"ACGT".repeat(50)).unwrap();
+            dna.set_circular(circular);
+            let display = Arc::new(RwLock::new(DnaDisplay::default()));
+            display.write().unwrap().set_linear_viewport(20, 30);
+            let map = RenderDna::new(Arc::new(RwLock::new(dna)), display);
+            let bands = [
+                GibsonOriginBand { start: 10, end: 40, color: visible },
+                GibsonOriginBand { start: 80, end: 150, color: offscreen },
+            ];
+            let ctx = egui::Context::default();
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0))),
+                ..Default::default()
+            });
+            crate::egui_compat::show_central_panel_for_test_context(
+                &ctx, egui::CentralPanel::default(), |ui| {
+                    let response = map.clone().ui(ui);
+                    assert!(map.paint_gibson_origin_bands(ui, &response, &bands).is_none());
+                },
+            );
+            let output = crate::egui_compat::end_test_pass(&ctx);
+            let painted = |color| output.shapes.iter().any(|entry| match &entry.shape {
+                egui::Shape::LineSegment { stroke, .. } => stroke.color == color,
+                egui::Shape::Path(path) => path.stroke.color == egui::epaint::ColorMode::Solid(color),
+                _ => false,
+            });
+            assert!(painted(visible));
+            assert_eq!(painted(offscreen), circular);
+        }
     }
 
     #[test]
