@@ -1,17 +1,29 @@
-//! Bounded exact-match preview of existing oligos; no annotations or stock records.
+//! Portable primer libraries and bounded, read-only exact placement previews.
 
-use super::{EngineError, ErrorCode, GentleEngine};
-use crate::digest_utils::{canonical_oligo_sequence, oligo_full_id, sha256_hex_bytes};
+use super::{
+    EXTERNAL_PRIMER_PAIR_BATCH_SCHEMA, EngineError, ErrorCode, ExternalPrimerPairBatch,
+    ExternalPrimerPairSourceKind, GentleEngine,
+};
+use crate::{
+    digest_utils::{
+        canonical_oligo_sequence, oligo_full_id, primer_pair_full_id, sha256_hex_bytes,
+    },
+    primerbank::{
+        PRIMERBANK_SEARCH_REPORT_SCHEMA, PrimerBankSearchReport, PrimerBankSpeciesMatchStatus,
+    },
+};
 use gentle_protocol::primer_library::{
-    MAX_PRIMER_LIBRARY_TARGETS, PRIMER_LIBRARY_PREVIEW_SCHEMA, PrimerLibraryMatchStatus,
-    PrimerLibraryPlacement, PrimerLibraryPreview, PrimerLibraryPreviewRequest,
-    PrimerLibraryPrimerPreview, PrimerLibraryTarget, PrimerLibraryTargetMatch,
+    MAX_PRIMER_LIBRARY_TARGETS, PRIMER_LIBRARY_PREVIEW_SCHEMA, PRIMER_LIBRARY_SCHEMA,
+    PrimerLibrary, PrimerLibraryEntry, PrimerLibraryMatchStatus, PrimerLibraryOligos,
+    PrimerLibraryPairRole, PrimerLibraryPlacement, PrimerLibraryPreview,
+    PrimerLibraryPreviewRequest, PrimerLibraryPrimerPreview, PrimerLibrarySource,
+    PrimerLibrarySourceKind, PrimerLibraryTarget, PrimerLibraryTargetMatch,
 };
 use memchr::memmem::Finder;
 use std::{
     collections::BTreeSet,
     fs::{self, OpenOptions},
-    io::Read,
+    io::{Read, Write},
     path::Path,
 };
 
@@ -52,10 +64,7 @@ fn read_table(path: &Path) -> Result<Vec<u8>, EngineError> {
     Ok(bytes)
 }
 
-fn parse_table(
-    bytes: &[u8],
-    delimiter: u8,
-) -> Result<Vec<PrimerLibraryPrimerPreview>, EngineError> {
+fn parse_table(bytes: &[u8], delimiter: u8) -> Result<Vec<PrimerLibraryEntry>, EngineError> {
     let invalid_table =
         |error| EngineError::invalid_input(format!("Invalid primer table: {error}"));
     let mut reader = csv::ReaderBuilder::new()
@@ -100,37 +109,303 @@ fn parse_table(
                 .filter(|value| !value.is_empty())
                 .map(str::to_owned)
         };
-        let name = &record[name];
-        if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
-            return Err(EngineError::invalid_input(format!(
-                "Primer row {row} requires a name of 1-256 UTF-8 bytes without control characters"
-            )));
-        }
-        let sequence_5_to_3 = canonical_oligo_sequence(&record[sequence]);
-        if sequence_5_to_3.is_empty()
-            || sequence_5_to_3.len() > MAX_OLIGO_BP
-            || !sequence_5_to_3
-                .bytes()
-                .all(|base| matches!(base, b'A' | b'C' | b'G' | b'T'))
-        {
-            return Err(EngineError::invalid_input(format!(
-                "Primer row {row} must contain 1-{MAX_OLIGO_BP} unambiguous DNA bases after normalization"
-            )));
-        }
-        primers.push(PrimerLibraryPrimerPreview {
-            row,
-            name: name.into(),
+        validate_name(&record[name], &format!("Primer row {row}"))?;
+        primers.push(PrimerLibraryEntry {
+            name: record[name].into(),
             description: get_optional(description),
             labels: get_optional(labels),
-            oligo_id: oligo_full_id(&sequence_5_to_3),
-            sequence_5_to_3,
-            matches: Vec::new(),
+            oligos: PrimerLibraryOligos::Single {
+                sequence_5_to_3: normalize_sequence(&record[sequence], row)?,
+            },
+            source: PrimerLibrarySource {
+                kind: PrimerLibrarySourceKind::LocalTable,
+                provider: None,
+                record_id: Some(row.to_string()),
+                claimed_target: None,
+                claimed_accession: None,
+                url: None,
+                input_sha256: None,
+                annotations: Default::default(),
+                aliases: Vec::new(),
+                validation_claims: Vec::new(),
+            },
         });
     }
     if primers.is_empty() {
         return Err(EngineError::invalid_input("Primer table has no data rows"));
     }
     Ok(primers)
+}
+
+fn validate_name(name: &str, subject: &str) -> Result<(), EngineError> {
+    if name.trim().is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
+        return Err(EngineError::invalid_input(format!(
+            "{subject} requires a name of 1-256 UTF-8 bytes without control characters"
+        )));
+    }
+    Ok(())
+}
+
+fn normalize_sequence(raw: &str, row: usize) -> Result<String, EngineError> {
+    let sequence = canonical_oligo_sequence(raw);
+    if sequence.is_empty()
+        || sequence.len() > MAX_OLIGO_BP
+        || !sequence
+            .bytes()
+            .all(|base| matches!(base, b'A' | b'C' | b'G' | b'T'))
+    {
+        return Err(EngineError::invalid_input(format!(
+            "Primer row {row} must contain 1-{MAX_OLIGO_BP} unambiguous DNA bases after normalization"
+        )));
+    }
+    Ok(sequence)
+}
+
+fn nonempty(value: String) -> Option<String> {
+    (!value.trim().is_empty()).then_some(value)
+}
+
+fn primerbank_species_status(status: PrimerBankSpeciesMatchStatus) -> &'static str {
+    match status {
+        PrimerBankSpeciesMatchStatus::Unresolved => "unresolved",
+        PrimerBankSpeciesMatchStatus::NotRequested => "not_requested",
+        PrimerBankSpeciesMatchStatus::Matched => "matched",
+        PrimerBankSpeciesMatchStatus::Mismatch => "mismatch",
+    }
+}
+
+fn parse_library_json(
+    bytes: &[u8],
+    input_sha256: &str,
+    name: String,
+) -> Result<PrimerLibrary, EngineError> {
+    let invalid =
+        |error| EngineError::invalid_input(format!("Invalid primer library JSON: {error}"));
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(invalid)?;
+    let schema = value.get("schema").and_then(serde_json::Value::as_str);
+    if schema == Some(PRIMER_LIBRARY_SCHEMA) {
+        // Deserialize from bytes so repeated known fields are rejected, not coalesced.
+        return serde_json::from_slice(bytes).map_err(invalid);
+    }
+    let entries = match schema {
+        Some(PRIMERBANK_SEARCH_REPORT_SCHEMA) => {
+            let report: PrimerBankSearchReport = serde_json::from_slice(bytes).map_err(invalid)?;
+            let mut entries = Vec::new();
+            for gene in report.genes {
+                for pair in gene.primer_pairs {
+                    validate_name(&pair.primerbank_id, "PrimerBank record")?;
+                    let mut annotations = std::collections::BTreeMap::new();
+                    for (key, value) in [
+                        ("species", gene.species.clone()),
+                        ("ncbi_gene_id", gene.ncbi_gene_id.clone()),
+                        (
+                            "requested_species",
+                            Some(report.query.species.as_str().into()),
+                        ),
+                        (
+                            "search_species_check",
+                            Some(primerbank_species_status(gene.species_match_status).into()),
+                        ),
+                        ("query", Some(report.query.query.clone())),
+                        ("search_source_kind", nonempty(report.source_kind.clone())),
+                        (
+                            "requested_query_kind",
+                            Some(report.query.query_kind.as_str().into()),
+                        ),
+                        (
+                            "usage_policy_url",
+                            nonempty(report.usage_policy_url.clone()),
+                        ),
+                        (
+                            "claimed_amplicon_bp",
+                            pair.amplicon_size_bp.map(|length| length.to_string()),
+                        ),
+                    ] {
+                        if let Some(value) = value {
+                            annotations.insert(key.into(), value);
+                        }
+                    }
+                    entries.push(PrimerLibraryEntry {
+                        name: pair.primerbank_id.clone(),
+                        description: gene.gene_description.clone(),
+                        labels: None,
+                        oligos: PrimerLibraryOligos::Pair {
+                            forward_sequence_5_to_3: pair.forward.sequence_5_to_3,
+                            reverse_sequence_5_to_3: pair.reverse.sequence_5_to_3,
+                        },
+                        source: PrimerLibrarySource {
+                            kind: PrimerLibrarySourceKind::PublicDatabase,
+                            provider: Some("PrimerBank".into()),
+                            record_id: Some(pair.primerbank_id),
+                            claimed_target: gene.gene_description.clone(),
+                            claimed_accession: gene.genbank_accession.clone(),
+                            url: nonempty(pair.detail_url)
+                                .or_else(|| nonempty(report.source_url.clone())),
+                            input_sha256: Some(input_sha256.into()),
+                            annotations,
+                            aliases: Vec::new(),
+                            validation_claims: nonempty(pair.validation_status)
+                                .into_iter()
+                                .collect(),
+                        },
+                    });
+                }
+            }
+            entries
+        }
+        Some(EXTERNAL_PRIMER_PAIR_BATCH_SCHEMA) => {
+            let batch: ExternalPrimerPairBatch = serde_json::from_slice(bytes).map_err(invalid)?;
+            batch
+                .pairs
+                .into_iter()
+                .enumerate()
+                .map(|(index, pair)| PrimerLibraryEntry {
+                    name: nonempty(pair.catalogue_id.clone())
+                        .unwrap_or_else(|| format!("Pair {}", index + 1)),
+                    description: None,
+                    labels: None,
+                    oligos: PrimerLibraryOligos::Pair {
+                        forward_sequence_5_to_3: pair.forward_sequence_5_to_3,
+                        reverse_sequence_5_to_3: pair.reverse_sequence_5_to_3,
+                    },
+                    source: PrimerLibrarySource {
+                        kind: match pair.source_kind {
+                            ExternalPrimerPairSourceKind::External => {
+                                PrimerLibrarySourceKind::External
+                            }
+                            ExternalPrimerPairSourceKind::CommercialCatalogue => {
+                                PrimerLibrarySourceKind::CommercialCatalogue
+                            }
+                            ExternalPrimerPairSourceKind::Literature => {
+                                PrimerLibrarySourceKind::Literature
+                            }
+                            ExternalPrimerPairSourceKind::Laboratory => {
+                                PrimerLibrarySourceKind::Laboratory
+                            }
+                        },
+                        provider: nonempty(pair.provider),
+                        record_id: nonempty(pair.catalogue_id),
+                        claimed_target: nonempty(pair.claimed_target),
+                        claimed_accession: nonempty(pair.claimed_accession),
+                        url: nonempty(pair.source_url),
+                        input_sha256: Some(input_sha256.into()),
+                        annotations: pair.annotations,
+                        aliases: pair.aliases,
+                        validation_claims: pair.validation_claims,
+                    },
+                })
+                .collect()
+        }
+        _ => {
+            return Err(EngineError::invalid_input(
+                "Expected gentle.primer_library.v1, gentle.primerbank_search.v1, or gentle.external_primer_pair_batch.v1",
+            ));
+        }
+    };
+    Ok(PrimerLibrary {
+        schema: PRIMER_LIBRARY_SCHEMA.into(),
+        name,
+        entries,
+    })
+}
+
+fn prepare_library(
+    library: &mut PrimerLibrary,
+) -> Result<Vec<PrimerLibraryPrimerPreview>, EngineError> {
+    validate_name(&library.name, "Primer library")?;
+    let mut primers = Vec::new();
+    for (index, entry) in library.entries.iter_mut().enumerate() {
+        let row = index + 1;
+        validate_name(&entry.name, &format!("Primer row {row}"))?;
+        let literature_citation_status = entry.source.literature_citation_status();
+        let mut push = |sequence: &str, pair_id, pair_role| {
+            primers.push(PrimerLibraryPrimerPreview {
+                row,
+                name: entry.name.clone(),
+                description: entry.description.clone(),
+                labels: entry.labels.clone(),
+                sequence_5_to_3: sequence.into(),
+                oligo_id: oligo_full_id(sequence),
+                pair_id,
+                pair_role,
+                literature_citation_status,
+                matches: Vec::new(),
+            });
+        };
+        match &mut entry.oligos {
+            PrimerLibraryOligos::Single { sequence_5_to_3 } => {
+                *sequence_5_to_3 = normalize_sequence(sequence_5_to_3, row)?;
+                push(sequence_5_to_3, None, None);
+            }
+            PrimerLibraryOligos::Pair {
+                forward_sequence_5_to_3,
+                reverse_sequence_5_to_3,
+            } => {
+                *forward_sequence_5_to_3 = normalize_sequence(forward_sequence_5_to_3, row)?;
+                *reverse_sequence_5_to_3 = normalize_sequence(reverse_sequence_5_to_3, row)?;
+                let id = primer_pair_full_id(forward_sequence_5_to_3, reverse_sequence_5_to_3);
+                push(
+                    forward_sequence_5_to_3,
+                    Some(id.clone()),
+                    Some(PrimerLibraryPairRole::Forward),
+                );
+                push(
+                    reverse_sequence_5_to_3,
+                    Some(id),
+                    Some(PrimerLibraryPairRole::Reverse),
+                );
+            }
+        }
+        if primers.len() > MAX_PRIMERS {
+            return Err(EngineError::invalid_input(format!(
+                "Primer library exceeds {MAX_PRIMERS} oligos"
+            )));
+        }
+    }
+    if primers.is_empty() {
+        return Err(EngineError::invalid_input("Primer library has no entries"));
+    }
+    Ok(primers)
+}
+
+fn read_library(path: &Path) -> Result<(PrimerLibrary, String), EngineError> {
+    let name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .filter(|name| validate_name(name, "").is_ok())
+        .unwrap_or("Primer library")
+        .to_owned();
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    let delimiter = if extension.eq_ignore_ascii_case("json") {
+        None
+    } else if extension.eq_ignore_ascii_case("csv") {
+        Some(b',')
+    } else if extension.eq_ignore_ascii_case("tsv") {
+        Some(b'\t')
+    } else {
+        return Err(EngineError::invalid_input(
+            "Primer library input must be .csv, .tsv or .json",
+        ));
+    };
+    let bytes = read_table(path)?;
+    let input_sha256 = sha256_hex_bytes(&bytes);
+    let library = if let Some(delimiter) = delimiter {
+        let mut entries = parse_table(&bytes, delimiter)?;
+        for entry in &mut entries {
+            entry.source.input_sha256 = Some(input_sha256.clone());
+        }
+        PrimerLibrary {
+            schema: PRIMER_LIBRARY_SCHEMA.into(),
+            name,
+            entries,
+        }
+    } else {
+        parse_library_json(&bytes, &input_sha256, name)?
+    };
+    Ok((library, input_sha256))
 }
 
 fn exact_placements(search: &[u8], length: usize, primer: &[u8]) -> Vec<PrimerLibraryPlacement> {
@@ -162,6 +437,46 @@ fn exact_placements(search: &[u8], length: usize, primer: &[u8]) -> Vec<PrimerLi
 }
 
 impl GentleEngine {
+    /// Write only portable source entries, atomically refusing to replace an existing file.
+    pub fn write_primer_library(path: &Path, library: &PrimerLibrary) -> Result<(), EngineError> {
+        if library.schema != PRIMER_LIBRARY_SCHEMA
+            || !path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        {
+            return Err(EngineError::invalid_input(
+                "Save the primer library as a .json file",
+            ));
+        }
+        let mut library = library.clone();
+        prepare_library(&mut library)?;
+        let bytes = serde_json::to_vec_pretty(&library).map_err(|error| {
+            EngineError::invalid_input(format!("Could not encode the primer library: {error}"))
+        })?;
+        if bytes.len() as u64 > MAX_FILE_BYTES {
+            return Err(EngineError::invalid_input(
+                "Encoded primer library exceeds 512 KiB",
+            ));
+        }
+        let parent = path
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let io = |error| {
+            EngineError::new(
+                ErrorCode::Io,
+                format!("Could not save primer library: {error}"),
+            )
+        };
+        let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
+        staged.write_all(&bytes).map_err(io)?;
+        staged
+            .persist_noclobber(path)
+            .map_err(|error| io(error.error))?;
+        Ok(())
+    }
+
     pub(super) fn preview_primer_library(
         &self,
         request: PrimerLibraryPreviewRequest,
@@ -200,18 +515,8 @@ impl GentleEngine {
                 "Primer preview targets exceed 2 million bases in total",
             ));
         }
-        let path = Path::new(&request.path);
-        let delimiter = match path.extension().and_then(|ext| ext.to_str()) {
-            Some(ext) if ext.eq_ignore_ascii_case("csv") => b',',
-            Some(ext) if ext.eq_ignore_ascii_case("tsv") => b'\t',
-            _ => {
-                return Err(EngineError::invalid_input(
-                    "Primer table must have a .csv or .tsv extension",
-                ));
-            }
-        };
-        let bytes = read_table(path)?;
-        let mut primers = parse_table(&bytes, delimiter)?;
+        let (mut library, source_sha256) = read_library(Path::new(&request.path))?;
+        let mut primers = prepare_library(&mut library)?;
         if total_bases.saturating_mul(primers.len()) > MAX_SCAN_BUDGET {
             return Err(EngineError::invalid_input(
                 "Primer preview exceeds the scan budget; select fewer sequences or primers",
@@ -252,9 +557,10 @@ impl GentleEngine {
         }
         Ok(PrimerLibraryPreview {
             schema: PRIMER_LIBRARY_PREVIEW_SCHEMA.into(),
-            source_sha256: sha256_hex_bytes(&bytes),
+            source_sha256,
             targets,
             primers,
+            library: Some(library),
         })
     }
 }
@@ -381,7 +687,12 @@ mod tests {
         assert_eq!(rows, parse_table(tsv_crlf, b'\t').unwrap());
         assert_ne!(sha256_hex_bytes(tsv_lf), sha256_hex_bytes(tsv_crlf));
         assert_eq!(rows[0].name, "Example");
-        assert_eq!(rows[0].sequence_5_to_3, "ACGT");
+        assert_eq!(
+            rows[0].oligos,
+            PrimerLibraryOligos::Single {
+                sequence_5_to_3: "ACGT".into()
+            }
+        );
         for (invalid, reason) in [
             ("Primer,Sequence\np,ACGT\n", "requires Name and Sequence"),
             ("Name,Sequence,name\na,ACGT,b\n", "nonempty and unique"),
@@ -400,6 +711,132 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn primer_library_save_reopen_preserves_evidence_and_rechecks_selected_targets() {
+        let root = tempfile::tempdir().unwrap();
+        let table = root.path().join("oligos.csv");
+        let library_path = root.path().join("library.json");
+        fs::write(&table, CSV).unwrap();
+        let mut state = ProjectState::default();
+        state.sequences.insert(
+            "original".into(),
+            DNAsequence::from_sequence("ACGACCTAACG").unwrap(),
+        );
+        state.sequences.insert(
+            "new".into(),
+            DNAsequence::from_sequence("GGGGGGGGGGG").unwrap(),
+        );
+        let engine = GentleEngine::from_state(state);
+        let request = |path: &Path, id: &str| PrimerLibraryPreviewRequest {
+            path: path.to_str().unwrap().into(),
+            seq_ids: vec![id.into()],
+        };
+        let preview = engine
+            .preview_primer_library(request(&table, "original"))
+            .unwrap();
+        let library = preview.library.as_ref().unwrap();
+        GentleEngine::write_primer_library(&library_path, library).unwrap();
+        let saved = fs::read(&library_path).unwrap();
+        let saved_json: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+        assert!(saved_json.get("targets").is_none());
+        assert!(saved_json["entries"][0].get("matches").is_none());
+        assert!(GentleEngine::write_primer_library(&library_path, library).is_err());
+        assert_eq!(fs::read(&library_path).unwrap(), saved);
+        let reopened = engine
+            .preview_primer_library(request(&library_path, "new"))
+            .unwrap();
+        assert_eq!(reopened.library.as_ref(), Some(library));
+        assert_eq!(reopened.source_sha256, sha256_hex_bytes(&saved));
+        assert_eq!(reopened.primers[0].oligo_id, preview.primers[0].oligo_id);
+        assert_eq!(
+            preview.primers[0].matches[0].status,
+            PrimerLibraryMatchStatus::Unique
+        );
+        assert_eq!(
+            reopened.primers[0].matches[0].status,
+            PrimerLibraryMatchStatus::Unmatched
+        );
+        assert_eq!(
+            library.entries[0].source.input_sha256.as_deref(),
+            Some(preview.source_sha256.as_str())
+        );
+    }
+
+    #[test]
+    fn primer_library_primerbank_and_literature_keep_ordered_pair_identity_and_claims() {
+        // Invented source records; no provider or literature is queried.
+        let primerbank = br#"{
+          "schema":"gentle.primerbank_search.v1",
+          "query":{"query":"invented","species":"human","query_kind":"ncbi_gene_symbol"},
+          "genes":[{"species":"Mus musculus","species_match_status":"mismatch",
+            "primer_pairs":[{"primerbank_id":"invented-pair", "validation_status":"catalog claim",
+              "forward":{"sequence_5_to_3":"acct"},"reverse":{"sequence_5_to_3":"tagg"}}]}]
+        }"#;
+        let literature = br#"{
+          "schema":"gentle.external_primer_pair_batch.v1",
+          "batch_id":"synthetic",
+          "pairs":[{"source_kind":"literature", "catalogue_id":"paper-row-3",
+            "forward_sequence_5_to_3":"ACCT","reverse_sequence_5_to_3":"TAGG",
+            "claimed_target":"invented target", "validation_claims":["source claim"],
+            "annotations":{"locator":"Supplement, row 3","reported_by":"test agent"}}]
+        }"#;
+        let mut bank = parse_library_json(primerbank, "bank-digest", "bank".into()).unwrap();
+        let mut paper = parse_library_json(literature, "paper-digest", "paper".into()).unwrap();
+        let bank_rows = prepare_library(&mut bank).unwrap();
+        let paper_rows = prepare_library(&mut paper).unwrap();
+        assert_eq!(
+            bank.entries[0].source.kind,
+            PrimerLibrarySourceKind::PublicDatabase
+        );
+        assert_eq!(
+            bank.entries[0].source.annotations["search_species_check"],
+            "mismatch"
+        );
+        assert_eq!(bank.entries[0].source.validation_claims, ["catalog claim"]);
+        assert_eq!(
+            paper.entries[0].source.kind,
+            PrimerLibrarySourceKind::Literature
+        );
+        assert_eq!(
+            paper.entries[0].source.claimed_target.as_deref(),
+            Some("invented target")
+        );
+        assert_eq!(
+            paper.entries[0].source.annotations["locator"],
+            "Supplement, row 3"
+        );
+        assert!(!paper.entries[0].source.annotations.contains_key("doi"));
+        assert_eq!(bank_rows[0].pair_id, paper_rows[0].pair_id);
+        assert_eq!(paper_rows[0].pair_id, paper_rows[1].pair_id);
+        assert_eq!(
+            paper_rows[0].pair_role,
+            Some(PrimerLibraryPairRole::Forward)
+        );
+        assert_eq!(
+            paper_rows[1].pair_role,
+            Some(PrimerLibraryPairRole::Reverse)
+        );
+        assert_eq!(
+            paper_rows[0].literature_citation_status,
+            Some(gentle_protocol::primer_library::PrimerLibraryCitationStatus::Missing)
+        );
+        paper.entries[0]
+            .source
+            .annotations
+            .insert("pmid".into(), "fixture-placeholder".into());
+        assert_eq!(
+            prepare_library(&mut paper).unwrap()[0].literature_citation_status,
+            Some(gentle_protocol::primer_library::PrimerLibraryCitationStatus::Supplied)
+        );
+        assert!(paper_rows.iter().all(|row| row.matches.is_empty()));
+        for invalid in [
+            br#"{"schema":"gentle.primer_library.v1","schema":"gentle.primer_library.v1","name":"duplicate","entries":[]}"#.as_slice(),
+            br#"{"schema":"agent_response.v1","suggested_commands":[]}"#.as_slice(),
+        ] {
+            assert!(parse_library_json(invalid, "", "invalid".into()).is_err());
+        }
     }
 
     #[test]

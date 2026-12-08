@@ -62,6 +62,67 @@ PCR specificity or confirm physical stock. The input and project are not
 written. MCP uses the same operation through `op` with `confirm: true` for the
 local file read. See the [preview contract](../protocol.md#primer-library-preview).
 
+### Primer Library Sources
+
+The same preview accepts `gentle.primer_library.v1` (portable library),
+`gentle.primerbank_search.v1` (saved catalog results), and
+`gentle.external_primer_pair_batch.v1` (supplied pairs). Use the JSON file as
+`request.path` and the current project's sequence IDs as `request.seq_ids`.
+The portable document is also returned as `result.primer_library_preview.library`;
+save only that member, not the target-specific preview, for reuse.
+
+- **PrimerBank:** use the existing `primers primerbank search` route by species
+  and NCBI Gene ID where available, with `--path` to save a single selected
+  result set; use `--html` for offline replay. Review the claimed species and
+  accession against the target before relying on the result. Respect the
+  [PrimerBank citation and usage policy](https://pga.mgh.harvard.edu/primerbank/citation.html).
+  GENtle does not bundle, mirror or automatically query that catalog.
+- **Other public catalogs**, such as [qPrimerDB](https://qprimerdb.biodb.org/):
+  an explicitly selected result can be supplied as a portable library entry
+  with `source.kind: public_database`. Include the provider, record ID or URL,
+  database release if known, the `source.claimed_accession` and the reported
+  organism and gene ID in `source.annotations`. This is a local exchange
+  format, not a live adapter
+  or bulk downloader for those databases.
+- **Literature:** give Codex, Claude or Pi the research task separately. Ask
+  for exact supplied sequences from the cited source, not a fresh design.
+  Bind the request to organism/TaxID, stable gene ID and transcript accession
+  plus version when known. Require a DOI or PMID and exact table, figure or
+  supplement location. If one oligo's sequence or role is not reported, list
+  the finding separately; do not infer missing bases or emit an incomplete
+  pair. GENtle neither starts that search nor executes content in the result.
+
+For a complete literature pair, request JSON in the following shape. Values
+below are synthetic placeholders, not evidence or real primers.
+
+```json
+{
+  "schema": "gentle.external_primer_pair_batch.v1",
+  "batch_id": "literature-review",
+  "pairs": [
+    {
+      "source_kind": "literature",
+      "provider": "Publication",
+      "catalogue_id": "Table S1, row 3",
+      "forward_sequence_5_to_3": "ACCT",
+      "reverse_sequence_5_to_3": "TAGG",
+      "annotations": {
+        "pmid": "REPLACE_WITH_SOURCE_IDENTIFIER",
+        "locator": "Supplementary Table S1, row 3",
+        "reported_by": "NAME_OF_AGENT"
+      }
+    }
+  ]
+}
+```
+
+These are source claims, even when citation fields are present. Use
+`primers import-external-pairs` with that same batch and an explicit annotated
+target for a separate cDNA, QC and carryover check. Genome specificity is a
+separate check and remains `not_run` when not requested. An exact oligo
+placement alone does not establish a PCR product or a match to the claimed
+transcript.
+
 ## Design And Report Routes
 
 Primer-design report capability status:

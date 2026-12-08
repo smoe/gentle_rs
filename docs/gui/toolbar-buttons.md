@@ -520,13 +520,18 @@ Select a tracked record and provide a local evidence reference to record its
 next status. Saving a design or drafting an order does not record physical
 stock. See the [primer inventory contract](../protocol.md#primer-inventory).
 
-Under **Sequence Tools > Preview primer library...**, choose a CSV/TSV table
-and check which loaded sequences to inspect. Click **Preview exact matches**,
-then switch targets above the result table. The table shows each primer's
-unique, ambiguous or unmatched status for that target, with 1-based positions
-and strand for up to two placements. Hover over the primer name for its
-sequence and table notes. Nothing is annotated, saved or counted as stock;
-rerun the preview if the inputs change.
+Under **Sequence Tools > Preview primer library...**, open a CSV/TSV table,
+saved library, PrimerBank search report or external-pair JSON. Select loaded
+sequences, click **Preview exact matches**, and switch targets above the table.
+Each oligo is unique, ambiguous or unmatched on that target, with 1-based
+positions and strand for up to two placements. Paired oligos keep their F/R
+roles. Hover over a name for the oligo and its source; a literature entry
+without a publication identifier or location is flagged for review.
+
+**Save library as...** writes a new reusable JSON file without saving target
+matches or replacing an existing file. Reopen it in another project and run
+the preview again. This does not annotate sequences, track stock, search
+online or confirm a PCR product. See the [external research handoff](../cli/primers.md#primer-library-sources).
 
 <!-- manual-page-nav:start -->
 

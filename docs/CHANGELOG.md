@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-08 - Reuse Local Primer Libraries And Source Records
+
+- Save and reopen portable primer libraries. Review CSV/TSV, saved PrimerBank
+  results and external primer pairs against selected loaded sequences without
+  a network call. Keep pair roles, source claims and missing literature
+  citations visible and separate from computed exact oligo placements.
+
 ## 2026-12-08 - Rotate Circular DNA Maps
 
 - Turn and reset circular DNA maps without changing sequence coordinates,

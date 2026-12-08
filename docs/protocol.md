@@ -16196,21 +16196,42 @@ normal host rules. GUI navigation does not persist the chosen position.
 ## Primer library preview
 
 `PreviewPrimerLibrary` takes `request: { path, seq_ids }`. `path` is an explicit
-regular, non-symlink, local `.csv` or `.tsv` file (UTF-8, optional BOM). The file
-suffix selects the delimiter. Headers are case-insensitive and must be unique:
+regular, non-symlink, local `.csv`, `.tsv` or `.json` file. Tables are UTF-8
+with an optional BOM. The suffix selects the delimiter. Headers are
+case-insensitive and must be unique:
 `Name` and `Sequence` are required; `Description` and `Labels` are optional
 text. Other columns are ignored. Invalid rows fail the whole preview with a
 row diagnostic. Data row numbers are one-based, excluding the header.
+
+JSON must declare `gentle.primer_library.v1`, `gentle.primerbank_search.v1`
+or `gentle.external_primer_pair_batch.v1`. The latter two are converted to
+portable library entries offline. A library has `schema`, `name` and ordered
+`entries`. Each entry has `name`, optional `description` and `labels`,
+`oligos` (`kind: single` with `sequence_5_to_3`, or `kind: pair` with
+`forward_sequence_5_to_3` and `reverse_sequence_5_to_3`), and `source`.
+Source records distinguish `local_table`, `public_database`, `literature`,
+`commercial_catalogue`, `laboratory` and `external`. They preserve supplied
+provider/record identifiers, claimed target/accession, URLs, source-file
+digest, annotations, aliases and validation claims where available. Imported
+URLs are not followed.
+An embedded digest records source provenance, not re-verification of an
+earlier file or claim. The top-level digest is computed from the current input.
 
 The result is `OpResult.primer_library_preview` (`gentle.primer_library_preview.v1`).
 It records the raw input SHA-256, ordered targets with length, topology and
 SHA-256 of stored forward bases, and the input rows in table order. Case and
 whitespace in oligos are normalized and U is read as T; only A/C/G/T are
 admitted after normalization. Duplicate oligos retain separate rows and the
-same sequence-derived `oligo_id`. Selection is 1-16 distinct, nonempty loaded
-nucleotide sequences. Limits are 512 KiB per table, 256 primer rows, 128 bases
-per oligo, and 2 million target bases total. The product of the total target
-length and primer row count must not exceed 64 million.
+same sequence-derived `oligo_id`. A pair yields two rows with the same entry
+number and ordered `pair_id`, and distinct `pair_role` values.
+`literature_citation_status` distinguishes `supplied` (nonempty `doi` or
+`pmid` and a nonempty `locator` in source annotations) from `missing`, not
+authentic from inauthentic. The optional `library` result member is the reusable
+source document, without target matches; new previews populate it and the GUI
+can save it to a new file. Selection is 1-16 distinct, nonempty loaded nucleotide
+sequences. Limits are 512 KiB per file, 256 oligos (two per pair), 128 bases per
+oligo, and 2 million target bases total. Total target length times oligo count
+must not exceed 64 million.
 
 Each primer/target result has `unique`, `ambiguous`, or `unmatched` status by
 exact string comparison of the full oligo and its reverse complement against
@@ -16219,7 +16240,9 @@ orientations at the same interval (including palindromes) are ambiguous.
 `placements` holds up to two witnesses, not a total count for ambiguous rows.
 Offsets are zero-based, end-exclusive on the stored forward strand. A circular
 origin-spanning hit has an unrolled end beyond target length; `reverse` gives
-the placement strand. No PCR, thermodynamic, specificity or stock conclusion
+the placement strand. A source's species or accession does not establish
+target identity, and two oligo placements do not establish an amplicon.
+No PCR, thermodynamic, specificity or stock conclusion
 is implied. File access is confirmation-gated through generic MCP `op`;
 the preview preserves project contents and does not create an undo step.
 

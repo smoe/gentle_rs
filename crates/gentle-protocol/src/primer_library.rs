@@ -1,14 +1,16 @@
 //! Read-only preview of existing oligos on explicitly selected project records.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const PRIMER_LIBRARY_PREVIEW_SCHEMA: &str = "gentle.primer_library_preview.v1";
+pub const PRIMER_LIBRARY_SCHEMA: &str = "gentle.primer_library.v1";
 pub const MAX_PRIMER_LIBRARY_TARGETS: usize = 16;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PrimerLibraryPreviewRequest {
-    /// Local UTF-8 CSV or TSV, selected by its extension.
+    /// Local CSV, TSV or a supported versioned JSON document.
     pub path: String,
     pub seq_ids: Vec<String>,
 }
@@ -19,6 +21,101 @@ pub struct PrimerLibraryPreview {
     pub source_sha256: String,
     pub targets: Vec<PrimerLibraryTarget>,
     pub primers: Vec<PrimerLibraryPrimerPreview>,
+    /// Portable entries only. Preview placements are never saved as library facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<PrimerLibrary>,
+}
+
+/// A local, portable list of supplied oligos and their source records.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrimerLibrary {
+    pub schema: String,
+    pub name: String,
+    pub entries: Vec<PrimerLibraryEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrimerLibraryEntry {
+    pub name: String,
+    pub description: Option<String>,
+    pub labels: Option<String>,
+    pub oligos: PrimerLibraryOligos,
+    pub source: PrimerLibrarySource,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PrimerLibraryOligos {
+    Single {
+        sequence_5_to_3: String,
+    },
+    Pair {
+        forward_sequence_5_to_3: String,
+        reverse_sequence_5_to_3: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrimerLibrarySourceKind {
+    LocalTable,
+    PublicDatabase,
+    Literature,
+    CommercialCatalogue,
+    Laboratory,
+    External,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrimerLibrarySource {
+    pub kind: PrimerLibrarySourceKind,
+    pub provider: Option<String>,
+    pub record_id: Option<String>,
+    /// Source wording, not a resolved project target.
+    pub claimed_target: Option<String>,
+    pub claimed_accession: Option<String>,
+    /// A citation link for review, not a URL that this operation fetches.
+    pub url: Option<String>,
+    /// Digest of the source file when known, not proof that its claims are correct.
+    pub input_sha256: Option<String>,
+    /// E.g. DOI, PMID and table/supplement locator; retained as supplied.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub annotations: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub validation_claims: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrimerLibraryCitationStatus {
+    Missing,
+    Supplied,
+}
+
+impl PrimerLibrarySource {
+    /// Report whether a citation was supplied, not whether the citation resolves.
+    pub fn literature_citation_status(&self) -> Option<PrimerLibraryCitationStatus> {
+        if self.kind != PrimerLibrarySourceKind::Literature {
+            return None;
+        }
+        let supplied = |key| {
+            self.annotations
+                .get(key)
+                .is_some_and(|value| !value.trim().is_empty())
+        };
+        Some(
+            if (supplied("doi") || supplied("pmid")) && supplied("locator") {
+                PrimerLibraryCitationStatus::Supplied
+            } else {
+                PrimerLibraryCitationStatus::Missing
+            },
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,14 +129,28 @@ pub struct PrimerLibraryTarget {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrimerLibraryPrimerPreview {
+    /// One-based library entry; the two roles of a pair share this row.
     pub row: usize,
     pub name: String,
     pub description: Option<String>,
     pub labels: Option<String>,
     pub sequence_5_to_3: String,
     pub oligo_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair_role: Option<PrimerLibraryPairRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub literature_citation_status: Option<PrimerLibraryCitationStatus>,
     /// One result per selected target, in request order.
     pub matches: Vec<PrimerLibraryTargetMatch>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrimerLibraryPairRole {
+    Forward,
+    Reverse,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,4 +1,4 @@
-//! Selection, background invocation and presentation for the read-only primer preview.
+//! Local primer library files and background, read-only placement previews.
 
 use super::MainAreaDna;
 use crate::{
@@ -10,8 +10,9 @@ use crate::{
 use eframe::egui;
 use egui_extras::{Column, TableBuilder};
 use gentle_protocol::primer_library::{
-    MAX_PRIMER_LIBRARY_TARGETS, PrimerLibraryMatchStatus, PrimerLibraryPreview,
-    PrimerLibraryPreviewRequest, PrimerLibraryTargetMatch,
+    MAX_PRIMER_LIBRARY_TARGETS, PrimerLibraryCitationStatus, PrimerLibraryMatchStatus,
+    PrimerLibraryPairRole, PrimerLibraryPreview, PrimerLibraryPreviewRequest, PrimerLibrarySource,
+    PrimerLibrarySourceKind, PrimerLibraryTargetMatch,
 };
 use std::{
     collections::BTreeSet,
@@ -21,6 +22,12 @@ use std::{
 };
 
 type PreviewResult = Result<Box<PrimerLibraryPreview>, String>;
+
+#[derive(Clone, Copy)]
+enum PickerAction {
+    Open,
+    Save,
+}
 
 fn spawn_preview_worker(
     engine: Arc<RwLock<GentleEngine>>,
@@ -55,7 +62,7 @@ pub(super) struct PrimerLibraryUi {
     available: Vec<String>,
     selected: BTreeSet<String>,
     path: String,
-    picker: Option<Mutex<FileSelection>>,
+    picker: Option<(PickerAction, Mutex<FileSelection>)>,
     running: Option<Mutex<mpsc::Receiver<PreviewResult>>>,
     report: Option<Box<PrimerLibraryPreview>>,
     report_target: usize,
@@ -84,12 +91,13 @@ impl PrimerLibraryUi {
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
-        if let Some(picker) = &mut self.picker
+        if let Some((action, picker)) = &mut self.picker
             && let Poll::Ready(value) = poll_file_selection(ctx, picker.get_mut().unwrap())
         {
+            let action = *action;
             self.picker = None;
-            match value {
-                Ok(Some(path)) => {
+            match (action, value) {
+                (PickerAction::Open, Ok(Some(path))) => {
                     if let Some(path) = path.to_str() {
                         self.path = path.into();
                         self.clear_report();
@@ -97,8 +105,25 @@ impl PrimerLibraryUi {
                         self.status = "The selected path is not representable as UTF-8".into();
                     }
                 }
-                Ok(None) => {}
-                Err(error) => self.status = error.into(),
+                (PickerAction::Save, Ok(Some(path))) => {
+                    if let Some(library) = self
+                        .report
+                        .as_ref()
+                        .and_then(|report| report.library.as_ref())
+                    {
+                        let path = if path.extension().is_none() {
+                            path.with_extension("json")
+                        } else {
+                            path
+                        };
+                        self.status = match GentleEngine::write_primer_library(&path, library) {
+                            Ok(()) => format!("Saved primer library to {}", path.display()),
+                            Err(error) => error.message,
+                        };
+                    }
+                }
+                (_, Ok(None)) => {}
+                (_, Err(error)) => self.status = error.into(),
             }
         }
         if let Some(running) = &mut self.running {
@@ -122,6 +147,9 @@ impl PrimerLibraryUi {
     fn render_report(&mut self, ui: &mut egui::Ui) {
         let Some(report) = &self.report else { return };
         ui.separator();
+        if let Some(library) = &report.library {
+            ui.strong(&library.name);
+        }
         let target_index = &mut self.report_target;
         egui::ComboBox::from_id_salt("primer_library_report_target")
             .selected_text(&report.targets[*target_index].seq_id)
@@ -144,7 +172,7 @@ impl PrimerLibraryUi {
             "{} unique, {} ambiguous, {} unmatched",
             counts[0], counts[1], counts[2]
         ));
-        ui.small("Snapshot only. Run again after editing a target or the primer table.");
+        ui.small("Snapshot only. Source claims are unverified. Pair roles are preserved, but each oligo is checked separately.");
         let row_height = ui.spacing().interact_size.y.max(20.0);
         TableBuilder::new(ui)
             .id_salt(("primer_library_results", *target_index))
@@ -164,7 +192,12 @@ impl PrimerLibraryUi {
                     let primer = &report.primers[row.index()];
                     let hit = &primer.matches[*target_index];
                     row.col(|ui| {
-                        let label = ui.add(egui::Label::new(&primer.name).truncate());
+                        let name = match primer.pair_role {
+                            Some(PrimerLibraryPairRole::Forward) => format!("{} (F)", primer.name),
+                            Some(PrimerLibraryPairRole::Reverse) => format!("{} (R)", primer.name),
+                            None => primer.name.clone(),
+                        };
+                        let label = ui.add(egui::Label::new(name).truncate());
                         label.on_hover_ui(|ui| {
                             ui.label(format!(
                                 "Row {} | 5'-{}-3'",
@@ -175,6 +208,14 @@ impl PrimerLibraryUi {
                             }
                             if let Some(description) = &primer.description {
                                 ui.label(description);
+                            }
+                            if let Some(entry) = report.library.as_ref().and_then(|library| {
+                                primer
+                                    .row
+                                    .checked_sub(1)
+                                    .and_then(|index| library.entries.get(index))
+                            }) {
+                                render_source(ui, &entry.source, primer.literature_citation_status);
                             }
                         });
                     });
@@ -192,6 +233,48 @@ impl PrimerLibraryUi {
                     });
                 });
             });
+    }
+}
+
+fn render_source(
+    ui: &mut egui::Ui,
+    source: &PrimerLibrarySource,
+    literature_citation_status: Option<PrimerLibraryCitationStatus>,
+) {
+    ui.separator();
+    ui.strong(match source.kind {
+        PrimerLibrarySourceKind::LocalTable => "Local table",
+        PrimerLibrarySourceKind::PublicDatabase => "Public database",
+        PrimerLibrarySourceKind::Literature => "Literature",
+        PrimerLibrarySourceKind::CommercialCatalogue => "Commercial catalogue",
+        PrimerLibrarySourceKind::Laboratory => "Laboratory",
+        PrimerLibrarySourceKind::External => "External source",
+    });
+    for (label, value) in [
+        ("Provider", source.provider.as_deref()),
+        ("Record", source.record_id.as_deref()),
+        ("Claimed target", source.claimed_target.as_deref()),
+        ("Claimed accession", source.claimed_accession.as_deref()),
+        ("Source URL", source.url.as_deref()),
+    ] {
+        if let Some(value) = value {
+            ui.label(format!("{label}: {value}"));
+        }
+    }
+    if literature_citation_status == Some(PrimerLibraryCitationStatus::Missing) {
+        ui.label("Needs review: publication identifier or exact source location missing");
+    }
+    for (key, value) in &source.annotations {
+        ui.label(format!("{key}: {value}"));
+    }
+    if !source.aliases.is_empty() {
+        ui.label(format!("Aliases: {}", source.aliases.join(", ")));
+    }
+    if !source.validation_claims.is_empty() {
+        ui.label(format!(
+            "Reported, not verified: {}",
+            source.validation_claims.join("; ")
+        ));
     }
 }
 
@@ -264,19 +347,20 @@ impl MainAreaDna {
         let mut open = true;
         let mut preview = false;
         let spec = HostedWindowSpec::new(
-            "Preview primer library",
+            "Primer library",
             egui::Id::unique(("primer_library", self.panel_scope_key())),
             egui::vec2(700.0, 550.0),
             egui::vec2(390.0, 300.0),
         );
         show_hosted_window(ctx, &spec, &mut open, |ui| {
-            ui.label("Check existing primers from a CSV/TSV table (Name, Sequence, optional Description and Labels). Exact placements are not PCR validation. Nothing is added to the project.");
+            ui.label("Open a CSV/TSV table, saved library, PrimerBank report or external-pair JSON. Exact placements are not PCR validation. Nothing is added to the project.");
             let ready = state.running.is_none() && state.picker.is_none();
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
                         ready,
-                        egui::TextEdit::singleline(&mut state.path).hint_text("Primer table path"),
+                        egui::TextEdit::singleline(&mut state.path)
+                            .hint_text("Primer library path"),
                     )
                     .changed()
                 {
@@ -293,12 +377,12 @@ impl MainAreaDna {
                             );
                         }
                         let selected = rfd::AsyncFileDialog::new()
-                            .add_filter("Primer table", &["csv", "tsv"])
+                            .add_filter("Primer library or source records", &["csv", "tsv", "json"])
                             .pick_file()
                             .await;
                         Ok(selected.map(|file| file.path().to_path_buf()))
                     });
-                    state.picker = Some(Mutex::new(pick));
+                    state.picker = Some((PickerAction::Open, Mutex::new(pick)));
                     ctx.request_repaint();
                 }
             });
@@ -348,6 +432,31 @@ impl MainAreaDna {
                         egui::Button::new("Preview exact matches"),
                     )
                     .clicked();
+                if ui
+                    .add_enabled(
+                        ready
+                            && state
+                                .report
+                                .as_ref()
+                                .is_some_and(|report| report.library.is_some()),
+                        egui::Button::new("Save library as..."),
+                    )
+                    .clicked()
+                {
+                    let pick: FileSelection = Box::pin(async {
+                        if !native_file_sheet_available() {
+                            return Err("Cannot save the primer library without a native window");
+                        }
+                        let selected = rfd::AsyncFileDialog::new()
+                            .add_filter("Primer library JSON", &["json"])
+                            .set_file_name("primer-library.json")
+                            .save_file()
+                            .await;
+                        Ok(selected.map(|file| file.path().to_path_buf()))
+                    });
+                    state.picker = Some((PickerAction::Save, Mutex::new(pick)));
+                    ctx.request_repaint();
+                }
                 if state.running.is_some() {
                     ui.spinner();
                     ui.label("Checking selected sequences...");

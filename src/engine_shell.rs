@@ -22486,12 +22486,12 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "mutating": "external", "requires_confirmation": true,
             "args": [
                 {"name": "PATH", "subject_kind": "other", "required": true,
-                    "detail": "Explicit local CSV/TSV file with Name and Sequence columns (existing oligos in 5'-to-3' order), carried by request.path."},
+                    "detail": "Explicit local CSV/TSV file with Name and Sequence columns or a versioned primer library, PrimerBank search report, or external primer-pair batch in JSON, carried by request.path."},
                 {"name": "SEQ_IDS", "subject_kind": "other", "required": true,
                     "detail": "One to sixteen distinct loaded nucleotide sequence IDs in request.seq_ids. The operation validates each target before reading the table."}
             ],
             "reads": [], "effects": [], "precondition_expr": {"all": []},
-            "description": "Read a specified local primer table and preview unique, ambiguous, or unmatched exact placements per selected sequence. No project, annotation, or stock changes.",
+            "description": "Read supplied primer records in a specified local file, retain source claims, and preview unique, ambiguous, or unmatched exact oligo placements per selected sequence. No network, project, annotation, or stock changes.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("PreviewPrimerLibrary")
         }),
