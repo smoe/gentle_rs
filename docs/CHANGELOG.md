@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-08 - Show Gibson Fragment Origins On The Product Map
+
+- Record Gibson product spans during assembly and show them on the linear or
+  circular product map, with source coordinates, orientation and assembly
+  identity. Mark changed or missing evidence and engineered overlaps without
+  reconstructing older products or implying experimental verification.
+
 ## 2026-12-08 - Select Sequence Records Before Importing
 
 - Preview nucleotide FASTA and multi-record GenBank/EMBL alongside SnapGene DNA.

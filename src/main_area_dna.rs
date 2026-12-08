@@ -81,6 +81,7 @@ mod genomic_regions_ui;
 mod locus_inspector;
 mod plasmid_presentation_ui;
 mod fragment_ligation_ui;
+mod gibson_origins_ui;
 mod vendor_annotation_ui;
 mod primer_inventory_ui;
 mod primer_library_ui;
@@ -1767,6 +1768,7 @@ pub struct MainAreaDna {
     description_cache_expert_view: Option<FeatureExpertView>,
     description_cache_expert_error: Option<String>,
     construct_reasoning_overlay_sync_key: Option<ConstructReasoningOverlaySyncKey>,
+    gibson_origins: gibson_origins_ui::GibsonOriginsUi,
     show_dotplot_window: bool,
     show_splicing_expert_window: bool,
     show_genomic_region_manager: bool,
@@ -2678,6 +2680,7 @@ impl MainAreaDna {
             description_cache_expert_view: None,
             description_cache_expert_error: None,
             construct_reasoning_overlay_sync_key: None,
+            gibson_origins: gibson_origins_ui::GibsonOriginsUi::default(),
             show_dotplot_window: false,
             show_splicing_expert_window: false,
             show_genomic_region_manager: false,
@@ -3278,6 +3281,7 @@ impl MainAreaDna {
             self.log_topology_transition_status("replace_active_dna: begin");
         }
         *self.dna.write().expect("DNA lock poisoned") = dna;
+        self.gibson_origins.invalidate();
         self.plasmid_presentation.clear_draft();
         self.tss_ui = tss_view::TssUiState::default();
         self.invalidate_engine_display_sync();
@@ -27771,11 +27775,13 @@ impl MainAreaDna {
             } else if matches!(self.primary_map_mode, PrimaryMapMode::Tss) {
                 self.render_primary_tss_map_ui(ui);
             } else {
+                self.refresh_gibson_origins();
                 let dark_mode = ui.visuals().dark_mode;
                 let response = theme::canvas_frame(dark_mode)
                     .show(ui, |ui| {
                         crate::gentle_gui_profile_scope!("MainAreaDna::dna_map_canvas");
                         ui.vertical(|ui| {
+                        self.render_gibson_origins_legend(ui);
                         if !self.is_circular() {
                             self.render_source_annotation_comparison(ui, "dna_map", self.get_selected_feature_id());
                         }
@@ -28106,6 +28112,7 @@ impl MainAreaDna {
                 }
                 self.draw_pcr_paint_overlays(ui, &response);
                 self.draw_genomic_motif_evidence_overlays(ui, &response);
+                self.paint_gibson_origins(ui, &response);
                 self.render_pcr_post_drag_actions(ui);
                 let mut map_open_variant_followup_feature: Option<usize> = None;
                 let mut map_open_variant_followup_reasoning_evidence: Option<String> = None;
@@ -28117,6 +28124,7 @@ impl MainAreaDna {
                 let mut map_save_region_range: Option<(usize, usize)> = None;
                 let mut map_delete_feature: Option<usize> = None;
                 response.context_menu(|ui| {
+                    self.gibson_origins_context_menu(ui);
                     let mut showed_any = false;
                     if self.render_selection_navigation_controls(ui, false) {
                         ui.close();

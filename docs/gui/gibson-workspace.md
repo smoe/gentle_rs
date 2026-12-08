@@ -25,6 +25,24 @@ Changed inputs require a new review. The workspace does not replace the
 specialist for defined openings and multiple inserts, and these simulations
 do not establish experimental success.
 
+#### Fragment origins on the product map
+
+Open the assembled product after **Apply Gibson Cloning**. The map shows
+the recorded destination pieces, ordered inserts and engineered overlap
+windows as a colored strip or ring. Hover the band or expand **Gibson
+fragment origins (simulated)** for product and source positions (counted
+from 1), source ID, insert orientation and the assembly record ID. A gray
+segment retains the recorded product position but its source is missing
+or no longer matches the original. Engineered overlaps have their own
+color and are not attributed base-for-base to unchanged source DNA.
+
+The map uses the recorded product sequence and topology. If either changes
+or the record cannot be validated, it does not draw the old positions.
+Use **Gibson fragment origins** in the map context menu to toggle the
+display or check an older record. GENtle reports unavailable coordinates
+instead of filling them in from annotations or today's source sequences.
+The map explains an in-silico assembly, not a measured result.
+
 - `Patterns -> Gibson...`
   - opens a dedicated destination-first Gibson specialist window for one or
     more inserts into one destination.

@@ -42442,6 +42442,23 @@ impl GentleEngine {
                         insert_summary
                     ));
                     if let Some(product_seq_id) = assembled_product_seq_id.as_deref() {
+                        let recorded = self.capture_gibson_product_origins(
+                            product_seq_id,
+                            &result.op_id,
+                            &execution.preview.plan_id,
+                            execution.product_spans,
+                        );
+                        // Missing map evidence must not block an otherwise valid assembly.
+                        if let Some(record) = recorded
+                            && let Ok(value) = serde_json::to_value(&record)
+                            && let Some(store) = self.state.metadata
+                                .entry(crate::gibson_planning::product_origins::KEY.into())
+                                .or_insert_with(|| serde_json::json!({})).as_object_mut()
+                        {
+                            store.insert(record.product_node_id, value);
+                        } else {
+                            result.warnings.push("Gibson product fragment coordinates could not be recorded".into());
+                        }
                         match self.maybe_create_gibson_arrangement(
                             &plan,
                             product_seq_id,
