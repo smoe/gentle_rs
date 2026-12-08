@@ -922,9 +922,12 @@ fn blast_helper_genome(
 #[op2]
 #[serde]
 fn apply_operation(
-    #[serde] state: ProjectState,
+    #[serde] mut state: ProjectState,
+    #[string] metadata_json: &str,
     #[string] op_json: &str,
 ) -> Result<OperationApplyResponse, JsAnyhow> {
+    state.metadata =
+        serde_json::from_str(metadata_json).map_err(deno_core::anyhow::Error::from)?;
     apply_operation_impl(state, op_json)
 }
 
@@ -1258,10 +1261,14 @@ impl JavaScriptInterface {
           			options_json ?? ""
           		);
           	}
-	          	function apply_operation(state, op) {
-	          		const payload = (typeof op === "string") ? op : JSON.stringify(op);
-	          		return Deno.core.ops.apply_operation(state, payload);
-	          	}
+            function apply_operation(state, op) {
+                const payload = (typeof op === "string") ? op : JSON.stringify(op);
+                return Deno.core.ops.apply_operation(
+                    state,
+                    JSON.stringify(state.metadata),
+                    payload
+                );
+            }
 	          	function set_parameter(state, name, value) {
 	          		return apply_operation(state, {
 	          			SetParameter: {
@@ -2112,7 +2119,20 @@ mod tests {
         JavaScriptInterface::new().run_checked(format!(
             r#"{oracle}
             const input = load_project({path});
+            if (!input.metadata.primer_design_reports.qpcr_reports.assay)
+                throw Error('qPCR source report missing before operation');
             const inspected = apply_operation(input, {inspect});
+            const tampered = JSON.parse(JSON.stringify(input));
+            tampered.metadata.primer_design_reports.qpcr_reports.assay.assays[0].probe.sequence = 'AACCGG';
+            const tamperedBefore = JSON.parse(JSON.stringify(tampered));
+            let refused = false;
+            try {{
+                apply_operation(tampered, {track});
+            }} catch (error) {{
+                refused = String(error).includes('Design report changed; inspect it again before tracking');
+            }}
+            if (!refused) throw Error('tampered qPCR design was not refused');
+            if (!eq(tampered, tamperedBefore)) throw Error('refusal changed tampered input');
             const written = apply_operation(inspected.state, {track});
             if (!eq(inspected.state, input)) throw Error('inventory inspection changed project');
             if (!eq(inspected.result.primer_inventory, {expected_inspection}))
