@@ -9,12 +9,14 @@ use std::{
     sync::{OnceLock, RwLock},
 };
 
+const DEFAULT_BACKDROP_MANIFEST: &str =
+    include_str!("../../../assets/backgrounds/window_backdrops.tsv");
 const DEFAULT_MAIN_IMAGE_PATH: &str = "assets/backgrounds/Rostock_Neuer_Markt.jpeg";
 const DEFAULT_SEQUENCE_IMAGE_PATH: &str = "assets/backgrounds/Lab_PCR_Machines.jpg";
 const DEFAULT_SPLICING_IMAGE_PATH: &str = "assets/backgrounds/Lab_Hood.jpg";
 const DEFAULT_POOL_IMAGE_PATH: &str = "assets/backgrounds/Lab_Plates_Piles.jpg";
 const DEFAULT_CONFIGURATION_IMAGE_PATH: &str = "assets/backgrounds/Lab_Glas_Dry.jpg";
-const DEFAULT_HELP_IMAGE_PATH: &str = "assets/backgrounds/Lab_Tubes.jpg";
+const DEFAULT_HELP_IMAGE_PATH: &str = "assets/backgrounds/iegt-atrium-interior-at-night.jpg";
 const DEFAULT_AGENT_ASSISTANT_IMAGE_PATH: &str = "assets/backgrounds/AI_AgentInterface.png";
 
 const DEFAULT_MAIN_TINT_RGB: [u8; 3] = [158, 108, 66];
@@ -37,32 +39,49 @@ const BACKDROP_CONTENT_VEIL_RGB: [u8; 3] = [251, 249, 242];
 const BACKDROP_OVERDRAW_PX: f32 = 2.0;
 pub const WINDOW_CONTENT_INSET_PX: f32 = 8.0;
 
+fn manifest_image_path_from(manifest: &str, window_id: &str, fallback: &str) -> String {
+    manifest
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .skip_while(|line| line.starts_with("window_id\t"))
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            Some((fields.next()?.trim(), fields.next()?.trim()))
+        })
+        .find_map(|(id, path)| (id == window_id && !path.is_empty()).then(|| path.to_string()))
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn manifest_image_path(window_id: &str, fallback: &str) -> String {
+    manifest_image_path_from(DEFAULT_BACKDROP_MANIFEST, window_id, fallback)
+}
+
 fn default_main_image_path() -> String {
-    DEFAULT_MAIN_IMAGE_PATH.to_string()
+    manifest_image_path("main", DEFAULT_MAIN_IMAGE_PATH)
 }
 
 fn default_sequence_image_path() -> String {
-    DEFAULT_SEQUENCE_IMAGE_PATH.to_string()
+    manifest_image_path("sequence", DEFAULT_SEQUENCE_IMAGE_PATH)
 }
 
 fn default_splicing_image_path() -> String {
-    DEFAULT_SPLICING_IMAGE_PATH.to_string()
+    manifest_image_path("splicing", DEFAULT_SPLICING_IMAGE_PATH)
 }
 
 fn default_pool_image_path() -> String {
-    DEFAULT_POOL_IMAGE_PATH.to_string()
+    manifest_image_path("pool", DEFAULT_POOL_IMAGE_PATH)
 }
 
 fn default_configuration_image_path() -> String {
-    DEFAULT_CONFIGURATION_IMAGE_PATH.to_string()
+    manifest_image_path("configuration", DEFAULT_CONFIGURATION_IMAGE_PATH)
 }
 
 fn default_help_image_path() -> String {
-    DEFAULT_HELP_IMAGE_PATH.to_string()
+    manifest_image_path("help", DEFAULT_HELP_IMAGE_PATH)
 }
 
 fn default_agent_assistant_image_path() -> String {
-    DEFAULT_AGENT_ASSISTANT_IMAGE_PATH.to_string()
+    manifest_image_path("agent_assistant", DEFAULT_AGENT_ASSISTANT_IMAGE_PATH)
 }
 
 fn default_main_tint_rgb() -> [u8; 3] {
@@ -738,10 +757,11 @@ pub fn with_window_content_inset<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut 
 #[cfg(test)]
 mod tests {
     use super::{
-        DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_SEQUENCE_IMAGE_PATH,
-        DEFAULT_SPLICING_IMAGE_PATH, WindowBackdropKind, WindowBackdropSettings, cover_uv_rect,
-        default_tint_rgb_for_kind, kind_content_veil_opacity, kind_image_opacity_scale,
-        kind_tint_opacity_scale, protein_evidence_logo_rect, resolve_runtime_asset_uri,
+        DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_BACKDROP_MANIFEST, DEFAULT_HELP_IMAGE_PATH,
+        DEFAULT_SEQUENCE_IMAGE_PATH, DEFAULT_SPLICING_IMAGE_PATH, WindowBackdropKind,
+        WindowBackdropSettings, cover_uv_rect, default_tint_rgb_for_kind,
+        kind_content_veil_opacity, kind_image_opacity_scale, kind_tint_opacity_scale,
+        manifest_image_path_from, protein_evidence_logo_rect, resolve_runtime_asset_uri,
         resolve_window_backdrop_paint_rect,
     };
     use egui::{Rect, Vec2};
@@ -840,6 +860,65 @@ mod tests {
             settings.image_path_for_kind(WindowBackdropKind::AgentAssistant),
             DEFAULT_AGENT_ASSISTANT_IMAGE_PATH
         );
+    }
+
+    #[test]
+    fn bundled_manifest_declares_each_window_once_and_drives_defaults() {
+        let rows = DEFAULT_BACKDROP_MANIFEST
+            .lines()
+            .skip(1)
+            .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+            .collect::<Vec<_>>();
+        let ids = rows
+            .iter()
+            .map(|line| line.split('\t').next().unwrap())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(rows.len(), 7);
+        assert_eq!(ids.len(), rows.len());
+        assert_eq!(
+            ids,
+            [
+                "agent_assistant",
+                "configuration",
+                "help",
+                "main",
+                "pool",
+                "sequence",
+                "splicing",
+            ]
+            .into_iter()
+            .collect()
+        );
+
+        let settings = WindowBackdropSettings::default();
+        assert_eq!(settings.help_image_path, DEFAULT_HELP_IMAGE_PATH);
+        assert_eq!(
+            settings.help_image_path,
+            "assets/backgrounds/iegt-atrium-interior-at-night.jpg"
+        );
+    }
+
+    #[test]
+    fn malformed_or_incomplete_manifest_uses_explicit_fallback() {
+        assert_eq!(
+            manifest_image_path_from("window_id\timage_path\nmain\t\n", "main", "fallback.jpg"),
+            "fallback.jpg"
+        );
+        assert_eq!(
+            manifest_image_path_from(
+                "window_id\timage_path\nmain\tmain.jpg\n",
+                "help",
+                "help.jpg"
+            ),
+            "help.jpg"
+        );
+    }
+
+    #[test]
+    fn bundled_atrium_default_is_a_jpeg_asset() {
+        let bytes = include_bytes!("../../../assets/backgrounds/iegt-atrium-interior-at-night.jpg");
+        assert!(bytes.len() > 1_000);
+        assert_eq!(&bytes[..3], &[0xff, 0xd8, 0xff]);
     }
 
     #[test]

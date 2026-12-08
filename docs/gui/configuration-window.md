@@ -65,6 +65,11 @@ Tabs:
     - backdrop compositing keeps a warm/yellow visual tone by default even
       under newer `egui` color-management behavior
     - backdrop images are enabled for sequence/pool windows by default
+    - bundled default assignments are reviewable in
+      `assets/backgrounds/window_backdrops.tsv`; the shipped set combines
+      Rostock and IEGT motifs, including an IEGT atrium-at-night photograph
+    - user choices override those defaults and are persisted in the local
+      `.gentle_gui_settings.json`; editing the bundled TSV is not required
     - content controls in dialog-style windows (main/help/configuration) render
       with a small inset margin (`8 px`) while the backdrop image still spans
       the full window/panel area

@@ -1,0 +1,8 @@
+window_id	image_path	title	location
+main	assets/backgrounds/Rostock_Neuer_Markt.jpeg	Neuer Markt	Rostock city centre
+sequence	assets/backgrounds/Lab_PCR_Machines.jpg	PCR workbench	IEGT laboratory L3.003
+splicing	assets/backgrounds/Lab_Hood.jpg	Laboratory hood	IEGT laboratory L3.003
+pool	assets/backgrounds/Lab_Plates_Piles.jpg	Plate stacks	IEGT laboratory L3.003
+configuration	assets/backgrounds/Lab_Glas_Dry.jpg	Drying glassware	IEGT laboratory L3.003
+help	assets/backgrounds/iegt-atrium-interior-at-night.jpg	Atrium at night	IEGT interior
+agent_assistant	assets/backgrounds/AI_AgentInterface.png	Agent interface illustration	GENtle
