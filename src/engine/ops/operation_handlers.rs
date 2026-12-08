@@ -272,6 +272,126 @@ struct PrimerGroupTargetCandidateInternal {
 }
 
 impl GentleEngine {
+    fn attach_imported_file_sequence(
+        &mut self,
+        path: &str,
+        base: &str,
+        mut dna: DNAsequence,
+        imported_anchor: Option<GenomeSequenceAnchor>,
+        result: &mut OpResult,
+    ) {
+        Self::prepare_sequence(&mut dna);
+
+        let seq_id = self.unique_seq_id(base);
+        self.state.sequences.insert(seq_id.clone(), dna);
+        self.add_lineage_node(
+            &seq_id,
+            Self::classify_import_origin(
+                path,
+                self.state
+                    .sequences
+                    .get(&seq_id)
+                    .expect("sequence just inserted"),
+            ),
+            Some(&result.op_id),
+        );
+        if let Some(anchor) = imported_anchor {
+            let mut anchor_verified: Option<bool> = None;
+            let default_catalog_path = default_catalog_discovery_token(false);
+            let default_catalog_label = default_catalog_discovery_label(false);
+            if let Some(loaded) = self.state.sequences.get(&seq_id) {
+                match Self::verify_anchor_sequence_against_catalog(
+                    loaded,
+                    &anchor,
+                    default_catalog_path,
+                    None,
+                ) {
+                    Ok(is_match) => {
+                        anchor_verified = Some(is_match);
+                        if is_match {
+                            result.messages.push(format!(
+                            "Verified imported GenBank anchor '{}' against catalog '{}' ({}:{}-{})",
+                            seq_id,
+                            default_catalog_label,
+                            anchor.genome_id,
+                            anchor.chromosome,
+                            anchor.start_1based
+                        ));
+                        } else {
+                            result.warnings.push(format!(
+                            "Imported GenBank anchor '{}' does not match catalog sequence at {}:{}:{}-{} (catalog='{}')",
+                            seq_id,
+                            anchor.genome_id,
+                            anchor.chromosome,
+                            anchor.start_1based,
+                            anchor.end_1based,
+                            default_catalog_label
+                        ));
+                        }
+                    }
+                    Err(err) => {
+                        result.warnings.push(format!(
+                        "Could not verify imported GenBank anchor '{}' against catalog '{}': {}",
+                        seq_id, default_catalog_label, err
+                    ));
+                    }
+                }
+            }
+            self.append_genome_extraction_provenance(GenomeExtractionProvenance {
+                seq_id: seq_id.clone(),
+                recorded_at_unix_ms: Self::now_unix_ms(),
+                operation: "LoadFileGenBankRegion".to_string(),
+                genome_id: anchor.genome_id.clone(),
+                // Imported GenBank files are sequence sources, not catalog JSON.
+                // Keep the default catalog path so later anchor-extension flows
+                // resolve against real genome catalogs instead of the .gb file.
+                catalog_path: default_catalog_path.to_string(),
+                cache_dir: None,
+                chromosome: Some(anchor.chromosome.clone()),
+                start_1based: Some(anchor.start_1based),
+                end_1based: Some(anchor.end_1based),
+                gene_query: None,
+                occurrence: None,
+                gene_extract_mode: None,
+                transcript_id: None,
+                tss_1based: None,
+                promoter_upstream_bp: None,
+                promoter_downstream_bp: None,
+                gene_id: None,
+                gene_name: None,
+                strand: None,
+                anchor_strand: anchor.strand,
+                anchor_verified,
+                sequence_source_type: Some("genbank_file".to_string()),
+                annotation_source_type: Some("genbank_file".to_string()),
+                sequence_source: Some(path.to_owned()),
+                annotation_source: Some(path.to_owned()),
+                sequence_sha1: None,
+                annotation_sha1: None,
+            });
+            let strand = anchor.strand.unwrap_or('+');
+            let verification_label = match anchor_verified {
+                Some(true) => "verified",
+                Some(false) => "unverified",
+                None => "verification n/a",
+            };
+            result.messages.push(format!(
+                "Detected GenBank genome anchor for '{}': {}:{}-{} ({}, strand {}, {})",
+                seq_id,
+                anchor.chromosome,
+                anchor.start_1based,
+                anchor.end_1based,
+                anchor.genome_id,
+                strand,
+                verification_label
+            ));
+        }
+        result.created_seq_ids.push(seq_id.clone());
+        result
+            .messages
+            .push(format!("Loaded '{path}' as '{seq_id}'"));
+    }
+
     fn gibson_arrangement_insert_seq_ids(plan: &GibsonAssemblyPlan) -> Vec<String> {
         let fragments_by_id = plan
             .fragments
@@ -40812,6 +40932,7 @@ impl GentleEngine {
             primer_inventory: None,
             primer_library_preview: None,
             project_search: None,
+            sequence_file_records_preview: None,
             vendor_annotation_review: None,
             gel_image: None,
             gel_image_analysis: None,
@@ -41087,129 +41208,48 @@ impl GentleEngine {
                     unreachable!("repeat cohort feature-scan operations are handled above")
                 }
                 Operation::LoadFile { path, as_id } => {
-                    let mut dna =
+                    let dna =
                         crate::dna_sequence::load_from_file(&path).map_err(|e| EngineError {
                             code: ErrorCode::InvalidInput,
                             message: format!("Could not load sequence file '{path}': {e}"),
 
                             cause_chain: vec![],
                         })?;
-                    Self::prepare_sequence(&mut dna);
-
                     let base = as_id.unwrap_or_else(|| Self::derive_seq_id(&path));
-                    let seq_id = self.unique_seq_id(&base);
-                    self.state.sequences.insert(seq_id.clone(), dna);
-                    self.add_lineage_node(
-                        &seq_id,
-                        Self::classify_import_origin(
-                            &path,
-                            self.state
-                                .sequences
-                                .get(&seq_id)
-                                .expect("sequence just inserted"),
-                        ),
-                        Some(&result.op_id),
-                    );
-                    let imported_anchor = self
-                        .state
-                        .sequences
-                        .get(&seq_id)
-                        .and_then(|loaded| Self::infer_imported_genbank_anchor(&path, loaded));
-                    if let Some(anchor) = imported_anchor {
-                        let mut anchor_verified: Option<bool> = None;
-                        let default_catalog_path = default_catalog_discovery_token(false);
-                        let default_catalog_label = default_catalog_discovery_label(false);
-                        if let Some(loaded) = self.state.sequences.get(&seq_id) {
-                            match Self::verify_anchor_sequence_against_catalog(
-                                loaded,
-                                &anchor,
-                                default_catalog_path,
-                                None,
-                            ) {
-                                Ok(is_match) => {
-                                    anchor_verified = Some(is_match);
-                                    if is_match {
-                                        result.messages.push(format!(
-                                        "Verified imported GenBank anchor '{}' against catalog '{}' ({}:{}-{})",
-                                        seq_id,
-                                        default_catalog_label,
-                                        anchor.genome_id,
-                                        anchor.chromosome,
-                                        anchor.start_1based
-                                    ));
-                                    } else {
-                                        result.warnings.push(format!(
-                                        "Imported GenBank anchor '{}' does not match catalog sequence at {}:{}:{}-{} (catalog='{}')",
-                                        seq_id,
-                                        anchor.genome_id,
-                                        anchor.chromosome,
-                                        anchor.start_1based,
-                                        anchor.end_1based,
-                                        default_catalog_label
-                                    ));
-                                    }
-                                }
-                                Err(err) => {
-                                    result.warnings.push(format!(
-                                    "Could not verify imported GenBank anchor '{}' against catalog '{}': {}",
-                                    seq_id, default_catalog_label, err
-                                ));
-                                }
-                            }
-                        }
-                        self.append_genome_extraction_provenance(GenomeExtractionProvenance {
-                            seq_id: seq_id.clone(),
-                            recorded_at_unix_ms: Self::now_unix_ms(),
-                            operation: "LoadFileGenBankRegion".to_string(),
-                            genome_id: anchor.genome_id.clone(),
-                            // Imported GenBank files are sequence sources, not catalog JSON.
-                            // Keep the default catalog path so later anchor-extension flows
-                            // resolve against real genome catalogs instead of the .gb file.
-                            catalog_path: default_catalog_path.to_string(),
-                            cache_dir: None,
-                            chromosome: Some(anchor.chromosome.clone()),
-                            start_1based: Some(anchor.start_1based),
-                            end_1based: Some(anchor.end_1based),
-                            gene_query: None,
-                            occurrence: None,
-                            gene_extract_mode: None,
-                            transcript_id: None,
-                            tss_1based: None,
-                            promoter_upstream_bp: None,
-                            promoter_downstream_bp: None,
-                            gene_id: None,
-                            gene_name: None,
-                            strand: None,
-                            anchor_strand: anchor.strand,
-                            anchor_verified,
-                            sequence_source_type: Some("genbank_file".to_string()),
-                            annotation_source_type: Some("genbank_file".to_string()),
-                            sequence_source: Some(path.clone()),
-                            annotation_source: Some(path.clone()),
-                            sequence_sha1: None,
-                            annotation_sha1: None,
-                        });
-                        let strand = anchor.strand.unwrap_or('+');
-                        let verification_label = match anchor_verified {
-                            Some(true) => "verified",
-                            Some(false) => "unverified",
-                            None => "verification n/a",
-                        };
-                        result.messages.push(format!(
-                            "Detected GenBank genome anchor for '{}': {}:{}-{} ({}, strand {}, {})",
-                            seq_id,
-                            anchor.chromosome,
-                            anchor.start_1based,
-                            anchor.end_1based,
-                            anchor.genome_id,
-                            strand,
-                            verification_label
-                        ));
+                    let anchor = Self::infer_imported_genbank_anchor(&path, &dna);
+                    self.attach_imported_file_sequence(&path, &base, dna, anchor, &mut result);
+                }
+                Operation::PreviewSequenceFileRecords { path } => {
+                    let preview = crate::dna_sequence::preview::SequenceFilePreview::load(path.into())
+                        .map_err(|error| EngineError::invalid_input(format!("{error:#}")))?;
+                    result.sequence_file_records_preview = Some(Box::new(preview.summary()));
+                }
+                Operation::ImportSequenceFileRecords { request } => {
+                    let numbers = request.record_numbers.iter().copied().collect::<BTreeSet<_>>();
+                    if numbers.is_empty() || numbers.len() != request.record_numbers.len()
+                        || numbers.first() == Some(&0) || numbers.len() > 256
+                    {
+                        return Err(EngineError::invalid_input("Select 1 to 256 distinct one-based record numbers"));
                     }
-                    result.created_seq_ids.push(seq_id.clone());
-                    result
-                        .messages
-                        .push(format!("Loaded '{path}' as '{seq_id}'"));
+                    let preview = crate::dna_sequence::preview::SequenceFilePreview::load_verified(
+                        PathBuf::from(&request.path), &request.expected_sha256,
+                    ).map_err(|error| EngineError::invalid_input(format!("{error:#}")))?;
+                    if numbers.last().is_some_and(|number| *number > preview.records.len()) {
+                        return Err(EngineError::invalid_input("The requested record number is not present in the file"));
+                    }
+                    let base = Self::derive_seq_id(&request.path);
+                    let is_genbank = preview.format
+                        == gentle_protocol::sequence_file_records::SequenceFileFormat::GenBank;
+                    for (index, dna) in preview.records.into_iter().enumerate() {
+                        let number = index + 1;
+                        if numbers.contains(&number) {
+                            let anchor = is_genbank
+                                .then(|| Self::infer_imported_genbank_record_anchor(&dna)).flatten();
+                            self.attach_imported_file_sequence(
+                                &request.path, &format!("{base}-{number}"), dna, anchor, &mut result,
+                            );
+                        }
+                    }
                 }
                 Operation::CreateSequenceFromText {
                     sequence_text,

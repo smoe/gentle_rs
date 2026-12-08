@@ -1,4 +1,4 @@
-//! A transient sequence viewer with no project handle or import actions.
+//! A transient sequence viewer with an explicit, separate selection import.
 
 use super::{
     GENtleApp, help_topics,
@@ -8,18 +8,20 @@ use super::{
 };
 use crate::{
     dna_display::{DnaDisplay, Selection},
-    dna_sequence::{
-        DNAsequence,
-        preview::{PreviewFormat, SequenceFilePreview},
-    },
+    dna_sequence::{DNAsequence, preview::SequenceFilePreview},
     egui_compat,
+    engine::{Engine, EngineError, OpResult, Operation},
     render_dna::RenderDna,
     render_sequence::RenderSequence,
 };
 use eframe::egui;
 use gb_io::seq::Location;
+use gentle_protocol::sequence_file_records::{
+    ImportSequenceFileRecordsRequest, SequenceFileFormat, SequenceFileRecordsPreview,
+};
 use std::{
-    path::PathBuf,
+    collections::BTreeSet,
+    path::{Path, PathBuf},
     sync::{Arc, RwLock, mpsc},
     task::Poll,
 };
@@ -32,7 +34,10 @@ async fn pick_sequence_file(sheet_available: bool) -> FileSelectionResult {
     }
     Ok(rfd::AsyncFileDialog::new()
         .set_title("Choose a sequence file to preview (read-only)")
-        .add_filter("SnapGene, GenBank, or EMBL", PreviewFormat::EXTENSIONS)
+        .add_filter(
+            "SnapGene, GenBank, EMBL, or FASTA",
+            SequenceFilePreview::EXTENSIONS,
+        )
         .pick_file()
         .await
         .map(|file| file.path().to_path_buf()))
@@ -49,20 +54,23 @@ enum PreviewState {
         finished: mpsc::Receiver<PreviewRead>,
         visible: bool,
     },
-    Ready(Box<PreviewView>),
+    Ready(Box<PreviewDocument>),
     Failed(String),
 }
 
 #[derive(Default)]
 pub(super) struct SequencePreview {
     state: PreviewState,
+    importing: Option<mpsc::Receiver<Result<OpResult, EngineError>>>,
+    import_error: Option<String>,
 }
 
 impl SequencePreview {
     fn begin(&mut self, picker: impl FnOnce() -> FileSelection) -> bool {
-        if !matches!(self.state, PreviewState::Closed) {
+        if self.importing.is_some() || !matches!(self.state, PreviewState::Closed) {
             return false;
         }
+        self.import_error = None;
         self.state = PreviewState::Selecting(picker());
         true
     }
@@ -103,7 +111,9 @@ impl SequencePreview {
                 }
             };
             self.state = match (*visible, result) {
-                (true, Ok(document)) => PreviewState::Ready(Box::new(PreviewView::new(document))),
+                (true, Ok(document)) => {
+                    PreviewState::Ready(Box::new(PreviewDocument::new(document)))
+                }
                 (true, Err(reason)) => PreviewState::Failed(reason),
                 (false, _) => PreviewState::Closed,
             };
@@ -133,15 +143,19 @@ impl SequencePreview {
         }
     }
 
-    fn render(&mut self, ui: &mut egui::Ui) -> bool {
+    fn render(&mut self, ui: &mut egui::Ui) -> (bool, Option<ImportSequenceFileRecordsRequest>) {
         let close = ui
             .horizontal(|ui| {
                 help_topics::button(ui, help_topics::HelpTopic::SequencePreview);
-                ui.label("Read-only. To import, use File > Open Sequence...");
+                ui.label("Preview only until you import selected records.");
                 ui.button("Close").clicked()
             })
             .inner;
         ui.separator();
+        if let Some(error) = &self.import_error {
+            ui.colored_label(ui.visuals().error_fg_color, error);
+        }
+        let mut import = None;
         match &mut self.state {
             PreviewState::Loading { .. } => {
                 ui.horizontal(|ui| {
@@ -149,13 +163,141 @@ impl SequencePreview {
                     ui.label("Reading sequence file...");
                 });
             }
-            PreviewState::Ready(view) => view.render(ui),
+            PreviewState::Ready(document) => import = document.render(ui, self.importing.is_some()),
             PreviewState::Failed(reason) => {
                 ui.colored_label(ui.visuals().error_fg_color, reason.as_str());
             }
             PreviewState::Closed | PreviewState::Selecting(_) => {}
         }
-        close
+        (close, import)
+    }
+}
+
+struct PreviewDocument {
+    source: SequenceFilePreview,
+    summary: SequenceFileRecordsPreview,
+    active: usize,
+    selected: BTreeSet<usize>,
+    view: PreviewView,
+}
+
+impl PreviewDocument {
+    fn new(source: SequenceFilePreview) -> Self {
+        let summary = source.summary();
+        let view = PreviewView::new(&source.path, source.format, source.records[0].clone());
+        Self {
+            source,
+            summary,
+            active: 0,
+            selected: BTreeSet::new(),
+            view,
+        }
+    }
+
+    fn inspect(&mut self, index: usize) {
+        if self.active != index {
+            self.view = PreviewView::new(
+                &self.source.path,
+                self.source.format,
+                self.source.records[index].clone(),
+            );
+            self.active = index;
+        }
+    }
+
+    fn import_request(&self) -> Option<ImportSequenceFileRecordsRequest> {
+        if self.selected.is_empty() {
+            return None;
+        }
+        Some(ImportSequenceFileRecordsRequest {
+            path: self.source.path.to_str()?.into(),
+            expected_sha256: self.summary.source_sha256.clone(),
+            record_numbers: self.selected.iter().copied().collect(),
+        })
+    }
+
+    fn render(
+        &mut self,
+        ui: &mut egui::Ui,
+        importing: bool,
+    ) -> Option<ImportSequenceFileRecordsRequest> {
+        let mut request = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("{} records", self.summary.records.len()));
+            let import = ui
+                .add_enabled(
+                    !importing && !self.selected.is_empty() && self.source.path.to_str().is_some(),
+                    egui::Button::new(format!("Import selected ({})", self.selected.len())),
+                )
+                .on_hover_text("Add checked records to the current project as one undoable step.");
+            if import.clicked() {
+                request = self.import_request();
+            }
+            if importing {
+                ui.spinner();
+                ui.label("Importing selected records...");
+            }
+        });
+        if self.source.path.to_str().is_none() {
+            ui.small(
+                "This path cannot be passed to the shared importer. Preview is still available.",
+            );
+        }
+        let row_height = ui.spacing().interact_size.y;
+        let mut inspect = None;
+        egui::ScrollArea::vertical()
+            .id_salt("sequence_file_records")
+            .max_height(145.0)
+            .show_rows(ui, row_height, self.summary.records.len(), |ui, range| {
+                for index in range {
+                    let row = &self.summary.records[index];
+                    let label = format!(
+                        "{}. {}{} | {} bp | {} | {} features",
+                        row.record_number,
+                        row.name.as_deref().unwrap_or("(unnamed)"),
+                        row.accession
+                            .as_ref()
+                            .map_or_else(String::new, |id| format!(" [{id}]")),
+                        row.length_bp,
+                        if row.circular { "circular" } else { "linear" },
+                        row.feature_count
+                    );
+                    ui.horizontal(|ui| {
+                        let mut checked = self.selected.contains(&row.record_number);
+                        if ui
+                            .add_enabled(!importing, egui::Checkbox::without_text(&mut checked))
+                            .on_hover_text(format!(
+                                "Include record {} in the import",
+                                row.record_number
+                            ))
+                            .changed()
+                        {
+                            if checked {
+                                self.selected.insert(row.record_number);
+                            } else {
+                                self.selected.remove(&row.record_number);
+                            }
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(&label)
+                                    .selected(index == self.active)
+                                    .truncate(),
+                            )
+                            .on_hover_text(&label)
+                            .clicked()
+                        {
+                            inspect = Some(index);
+                        }
+                    });
+                }
+            });
+        if let Some(index) = inspect {
+            self.inspect(index);
+        }
+        ui.separator();
+        ui.push_id(self.active, |ui| self.view.render(ui));
+        request
     }
 }
 
@@ -187,23 +329,21 @@ fn first_local_span(location: &Location, length: usize) -> Option<(usize, usize)
 }
 
 impl PreviewView {
-    fn new(document: SequenceFilePreview) -> Self {
-        let dna = document.dna;
+    fn new(path: &Path, format: SequenceFileFormat, dna: DNAsequence) -> Self {
         let length = dna.len();
         let topology = if dna.is_circular() {
             "circular"
         } else {
             "linear"
         };
-        let filename = document
-            .path
+        let filename = path
             .file_name()
-            .unwrap_or(document.path.as_os_str())
+            .unwrap_or(path.as_os_str())
             .to_string_lossy();
         let summary = format!(
             "{} | {} | {length} bp | {topology}",
             filename,
-            document.format.label()
+            SequenceFilePreview::format_label(format)
         );
         let dna = Arc::new(RwLock::new(dna));
         let mut display = DnaDisplay::default();
@@ -359,6 +499,7 @@ impl GENtleApp {
     }
 
     pub(super) fn render_sequence_preview(&mut self, ctx: &egui::Context) {
+        self.finish_selected_sequence_file_import();
         let selecting = matches!(self.sequence_preview.state, PreviewState::Selecting(_));
         self.sequence_preview.poll(ctx);
         if selecting && matches!(self.sequence_preview.state, PreviewState::Closed) {
@@ -377,9 +518,10 @@ impl GENtleApp {
         );
         let mut open = true;
         let mut close_button = false;
+        let mut import = None;
         if ctx.embed_viewports() {
             egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
-                close_button = self.sequence_preview.render(ui);
+                (close_button, import) = self.sequence_preview.render(ui);
             });
             self.clear_viewport_foreground_request_after_render(viewport_id);
         } else {
@@ -388,14 +530,14 @@ impl GENtleApp {
                 self.note_viewport_focus_if_active(ui.ctx(), viewport_id);
                 if class == egui::ViewportClass::EmbeddedWindow {
                     egui_compat::show_hosted_window(&mut *ui, &spec, &mut open, |ui| {
-                        close_button = self.sequence_preview.render(ui);
+                        (close_button, import) = self.sequence_preview.render(ui);
                     });
                 } else {
                     egui_compat::show_central_panel(
                         &mut *ui,
                         egui::CentralPanel::default(),
                         |ui| {
-                            close_button = self.sequence_preview.render(ui);
+                            (close_button, import) = self.sequence_preview.render(ui);
                         },
                     );
                     open &= !Self::viewport_close_requested_or_shortcut(ui.ctx());
@@ -405,6 +547,78 @@ impl GENtleApp {
         if !open || close_button {
             self.sequence_preview.close();
             ctx.request_repaint();
+        } else if let Some(request) = import {
+            self.start_selected_sequence_file_import(ctx, request);
+        }
+    }
+
+    fn start_selected_sequence_file_import(
+        &mut self,
+        ctx: &egui::Context,
+        request: ImportSequenceFileRecordsRequest,
+    ) {
+        let Ok(engine_state) = self.engine.read() else {
+            self.sequence_preview.import_error = Some("The current project is unavailable.".into());
+            return;
+        };
+        let project_id = engine_state.instance_id();
+        drop(engine_state);
+        let engine = self.engine.clone();
+        let ctx = ctx.clone();
+        let (sender, receiver) = mpsc::channel();
+        self.sequence_preview.import_error = None;
+        let worker = std::thread::Builder::new()
+            .name("gentle-import-file-records".into())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || {
+                let result =
+                    crate::background_engine::execute_on_engine_snapshot(&engine, |snapshot| {
+                        if snapshot.instance_id() != project_id {
+                            return Err(EngineError::invalid_input(
+                                "The project changed before the import started",
+                            ));
+                        }
+                        snapshot.apply(Operation::ImportSequenceFileRecords { request })
+                    });
+                let _ = sender.send(result);
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            });
+        match worker {
+            Ok(_) => self.sequence_preview.importing = Some(receiver),
+            Err(error) => {
+                self.sequence_preview.import_error =
+                    Some(format!("Could not start import: {error}"))
+            }
+        }
+    }
+
+    fn finish_selected_sequence_file_import(&mut self) {
+        let Some(receiver) = &self.sequence_preview.importing else {
+            return;
+        };
+        let outcome = match receiver.try_recv() {
+            Ok(result) => result.map_err(|error| error.message),
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err("The import worker stopped unexpectedly".into())
+            }
+        };
+        self.sequence_preview.importing = None;
+        match outcome {
+            Ok(result) => {
+                self.sequence_preview.close();
+                self.app_status = Self::format_op_result_status(
+                    "Imported selected file records",
+                    &result.created_seq_ids,
+                    &result.warnings,
+                    &[],
+                );
+            }
+            Err(error) => {
+                let message = format!("Could not import selected records: {error}");
+                self.sequence_preview.import_error = Some(message.clone());
+                self.app_status = message;
+            }
         }
     }
 }
@@ -474,8 +688,9 @@ mod tests {
         // A successful late result must not reopen the discarded preview.
         send.send(Ok(SequenceFilePreview {
             path: "synthetic.gb".into(),
-            format: PreviewFormat::GenBank,
-            dna: DNAsequence::from_sequence("ACGT").unwrap(),
+            format: SequenceFileFormat::GenBank,
+            source_sha256: String::new(),
+            records: vec![DNAsequence::from_sequence("ACGT").unwrap()],
         }))
         .unwrap();
         let ctx = egui::Context::default();
@@ -493,7 +708,7 @@ mod tests {
             .replace("linear", "circular")
             .replace("complement(60..90)", "complement(join(110..120,1..12))");
         fs::write(&path, text).unwrap();
-        let mut view = PreviewView::new(SequenceFilePreview::load(path).unwrap());
+        let mut view = PreviewDocument::new(SequenceFilePreview::load(path).unwrap()).view;
         assert!(view.map.is_circular());
         view.focus_feature(Some(2), false);
         assert_eq!(view.map.get_selected_feature_id(), Some(2));
@@ -575,9 +790,10 @@ mod tests {
             let should_fail = path.is_some() && !should_succeed;
             select_file(&mut app.sequence_preview, &ctx, path);
             if should_succeed {
-                let PreviewState::Ready(view) = &mut app.sequence_preview.state else {
+                let PreviewState::Ready(document) = &mut app.sequence_preview.state else {
                     panic!("the available sequence should open");
                 };
+                let view = &mut document.view;
                 assert_eq!(view.length, 120);
                 view.focus_feature(Some(2), false);
                 assert_eq!(view.map.get_selected_feature_id(), Some(2));
@@ -638,5 +854,22 @@ mod tests {
         assert_eq!(engine.redo_available(), 0);
         assert_eq!(fs::read(project).unwrap(), project_bytes);
         assert_eq!(fs::read(source).unwrap(), source_bytes);
+    }
+
+    #[test]
+    fn sequence_preview_review_follows_record_number_independently_of_import_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("two.fa");
+        fs::write(&path, b">same\nACGT\n>same\nGGCCTTA\n").unwrap();
+        let mut document = PreviewDocument::new(SequenceFilePreview::load(path.clone()).unwrap());
+        assert!(document.import_request().is_none());
+        assert_eq!(document.view.length, 4);
+        document.selected.insert(1);
+        document.inspect(1);
+        assert_eq!(document.view.length, 7);
+        let request = document.import_request().unwrap();
+        assert_eq!(request.record_numbers, [1]);
+        assert_eq!(request.expected_sha256, document.summary.source_sha256);
+        assert_eq!(request.path, path.to_str().unwrap());
     }
 }

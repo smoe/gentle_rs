@@ -91,6 +91,13 @@ impl GentleEngine {
         let definition =
             Self::parse_genbank_header_field_block(&text, "DEFINITION").unwrap_or_default();
         let accession_block = Self::parse_genbank_header_field_block(&text, "ACCESSION")?;
+        Self::parse_genbank_region_fields(&accession_block, definition)
+    }
+
+    fn parse_genbank_region_fields(
+        accession_block: &str,
+        definition: String,
+    ) -> Option<(String, usize, usize, String, char)> {
         if accession_block.is_empty() {
             return None;
         }
@@ -158,8 +165,30 @@ impl GentleEngine {
         path: &str,
         dna: &DNAsequence,
     ) -> Option<GenomeSequenceAnchor> {
-        let (accession, start_1based, end_1based, definition, anchor_strand) =
-            Self::parse_genbank_accession_region(path)?;
+        Self::anchor_from_imported_genbank_region(Self::parse_genbank_accession_region(path)?, dna)
+    }
+
+    /// Derive coordinates from this parsed record, never from another file header.
+    pub(super) fn infer_imported_genbank_record_anchor(
+        dna: &DNAsequence,
+    ) -> Option<GenomeSequenceAnchor> {
+        let region = Self::parse_genbank_region_fields(
+            dna.accession()?,
+            dna.definition().unwrap_or_default().into(),
+        )?;
+        Self::anchor_from_imported_genbank_region(region, dna)
+    }
+
+    fn anchor_from_imported_genbank_region(
+        (accession, start_1based, end_1based, definition, anchor_strand): (
+            String,
+            usize,
+            usize,
+            String,
+            char,
+        ),
+        dna: &DNAsequence,
+    ) -> Option<GenomeSequenceAnchor> {
         let region_len = end_1based - start_1based + 1;
         if !dna.is_empty() && dna.len() != region_len {
             return None;

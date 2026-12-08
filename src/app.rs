@@ -12764,6 +12764,7 @@ Error: `{err}`"
                 primer_inventory: None,
                 primer_library_preview: None,
                 project_search: None,
+                sequence_file_records_preview: None,
                 vendor_annotation_review: None,
                 tss_inventory: None,
                 tss_collection: None,

@@ -448,6 +448,24 @@ status, six Python maintenance tests and whitespace checks passed. Session-close
 reported five OK, no failures, and reminders about pre-existing worktree files
 and manual scope review. `Cargo.lock`, `paper` and local artifacts are excluded.
 
+## Loaded Project Search Native macOS Acceptance
+
+On 2026-12-08, native macOS 27.2.1 (26B131, arm64) passed the desktop
+search smoke at `2dad729d` (locked/offline, `desktop-gui` only). The
+temporary project used the first sequence from the documented synthetic
+`test_files/synthetic.project.gentle.json` fixture, renamed `search-demo`,
+with one added synthetic label at bases 3..9, one mock forward oligo
+(`AACCGGTT`), and PCR/qPCR report collections both containing
+`search-demo-pair`. No source project or configuration was edited.
+
+From **Edit > Search Loaded Project...**, the sequence opened in its native
+viewer and the feature selected the annotated bases. The primer opened its exact
+stored row and linked to its PCR report. The same-named qPCR hit opened the
+other report with the distinct source label. After closing the search, the
+project still showed **Status: saved**, **Undo 0 / Redo 0**, and the temporary
+project file had the same SHA-256 before and after the check. This receipt does
+not cover embedded mode, native Windows, or the later selected-file import.
+
 ## Read-Only Sequence File Preview
 
 Glen verified published SHA `d58e17466d6b8c1b5d431833c290c40fdee0fb3d`.

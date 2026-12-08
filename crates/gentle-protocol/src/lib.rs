@@ -31,6 +31,7 @@ pub mod isoform_evidence;
 pub mod primer_inventory;
 pub mod primer_library;
 pub mod project_search;
+pub mod sequence_file_records;
 /// Drawing-backed tube visualization profiles and shared rack processing limits.
 pub mod labware;
 /// Simulator-neutral, unqualified rack equipment descriptions and local frames.
@@ -5805,6 +5806,8 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "PlanDnaSequenceDesign",
     "ApplyDnaSequenceDesign",
     "LoadFile",
+    "PreviewSequenceFileRecords",
+    "ImportSequenceFileRecords",
     "SaveFile",
     "RenderSequenceSvg",
     "RenderDotplotSvg",
@@ -8086,6 +8089,8 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         "ExportRackEquipmentJson"
             | "SuggestVendorPlasmidAnnotations"
             | "PreviewPrimerLibrary"
+            | "PreviewSequenceFileRecords"
+            | "ImportSequenceFileRecords"
             | "PrepareTranscriptAssayPanelMultiReferenceSpecificityHandoff"
             | "ComputeTssTfbsProfiles"
             | "PlanDnaSequenceDesign"

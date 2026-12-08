@@ -2307,8 +2307,11 @@ impl GentleEngine {
             Operation::MaterializeTssWindows { request } => {
                 Self::push_unique_token(&mut summary.sequence_ids, &request.inventory.seq_id);
             }
-            Operation::LoadFile { path, .. } => {
+            Operation::LoadFile { path, .. } | Operation::PreviewSequenceFileRecords { path } => {
                 Self::push_unique_token(&mut summary.file_paths, path);
+            }
+            Operation::ImportSequenceFileRecords { request } => {
+                Self::push_unique_token(&mut summary.file_paths, &request.path);
             }
             Operation::CreateSequenceFromText { output_id, .. } => {
                 if let Some(output_id) = output_id {

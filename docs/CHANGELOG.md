@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-08 - Select Sequence Records Before Importing
+
+- Preview nucleotide FASTA and multi-record GenBank/EMBL alongside SnapGene DNA.
+  Inspect records independently of the checked import selection. The shared
+  preview and import operations bind selection to the exact file bytes and
+  add only the chosen records as one undoable step.
+- Verified [loaded project search on native macOS](glen_next_verification_handoff.md#loaded-project-search-native-macos-acceptance)
+  at `2dad729d`, including all four hit types and an unchanged project.
+
 ## 2026-12-08 - Search Records In The Loaded Project
 
 - Search sequences, annotations, primers and saved reports from the Edit menu

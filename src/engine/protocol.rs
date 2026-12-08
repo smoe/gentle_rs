@@ -5917,6 +5917,9 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_search: Option<Box<gentle_protocol::project_search::ProjectSearchOutput>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence_file_records_preview:
+        Option<Box<gentle_protocol::sequence_file_records::SequenceFileRecordsPreview>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vendor_annotation_review: Option<Box<super::VendorAnnotationReview>>,
 }
 

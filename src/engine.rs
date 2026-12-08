@@ -3546,6 +3546,12 @@ pub enum Operation {
         path: String,
         as_id: Option<SeqId>,
     },
+    PreviewSequenceFileRecords {
+        path: String,
+    },
+    ImportSequenceFileRecords {
+        request: gentle_protocol::sequence_file_records::ImportSequenceFileRecordsRequest,
+    },
     CreateSequenceFromText {
         sequence_text: String,
         output_id: Option<SeqId>,
@@ -10706,6 +10712,7 @@ impl GentleEngine {
                 | Operation::GetTssCollection { .. }
                 | Operation::InspectPrimerInventory { .. }
                 | Operation::PreviewPrimerLibrary { .. }
+                | Operation::PreviewSequenceFileRecords { .. }
                 | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }
                 | Operation::ListTssCollections { .. }

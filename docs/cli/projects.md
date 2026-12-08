@@ -30,6 +30,19 @@ Both actions return `result.project_search`. The same payload works in the
 generic MCP `op` tool with its normal host confirmation. No project save or
 folder scan is performed. See the [search contract](../protocol.md#loaded-project-search).
 
+### Select records from a sequence file
+
+```bash
+gentle_cli --state project.gentle.json op '{"PreviewSequenceFileRecords":{"path":"collection.gb"}}'
+gentle_cli --state project.gentle.json op '{"ImportSequenceFileRecords":{"request":{"path":"collection.gb","expected_sha256":"sha256:<from preview>","record_numbers":[1,3]}}}'
+```
+
+The preview returns `result.sequence_file_records_preview` without saving the
+project. Use its exact `source_sha256` for `expected_sha256`. Records are
+identified by one-based position, not name. The import returns
+`result.created_seq_ids`; it changes the project but not the input file.
+Both payloads work via the generic MCP `op` tool with host confirmation.
+
 ### Unavailable Candidate Sidecars
 
 A permissive load can open unaffected sequences when a candidate sidecar is

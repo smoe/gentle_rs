@@ -16130,6 +16130,28 @@ Notes:
 }
 ```
 
+## Selected sequence-file records
+
+`PreviewSequenceFileRecords { path }` reads one local regular file and
+returns `OpResult.sequence_file_records_preview`, schema
+`gentle.sequence_file_records.v1`. Formats: one SnapGene DNA record, or
+up to 256 complete nucleotide records in GenBank, EMBL or FASTA. The input
+limit is 32 MiB. The result includes the format, the `sha256:`-prefixed
+digest of the exact source bytes, and source-ordered rows with one-based
+record number, name, accession, length, topology and feature count. It
+does not repair or save the loaded project or add a history checkpoint.
+
+`ImportSequenceFileRecords { request: { path, expected_sha256, record_numbers } }`
+requires a nonempty set of distinct in-range record numbers. It validates
+the digest and the complete file before inserting any selected record.
+Records retain their names, sequence, topology and annotations; the engine
+allocates unique project IDs from file stem and record position. They are
+added in source order using the existing import lineage policy and can be
+undone in one step. The operation reports IDs in `created_seq_ids`, never
+rewrites the input file, and does not change legacy `LoadFile` behavior.
+GenBank anchor inference for the selected import uses the selected record's
+parsed fields, not another record's header or a second read of the input file.
+
 ## Loaded project search
 
 `SearchProject` takes `request: { action: "search", query, kind? }` or

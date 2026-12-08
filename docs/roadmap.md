@@ -188,11 +188,10 @@ In priority order, informed by the [9.0 release notes](https://www.snapgene.com/
    Keep library membership distinct from physical stock and assay-pair import.
    Assess GenBank `primer_bind` interchange separately; never infer missing
    oligo data.
-2. Verify [loaded-project search](gui/command-palette-and-historyjobs-panels.md)
-   on a native host, including navigation without a dirty project. Keep action
-   search separate and recursive folder indexing deferred.
-3. Add a record-selection preview for multi-record imports. Reuse equal-scale
-   map comparison; consider display-only rotation without moving position 1.
+2. Verify [selected sequence-file imports](gui/loading-and-creating-sequences.md#preview-a-sequence-file)
+   on native hosts: multi-record selection, changed-file refusal and one Undo.
+   Keep recursive folder indexing deferred; consider display-only rotation
+   without moving position 1.
    Split views and [8.2 metadata, tooltip and trace polish](https://www.snapgene.com/updates/snapgene-version-8-2-0)
    follow demonstrated need.
 

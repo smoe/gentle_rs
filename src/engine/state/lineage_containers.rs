@@ -4299,7 +4299,9 @@ impl GentleEngine {
             ContainerKind::Singleton
         };
         let name = match op {
-            Operation::LoadFile { .. } => Some("Imported sequence".to_string()),
+            Operation::LoadFile { .. } | Operation::ImportSequenceFileRecords { .. } => {
+                Some("Imported sequence".to_string())
+            }
             Operation::CreateSequenceFromText { .. } => Some("Inline sequence".to_string()),
             Operation::ApplyDnaSequenceDesign { .. } => {
                 Some("Synthetic sequence design".to_string())

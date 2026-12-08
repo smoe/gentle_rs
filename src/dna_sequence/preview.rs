@@ -1,81 +1,118 @@
 //! Bounded, read-only decoding for the local sequence-file preview.
 
 use super::{DNAsequence, parse_embl_records, restore_wrapped_dbsnp_spdi};
+use crate::digest_utils::sha256_prefixed_bytes;
 use crate::iupac_code::IupacCode;
 use anyhow::{Context, Result, bail, ensure};
-use std::path::Path;
-#[cfg(any(feature = "desktop-gui", test))]
+use gentle_protocol::sequence_file_records::{
+    SEQUENCE_FILE_RECORDS_SCHEMA, SequenceFileFormat, SequenceFileRecord,
+    SequenceFileRecordsPreview,
+};
 use std::{
     fs::{self, OpenOptions},
     io::Read,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
-#[cfg(any(feature = "desktop-gui", test))]
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_FILE_RECORDS: usize = 256;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PreviewFormat {
-    SnapGene,
-    GenBank,
-    Embl,
+pub(crate) type PreviewFormat = SequenceFileFormat;
+
+#[derive(Debug)]
+pub(crate) struct SequenceFilePreview {
+    #[cfg(any(feature = "desktop-gui", test))]
+    pub(crate) path: PathBuf,
+    pub(crate) format: PreviewFormat,
+    pub(crate) source_sha256: String,
+    pub(crate) records: Vec<DNAsequence>,
 }
 
-impl PreviewFormat {
+impl SequenceFilePreview {
     #[cfg(any(feature = "desktop-gui", test))]
-    pub(crate) const EXTENSIONS: &'static [&'static str] =
-        &["dna", "gb", "gbk", "gbff", "genbank", "embl", "emb"];
+    pub(crate) const EXTENSIONS: &'static [&'static str] = &[
+        "dna", "gb", "gbk", "gbff", "genbank", "embl", "emb", "fa", "fasta", "fna", "fas",
+    ];
 
-    fn for_path(path: &Path) -> Result<Self> {
+    fn format_for_path(path: &Path) -> Result<PreviewFormat> {
         match path
             .extension()
             .and_then(|ext| ext.to_str())
             .map(str::to_ascii_lowercase)
             .as_deref()
         {
-            Some("dna") => Ok(Self::SnapGene),
-            Some("gb" | "gbk" | "gbff" | "genbank") => Ok(Self::GenBank),
-            Some("embl" | "emb") => Ok(Self::Embl),
-            _ => bail!("Preview supports only SnapGene .dna, GenBank, and EMBL files"),
+            Some("dna") => Ok(PreviewFormat::SnapGene),
+            Some("gb" | "gbk" | "gbff" | "genbank") => Ok(PreviewFormat::GenBank),
+            Some("embl" | "emb") => Ok(PreviewFormat::Embl),
+            Some("fa" | "fasta" | "fna" | "fas") => Ok(PreviewFormat::Fasta),
+            _ => bail!("Preview supports SnapGene .dna, GenBank, EMBL, and nucleotide FASTA files"),
         }
     }
 
-    #[cfg(any(feature = "desktop-gui", test))]
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::SnapGene => "SnapGene .dna",
-            Self::GenBank => "GenBank",
-            Self::Embl => "EMBL",
+    pub(crate) fn format_label(format: PreviewFormat) -> &'static str {
+        match format {
+            PreviewFormat::SnapGene => "SnapGene .dna",
+            PreviewFormat::GenBank => "GenBank",
+            PreviewFormat::Embl => "EMBL",
+            PreviewFormat::Fasta => "FASTA",
         }
     }
-}
 
-#[cfg(any(feature = "desktop-gui", test))]
-#[derive(Debug)]
-pub(crate) struct SequenceFilePreview {
-    pub(crate) path: PathBuf,
-    pub(crate) format: PreviewFormat,
-    pub(crate) dna: DNAsequence,
-}
-
-#[cfg(any(feature = "desktop-gui", test))]
-impl SequenceFilePreview {
     pub(crate) fn load(path: PathBuf) -> Result<Self> {
-        let format = PreviewFormat::for_path(&path)?;
+        Self::read(path, None)
+    }
+
+    pub(crate) fn load_verified(path: PathBuf, expected_sha256: &str) -> Result<Self> {
+        Self::read(path, Some(expected_sha256))
+    }
+
+    fn read(path: PathBuf, expected: Option<&str>) -> Result<Self> {
+        let format = Self::format_for_path(&path)?;
         let bytes = read_bounded_file(&path)
             .with_context(|| format!("Could not read preview file '{}'", path.display()))?;
-        let dna = decode(format, &bytes, &path).with_context(|| {
+        let source_sha256 = sha256_prefixed_bytes(&bytes);
+        ensure!(
+            expected.is_none_or(|value| value == source_sha256),
+            "The sequence file has changed since preview; open a new preview"
+        );
+        let records = decode_records(format, &bytes, &path).with_context(|| {
             format!(
                 "Could not preview {} file '{}'",
-                format.label(),
+                Self::format_label(format),
                 path.display()
             )
         })?;
-        Ok(Self { path, format, dna })
+        Ok(Self {
+            #[cfg(any(feature = "desktop-gui", test))]
+            path,
+            format,
+            source_sha256,
+            records,
+        })
+    }
+
+    pub(crate) fn summary(&self) -> SequenceFileRecordsPreview {
+        SequenceFileRecordsPreview {
+            schema: SEQUENCE_FILE_RECORDS_SCHEMA.into(),
+            format: self.format,
+            source_sha256: self.source_sha256.clone(),
+            records: self
+                .records
+                .iter()
+                .enumerate()
+                .map(|(index, dna)| SequenceFileRecord {
+                    record_number: index + 1,
+                    name: dna.name().clone(),
+                    accession: dna.accession().map(str::to_owned),
+                    length_bp: dna.len(),
+                    circular: dna.is_circular(),
+                    feature_count: dna.features().len(),
+                })
+                .collect(),
+        }
     }
 }
 
-#[cfg(any(feature = "desktop-gui", test))]
 fn read_bounded_file(path: &Path) -> Result<Vec<u8>> {
     ensure!(
         fs::metadata(path)?.is_file(),
@@ -108,81 +145,120 @@ fn read_bounded_file(path: &Path) -> Result<Vec<u8>> {
 
 /// Decode the same single annotated record as the preview, from already verified bytes.
 pub(crate) fn decode_annotated_record(bytes: &[u8], path: &Path) -> Result<DNAsequence> {
-    decode(PreviewFormat::for_path(path)?, bytes, path)
+    let format = SequenceFilePreview::format_for_path(path)?;
+    ensure!(
+        format != PreviewFormat::Fasta,
+        "Expected an annotated sequence format"
+    );
+    let mut records = decode_records(format, bytes, path)?;
+    ensure!(
+        records.len() == 1,
+        "Expected only one record in the annotated file"
+    );
+    Ok(records.remove(0))
 }
 
-fn decode(format: PreviewFormat, bytes: &[u8], path: &Path) -> Result<DNAsequence> {
-    let dna = match format {
+fn decode_records(format: PreviewFormat, bytes: &[u8], path: &Path) -> Result<Vec<DNAsequence>> {
+    let records = match format {
         PreviewFormat::SnapGene => {
             let parsed = snapgene_reader::parse_bytes(bytes)?;
-            DNAsequence::from_parsed_snapgene(&parsed, &path.to_string_lossy())?
+            vec![DNAsequence::from_parsed_snapgene(
+                &parsed,
+                &path.to_string_lossy(),
+            )?]
         }
         PreviewFormat::GenBank => {
-            check_text_record(std::str::from_utf8(bytes)?, "LOCUS ")?;
-            let mut records = gb_io::reader::SeqReader::new(bytes);
-            let mut seq = records
-                .next()
-                .transpose()?
-                .context("No GenBank record found")?;
+            let count = check_text_records(std::str::from_utf8(bytes)?, "LOCUS ")?;
+            let parsed = gb_io::reader::SeqReader::new(bytes)
+                .map(|record| {
+                    let mut seq = record?;
+                    restore_wrapped_dbsnp_spdi(&mut seq);
+                    Ok(DNAsequence::from_genbank_seq(seq))
+                })
+                .collect::<Result<Vec<_>>>()?;
             ensure!(
-                records.next().transpose()?.is_none(),
-                "Preview supports only one record per file"
+                parsed.len() == count,
+                "GenBank parser did not return every framed record"
             );
-            restore_wrapped_dbsnp_spdi(&mut seq);
-            DNAsequence::from_genbank_seq(seq)
+            parsed
         }
         PreviewFormat::Embl => {
             let text = std::str::from_utf8(bytes)?;
-            check_text_record(text, "ID ")?;
-            let mut records = parse_embl_records(text)?.into_iter();
-            let seq = records.next().context("No EMBL record found")?;
+            let count = check_text_records(text, "ID ")?;
+            let parsed = parse_embl_records(text)?;
             ensure!(
-                records.next().is_none(),
-                "Preview supports only one record per file"
+                parsed.len() == count,
+                "EMBL parser did not return every framed record"
             );
-            DNAsequence::from_genbank_seq(seq)
+            parsed
+                .into_iter()
+                .map(DNAsequence::from_genbank_seq)
+                .collect()
+        }
+        PreviewFormat::Fasta => {
+            let text = std::str::from_utf8(bytes)?;
+            let start = text.trim_start_matches(|c| matches!(c, '\n' | '\r'));
+            ensure!(start.starts_with('>'), "Missing FASTA record header");
+            let mut records = Vec::new();
+            for record in bio::io::fasta::Reader::new(start.as_bytes()).records() {
+                ensure!(
+                    records.len() < MAX_FILE_RECORDS,
+                    "Preview supports up to 256 records per file"
+                );
+                let record = record?;
+                ensure!(!record.id().is_empty(), "Missing FASTA record name");
+                records.push(DNAsequence::from_fasta_record(&record));
+            }
+            records
         }
     };
-    ensure!(!dna.is_empty(), "Record has no sequence data");
-    ensure!(
-        dna.forward_bytes()
-            .iter()
-            .copied()
-            .all(IupacCode::is_valid_letter),
-        "Record contains non-nucleotide letters"
-    );
-    Ok(dna)
+    ensure!(!records.is_empty(), "No sequence records found");
+    for (index, dna) in records.iter().enumerate() {
+        ensure!(!dna.is_empty(), "Record {} has no sequence data", index + 1);
+        ensure!(
+            !dna.is_protein_sequence()
+                && dna
+                    .forward_bytes()
+                    .iter()
+                    .copied()
+                    .all(IupacCode::is_valid_letter),
+            "Record {} contains non-nucleotide letters",
+            index + 1
+        );
+    }
+    Ok(records)
 }
 
-fn check_text_record(text: &str, header: &str) -> Result<()> {
-    // The import readers also accept streams or partial framing. The preview
-    // must not show just one record from a larger or truncated file.
-    let mut lines = text.lines().filter(|line| !line.trim().is_empty());
-    ensure!(
-        lines.next().is_some_and(|line| line.starts_with(header)),
-        "Missing {header}record header"
-    );
-    while let Some(line) = lines.next() {
-        ensure!(
-            !line.starts_with(header),
-            "Preview supports only one record per file"
-        );
-        if line.trim() == "//" {
-            if let Some(trailing) = lines.next() {
-                if trailing.starts_with(header) {
-                    bail!("Preview supports only one record per file");
-                }
-                bail!("Unexpected content after the record terminator");
+fn check_text_records(text: &str, header: &str) -> Result<usize> {
+    let mut in_record = false;
+    let mut count = 0;
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        if !in_record {
+            ensure!(line.starts_with(header), "Expected {header}record header");
+            count += 1;
+            ensure!(
+                count <= MAX_FILE_RECORDS,
+                "Preview supports up to 256 records per file"
+            );
+            in_record = true;
+        } else {
+            ensure!(!line.starts_with(header), "Missing // record terminator");
+            if line.trim() == "//" {
+                in_record = false;
             }
-            return Ok(());
         }
     }
-    bail!("Missing // record terminator")
+    ensure!(count > 0, "Missing {header}record header");
+    ensure!(!in_record, "Missing // record terminator");
+    Ok(count)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::{Engine, GentleEngine, Operation};
+    use crate::engine_shell::{ShellCommand, execute_shell_command};
+    use gentle_protocol::sequence_file_records::ImportSequenceFileRecordsRequest;
 
     // Reuse the documented, synthetic import-parity fixtures, including the
     // hand-crafted SnapGene packet stream in snapgene-reader/tests/data.
@@ -204,11 +280,10 @@ mod tests {
         let snapgene = SequenceFilePreview::load(snapgene_path.clone()).unwrap();
         assert_eq!(snapgene.path, snapgene_path);
         assert_eq!(snapgene.format, PreviewFormat::SnapGene);
-        assert_eq!(snapgene.dna.len(), 120);
-        assert!(!snapgene.dna.is_circular());
+        assert_eq!(snapgene.records[0].len(), 120);
+        assert!(!snapgene.records[0].is_circular());
         assert!(
-            snapgene
-                .dna
+            snapgene.records[0]
                 .features()
                 .iter()
                 .any(|feature| feature.location.to_gb_format() == "complement(60..90)")
@@ -226,12 +301,12 @@ mod tests {
                 assert_eq!(preview.path, path);
                 assert_eq!(preview.format, format);
                 assert_eq!(
-                    preview.dna.forward_bytes().to_ascii_uppercase(),
-                    snapgene.dna.forward_bytes().to_ascii_uppercase()
+                    preview.records[0].forward_bytes().to_ascii_uppercase(),
+                    snapgene.records[0].forward_bytes().to_ascii_uppercase()
                 );
-                assert!(!preview.dna.is_circular());
-                assert_eq!(preview.dna.features().len(), 4);
-                let feature = &preview.dna.features()[2];
+                assert!(!preview.records[0].is_circular());
+                assert_eq!(preview.records[0].features().len(), 4);
+                let feature = &preview.records[0].features()[2];
                 assert_eq!(feature.location.to_gb_format(), "complement(60..90)");
                 assert!(
                     feature
@@ -258,16 +333,16 @@ mod tests {
                 .replace("complement(60..90)", "complement(join(110..120,1..12))");
             let path = write_input(dir.path(), extension, text.as_bytes());
             let preview = SequenceFilePreview::load(path).unwrap();
-            assert!(preview.dna.is_circular());
+            assert!(preview.records[0].is_circular());
             assert_eq!(
-                preview.dna.features()[2].location.to_gb_format(),
+                preview.records[0].features()[2].location.to_gb_format(),
                 "complement(join(110..120,1..12))"
             );
         }
     }
 
     #[test]
-    fn sequence_preview_refuses_multi_record_files_without_changing_import() {
+    fn sequence_preview_lists_multi_record_files_without_changing_legacy_import() {
         let dir = tempfile::tempdir().unwrap();
         for (extension, text, last_name) in [
             (
@@ -286,11 +361,11 @@ mod tests {
             ),
         ] {
             let path = write_input(dir.path(), extension, text.as_bytes());
-            let error = SequenceFilePreview::load(path.clone()).unwrap_err();
-            assert!(
-                format!("{error:#}").contains("only one record"),
-                "{error:#}"
-            );
+            let preview = SequenceFilePreview::load(path.clone()).unwrap();
+            assert_eq!(preview.records.len(), 2);
+            assert_eq!(preview.records[1].name().as_deref(), Some(last_name));
+            assert_eq!(preview.summary().records[1].record_number, 2);
+            assert!(decode_annotated_record(text.as_bytes(), &path).is_err());
             let imported = super::super::load_from_file(path.to_str().unwrap()).unwrap();
             assert_eq!(imported.name().as_deref(), Some(last_name));
             assert_eq!(fs::read(path).unwrap(), text.as_bytes());
@@ -306,7 +381,9 @@ mod tests {
             ("embl", b"SQ   Sequence 4 BP;\n     acgt\n//\n".as_slice()),
             ("gb", EMBL.as_bytes()),
             ("dna", &SNAPGENE[..SNAPGENE.len() - 1]),
-            ("fasta", b">toy\nACGT\n".as_slice()),
+            ("fasta", b">toy\nMEEP\n".as_slice()),
+            ("fasta", b">toy\nACGT\n>empty\n".as_slice()),
+            ("txt", b">toy\nACGT\n".as_slice()),
         ] {
             let path = write_input(dir.path(), extension, bytes);
             assert!(
@@ -336,8 +413,160 @@ mod tests {
 
     #[test]
     fn sequence_preview_picker_extensions_match_the_reader() {
-        for extension in PreviewFormat::EXTENSIONS {
-            assert!(PreviewFormat::for_path(Path::new(&format!("sample.{extension}"))).is_ok());
+        for extension in SequenceFilePreview::EXTENSIONS {
+            assert!(
+                SequenceFilePreview::format_for_path(Path::new(&format!("sample.{extension}")))
+                    .is_ok()
+            );
         }
+    }
+
+    #[test]
+    fn sequence_file_records_preview_and_import_are_bound_and_undoable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_input(
+            dir.path(),
+            "fasta",
+            b">same\r\nAACCGG\r\n>skip\r\nGATC\r\n>same\r\nTTAAAGC\r\n",
+        );
+        let bytes = fs::read(&path).unwrap();
+        let path = path.to_str().unwrap();
+        let mut engine = GentleEngine::new();
+        let before = serde_json::to_value(engine.state()).unwrap();
+
+        let result = execute_shell_command(
+            &mut engine,
+            &ShellCommand::Op {
+                payload: serde_json::to_string(&Operation::PreviewSequenceFileRecords {
+                    path: path.into(),
+                })
+                .unwrap(),
+            },
+        )
+        .unwrap();
+        assert!(!result.state_changed);
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.undo_available(), 0);
+        let preview: SequenceFileRecordsPreview = serde_json::from_value(
+            result.output["result"]["sequence_file_records_preview"].clone(),
+        )
+        .unwrap();
+        assert_eq!(preview.source_sha256, sha256_prefixed_bytes(&bytes));
+        assert_eq!(
+            preview
+                .records
+                .iter()
+                .map(|row| row.length_bp)
+                .collect::<Vec<_>>(),
+            [6, 4, 7]
+        );
+        let import = |record_numbers: Vec<usize>| Operation::ImportSequenceFileRecords {
+            request: ImportSequenceFileRecordsRequest {
+                path: path.into(),
+                expected_sha256: preview.source_sha256.clone(),
+                record_numbers,
+            },
+        };
+        fs::write(
+            path,
+            bytes
+                .iter()
+                .copied()
+                .filter(|byte| *byte != b'\r')
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        assert!(
+            engine
+                .apply(import(vec![1]))
+                .unwrap_err()
+                .message
+                .contains("changed since preview")
+        );
+        fs::write(path, &bytes).unwrap();
+        for invalid in [vec![], vec![0], vec![1, 1], vec![1, 4]] {
+            assert!(engine.apply(import(invalid)).is_err());
+            assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+            assert_eq!(engine.undo_available(), 0);
+        }
+        let command = ShellCommand::Op {
+            payload: serde_json::to_string(&import(vec![3, 1])).unwrap(),
+        };
+        let output = execute_shell_command(&mut engine, &command).unwrap();
+        assert!(output.state_changed);
+        let ids = output.output["result"]["created_seq_ids"]
+            .as_array()
+            .unwrap();
+        assert_eq!(ids.len(), 2);
+        for (index, bases) in [b"AACCGG".as_slice(), b"TTAAAGC"].into_iter().enumerate() {
+            let dna = &engine.state().sequences[ids[index].as_str().unwrap()];
+            assert_eq!(dna.name().as_deref(), Some("same"));
+            assert_eq!(dna.forward_bytes(), bases);
+        }
+        assert_eq!(engine.state().sequences.len(), 2);
+        assert_eq!(engine.undo_available(), 1);
+        let after = serde_json::to_value(engine.state()).unwrap();
+        engine.undo_last_operation().unwrap();
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        engine.redo_last_operation().unwrap();
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), after);
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+
+    #[test]
+    fn sequence_file_records_refuse_truncated_late_records_and_record_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing_end = format!("{GENBANK}\n{}", GENBANK.trim_end().trim_end_matches("//"));
+        let gb = write_input(dir.path(), "gb", missing_end.as_bytes());
+        assert!(format!("{:#}", SequenceFilePreview::load(gb).unwrap_err()).contains("terminator"));
+        let fasta = write_input(
+            dir.path(),
+            "fa",
+            ">duplicate\nACGT\n".repeat(256).as_bytes(),
+        );
+        assert_eq!(
+            SequenceFilePreview::load(fasta.clone())
+                .unwrap()
+                .records
+                .len(),
+            256
+        );
+        fs::write(&fasta, ">duplicate\nACGT\n".repeat(257)).unwrap();
+        assert!(format!("{:#}", SequenceFilePreview::load(fasta).unwrap_err()).contains("256"));
+    }
+
+    #[test]
+    fn sequence_file_records_import_preserves_selected_annotation_and_topology() {
+        let dir = tempfile::tempdir().unwrap();
+        let circular = GENBANK
+            .replace("TOY_SMALL_120", "CIRCULAR_120")
+            .replace("linear", "circular")
+            .replace("complement(60..90)", "complement(join(110..120,1..12))");
+        let first = GENBANK.replace(
+            "ACCESSION   TOY000001",
+            "ACCESSION   TOY000001 REGION: 101..220",
+        );
+        let source = format!("{first}\n{circular}");
+        let path = write_input(dir.path(), "gbff", source.as_bytes());
+        let mut engine = GentleEngine::new();
+        let imported = engine
+            .apply(Operation::ImportSequenceFileRecords {
+                request: ImportSequenceFileRecordsRequest {
+                    path: path.to_str().unwrap().into(),
+                    expected_sha256: sha256_prefixed_bytes(source.as_bytes()),
+                    record_numbers: vec![2],
+                },
+            })
+            .unwrap();
+        assert_eq!(imported.created_seq_ids.len(), 1);
+        assert_eq!(engine.state().sequences.len(), 1);
+        let selected = &engine.state().sequences[&imported.created_seq_ids[0]];
+        assert_eq!(selected.name().as_deref(), Some("CIRCULAR_120"));
+        assert!(selected.is_circular());
+        assert!(engine.list_sequences_with_genome_anchor().is_empty());
+        assert_eq!(
+            selected.features()[2].location.to_gb_format(),
+            "complement(join(110..120,1..12))"
+        );
     }
 }

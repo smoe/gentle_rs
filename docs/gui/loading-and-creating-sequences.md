@@ -117,7 +117,7 @@ Tutorial projects:
 
 Use **File > Preview Sequence File...** or the matching Command Palette
 entry to inspect one local SnapGene `.dna`, GenBank (`.gb`, `.gbk`, `.gbff`,
-`.genbank`), or EMBL (`.embl`, `.emb`) file. The picker and read do not block
+`.genbank`), EMBL (`.embl`, `.emb`), or nucleotide FASTA file. The picker and read do not block
 the main window. On macOS, if no window can host the picker, activate the main
 GENtle window and retry.
 
@@ -127,11 +127,17 @@ bases; for a compound location the bases pane focuses the first local segment,
 not an invented continuous interval. Hover a list entry to see its full location.
 **Full map** resets the linear map's zoom.
 
-The preview accepts one complete nucleotide record in a file of at most
-32 MiB. It refuses multi-record files instead of choosing one silently.
-It neither edits the source file nor adds a sequence, lineage entry, or
-History event to the project. Close it to discard the preview. To import the
-file, choose it separately in **File > Open Sequence...**.
+The list shows up to 256 complete nucleotide records from one file of at most
+32 MiB. Position in the file distinguishes duplicate names. Click a row to
+inspect its map, or check its box to include it in the import. Nothing is
+preselected; browsing or closing the preview does not edit the project or
+the source file.
+
+Click **Import selected** to add only the checked records to the current
+project in one undoable step. GENtle checks that the file still matches the
+preview and refuses a changed or malformed source without partially importing
+it. The imported sequences appear in the project's sequence list. The legacy
+**File > Open Sequence...** route is unchanged.
 
 For downloaded reference maps, the [vendor catalog cache](../vendor_plasmid_cache.md)
 keeps the original files and their provenance outside the project. Its cached

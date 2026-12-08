@@ -23534,6 +23534,26 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 json!({"name": "PATH", "required": true, "subject_kind": "other", "detail": "external sequence file path carried by the operation payload"}),
             ],
         ),
+        json!({
+            "id": "PreviewSequenceFileRecords", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [{"name": "PATH", "subject_kind": "other", "required": true,
+                "detail": "Explicit local nucleotide sequence file. Reads at most 32 MiB and 256 records."}],
+            "reads": [], "effects": [], "precondition_expr": {"all": []},
+            "description": "List records in source order and hash the exact file bytes; no project edits.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("PreviewSequenceFileRecords")
+        }),
+        json!({
+            "id": "ImportSequenceFileRecords", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [{"name": "REQUEST", "subject_kind": "other", "required": true,
+                "detail": "Contains the local path, the preview source SHA-256, and distinct one-based record numbers."}],
+            "reads": [], "effects": [], "precondition_expr": {"all": []},
+            "description": "Import only selected verified records into newly allocated project sequences in one undoable operation. IDs depend on existing project IDs and are returned in created_seq_ids.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("ImportSequenceFileRecords")
+        }),
         external_sequence_create_descriptor(
             "load_dna",
             "Load one user-provided sequence file through JS/Lua helper adapters; parsing and path validation happen at execution time.",
@@ -32638,7 +32658,7 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect verify-effects"
         | "introspect all" => Some(vec![]),
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
-        | "SearchProject" => Some(vec![]),
+        | "SearchProject" | "PreviewSequenceFileRecords" | "ImportSequenceFileRecords" => Some(vec![]),
         "SuggestVendorPlasmidAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
         ]),
@@ -67400,6 +67420,7 @@ fn execute_op_command(
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
             | Operation::PreviewPrimerLibrary { .. }
+            | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }
             | Operation::PlanDnaSequenceDesign { .. }
