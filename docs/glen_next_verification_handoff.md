@@ -87,6 +87,39 @@ the corrected build, not a clean-commit or Windows/Linux GUI receipt. The
 manual run used the path field, not the native file chooser. Annotation and
 stock tracking remain deferred.
 
+### Portable Primer Libraries: macOS Acceptance
+
+On macOS 27.2.1 (26B131), arm64, the GUI reported commit
+`6877937de7b4602926d47c3dff9d01bd5f037f03` and binary SHA-256
+`5a1e4d1e6a6f17afe94a28007b4fe02b09696a86f611b3380692b17c2e5bf49b`.
+The locked offline build used Rust 1.101.0-beta.5, `--no-default-features
+--features desktop-gui`, dev debug level 0 and no incremental compilation.
+`Cargo.lock` SHA-256:
+`ad7aefb8e2c3e88e3fa56cefef7a626042d938e9f47bc832bf4fafc9045f5103`.
+The `primer_library` filter passed 10/10 and the desktop Cargo check passed.
+
+- In an isolated macOS app with embedded tool windows, open a CSV of
+  `ACCT`, `ACG`, `CGACG` and `GGGG` through the native picker. On two
+  synthetic `ACGACCTAACG` targets, the linear view showed 1 unique, 1
+  ambiguous and 2 unmatched oligos. The circular view showed 2 unique, 1
+  ambiguous and 1 unmatched, including the `10..3` origin-spanning hit.
+- **Save library as...** wrote a new `gentle.primer_library.v1` file through
+  the native save dialog. It held four entries and the source digest, not
+  preview targets or matches. Reopening it in another project on an
+  eleven-G target showed 0 unique, 1 ambiguous and 3 unmatched. Saved library
+  SHA-256: `4ca0d50ac99493646bbb80213ea5273289a32d861a4d2421f832e9a7d869c690`.
+- Local, invented PrimerBank and external literature pair JSON each displayed
+  separate F and R rows with unique placements at `4..7` and `5..8`.
+  The GUI explicitly labelled source claims unverified. The per-row
+  literature tooltip was not confirmed through macOS accessibility; missing
+  citation classification passed in the Rust tests.
+- Saving the parent sequence-tool layout first established the original
+  project baseline. The preview and library export left it saved and
+  byte-identical (`552c767aea5a63aaf91d7a8a49bd28b6840d422f41cb77845d9fb45d0eeb49dd`).
+  Both projects showed Undo 0 / Redo 0 after preview, and the second project
+  and all input files were byte-identical. No live lookup, annotation, stock
+  change, screenshots or native Windows run.
+
 ## 71acb958 Owner Build Return
 
 On 2026-12-07 the owner's macOS binaries embedded source base
