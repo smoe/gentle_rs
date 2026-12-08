@@ -9,6 +9,11 @@ These topic links do not imply identical feature coverage across interfaces.
   tint/image backdrop can be configured separately from DNA and pool windows.
 - The Agent Assistant window uses its own window-styling slot (`agent assistant`)
   with `assets/backgrounds/AI_AgentInterface.png` as the default image.
+- Built-in backdrop assignments are listed in
+  `assets/backgrounds/window_backdrops.tsv`. They provide reviewable Rostock and
+  IEGT defaults; users can still replace every path and tint under
+  `Settings -> Graphics -> Window styling`, with choices persisted in their
+  local `.gentle_gui_settings.json` rather than rewriting the bundled manifest.
 - Splicing support frequencies are shown explicitly:
   - hovering exon glyphs in the lane canvas shows transcript/exon coordinates,
     support, `len%3`, and CDS flank phase details (when available)
