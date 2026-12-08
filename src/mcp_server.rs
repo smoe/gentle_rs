@@ -5656,6 +5656,15 @@ mod tests {
         let state_path = project_path.to_str().unwrap();
         let denied = op_tool_result(state_path, &json!({"operation":operation}));
         assert_eq!(denied["isError"], true);
+        // An invalid scope ensures this assertion cannot issue a live request
+        // even if the outer confirmation guard regresses.
+        let online = json!({"PreviewPrimerLibrary":{"request":{
+            "qprimerdb":{"organism_key":"invalid-test-scope","ncbi_gene_id":999999},
+            "seq_ids":["target"]
+        }}});
+        let denied_online = op_tool_result(state_path, &json!({"operation":online}));
+        assert_eq!(denied_online["isError"], true);
+        assert!(denied_online.to_string().contains("confirm=true"), "{denied_online}");
         let response = op_tool_result(state_path, &json!({"confirm":true,"operation":operation}));
         assert_ne!(response["isError"], true, "{response}");
         let report = &response["structuredContent"]["result"]["primer_library_preview"];

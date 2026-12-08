@@ -184,8 +184,9 @@ In priority order, informed by the [9.0 release notes](https://www.snapgene.com/
 
 1. Review the literature source tooltip after the
    [macOS library save/reopen smoke](glen_next_verification_handoff.md#portable-primer-libraries-macos-acceptance).
-   Assess target-scoped public database adapters separately. Keep library
-   membership distinct from stock, annotation and assay validation.
+   Verify [targeted qPrimerDB lookup](cli/primers.md#look-up-one-gene-in-qprimerdb)
+   in the native library window. Keep membership distinct from stock,
+   annotation and assay validation.
 2. Verify [selected sequence-file imports](gui/loading-and-creating-sequences.md#preview-a-sequence-file)
    on native hosts: multi-record selection, changed-file refusal and one Undo.
    Keep recursive folder indexing deferred.

@@ -16195,7 +16195,8 @@ normal host rules. GUI navigation does not persist the chosen position.
 
 ## Primer library preview
 
-`PreviewPrimerLibrary` takes `request: { path, seq_ids }`. `path` is an explicit
+`PreviewPrimerLibrary` takes `request: { seq_ids, path | qprimerdb }`. Supply
+exactly one source. `path` is an explicit
 regular, non-symlink, local `.csv`, `.tsv` or `.json` file. Tables are UTF-8
 with an optional BOM. The suffix selects the delimiter. Headers are
 case-insensitive and must be unique:
@@ -16216,6 +16217,25 @@ digest, annotations, aliases and validation claims where available. Imported
 URLs are not followed.
 An embedded digest records source provenance, not re-verification of an
 earlier file or claim. The top-level digest is computed from the current input.
+
+`qprimerdb` opts into one qPrimerDB 2.0 search with `organism_key` (the provider's
+exact organism and versioned assembly key), positive numeric `ncbi_gene_id`,
+and optional `refseq_transcripts` (up to 32 exact `NM_`/`XM_` accession versions).
+Without that list, the selected RefSeq records must provide matching, unambiguous
+`GeneID:` cross-references on gene or mRNA features. An Ensembl ID or symbol
+is not an NCBI Gene ID; GENtle does not guess cross-database mappings.
+
+The request sends the organism/assembly key and Gene ID to qPrimerDB only.
+RefSeq accessions and selected project data stay local. GENtle rejects a
+wrong organism/assembly response and only retains pairs on the exact selected
+RefSeq versions, with consistent pair and primer-role IDs. The source records
+the binding basis, provider pair ID, CDS accession, assembly, reported Tm and
+product size when present, and SHA-256 of the response bytes. Supplied RefSeq
+bindings are not independently validated gene mappings. Empty responses,
+nonmatching versions, and malformed or failed upstream requests are distinct.
+The single response is capped at 512 KiB, 128 pairs and 20 seconds, with no
+redirect, pagination, mirroring, or claim of exhaustiveness. No literature,
+design, submission or other provider endpoints are called.
 
 The result is `OpResult.primer_library_preview` (`gentle.primer_library_preview.v1`).
 It records the raw input SHA-256, ordered targets with length, topology and
@@ -16243,7 +16263,8 @@ origin-spanning hit has an unrolled end beyond target length; `reverse` gives
 the placement strand. A source's species or accession does not establish
 target identity, and two oligo placements do not establish an amplicon.
 No PCR, thermodynamic, specificity or stock conclusion
-is implied. File access is confirmation-gated through generic MCP `op`;
+is implied. File access and the qPrimerDB lookup are confirmation-gated
+through generic MCP `op`;
 the preview preserves project contents and does not create an undo step.
 
 ## Primer inventory

@@ -22485,13 +22485,15 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "id": "PreviewPrimerLibrary", "kind": "operation",
             "mutating": "external", "requires_confirmation": true,
             "args": [
-                {"name": "PATH", "subject_kind": "other", "required": true,
-                    "detail": "Explicit local CSV/TSV file with Name and Sequence columns or a versioned primer library, PrimerBank search report, or external primer-pair batch in JSON, carried by request.path."},
+                {"name": "PATH", "subject_kind": "other", "required": false,
+                    "detail": "Explicit local CSV/TSV file with Name and Sequence columns or a supported primer library/source JSON, carried by request.path. Supply either PATH or QPRIMERDB, never both."},
+                {"name": "QPRIMERDB", "subject_kind": "other", "required": false,
+                    "detail": "Explicit one-gene qPrimerDB lookup in request.qprimerdb: organism_key, numeric ncbi_gene_id and optional exact refseq_transcripts. The call sends only the key and gene ID; no sequence or literature search."},
                 {"name": "SEQ_IDS", "subject_kind": "other", "required": true,
                     "detail": "One to sixteen distinct loaded nucleotide sequence IDs in request.seq_ids. The operation validates each target before reading the table."}
             ],
             "reads": [], "effects": [], "precondition_expr": {"all": []},
-            "description": "Read supplied primer records in a specified local file, retain source claims, and preview unique, ambiguous, or unmatched exact oligo placements per selected sequence. No network, project, annotation, or stock changes.",
+            "description": "Preview exact oligo placements on selected sequences from a specified local file or an explicitly requested one-gene qPrimerDB lookup. Source claims are unverified; no project, annotation, or stock changes.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("PreviewPrimerLibrary")
         }),

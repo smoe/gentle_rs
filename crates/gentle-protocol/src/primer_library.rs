@@ -11,8 +11,24 @@ pub const MAX_PRIMER_LIBRARY_TARGETS: usize = 16;
 #[serde(deny_unknown_fields)]
 pub struct PrimerLibraryPreviewRequest {
     /// Local CSV, TSV or a supported versioned JSON document.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub path: String,
+    /// An explicitly requested lookup, mutually exclusive with a local path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qprimerdb: Option<QPrimerDbQuery>,
     pub seq_ids: Vec<String>,
+}
+
+/// One NCBI gene in one explicit qPrimerDB organism and reference assembly.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QPrimerDbQuery {
+    pub organism_key: String,
+    pub ncbi_gene_id: u64,
+    /// Exact NM_/XM_ accession versions, checked locally and never transmitted.
+    /// If omitted, use selected records with a matching GeneID cross-reference.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refseq_transcripts: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

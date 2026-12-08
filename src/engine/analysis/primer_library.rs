@@ -27,6 +27,9 @@ use std::{
     path::Path,
 };
 
+#[path = "qprimerdb.rs"]
+mod qprimerdb;
+
 const MAX_FILE_BYTES: u64 = 512 * 1024;
 const MAX_PRIMERS: usize = 256;
 const MAX_OLIGO_BP: usize = 128;
@@ -515,7 +518,15 @@ impl GentleEngine {
                 "Primer preview targets exceed 2 million bases in total",
             ));
         }
-        let (mut library, source_sha256) = read_library(Path::new(&request.path))?;
+        let (mut library, source_sha256) = match (request.path.is_empty(), request.qprimerdb) {
+            (false, None) => read_library(Path::new(&request.path))?,
+            (true, Some(query)) => qprimerdb::fetch_library(query, &picked)?,
+            _ => {
+                return Err(EngineError::invalid_input(
+                    "Specify either a local primer-library path or one qPrimerDB lookup",
+                ));
+            }
+        };
         let mut primers = prepare_library(&mut library)?;
         if total_bases.saturating_mul(primers.len()) > MAX_SCAN_BUDGET {
             return Err(EngineError::invalid_input(
@@ -593,6 +604,7 @@ mod tests {
         let requested = Operation::PreviewPrimerLibrary {
             request: PrimerLibraryPreviewRequest {
                 path: path.to_str().unwrap().into(),
+                qprimerdb: None,
                 seq_ids: vec!["linear".into(), "circle".into()],
             },
         };
@@ -731,6 +743,7 @@ mod tests {
         let engine = GentleEngine::from_state(state);
         let request = |path: &Path, id: &str| PrimerLibraryPreviewRequest {
             path: path.to_str().unwrap().into(),
+            qprimerdb: None,
             seq_ids: vec![id.into()],
         };
         let preview = engine
@@ -861,6 +874,7 @@ mod tests {
         let engine = GentleEngine::from_state(state);
         let request = |seq_ids| PrimerLibraryPreviewRequest {
             path: "unread.csv".into(),
+            qprimerdb: None,
             seq_ids,
         };
         for ids in [vec![], vec!["a".into(), "a".into()]] {

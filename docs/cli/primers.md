@@ -77,7 +77,8 @@ save only that member, not the target-specific preview, for reuse.
   accession against the target before relying on the result. Respect the
   [PrimerBank citation and usage policy](https://pga.mgh.harvard.edu/primerbank/citation.html).
   GENtle does not bundle, mirror or automatically query that catalog.
-- **Other public catalogs**, such as [qPrimerDB](https://qprimerdb.biodb.org/):
+- **qPrimerDB:** use the [targeted lookup below](#look-up-one-gene-in-qprimerdb).
+- **Other public catalogs:**
   an explicitly selected result can be supplied as a portable library entry
   with `source.kind: public_database`. Include the provider, record ID or URL,
   database release if known, the `source.claimed_accession` and the reported
@@ -122,6 +123,29 @@ target for a separate cDNA, QC and carryover check. Genome specificity is a
 separate check and remains `not_run` when not requested. An exact oligo
 placement alone does not establish a PCR product or a match to the claimed
 transcript.
+
+### Look Up One Gene In qPrimerDB
+
+Copy the exact key for the desired organism and assembly from the
+`ok` parameter of its [qPrimerDB Organisms](https://qprimerdb.biodb.org/organisms)
+browse link. Provide the **numeric NCBI Gene ID**, not a symbol or ENSG ID.
+If the selected project records do not already carry an unambiguous GeneID
+cross-reference and versioned RefSeq accession, provide the intended
+`NM_`/`XM_` versions explicitly. Confirm that those versions belong to the gene.
+
+```bash
+gentle_cli --state project.gentle.json op \
+  '{"PreviewPrimerLibrary":{"request":{"seq_ids":["loaded_target"],"qprimerdb":{"organism_key":"ORGANISM_ASSEMBLY_KEY","ncbi_gene_id":999999,"refseq_transcripts":["NM_999999.2"]}}}}'
+```
+
+Replace the example IDs and key with known values. The same request works
+through generic MCP `op` with `confirm: true`. GENtle sends only the key and
+Gene ID to the provider and checks the returned assembly and exact RefSeq
+versions locally. Save `result.primer_library_preview.library` for offline
+reuse. More than one target sequence can be previewed; choose one gene per
+lookup. These are catalog candidates, not an exhaustive search, a cDNA product
+prediction, or a specificity result. Cite [qPrimerDB 2.0](https://doi.org/10.1093/nar/gkae684)
+when using its records.
 
 ## Design And Report Routes
 

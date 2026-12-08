@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-08 - Look Up Selected Genes In qPrimerDB
+
+- Add an explicit one-gene qPrimerDB lookup to the primer library, keyed by
+  organism/assembly and NCBI Gene ID. Filter results to exact RefSeq versions
+  locally and preserve provider provenance. No mirroring, sequence upload
+  or literature search.
+
 ## 2026-12-08 - Reuse Local Primer Libraries And Source Records
 
 - Save and reopen portable primer libraries. Review CSV/TSV, saved PrimerBank

@@ -12,7 +12,7 @@ use egui_extras::{Column, TableBuilder};
 use gentle_protocol::primer_library::{
     MAX_PRIMER_LIBRARY_TARGETS, PrimerLibraryCitationStatus, PrimerLibraryMatchStatus,
     PrimerLibraryPairRole, PrimerLibraryPreview, PrimerLibraryPreviewRequest, PrimerLibrarySource,
-    PrimerLibrarySourceKind, PrimerLibraryTargetMatch,
+    PrimerLibrarySourceKind, PrimerLibraryTargetMatch, QPrimerDbQuery,
 };
 use std::{
     collections::BTreeSet,
@@ -62,6 +62,10 @@ pub(super) struct PrimerLibraryUi {
     available: Vec<String>,
     selected: BTreeSet<String>,
     path: String,
+    qprimerdb_organism_key: String,
+    qprimerdb_gene_id: String,
+    qprimerdb_refseq: String,
+    qprimerdb_running: bool,
     picker: Option<(PickerAction, Mutex<FileSelection>)>,
     running: Option<Mutex<mpsc::Receiver<PreviewResult>>>,
     report: Option<Box<PrimerLibraryPreview>>,
@@ -346,6 +350,7 @@ impl MainAreaDna {
         state.poll(ctx);
         let mut open = true;
         let mut preview = false;
+        let mut lookup = None;
         let spec = HostedWindowSpec::new(
             "Primer library",
             egui::Id::unique(("primer_library", self.panel_scope_key())),
@@ -459,8 +464,53 @@ impl MainAreaDna {
                 }
                 if state.running.is_some() {
                     ui.spinner();
-                    ui.label("Checking selected sequences...");
+                    ui.label(if state.qprimerdb_running {
+                        "Checking the selected gene in qPrimerDB..."
+                    } else {
+                        "Checking selected sequences..."
+                    });
                 }
+            });
+            egui::CollapsingHeader::new("Look up qPrimerDB by gene ID").show(ui, |ui| {
+                ui.small("Sends only the organism/assembly key and NCBI Gene ID to qPrimerDB. RefSeq versions and project sequences stay local.");
+                ui.hyperlink_to("qPrimerDB organism and assembly keys", "https://qprimerdb.biodb.org/organisms");
+                ui.add_enabled_ui(ready, |ui| {
+                    let mut query_changed = false;
+                    for (label, value) in [
+                        ("Organism / assembly key", &mut state.qprimerdb_organism_key),
+                        ("NCBI Gene ID", &mut state.qprimerdb_gene_id),
+                        ("RefSeq versions (optional)", &mut state.qprimerdb_refseq),
+                    ] {
+                        query_changed |= ui.horizontal(|ui| {
+                            ui.label(label);
+                            ui.text_edit_singleline(value).changed()
+                        }).inner;
+                    }
+                    if query_changed {
+                        state.clear_report();
+                    }
+                    ui.small("Use exact NM_/XM_ versions separated by spaces or commas. Leave blank to use selected RefSeq records annotated with this Gene ID.");
+                    if ui.add_enabled(
+                        !state.selected.is_empty() && !state.qprimerdb_organism_key.trim().is_empty()
+                            && !state.qprimerdb_gene_id.trim().is_empty(),
+                        egui::Button::new("Query qPrimerDB"),
+                    ).clicked() {
+                        match state.qprimerdb_gene_id.trim().parse::<u64>() {
+                            Ok(ncbi_gene_id) if ncbi_gene_id > 0 => {
+                                lookup = Some(QPrimerDbQuery {
+                                    organism_key: state.qprimerdb_organism_key.trim().into(),
+                                    ncbi_gene_id,
+                                    refseq_transcripts: state.qprimerdb_refseq
+                                        .split(|c: char| c.is_whitespace() || c == ',')
+                                        .filter(|value| !value.is_empty())
+                                        .map(str::to_owned)
+                                        .collect(),
+                                });
+                            }
+                            _ => state.status = "Enter a positive numeric NCBI Gene ID.".into(),
+                        }
+                    }
+                });
             });
             if !state.status.is_empty() {
                 ui.label(&state.status);
@@ -470,10 +520,18 @@ impl MainAreaDna {
         if !open {
             return;
         }
-        if preview && let Some(engine) = self.engine.clone() {
+        if (preview || lookup.is_some())
+            && let Some(engine) = self.engine.clone()
+        {
             state.clear_report();
+            state.qprimerdb_running = lookup.is_some();
             let request = PrimerLibraryPreviewRequest {
-                path: state.path.trim().to_owned(),
+                path: if lookup.is_some() {
+                    String::new()
+                } else {
+                    state.path.trim().to_owned()
+                },
+                qprimerdb: lookup,
                 seq_ids: state.selected.iter().cloned().collect(),
             };
             let wake = ctx.clone();
@@ -507,6 +565,7 @@ mod tests {
         let before = serde_json::to_value(shared.read().unwrap().state()).unwrap();
         let request = PrimerLibraryPreviewRequest {
             path: path.to_str().unwrap().into(),
+            qprimerdb: None,
             seq_ids: vec!["target".into()],
         };
         let receiver = spawn_preview_worker(shared.clone(), request, || {}).unwrap();

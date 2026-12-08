@@ -530,8 +530,19 @@ without a publication identifier or location is flagged for review.
 
 **Save library as...** writes a new reusable JSON file without saving target
 matches or replacing an existing file. Reopen it in another project and run
-the preview again. This does not annotate sequences, track stock, search
-online or confirm a PCR product. See the [external research handoff](../cli/primers.md#primer-library-sources).
+the preview again.
+
+To check public catalog candidates, select target sequences and expand
+**Look up qPrimerDB by gene ID**. Enter the exact organism/assembly key and a
+numeric NCBI Gene ID. Provide versioned RefSeq accessions if the selected
+records do not already link a versioned RefSeq to that Gene ID. Click
+**Query qPrimerDB** to send only the key and gene ID. Accepted pairs appear
+in the existing preview and can be saved as a local library.
+See [lookup details](../cli/primers.md#look-up-one-gene-in-qprimerdb).
+
+Neither path annotates sequences, tracks stock, or confirms a PCR product.
+GENtle does not start a literature search; see the
+[external research handoff](../cli/primers.md#primer-library-sources).
 
 <!-- manual-page-nav:start -->
 
