@@ -6,6 +6,10 @@
   organism/assembly and NCBI Gene ID. Filter results to exact RefSeq versions
   locally and preserve provider provenance. No mirroring, sequence upload
   or literature search.
+- Collapse exact repeated provider rows without changing the exact assembly,
+  RefSeq or primer-role checks. Reject conflicting duplicates and identify the
+  failed identity check and response row. The original live response was not
+  retained, so its specific rejection reason is still unconfirmed.
 
 ## 2026-12-08 - Reuse Local Primer Libraries And Source Records
 

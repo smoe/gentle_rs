@@ -16228,7 +16228,10 @@ is not an NCBI Gene ID; GENtle does not guess cross-database mappings.
 The request sends the organism/assembly key and Gene ID to qPrimerDB only.
 RefSeq accessions and selected project data stay local. GENtle rejects a
 wrong organism/assembly response and only retains pairs on the exact selected
-RefSeq versions, with consistent pair and primer-role IDs. The source records
+RefSeq versions, with consistent pair and primer-role IDs. Repeated rows with
+identical recognized fields yield one entry; conflicting rows with the same
+pair ID are rejected. Identity errors identify the response row and the failed
+check instead of being reported as no matches. The source records
 the binding basis, provider pair ID, CDS accession, assembly, reported Tm and
 product size when present, and SHA-256 of the response bytes. Supplied RefSeq
 bindings are not independently validated gene mappings. Empty responses,

@@ -7,7 +7,11 @@ use gentle_protocol::primer_library::{
     PrimerLibrarySource, PrimerLibrarySourceKind, QPrimerDbQuery,
 };
 use serde::Deserialize;
-use std::{collections::BTreeSet, io::Read, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+    time::Duration,
+};
 
 const API_URL: &str = "https://qprimerdb.biodb.org/bioapi/";
 const HOME_URL: &str = "https://qprimerdb.biodb.org";
@@ -143,7 +147,7 @@ impl Lookup {
 
 // The v2 web search supplies the CDS and pair identities in tuple-shaped fields.
 // It does not supply a GeneID on each pair.
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct ProviderPair {
     org_name: String,
     cds_id: [String; 2],
@@ -170,30 +174,52 @@ fn convert_response(bytes: &[u8], lookup: &Lookup) -> Result<(PrimerLibrary, Str
     let row_count = rows.len();
     let digest = sha256_hex_bytes(bytes);
     let mut entries = Vec::new();
-    let mut pair_ids = BTreeSet::new();
-    for (index, row) in rows.into_iter().enumerate() {
-        let [accession, cds_org_key] = row.cds_id;
-        if row.org_name != lookup.organism_key || cds_org_key != lookup.organism_key {
+    let mut first_pair_rows = BTreeMap::new();
+    let mut other_refseq_rows = 0;
+    for (index, row) in rows.iter().enumerate() {
+        let [accession, cds_org_key] = &row.cds_id;
+        if row.org_name != lookup.organism_key || cds_org_key != &lookup.organism_key {
             return Err(EngineError::invalid_input(
                 "qPrimerDB returned a row for a different organism or assembly",
             ));
         }
-        if !lookup.refseq.contains(&accession) {
+        if !lookup.refseq.contains(accession) {
+            other_refseq_rows += 1;
             continue;
         }
-        let [pair_id, primer_accession, _] = row.primer_name;
-        let [forward_id, forward] = row.fp_seq;
-        let [reverse_id, reverse] = row.rp_seq;
-        if primer_accession != accession
-            || !pair_id.starts_with(&format!("{accession}."))
-            || forward_id != format!("{pair_id}.f")
-            || reverse_id != format!("{pair_id}.r")
-            || !pair_ids.insert(pair_id.clone())
-        {
-            return Err(EngineError::invalid_input(
-                "qPrimerDB returned an inconsistent or duplicate primer-pair identity",
+        let [pair_id, primer_accession, _] = &row.primer_name;
+        let [forward_id, forward] = &row.fp_seq;
+        let [reverse_id, reverse] = &row.rp_seq;
+        let row_number = index + 1;
+        let invalid =
+            |reason| EngineError::invalid_input(format!("qPrimerDB row {row_number}: {reason}"));
+        if primer_accession != accession {
+            return Err(invalid(
+                "primer-pair RefSeq accession differs from the CDS accession",
             ));
         }
+        if !pair_id.starts_with(&format!("{accession}.")) {
+            return Err(invalid(
+                "primer-pair ID does not start with the exact CDS accession",
+            ));
+        }
+        if forward_id.strip_suffix(".f") != Some(pair_id.as_str()) {
+            return Err(invalid(
+                "forward-primer ID does not match the pair ID and F role",
+            ));
+        }
+        if reverse_id.strip_suffix(".r") != Some(pair_id.as_str()) {
+            return Err(invalid(
+                "reverse-primer ID does not match the pair ID and R role",
+            ));
+        }
+        if let Some(&first_index) = first_pair_rows.get(pair_id.as_str()) {
+            if row != &rows[first_index] {
+                return Err(invalid("conflicting duplicate primer-pair ID"));
+            }
+            continue;
+        }
+        first_pair_rows.insert(pair_id.as_str(), index);
         let mut annotations = [
             ("provider_release".into(), "2.0".into()),
             ("provider_citation_doi".into(), CITATION.into()),
@@ -206,12 +232,12 @@ fn convert_response(bytes: &[u8], lookup: &Lookup) -> Result<(PrimerLibrary, Str
         .into_iter()
         .collect::<std::collections::BTreeMap<String, String>>();
         for (key, value) in [
-            ("provider_forward_tm_c", row.fp_tm),
-            ("provider_reverse_tm_c", row.rp_tm),
-            ("claimed_amplicon_bp", row.product_size),
+            ("provider_forward_tm_c", &row.fp_tm),
+            ("provider_reverse_tm_c", &row.rp_tm),
+            ("claimed_amplicon_bp", &row.product_size),
         ] {
             if let Some(value) = value {
-                annotations.insert(key.into(), value);
+                annotations.insert(key.into(), value.clone());
             }
         }
         entries.push(PrimerLibraryEntry {
@@ -219,15 +245,15 @@ fn convert_response(bytes: &[u8], lookup: &Lookup) -> Result<(PrimerLibrary, Str
             description: None,
             labels: None,
             oligos: PrimerLibraryOligos::Pair {
-                forward_sequence_5_to_3: normalize_sequence(&forward, index + 1)?,
-                reverse_sequence_5_to_3: normalize_sequence(&reverse, index + 1)?,
+                forward_sequence_5_to_3: normalize_sequence(forward, row_number)?,
+                reverse_sequence_5_to_3: normalize_sequence(reverse, row_number)?,
             },
             source: PrimerLibrarySource {
                 kind: PrimerLibrarySourceKind::PublicDatabase,
                 provider: Some("qPrimerDB".into()),
-                record_id: Some(pair_id),
+                record_id: Some(pair_id.clone()),
                 claimed_target: None,
-                claimed_accession: Some(accession),
+                claimed_accession: Some(accession.clone()),
                 url: Some(format!("{HOME_URL}/browse?ok={}", lookup.organism_key)),
                 input_sha256: Some(digest.clone()),
                 annotations,
@@ -247,7 +273,7 @@ fn convert_response(bytes: &[u8], lookup: &Lookup) -> Result<(PrimerLibrary, Str
     for entry in &mut entries {
         entry.source.annotations.insert(
             "other_refseq_rows_excluded".into(),
-            (row_count - pair_ids.len()).to_string(),
+            other_refseq_rows.to_string(),
         );
     }
     Ok((
@@ -430,10 +456,79 @@ mod tests {
         assert!(
             error(json!([row(REFSEQ, "Other_species___GCF_2.1")])).contains("different organism")
         );
-        assert!(error(json!([row(REFSEQ, KEY), row(REFSEQ, KEY)])).contains("duplicate"));
-        let mut wrong_role = row(REFSEQ, KEY);
-        wrong_role["fp_seq"][0] = json!("wrong-id");
-        assert!(error(json!([wrong_role])).contains("inconsistent"));
         assert!(error(json!({"error":"upstream failure"})).contains("Unrecognized"));
+    }
+
+    #[test]
+    fn primer_library_qprimerdb_collapses_only_identical_pair_rows() {
+        let lookup = Lookup::new(query(), &[]).unwrap();
+        let first = row(REFSEQ, KEY);
+        let mut second = row(REFSEQ, KEY);
+        let second_id = format!("{REFSEQ}.P000001.124");
+        second["primer_name"] = json!([second_id, REFSEQ, "124"]);
+        second["fp_seq"][0] = json!(format!("{second_id}.f"));
+        second["rp_seq"][0] = json!(format!("{second_id}.r"));
+        let rows = json!([first, row("NM_999999.1", KEY), second, first]);
+        let bytes = serde_json::to_vec(&rows).unwrap();
+        let (library, digest) = convert_response(&bytes, &lookup).unwrap();
+        assert_eq!(library.entries.len(), 2);
+        assert_eq!(
+            library.entries[0].name,
+            first["primer_name"][0].as_str().unwrap()
+        );
+        assert_eq!(library.entries[1].name, second_id);
+        assert_eq!(digest, sha256_hex_bytes(&bytes));
+        for entry in &library.entries {
+            assert_eq!(entry.source.input_sha256.as_deref(), Some(digest.as_str()));
+            assert_eq!(entry.source.claimed_accession.as_deref(), Some(REFSEQ));
+            assert_eq!(entry.source.annotations["organism_key"], KEY);
+            assert_eq!(entry.source.annotations["other_refseq_rows_excluded"], "1");
+        }
+
+        let mut conflict = first.clone();
+        conflict["rp_seq"][1] = json!("AACC");
+        let bytes = serde_json::to_vec(&json!([first, conflict])).unwrap();
+        let error = convert_response(&bytes, &lookup).unwrap_err();
+        assert_eq!(
+            error.message,
+            "qPrimerDB row 2: conflicting duplicate primer-pair ID"
+        );
+    }
+
+    #[test]
+    fn primer_library_qprimerdb_identifies_the_exact_invalid_pair_binding() {
+        let lookup = Lookup::new(query(), &[]).unwrap();
+        for (field, slot, replacement, reason) in [
+            (
+                "primer_name",
+                1,
+                "NM_999999.1",
+                "primer-pair RefSeq accession differs from the CDS accession",
+            ),
+            (
+                "primer_name",
+                0,
+                "NM_999999.1.P000000.123",
+                "primer-pair ID does not start with the exact CDS accession",
+            ),
+            (
+                "fp_seq",
+                0,
+                "NM_999999.2.P000000.123.r",
+                "forward-primer ID does not match the pair ID and F role",
+            ),
+            (
+                "rp_seq",
+                0,
+                "NM_999999.2.P000000.123.f",
+                "reverse-primer ID does not match the pair ID and R role",
+            ),
+        ] {
+            let mut invalid = row(REFSEQ, KEY);
+            invalid[field][slot] = json!(replacement);
+            let bytes = serde_json::to_vec(&json!([row("NM_999999.1", KEY), invalid])).unwrap();
+            let error = convert_response(&bytes, &lookup).unwrap_err();
+            assert_eq!(error.message, format!("qPrimerDB row 2: {reason}"));
+        }
     }
 }
