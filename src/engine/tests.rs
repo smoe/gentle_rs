@@ -22851,6 +22851,154 @@ fn test_set_parameter_restriction_display_controls() {
 }
 
 #[test]
+fn restriction_digest_gel_preview_matches_materialized_products_without_writes() {
+    use gentle_protocol::restriction_digest_gel::RestrictionDigestGelRequest;
+
+    let mut state = ProjectState::default();
+    for (id, bases, circular) in [
+        ("linear", "AAGAATTCCCGG", false),
+        ("circular_one_cut", "TTCAAAAAAGAA", true),
+        ("circular_uncut", "AACCCCTTAACC", true),
+    ] {
+        let mut dna = seq(bases);
+        dna.set_circular(circular);
+        state.sequences.insert(id.to_string(), dna);
+    }
+    let mut engine = GentleEngine::from_state(state);
+    let enzymes = vec!["EcoRI".to_string()];
+    let bands = |layout: &crate::pool_gel::PoolGelLayout| {
+        layout
+            .lanes
+            .iter()
+            .filter(|lane| !lane.is_ladder)
+            .flat_map(|lane| &lane.bands)
+            .map(|band| {
+                (
+                    band.bp,
+                    band.min_bp,
+                    band.apparent_bp,
+                    band.count,
+                    band.topology_label.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    for (id, expected_count) in [
+        ("linear", 2),
+        ("circular_one_cut", 1),
+        ("circular_uncut", 1),
+    ] {
+        let state_before = serde_json::to_value(engine.state()).unwrap();
+        let revision = engine.mutation_revision();
+        let history_before = engine.history_summary().operation_log_count;
+        let (report, preview) = engine
+            .preview_restriction_digest_gel(RestrictionDigestGelRequest {
+                seq_id: id.to_string(),
+                enzymes: enzymes.clone(),
+                ladders: vec![],
+                conditions: Default::default(),
+                quantity: None,
+                include_svg: false,
+            })
+            .unwrap();
+        assert_eq!(preview.pool_member_count, expected_count);
+        assert_eq!(report.fragments.len(), expected_count);
+        let mut band_labels = report
+            .bands
+            .iter()
+            .flat_map(|band| &band.fragment_labels)
+            .collect::<Vec<_>>();
+        band_labels.sort();
+        assert_eq!(
+            band_labels,
+            report.fragments.iter().map(|fragment| &fragment.label).collect::<Vec<_>>()
+        );
+        assert!(report.theoretical_molarity_per_fragment_um.is_none());
+        assert!(report.svg.is_none());
+        assert_eq!(preview.sample_count, 1);
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), state_before);
+        assert_eq!(engine.mutation_revision(), revision);
+        assert_eq!(engine.history_summary().operation_log_count, history_before);
+
+        let result = engine
+            .apply(Operation::Digest {
+                input: id.to_string(),
+                enzymes: enzymes.clone(),
+                output_prefix: None,
+            })
+            .unwrap();
+        let applied = engine
+            .build_serial_gel_layout_for_render(&result.created_seq_ids, None, None, None, None)
+            .unwrap();
+        assert_eq!(preview.selected_ladders, applied.selected_ladders);
+        assert_eq!(bands(&preview), bands(&applied));
+        assert!(
+            report.fragments.iter().zip(&result.created_seq_ids).all(|(fragment, id)|
+                fragment.length_bp == engine.state().sequences[id].len()
+            )
+        );
+        if id.starts_with("circular") {
+            let product = &engine.state().sequences[&result.created_seq_ids[0]];
+            assert_eq!(product.is_circular(), id == "circular_uncut");
+        }
+    }
+}
+
+#[test]
+fn restriction_digest_gel_preview_reports_digest_errors() {
+    use gentle_protocol::restriction_digest_gel::{
+        RestrictionDigestGelRequest, RestrictionDigestQuantity,
+    };
+
+    let mut state = ProjectState::default();
+    state
+        .sequences
+        .insert("x".to_string(), seq("ATGGATCCGCATGGATCCGC"));
+    state.parameters.max_fragments_per_container = 1;
+    let engine = GentleEngine::from_state(state);
+    let request = |seq_id: &str, enzyme: &str| RestrictionDigestGelRequest {
+        seq_id: seq_id.into(),
+        enzymes: vec![enzyme.into()],
+        ladders: vec![],
+        conditions: Default::default(),
+        quantity: None,
+        include_svg: false,
+    };
+
+    assert_eq!(
+        engine
+            .preview_restriction_digest_gel(request("missing", "BamHI"))
+            .unwrap_err()
+            .code,
+        ErrorCode::NotFound
+    );
+    for (enzyme, expected) in [
+        ("not_an_enzyme", "Unknown restriction enzyme"),
+        ("BamHI", "max_fragments_per_container"),
+    ] {
+        let error = engine
+            .preview_restriction_digest_gel(request("x", enzyme))
+            .unwrap_err();
+        assert!(error.message.contains(expected), "{}", error.message);
+    }
+    let invalid_quantity = RestrictionDigestGelRequest {
+        quantity: Some(RestrictionDigestQuantity {
+            template_pmol: 5.0,
+            final_digest_volume_ul: 0.0,
+        }),
+        ..request("x", "BamHI")
+    };
+    assert!(
+        engine
+            .preview_restriction_digest_gel(invalid_quantity)
+            .unwrap_err()
+                .message
+                .contains("finite, nonzero ratio")
+    );
+}
+
+#[test]
 fn test_digest_respects_max_fragments_per_container() {
     let mut state = ProjectState::default();
     state

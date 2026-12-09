@@ -27,6 +27,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
             | Operation::ComputeBenchCalculation { .. }
+            | Operation::PreviewRestrictionDigestGel { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::ExportRackEquipmentJson { .. }
             | Operation::ValidateRackEquipmentJson { .. }
@@ -84,7 +85,8 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
         | Operation::SearchProject { .. }
         | Operation::PrepareCodonOptimization { .. }
         | Operation::AssessCodonUsage { .. }
-        | Operation::ComputeBenchCalculation { .. } => {
+        | Operation::ComputeBenchCalculation { .. }
+        | Operation::PreviewRestrictionDigestGel { .. } => {
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)
         }
         Operation::ScreenTranscriptionTermination { path, .. } => Some(if path.is_some() {

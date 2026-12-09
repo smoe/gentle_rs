@@ -1,6 +1,54 @@
 //! Sequence-window controller regressions, including in-memory GUI history fixtures.
 
 #[test]
+fn restriction_digest_gel_preview_follows_the_current_template_and_controls() {
+    let dna = DNAsequence::from_sequence("AAGAATTCCCGG").expect("synthetic template");
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".to_string(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("template".to_string()), Some(engine.clone()));
+    area.digest_enzymes_text = " EcoRI ".to_string();
+    area.preview_restriction_digest_gel("template");
+    let preview = area.current_restriction_digest_gel_preview().unwrap();
+    assert!(preview.output.is_ok());
+
+    area.digest_enzymes_text = "BamHI".to_string();
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.digest_enzymes_text = " EcoRI ".to_string();
+    area.pool_gel_ladders = "NEB 1kb DNA Ladder".to_string();
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.pool_gel_ladders.clear();
+    area.restriction_digest_gel_buffer = gentle_protocol::GelBufferModel::Tbe;
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.preview_restriction_digest_gel("template");
+    let (report, _) = area
+        .current_restriction_digest_gel_preview()
+        .unwrap()
+        .output
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        report.effective_conditions.buffer_model,
+        gentle_protocol::GelBufferModel::Tbe
+    );
+    area.seq_id = Some("different_template".to_string());
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.seq_id = Some("template".to_string());
+    assert!(area.current_restriction_digest_gel_preview().is_some());
+
+    engine
+        .write()
+        .unwrap()
+        .apply(Operation::Digest {
+            input: "template".to_string(),
+            enzymes: vec!["EcoRI".to_string()],
+            output_prefix: None,
+        })
+        .unwrap();
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+}
+
+#[test]
 fn annotated_format_parity_gui_export_extension_selection() {
     use crate::engine::ExportFormat;
     for path in ["sequence.embl", "sequence.emb", "sequence.EMBL"] {
@@ -1430,6 +1478,7 @@ fn handle_imported_sequencing_trace_result_selects_trace_and_appends_to_run() {
         codon_optimization_preparation: None,
         codon_usage_assessment: None,
         bench_calculation: None,
+        restriction_digest_gel: None,
         dna_sequence_design_receipt: None,
         primer_group_target_design: None,
         cryptic_splicing_screen: None,
@@ -5637,6 +5686,7 @@ fn handle_operation_success_captures_protocol_cartoon_preview_payload() {
             codon_optimization_preparation: None,
             codon_usage_assessment: None,
             bench_calculation: None,
+            restriction_digest_gel: None,
             dna_sequence_design_receipt: None,
             primer_group_target_design: None,
             cryptic_splicing_screen: None,

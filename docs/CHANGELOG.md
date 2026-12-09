@@ -8,6 +8,15 @@
 - Accept local GenBank and EMBL references. Require a record selection for
   multi-record input and bind any adoption to the reviewed record and bytes.
 
+## 2026-12-08 - Preview A Restriction Digest On A Virtual Gel
+
+- Preview the predicted digest bands next to the DNA window's Digest button,
+  even for a single linearized product. Reuses the existing digest and gel
+  paths without creating project fragments or changing export behavior.
+- Expose the same preview through `op` with normalized gel conditions,
+  fragment and band rows, optional theoretical molarity and an optional
+  in-memory SVG.
+
 ## 2026-12-08 - Add A Unit-Aware Bench Calculator
 
 - Convert mass and amount with a supplied molar mass, compute mass from

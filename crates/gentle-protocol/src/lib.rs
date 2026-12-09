@@ -42,6 +42,7 @@ pub mod promoter_cofactors;
 pub mod region_homology;
 pub mod regulatory_partners;
 pub mod reporter;
+pub mod restriction_digest_gel;
 /// Synthetic CDS motif-removal previews and separately approved exact outputs.
 pub mod sequence_design;
 /// Display-only splicing groups and row geometry; never changes engine payload order.
@@ -5829,6 +5830,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "RenderRnaStructureSvg",
     "RenderLineageSvg",
     "RenderPoolGelSvg",
+    "PreviewRestrictionDigestGel",
     "ImportGelImage",
     "GelWorkbench",
     "AnalyzeGelImage",
@@ -7922,7 +7924,7 @@ fn engine_operation_surfacing(op_name: &str) -> CapabilitySurfacingSet {
     let mut surfacing = CapabilitySurfacingSet {
         gui: if matches!(
             op_name,
-            "ComputeBenchCalculation" | "ApplyVendorPlasmidAnnotations"
+            "ComputeBenchCalculation" | "PreviewRestrictionDigestGel" | "ApplyVendorPlasmidAnnotations"
                 | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations"
         ) {
             AdapterSurfacing::Prominent
@@ -8152,6 +8154,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         || operation.starts_with("Query")
         || operation.starts_with("Summarize")
         || operation.starts_with("Compute")
+        || operation == "PreviewRestrictionDigestGel"
         || operation.starts_with("Validate")
         || operation.starts_with("Audit")
         || operation.starts_with("Resolve")

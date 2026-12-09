@@ -799,6 +799,123 @@ impl GentleEngine {
         gentle_protocol::GelTopologyForm::Circular
     }
 
+    fn restriction_digest_template(&self, input: &str) -> Result<&DNAsequence, EngineError> {
+        self.state.sequences.get(input).ok_or_else(|| EngineError {
+            code: ErrorCode::NotFound,
+            message: format!("Sequence '{input}' not found"),
+            cause_chain: vec![],
+        })
+    }
+
+    pub(super) fn restriction_digest_fragments(
+        &self,
+        input: &str,
+        enzymes: &[String],
+    ) -> Result<Vec<DNAsequence>, EngineError> {
+        let dna = self.restriction_digest_template(input)?;
+        let (found, _) = self.resolve_enzymes(enzymes)?;
+        Self::digest_with_guard(dna, found, self.max_fragments_per_container())
+    }
+
+    /// Simulate one digest and display its products in one virtual gel lane.
+    /// Returns the same report to GUI and machine callers, with no side effects.
+    pub(crate) fn preview_restriction_digest_gel(
+        &self,
+        request: gentle_protocol::restriction_digest_gel::RestrictionDigestGelRequest,
+    ) -> Result<
+        (
+            gentle_protocol::restriction_digest_gel::RestrictionDigestGelReport,
+            crate::pool_gel::PoolGelLayout,
+        ),
+        EngineError,
+    > {
+        use gentle_protocol::restriction_digest_gel::{
+            RESTRICTION_DIGEST_GEL_SCHEMA, RestrictionDigestGelBand, RestrictionDigestGelFragment,
+            RestrictionDigestGelReport,
+        };
+        let dna = self.restriction_digest_template(&request.seq_id)?;
+        if project_sequence_kind(dna) != "dna" {
+            return Err(EngineError::invalid_input(
+                "Restriction digest gel preview requires a DNA sequence",
+            ));
+        }
+        let theoretical_molarity_per_fragment_um = if let Some(quantity) = request.quantity {
+            // pmol / uL equals umol / L.
+            let ratio = quantity.template_pmol / quantity.final_digest_volume_ul;
+            if !quantity.template_pmol.is_finite()
+                || !quantity.final_digest_volume_ul.is_finite()
+                || quantity.template_pmol <= 0.0
+                || quantity.final_digest_volume_ul <= 0.0
+                || !ratio.is_finite()
+                || ratio <= 0.0
+            {
+                return Err(EngineError::invalid_input(
+                    "Template pmol and final digest volume (uL) must be positive with a finite, nonzero ratio",
+                ));
+            }
+            Some(ratio)
+        } else {
+            None
+        };
+        let (found, _) = self.resolve_enzymes(&request.enzymes)?;
+        let effective_enzymes = found.iter().map(|enzyme| enzyme.name.clone()).collect();
+        let fragments = Self::digest_with_guard(dna, found, self.max_fragments_per_container())?
+            .iter()
+            .enumerate()
+            .map(|(index, dna)| RestrictionDigestGelFragment {
+                label: format!("Fragment {}", index + 1),
+                length_bp: dna.len(),
+                topology: Self::infer_gel_topology_form_from_dna(dna),
+            })
+            .collect::<Vec<_>>();
+        if fragments.iter().any(|fragment| fragment.length_bp == 0) {
+            return Err(EngineError::invalid_input(
+                "Digest produced a zero-length fragment; no gel summary can represent it",
+            ));
+        }
+        let members = fragments
+            .iter()
+            .map(|fragment| crate::pool_gel::GelSampleMember {
+                seq_id: fragment.label.clone(),
+                bp: fragment.length_bp,
+                topology_form: fragment.topology,
+            })
+            .collect::<Vec<_>>();
+        let layout = crate::pool_gel::build_pool_gel_layout(
+            &members,
+            &request.ladders,
+            Some(&request.conditions),
+        )
+        .map_err(EngineError::invalid_input)?;
+        let bands = layout
+            .lanes
+            .iter()
+            .filter(|lane| !lane.is_ladder)
+            .flat_map(|lane| &lane.bands)
+            .map(|band| RestrictionDigestGelBand {
+                apparent_bp: band.apparent_bp,
+                min_bp: band.min_bp,
+                max_bp: band.bp,
+                fragment_labels: band.member_ids.clone(),
+            })
+            .collect();
+        let svg = request
+            .include_svg
+            .then(|| crate::pool_gel::export_pool_gel_svg(&layout));
+        let report = RestrictionDigestGelReport {
+            schema: RESTRICTION_DIGEST_GEL_SCHEMA.into(),
+            request,
+            effective_enzymes,
+            selected_ladders: layout.selected_ladders.clone(),
+            effective_conditions: layout.conditions.clone(),
+            fragments,
+            bands,
+            theoretical_molarity_per_fragment_um,
+            svg,
+        };
+        Ok((report, layout))
+    }
+
     pub(super) fn digest_with_guard(
         dna: &DNAsequence,
         enzymes: Vec<RestrictionEnzyme>,
@@ -2498,6 +2615,9 @@ impl GentleEngine {
                 if let Some(seq_id) = seq_id.as_deref() {
                     Self::push_unique_token(&mut summary.sequence_ids, seq_id);
                 }
+            }
+            Operation::PreviewRestrictionDigestGel { request } => {
+                Self::push_unique_token(&mut summary.sequence_ids, &request.seq_id);
             }
             Operation::RenderPoolGelSvg {
                 inputs,

@@ -33801,6 +33801,43 @@ fn bench_calculation_a260_shared_op_echoes_the_measurement_basis_without_writes(
 }
 
 #[test]
+fn restriction_digest_gel_preview_op_returns_the_same_band_report_without_changes() {
+    let rows = introspection_capability_descriptors(Some("operation"));
+    let entry = rows.iter().find(|row| row["id"] == "PreviewRestrictionDigestGel").unwrap();
+    assert_eq!(entry["annotation_status"], "fact_annotated");
+    assert_eq!(entry["effects"], json!([]));
+    let payload = json!({"PreviewRestrictionDigestGel":{"request":{
+        "seq_id":"template",
+        "enzymes":["EcoRI","EcoRI"],
+        "conditions":{"buffer_model":"tbe"},
+        "quantity":{"template_pmol":12,"final_digest_volume_ul":30},
+        "include_svg":true
+    }}});
+    let mut dna = crate::dna_sequence::DNAsequence::from_sequence("AAGAATTCCCGG").unwrap();
+    dna.set_circular(false);
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".into(), dna);
+    let mut engine = GentleEngine::from_state(state);
+    let request = serde_json::from_value(payload["PreviewRestrictionDigestGel"]["request"].clone()).unwrap();
+    let (expected, _) = engine.preview_restriction_digest_gel(request).unwrap();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let undo = engine.undo_available();
+    let command = ShellCommand::Op { payload: payload.to_string() };
+    assert!(!command.is_state_mutating());
+    let out = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!out.state_changed);
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), undo);
+    let report = &out.output["result"]["restriction_digest_gel"];
+    assert_eq!(report, &serde_json::to_value(expected).unwrap());
+    assert_eq!(report["effective_enzymes"], json!(["EcoRI"]));
+    assert_eq!(report["effective_conditions"]["buffer_model"], "tbe");
+    assert_eq!(report["theoretical_molarity_per_fragment_um"], 0.4);
+    assert_eq!(report["fragments"].as_array().unwrap().len(), 2);
+    assert!(report["svg"].as_str().unwrap().contains("<svg"));
+}
+
+#[test]
 fn primer_library_preview_declares_host_read_confirmation_without_project_effects() {
     let rows = introspection_capability_descriptors(Some("operation"));
     let id = "PreviewPrimerLibrary";

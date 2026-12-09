@@ -16263,6 +16263,33 @@ of original sample in it (at least 1, use 1 if undiluted).
 A260 does not establish purity, distinguish nucleic acids in mixtures, or
 calibrate an instrument. There is no OD600-to-cell-count estimate.
 
+## Restriction digest gel preview
+
+`PreviewRestrictionDigestGel` accepts a `request` with a loaded DNA `seq_id`
+and nonempty `enzymes` list. Optional `ladders` defaults to automatic;
+`conditions` uses the normal virtual gel controls
+(`agarose_percent`, `buffer_model`, `topology_aware`). TAE or TBE is a
+gel-migration model, not a restriction reaction buffer or activity model.
+
+`result.restriction_digest_gel` (`gentle.restriction_digest_gel.v1`) echoes
+the request, the resolved enzyme list, effective conditions and selected
+ladders. It lists actual predicted fragment lengths and topologies separately
+from sample bands with apparent sizes, length ranges and preview-local
+fragment labels. A band can represent several fragments. The labels are not
+project sequence IDs.
+
+Provide `quantity: { template_pmol, final_digest_volume_ul }` only when both
+values are known and positive. The ratio (pmol/uL) is
+`theoretical_molarity_per_fragment_um`: the concentration of each fragment
+instance assuming one copy per template molecule, complete digestion and no
+loss. It is not a band concentration, yield prediction or measurement. With
+no quantity it is `null`.
+
+`include_svg: true` returns the existing gel renderer's SVG string in
+`svg`; by default it is omitted. No file is written, no fragments or
+containers are created, and no undo checkpoint is added. Generic MCP `op`
+keeps its existing `confirm: true` gate.
+
 ## Catalog annotation from a local reference
 
 `ReviewLocalAnnotationReference` and `ApplyLocalReferenceAnnotations` reuse the

@@ -5659,6 +5659,33 @@ mod tests {
     }
 
     #[test]
+    fn restriction_digest_gel_preview_mcp_preserves_project_bytes() {
+        let root = tempfile::tempdir().unwrap();
+        let project_path = root.path().join("digest preview project.json");
+        let state_path = project_path.to_str().unwrap();
+        let mut project = ProjectState::default();
+        let mut dna = crate::dna_sequence::DNAsequence::from_sequence("TTCAAAAAAGAA").unwrap();
+        dna.set_circular(true);
+        project.sequences.insert("template".into(), dna);
+        project.save_to_path(state_path).unwrap();
+        let before = fs::read(&project_path).unwrap();
+        let result = op_tool_result(state_path, &json!({
+            "confirm":true,
+            "operation":{"PreviewRestrictionDigestGel":{"request":{
+                "seq_id":"template","enzymes":["EcoRI"]
+            }}}
+        }));
+        assert_ne!(result["isError"], true, "{result}");
+        let report = &result["structuredContent"]["result"]["restriction_digest_gel"];
+        assert_eq!(report["schema"], "gentle.restriction_digest_gel.v1");
+        assert_eq!(report["fragments"].as_array().unwrap().len(), 1);
+        assert_eq!(report["fragments"][0]["topology"], "linear");
+        assert!(report["theoretical_molarity_per_fragment_um"].is_null());
+        assert!(report.get("svg").is_none());
+        assert_eq!(fs::read(project_path).unwrap(), before);
+    }
+
+    #[test]
     fn primer_library_mcp_preview_requires_confirmation_and_preserves_input_bytes() {
         // Inline synthetic nucleotide and primer strings; no biological assay.
         let root = tempfile::tempdir().unwrap();

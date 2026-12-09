@@ -5,6 +5,25 @@ Related CLI reference: [Racks, Pools and Ladders](../cli/racks-pools.md).
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
 
+### Preview a restriction digest
+
+In the DNA sequence window, open **Engine Ops > Core cloning operations**.
+Enter the restriction enzymes and click **Preview Digest Gel** next to **Digest**.
+The predicted fragments appear together in one sample lane, including when a
+single cut linearizes a circular template. This is a simulation, not a measured
+gel. The preview creates no project sequences, containers or undo entry.
+
+The preview shows the resolved enzyme names and uses the existing **gel
+ladders** setting (blank means automatic). **Gel: TAE/TBE** changes the virtual
+migration model, not the digest reaction. After changing the template, enzymes,
+buffer or ladders, click again to refresh the preview.
+Use **Digest** to keep the fragments in the project, then **Export Pool Gel
+SVG** to save their gel. For the same read-only simulation without a GUI, use
+[`PreviewRestrictionDigestGel`](../protocol.md#restriction-digest-gel-preview)
+through the shared `op` route.
+
+### Pool and arrangement gels
+
 When pool members are available, Engine Ops shows a virtual agarose-gel preview:
 
 - one or two DNA ladders are auto-selected to span the pool bp range

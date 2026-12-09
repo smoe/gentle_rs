@@ -22902,6 +22902,23 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 arrangement_id_atom()
             ]}),
         ),
+        json!({
+            "id": "PreviewRestrictionDigestGel", "kind": "operation",
+            "mutating": "false", "requires_confirmation": false,
+            "args": [{
+                "name": "SEQ_ID", "required": true, "subject_kind": "sequence",
+                "detail": "loaded DNA sequence carried by request.seq_id"
+            }, {
+                "name": "ENZYMES", "required": true, "subject_kind": "other",
+                "detail": "restriction-enzyme name list carried by request.enzymes"
+            }],
+            "reads": capability_precondition_atoms("PreviewRestrictionDigestGel"),
+            "effects": [],
+            "precondition_expr": {"all": capability_precondition_atoms("PreviewRestrictionDigestGel")},
+            "description": "Predict digest fragments and a virtual band pattern without creating sequences, files, or project records.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("PreviewRestrictionDigestGel")
+        }),
         primer_specificity_report_descriptor(
             "AssessPrimerPairSpecificity",
             "Assess one primer pair against a prepared reference genome, persist the returned specificity artifact, and optionally write it to JSON.",
@@ -32791,7 +32808,9 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
         ]),
+        "PreviewRestrictionDigestGel" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
+            json!({"fact": "sequence.kind", "subject": {"arg": "SEQ_ID"}, "equals": "dna"}),
         ]),
         "sequence create" => Some(vec![]),
         "regions create"
@@ -67613,6 +67632,7 @@ fn execute_op_command(
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
             | Operation::ComputeBenchCalculation { .. }
+            | Operation::PreviewRestrictionDigestGel { .. }
             | Operation::ReviewLocalAnnotationReference { .. }
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::PreviewSequenceFileRecords { .. }

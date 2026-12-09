@@ -3673,6 +3673,9 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         render_options: Option<PoolGelRenderOptions>,
     },
+    PreviewRestrictionDigestGel {
+        request: gentle_protocol::restriction_digest_gel::RestrictionDigestGelRequest,
+    },
     RenderProteinGelSvg {
         report_id: String,
         path: String,
@@ -10627,6 +10630,7 @@ impl GentleEngine {
                 | Operation::RenderRnaStructureSvg { .. }
                 | Operation::RenderLineageSvg { .. }
                 | Operation::RenderPoolGelSvg { .. }
+                | Operation::PreviewRestrictionDigestGel { .. }
                 | Operation::RenderProteinGelSvg { .. }
                 | Operation::RenderProteinGelReportsSvg { .. }
                 | Operation::RenderProteaseDigestGelSvg { .. }

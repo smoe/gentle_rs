@@ -254,9 +254,11 @@ use gentle_protocol::{
     CrypticSplicingProteinProjectionRequest, CrypticSplicingProteinProjectionStatus,
     CrypticSplicingRnaEvidenceStatus, CrypticSplicingScreenRequest, CrypticSplicingScreenView,
     CrypticSplicingSignalStatus, CrypticSplicingSpan, CrypticSplicingStrand,
-    GeneSetCohortRelationship, OrthologAmbiguityPolicy, OrthologCutRunNormalizationInput,
+    GelBufferModel, GelRunConditions, GeneSetCohortRelationship, OrthologAmbiguityPolicy,
+    OrthologCutRunNormalizationInput,
     OrthologCutRunQuantitativeComparisonStatus, OrthologCutRunSupportStatus,
     OrthologPromoterCohortReport, OrthologPromoterComparisonReport,
+    restriction_digest_gel::{RestrictionDigestGelReport, RestrictionDigestGelRequest},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -1257,6 +1259,15 @@ struct EngineDisplaySyncKey {
     compact_lane_layout: bool,
 }
 
+struct RestrictionDigestGelPreview {
+    seq_id: String,
+    enzyme_text: String,
+    ladder_text: String,
+    buffer: GelBufferModel,
+    project_revision: u64,
+    output: Result<(RestrictionDigestGelReport, crate::pool_gel::PoolGelLayout), String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct WindowTitleCacheKey {
     display_name: String,
@@ -1465,6 +1476,8 @@ pub struct MainAreaDna {
     rna_preview_path: Option<PathBuf>,
     digest_enzymes_text: String,
     digest_prefix_text: String,
+    restriction_digest_gel_preview: Option<RestrictionDigestGelPreview>,
+    restriction_digest_gel_buffer: GelBufferModel,
     merge_inputs_text: String,
     ligation_inputs_text: String,
     ligation_output_prefix: String,
@@ -2372,6 +2385,8 @@ impl MainAreaDna {
             rna_preview_path: None,
             digest_enzymes_text: "BamHI,EcoRI".to_string(),
             digest_prefix_text: "digest".to_string(),
+            restriction_digest_gel_preview: None,
+            restriction_digest_gel_buffer: GelBufferModel::default(),
             merge_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_output_prefix: "ligation".to_string(),
@@ -7106,13 +7121,7 @@ impl MainAreaDna {
                     self.register_tutorial_control(&digest, crate::tutorial_gui_semantics::TOOLS_DIGEST_RUN, crate::tutorial_gui_semantics::WINDOW_SEQUENCE_TOOLS);
                     if digest.clicked()
                     {
-                        let enzymes = self
-                            .digest_enzymes_text
-                            .split(',')
-                            .map(|s| s.trim())
-                            .filter(|s| !s.is_empty())
-                            .map(|s| s.to_string())
-                            .collect::<Vec<_>>();
+                        let enzymes = Self::parse_ids(&self.digest_enzymes_text);
                         if template_seq_id.is_empty() {
                             self.op_status = "No active template sequence".to_string();
                         } else if enzymes.is_empty() {
@@ -7125,6 +7134,24 @@ impl MainAreaDna {
                             });
                             ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
                         }
+                    }
+                    egui::ComboBox::from_id_salt("digest_gel_buffer")
+                        .selected_text(format!("Gel: {}", self.restriction_digest_gel_buffer.as_str().to_ascii_uppercase()))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.restriction_digest_gel_buffer, GelBufferModel::Tae, "Gel: TAE");
+                            ui.selectable_value(&mut self.restriction_digest_gel_buffer, GelBufferModel::Tbe, "Gel: TBE");
+                        })
+                        .response
+                        .on_hover_text("Buffer model for virtual gel migration, not enzyme reaction buffer");
+                    if ui
+                        .add_enabled(
+                            !template_seq_id.is_empty() && self.engine.is_some(),
+                            egui::Button::new("Preview Digest Gel"),
+                        )
+                        .on_hover_text("Predict bands for these enzymes in one lane without creating fragments")
+                        .clicked()
+                    {
+                        self.preview_restriction_digest_gel(&template_seq_id);
                     }
             });
                 ui.horizontal_wrapped(|ui| {
@@ -7156,6 +7183,8 @@ impl MainAreaDna {
                         self.set_digest_enzymes_single_cutters(true);
                     }
                 });
+
+                self.render_restriction_digest_gel_preview(ui);
 
                 ui.horizontal(|ui| {
                     ui.label("Merge inputs");
@@ -26268,6 +26297,64 @@ impl MainAreaDna {
         }
     }
 
+    fn preview_restriction_digest_gel(&mut self, seq_id: &str) {
+        let Some(engine) = self.engine.as_ref().and_then(|engine| engine.read().ok()) else {
+            self.op_status = "Could not read the project for digest gel preview".to_string();
+            return;
+        };
+        let enzymes = Self::parse_ids(&self.digest_enzymes_text);
+        let ladders = Self::parse_ids(&self.pool_gel_ladders);
+        self.restriction_digest_gel_preview = Some(RestrictionDigestGelPreview {
+            seq_id: seq_id.to_string(),
+            enzyme_text: self.digest_enzymes_text.clone(),
+            ladder_text: self.pool_gel_ladders.clone(),
+            buffer: self.restriction_digest_gel_buffer,
+            project_revision: engine.mutation_revision(),
+            output: engine
+                .preview_restriction_digest_gel(RestrictionDigestGelRequest {
+                    seq_id: seq_id.to_string(),
+                    enzymes,
+                    ladders,
+                    conditions: GelRunConditions {
+                        buffer_model: self.restriction_digest_gel_buffer,
+                        ..GelRunConditions::default()
+                    },
+                    quantity: None,
+                    include_svg: false,
+                })
+                .map_err(|error| error.message),
+        });
+    }
+
+    fn current_restriction_digest_gel_preview(&self) -> Option<&RestrictionDigestGelPreview> {
+        let preview = self.restriction_digest_gel_preview.as_ref()?;
+        if self.seq_id.as_deref() != Some(preview.seq_id.as_str())
+            || self.digest_enzymes_text != preview.enzyme_text
+            || self.pool_gel_ladders != preview.ladder_text
+            || self.restriction_digest_gel_buffer != preview.buffer
+        {
+            return None;
+        }
+        let revision = self.engine.as_ref()?.read().ok()?.mutation_revision();
+        (revision == preview.project_revision).then_some(preview)
+    }
+
+    fn render_restriction_digest_gel_preview(&self, ui: &mut egui::Ui) {
+        let Some(preview) = self.current_restriction_digest_gel_preview() else {
+            return;
+        };
+        match &preview.output {
+            Ok((report, layout)) => {
+                ui.label("Virtual digest gel (predicted, not measured)");
+                ui.small(format!("Enzymes: {}", report.effective_enzymes.join(", ")));
+                Self::paint_pool_gel_preview(ui, layout);
+            }
+            Err(message) => {
+                ui.colored_label(egui::Color32::from_rgb(180, 40, 40), message);
+            }
+        }
+    }
+
     fn render_pool_gel_preview(&self, ui: &mut egui::Ui) {
         let members = self.current_pool_members();
         if members.is_empty() {
@@ -26281,6 +26368,10 @@ impl MainAreaDna {
                 return;
             }
         };
+        Self::paint_pool_gel_preview(ui, &layout);
+    }
+
+    fn paint_pool_gel_preview(ui: &mut egui::Ui, layout: &crate::pool_gel::PoolGelLayout) {
         let ladder_text = if layout.selected_ladders.is_empty() {
             "auto".to_string()
         } else {

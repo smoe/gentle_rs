@@ -48,6 +48,8 @@ pub struct PoolGelBand {
     pub estimated_mass_units: f32,
     pub topology_label: String,
     pub labels: Vec<String>,
+    /// Exact member identities, separate from the human-readable labels.
+    pub member_ids: Vec<String>,
     pub isoform_ids: Vec<String>,
 }
 
@@ -417,6 +419,11 @@ fn sample_bands(members: &[GelSampleMember], conditions: &GelRunConditions) -> V
                 })
                 .collect::<Vec<_>>();
             labels.sort();
+            let mut member_ids = grouped
+                .iter()
+                .map(|(member, _)| member.seq_id.clone())
+                .collect::<Vec<_>>();
+            member_ids.sort();
             let isoform_ids = grouped
                 .iter()
                 .filter_map(|(member, _)| isoform_identity_from_product_id(&member.seq_id))
@@ -432,6 +439,7 @@ fn sample_bands(members: &[GelSampleMember], conditions: &GelRunConditions) -> V
                 estimated_mass_units,
                 topology_label,
                 labels,
+                member_ids,
                 isoform_ids,
             }
         })
@@ -550,6 +558,7 @@ pub fn build_serial_gel_layout(
                     estimated_mass_units: bp as f32,
                     topology_label: "ladder".to_string(),
                     labels: vec![format!("{bp} bp")],
+                    member_ids: vec![],
                     isoform_ids: vec![],
                 }
             })
@@ -603,6 +612,7 @@ pub fn build_serial_gel_layout(
                     estimated_mass_units: bp as f32,
                     topology_label: "ladder".to_string(),
                     labels: vec![format!("{bp} bp")],
+                    member_ids: vec![],
                     isoform_ids: vec![],
                 }
             })

@@ -842,6 +842,16 @@ Render lineage SVG (engine operation):
 - Gibson apply operations export as the same dedicated `Gibson cloning` hub
   shown in the GUI, instead of a raw parent-to-each-output multi-edge graph.
 
+Preview a restriction digest and its virtual gel without creating fragments:
+
+```bash
+gentle_cli shell 'op {"PreviewRestrictionDigestGel":{"request":{"seq_id":"pgex","enzymes":["EcoRI"],"conditions":{"buffer_model":"tbe"},"include_svg":true}}}'
+```
+
+Read `result.restriction_digest_gel`. The output separates fragment sizes
+from apparent band sizes. See the [request and result contract](../protocol.md#restriction-digest-gel-preview)
+for the optional theoretical molarity and in-memory SVG.
+
 Render pool gel SVG with ladder selection (engine operation):
 
 ```json

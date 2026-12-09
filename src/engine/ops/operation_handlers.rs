@@ -40792,6 +40792,7 @@ impl GentleEngine {
             codon_optimization_preparation: None,
             codon_usage_assessment: None,
             bench_calculation: None,
+            restriction_digest_gel: None,
             dna_sequence_design_receipt: None,
             op_id,
             created_seq_ids: vec![],
@@ -46022,22 +46023,7 @@ impl GentleEngine {
                     output_prefix,
                 } => {
                     parent_seq_ids.push(input.clone());
-                    let dna = self
-                        .state
-                        .sequences
-                        .get(&input)
-                        .ok_or_else(|| EngineError {
-                            code: ErrorCode::NotFound,
-                            message: format!("Sequence '{input}' not found"),
-
-                            cause_chain: vec![],
-                        })?
-                        .clone();
-
-                    let (found, _) = self.resolve_enzymes(&enzymes)?;
-
-                    let fragments =
-                        Self::digest_with_guard(&dna, found, self.max_fragments_per_container())?;
+                    let fragments = self.restriction_digest_fragments(&input, &enzymes)?;
                     let prefix = output_prefix.unwrap_or_else(|| format!("{input}_digest"));
 
                     for (i, mut fragment) in fragments.into_iter().enumerate() {
@@ -52402,6 +52388,10 @@ impl GentleEngine {
                 }
                 Operation::ComputeBenchCalculation { request } => {
                     result.bench_calculation = Some(Box::new(Self::compute_bench_calculation(request)?));
+                }
+                Operation::PreviewRestrictionDigestGel { request } => {
+                    let (report, _) = self.preview_restriction_digest_gel(request)?;
+                    result.restriction_digest_gel = Some(Box::new(report));
                 }
                 Operation::PlanDnaSequenceDesign { request, path } => {
                     let output = path

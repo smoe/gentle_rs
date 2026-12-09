@@ -12623,6 +12623,7 @@ Error: `{err}`"
                 codon_optimization_preparation: None,
                 codon_usage_assessment: None,
                 bench_calculation: None,
+                restriction_digest_gel: None,
                 dna_sequence_design_receipt: None,
                 primer_group_target_design: None,
                 cryptic_splicing_screen: None,
