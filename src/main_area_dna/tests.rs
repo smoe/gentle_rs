@@ -97,6 +97,39 @@ fn restriction_digest_gel_svg_copy_matches_shared_export() {
 }
 
 #[test]
+fn restriction_digest_fragment_map_tracks_the_requested_fragment() {
+    let dna = DNAsequence::from_sequence("AAGAATTCCCGG").expect("synthetic template");
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".into(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("template".into()), Some(engine.clone()));
+    area.digest_enzymes_text = "EcoRI".into();
+
+    area.preview_restriction_digest_gel("template");
+    assert!(area.current_restriction_digest_fragment_map_svg().is_none());
+    area.restriction_digest_map_fragment = 2;
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.preview_restriction_digest_gel("template");
+    let map = area.current_restriction_digest_fragment_map_svg().unwrap();
+    assert!(map.contains("Predicted digest: Fragment 2"));
+    let (report, _) = area
+        .current_restriction_digest_gel_preview()
+        .unwrap()
+        .output
+        .as_ref()
+        .unwrap();
+    assert_eq!(report.request.map_fragment_1based, Some(2));
+    assert!(map.contains(&format!("{} bp", report.fragments[1].length_bp)));
+
+    area.restriction_digest_map_fragment = 3;
+    assert!(area.current_restriction_digest_fragment_map_svg().is_none());
+    area.preview_restriction_digest_gel("template");
+    assert!(area.current_restriction_digest_fragment_map_svg().is_none());
+    assert_eq!(engine.read().unwrap().undo_available(), 0);
+    assert_eq!(engine.read().unwrap().state().sequences.len(), 1);
+}
+
+#[test]
 fn restriction_digest_gel_preview_forwards_optional_quantity_without_project_changes() {
     use gentle_protocol::restriction_digest_gel::RestrictionDigestQuantity;
 

@@ -879,7 +879,9 @@ gentle_cli shell 'op {"PreviewRestrictionDigestGel":{"request":{"seq_id":"pgex",
 
 Read `result.restriction_digest_gel`. The output separates fragment sizes
 from apparent band sizes. See the [request and result contract](../protocol.md#restriction-digest-gel-preview)
-for the optional theoretical molarity and in-memory SVG.
+for the optional theoretical molarity and in-memory gel SVG. Set
+`map_fragment_1based` to a fragment number to return its map as
+`result.restriction_digest_gel.fragment_map_svg`.
 
 Render pool gel SVG with ladder selection (engine operation):
 

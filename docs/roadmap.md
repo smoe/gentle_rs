@@ -226,7 +226,7 @@ Existing implementations retain their own verification ledgers.
 - Verify the [bench calculator](protocol.md#bench-calculator) natively, including
   A260 path length and composition-based molar mass. Keep mass-concentration
   dilution and [OD600 cell counts](vectorbuilder_bio_tools.md) separate.
-- Native smoke check for the [read-only digest gel preview](gui/serial-gel-ladder-view.md#preview-a-restriction-digest).
+- Native smoke check for [digest gel and fragment-map SVGs](gui/serial-gel-ladder-view.md#preview-a-restriction-digest).
 - Sequence-design GUI, codon objectives and a verified standalone compiler
   contract: [scope](dna_sequence_optimization_plan.md).
 - Full-taxdump indexing and separately reviewed objective selection beyond

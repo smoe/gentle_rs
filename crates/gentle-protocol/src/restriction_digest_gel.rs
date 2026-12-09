@@ -28,6 +28,9 @@ pub struct RestrictionDigestGelRequest {
     pub quantity: Option<RestrictionDigestQuantity>,
     #[serde(default)]
     pub include_svg: bool,
+    /// Optional one-based position in the report's fragment list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_fragment_1based: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -60,4 +63,7 @@ pub struct RestrictionDigestGelReport {
     pub theoretical_molarity_per_fragment_um: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub svg: Option<String>,
+    /// Predicted product map for the requested list entry, not a template interval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment_map_svg: Option<String>,
 }

@@ -25,6 +25,11 @@ loss; it is not a measured yield or a concentration per gel band.
 Use **Copy Digest Gel SVG** to copy the current simulation to the clipboard.
 The SVG labels the sample lane with the resolved enzymes and identifies it as
 predicted. Use **Digest** only if you want to keep the fragments in the project.
+Open **Predicted fragments** to see each fragment's number and length, even
+when fragments share a band. To copy a single fragment's linear or circular
+map, set **Fragment map** to that number, refresh the preview, and click
+**Copy Fragment Map SVG**. Set it back to zero to omit the map. This shows
+the predicted product, not an interval on the input sequence.
 For the same read-only simulation without a GUI, use
 [`PreviewRestrictionDigestGel`](../protocol.md#restriction-digest-gel-preview)
 through the shared `op` route.

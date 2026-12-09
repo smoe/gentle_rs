@@ -1309,6 +1309,7 @@ struct RestrictionDigestGelPreview {
     ladder_text: String,
     buffer: GelBufferModel,
     quantity_inputs: RestrictionDigestQuantityInputs,
+    map_fragment: usize,
     project_revision: u64,
     output: Result<(RestrictionDigestGelReport, crate::pool_gel::PoolGelLayout), String>,
 }
@@ -1532,6 +1533,7 @@ pub struct MainAreaDna {
     restriction_digest_gel_preview: Option<RestrictionDigestGelPreview>,
     restriction_digest_gel_buffer: GelBufferModel,
     restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs,
+    restriction_digest_map_fragment: usize,
     merge_inputs_text: String,
     ligation_inputs_text: String,
     ligation_output_prefix: String,
@@ -2479,6 +2481,7 @@ impl MainAreaDna {
             restriction_digest_gel_preview: None,
             restriction_digest_gel_buffer: GelBufferModel::default(),
             restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs::default(),
+            restriction_digest_map_fragment: 0,
             merge_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_output_prefix: "ligation".to_string(),
@@ -7289,6 +7292,11 @@ impl MainAreaDna {
                 });
 
                 self.restriction_digest_quantity_inputs.render(ui);
+                ui.horizontal(|ui| {
+                    ui.label("Fragment map (0 = none)");
+                    ui.add(egui::DragValue::new(&mut self.restriction_digest_map_fragment))
+                        .on_hover_text("Select a fragment by its number in the predicted fragment list, then refresh the preview.");
+                });
                 self.render_restriction_digest_gel_preview(ui);
 
                 ui.horizontal(|ui| {
@@ -26420,6 +26428,7 @@ impl MainAreaDna {
         let enzymes = Self::parse_ids(&self.digest_enzymes_text);
         let ladders = Self::parse_ids(&self.pool_gel_ladders);
         let quantity_inputs = self.restriction_digest_quantity_inputs.clone();
+        let map_fragment = self.restriction_digest_map_fragment;
         let output = quantity_inputs.quantity().and_then(|quantity| {
             engine
                 .preview_restriction_digest_gel(RestrictionDigestGelRequest {
@@ -26432,6 +26441,7 @@ impl MainAreaDna {
                     },
                     quantity,
                     include_svg: false,
+                    map_fragment_1based: (map_fragment != 0).then_some(map_fragment),
                 })
                 .map_err(|error| error.message)
         });
@@ -26441,6 +26451,7 @@ impl MainAreaDna {
             ladder_text: self.pool_gel_ladders.clone(),
             buffer: self.restriction_digest_gel_buffer,
             quantity_inputs,
+            map_fragment,
             project_revision: engine.mutation_revision(),
             output,
         });
@@ -26453,6 +26464,7 @@ impl MainAreaDna {
             || self.pool_gel_ladders != preview.ladder_text
             || self.restriction_digest_gel_buffer != preview.buffer
             || self.restriction_digest_quantity_inputs != preview.quantity_inputs
+            || self.restriction_digest_map_fragment != preview.map_fragment
         {
             return None;
         }
@@ -26467,6 +26479,15 @@ impl MainAreaDna {
             .as_ref()
             .ok()?;
         Some(crate::pool_gel::export_pool_gel_svg(layout))
+    }
+
+    fn current_restriction_digest_fragment_map_svg(&self) -> Option<&str> {
+        let (report, _) = self
+            .current_restriction_digest_gel_preview()?
+            .output
+            .as_ref()
+            .ok()?;
+        report.fragment_map_svg.as_deref()
     }
 
     fn render_restriction_digest_gel_preview(&self, ui: &mut egui::Ui) {
@@ -26490,6 +26511,17 @@ impl MainAreaDna {
                         && let Some(svg) = self.current_restriction_digest_gel_svg()
                     {
                         ui.ctx().copy_text(svg);
+                    }
+                    if report.fragment_map_svg.is_some()
+                        && ui.button("Copy Fragment Map SVG").clicked()
+                        && let Some(svg) = self.current_restriction_digest_fragment_map_svg()
+                    {
+                        ui.ctx().copy_text(svg.to_owned());
+                    }
+                });
+                ui.collapsing("Predicted fragments", |ui| {
+                    for fragment in &report.fragments {
+                        ui.label(format!("{}: {} bp", fragment.label, fragment.length_bp));
                     }
                 });
             }

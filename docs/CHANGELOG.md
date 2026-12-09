@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-09 - Render A Predicted Digest Fragment Map
+
+- Inspect fragment lengths even when fragments share a predicted gel band.
+  Copy one fragment's linear or circular SVG map from the DNA window or
+  request it through the shared read-only operation.
+
 ## 2026-12-09 - Show Which Catalog Annotations Were Added
 
 - After committing an annotation batch, show its added rows separately from

@@ -22900,6 +22900,7 @@ fn restriction_digest_gel_preview_matches_materialized_products_without_writes()
                 conditions: Default::default(),
                 quantity: None,
                 include_svg: false,
+                map_fragment_1based: None,
             })
             .unwrap();
         assert_eq!(preview.pool_member_count, expected_count);
@@ -22946,6 +22947,47 @@ fn restriction_digest_gel_preview_matches_materialized_products_without_writes()
 }
 
 #[test]
+fn restriction_digest_fragment_map_shared_op_is_read_only() {
+    let mut dna = seq("AACCCCTTAACC");
+    dna.set_circular(true);
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".into(), dna);
+    let mut engine = GentleEngine::from_state(state);
+    let before = serde_json::to_value(engine.state()).unwrap();
+
+    let operation = |index: Option<usize>| {
+        let mut request = serde_json::json!({"seq_id":"template", "enzymes":["EcoRI"]});
+        if let Some(index) = index {
+            request["map_fragment_1based"] = serde_json::json!(index);
+        }
+        serde_json::from_value::<Operation>(serde_json::json!({
+            "PreviewRestrictionDigestGel": {"request":request}
+        }))
+        .unwrap()
+    };
+    let default = engine.apply(operation(None)).unwrap();
+    let default_json = serde_json::to_value(default.restriction_digest_gel.unwrap()).unwrap();
+    assert!(default_json.get("fragment_map_svg").is_none());
+    assert!(default_json["request"].get("map_fragment_1based").is_none());
+    let with_map = engine.apply(operation(Some(1))).unwrap();
+    let report = with_map.restriction_digest_gel.unwrap();
+    assert_eq!(report.fragments[0].length_bp, 12);
+    assert!(report.svg.is_none(), "requesting a map does not request the gel SVG");
+    let map = report.fragment_map_svg.as_deref().unwrap();
+    assert!(map.contains("<svg"));
+    assert!(map.contains("<circle"));
+    assert!(map.contains("Predicted digest: Fragment 1"));
+    assert!(map.contains("12 bp"));
+    for bad_index in [0, 2] {
+        let error = engine.apply(operation(Some(bad_index))).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidInput);
+        assert!(error.message.contains("Map fragment number"));
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), 0);
+}
+
+#[test]
 fn restriction_digest_gel_preview_reports_digest_errors() {
     use gentle_protocol::restriction_digest_gel::{
         RestrictionDigestGelRequest, RestrictionDigestQuantity,
@@ -22964,6 +23006,7 @@ fn restriction_digest_gel_preview_reports_digest_errors() {
         conditions: Default::default(),
         quantity: None,
         include_svg: false,
+        map_fragment_1based: None,
     };
 
     assert_eq!(

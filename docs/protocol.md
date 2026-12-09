@@ -16356,6 +16356,13 @@ By default the SVG is omitted. No file is written, no fragments or
 containers are created, and no undo checkpoint is added. Generic MCP `op`
 keeps its existing `confirm: true` gate.
 
+Set `map_fragment_1based` to a position in `fragments` to include one
+`fragment_map_svg`, independently of `include_svg`. The standard linear
+or circular renderer shows the entire predicted fragment in its own
+coordinates. The label matches the key in the predicted bands; the map does
+not imply a single interval on the input sequence. An out-of-range index
+is rejected. If not requested, the map field is omitted.
+
 ## Catalog annotation from a local reference
 
 `ReviewLocalAnnotationReference` and `ApplyLocalReferenceAnnotations` reuse the

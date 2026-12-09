@@ -862,7 +862,8 @@ impl GentleEngine {
             .iter()
             .map(|enzyme| enzyme.name.clone())
             .collect::<Vec<_>>();
-        let fragments = Self::digest_with_guard(dna, found, self.max_fragments_per_container())?
+        let mut products = Self::digest_with_guard(dna, found, self.max_fragments_per_container())?;
+        let fragments = products
             .iter()
             .enumerate()
             .map(|(index, dna)| RestrictionDigestGelFragment {
@@ -906,6 +907,31 @@ impl GentleEngine {
                 fragment_labels: band.member_ids.clone(),
             })
             .collect();
+        let fragment_map_svg = match request.map_fragment_1based {
+            Some(number) => {
+                let product = number
+                    .checked_sub(1)
+                    .and_then(|index| products.get_mut(index))
+                    .ok_or_else(|| {
+                        EngineError::invalid_input(format!(
+                            "Map fragment number must be in 1..={}, got {number}",
+                            fragments.len(),
+                        ))
+                    })?;
+                product.set_name(format!("Predicted digest: Fragment {number}"));
+                let display = DisplaySettings {
+                    linear_view_start_bp: 0,
+                    linear_view_span_bp: 0,
+                    ..DisplaySettings::default()
+                };
+                Some(if product.is_circular() {
+                    export_circular_svg(product, &display)
+                } else {
+                    export_linear_svg(product, &display)
+                })
+            }
+            None => None,
+        };
         let svg = request
             .include_svg
             .then(|| crate::pool_gel::export_pool_gel_svg(&layout));
@@ -919,6 +945,7 @@ impl GentleEngine {
             bands,
             theoretical_molarity_per_fragment_um,
             svg,
+            fragment_map_svg,
         };
         Ok((report, layout))
     }
