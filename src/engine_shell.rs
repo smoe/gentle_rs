@@ -22576,6 +22576,26 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("PreviewPrimerLibrary")
         }),
+        json!({
+            "id": "InspectProductPrimerPair", "kind": "operation",
+            "mutating": "false", "requires_confirmation": false,
+            "args": [{
+                "name": "SEQ_ID", "required": true, "subject_kind": "sequence",
+                "detail": "loaded DNA product carried by request.seq_id"
+            }, {
+                "name": "FORWARD_SEQUENCE_5_TO_3", "required": true, "subject_kind": "other",
+                "detail": "existing oligo carried by request.forward_sequence_5_to_3"
+            }, {
+                "name": "REVERSE_SEQUENCE_5_TO_3", "required": true, "subject_kind": "other",
+                "detail": "existing oligo carried by request.reverse_sequence_5_to_3"
+            }],
+            "reads": capability_precondition_atoms("InspectProductPrimerPair"),
+            "effects": [],
+            "precondition_expr": {"all": capability_precondition_atoms("InspectProductPrimerPair")},
+            "description": "Inspect exact binding sites and the expected amplicon sizes of one supplied primer pair on one loaded DNA product. No global specificity search or project edits.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("InspectProductPrimerPair")
+        }),
         no_project_inspection_operation_descriptor(
             "SearchProject",
             "Search or inspect loaded sequences, annotations, primers and saved reports. Does not read external files or change the project.",
@@ -32808,7 +32828,7 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
         ]),
-        "PreviewRestrictionDigestGel" => Some(vec![
+        "PreviewRestrictionDigestGel" | "InspectProductPrimerPair" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
             json!({"fact": "sequence.kind", "subject": {"arg": "SEQ_ID"}, "equals": "dna"}),
         ]),
@@ -67636,6 +67656,7 @@ fn execute_op_command(
             | Operation::PreviewRestrictionDigestGel { .. }
             | Operation::ReviewLocalAnnotationReference { .. }
             | Operation::PreviewPrimerLibrary { .. }
+            | Operation::InspectProductPrimerPair { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }

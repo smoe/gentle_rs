@@ -5993,6 +5993,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "DesignQpcrAssays",
     "InspectPrimerInventory",
     "PreviewPrimerLibrary",
+    "InspectProductPrimerPair",
     "SearchProject",
     "ApplyPrimerInventoryChange",
     "SuggestVendorPlasmidAnnotations",

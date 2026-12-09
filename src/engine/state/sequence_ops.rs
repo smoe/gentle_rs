@@ -113,7 +113,7 @@ fn fact_subject_sort_key(subject: &FactSubject) -> (&'static str, &str) {
     (subject.kind.as_str(), subject.id.as_str())
 }
 
-fn project_sequence_kind(dna: &DNAsequence) -> &'static str {
+pub(super) fn project_sequence_kind(dna: &DNAsequence) -> &'static str {
     let normalized = dna
         .molecule_type()
         .unwrap_or("dsDNA")

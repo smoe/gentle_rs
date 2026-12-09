@@ -5627,6 +5627,9 @@ pub struct OpResult {
     pub restriction_digest_gel:
         Option<Box<gentle_protocol::restriction_digest_gel::RestrictionDigestGelReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_primer_pair:
+        Option<Box<gentle_protocol::primer_library::ProductPrimerPairReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dna_sequence_design_receipt:
         Option<gentle_protocol::sequence_design::DnaSequenceDesignReceipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

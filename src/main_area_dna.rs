@@ -85,6 +85,7 @@ mod gibson_origins_ui;
 mod vendor_annotation_ui;
 mod primer_inventory_ui;
 mod primer_library_ui;
+mod product_primer_pair_ui;
 mod snapgene_export_ui;
 mod source_annotation;
 mod tss_view;
@@ -1509,6 +1510,7 @@ pub struct MainAreaDna {
     vendor_annotation: vendor_annotation_ui::VendorAnnotationUi,
     primer_inventory: primer_inventory_ui::PrimerInventoryUi,
     primer_library: primer_library_ui::PrimerLibraryUi,
+    product_primer_pair: product_primer_pair_ui::ProductPrimerPairUi,
     snapgene_export: snapgene_export_ui::ExportPicker,
     dna_presentation_mode: DnaPresentationMode,
     tss_ui: tss_view::TssUiState,
@@ -2458,6 +2460,7 @@ impl MainAreaDna {
             vendor_annotation: vendor_annotation_ui::VendorAnnotationUi::default(),
             primer_inventory: primer_inventory_ui::PrimerInventoryUi::default(),
             primer_library: primer_library_ui::PrimerLibraryUi::default(),
+            product_primer_pair: product_primer_pair_ui::ProductPrimerPairUi::default(),
             snapgene_export: snapgene_export_ui::ExportPicker::default(),
             dna_presentation_mode: DnaPresentationMode::Region,
             tss_ui: tss_view::TssUiState::default(),
@@ -4662,6 +4665,7 @@ impl MainAreaDna {
         self.render_gibson_comparison_window(ctx);
         self.render_primer_inventory(ctx);
         self.render_primer_library(ctx);
+        self.render_product_primer_pair(ctx);
         self.poll_snapgene_export(ctx);
         self.render_error_popup(ctx);
         self.render_anchor_prepared_choice_popup(ctx);
@@ -4767,6 +4771,7 @@ impl MainAreaDna {
         self.render_gibson_comparison_window(ui.ctx());
         self.render_primer_inventory(ui.ctx());
         self.render_primer_library(ui.ctx());
+        self.render_product_primer_pair(ui.ctx());
         self.poll_snapgene_export(ui.ctx());
         self.render_error_popup(ui.ctx());
         self.render_anchor_prepared_choice_popup(ui.ctx());
@@ -28578,6 +28583,13 @@ impl MainAreaDna {
                 let mut map_delete_feature: Option<usize> = None;
                 response.context_menu(|ui| {
                     if self.gibson_origins_context_menu(ui) {
+                        return;
+                    }
+                    if self.seq_id.is_some()
+                        && ui.button("Check primer pair on this product...").clicked()
+                    {
+                        self.open_product_primer_pair();
+                        ui.close();
                         return;
                     }
                     let mut showed_any = false;

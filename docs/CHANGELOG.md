@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-09 - Check An Existing Primer Pair On A Cloning Product
+
+- Inspect both oligos' exact binding sites and expected amplicon sizes from
+  a Gibson or ligation product map or through the shared read-only operation.
+  Multiple pairings and circular origin wraps stay visible. This checks only
+  the chosen product, writes no project data, and makes no global specificity claim.
+
 ## 2026-12-09 - Trace And Keep Selected Digest Fragments
 
 - Display actual template spans and end cuts for each predicted fragment,

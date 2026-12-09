@@ -18,6 +18,8 @@ use gentle_protocol::primer_library::{
     PrimerLibraryPairRole, PrimerLibraryPlacement, PrimerLibraryPreview,
     PrimerLibraryPreviewRequest, PrimerLibraryPrimerPreview, PrimerLibrarySource,
     PrimerLibrarySourceKind, PrimerLibraryTarget, PrimerLibraryTargetMatch,
+    ProductPrimerPairAmplicon, ProductPrimerPairReport, ProductPrimerPairRequest,
+    PRODUCT_PRIMER_PAIR_SCHEMA,
 };
 use memchr::memmem::Finder;
 use std::{
@@ -35,6 +37,7 @@ const MAX_PRIMERS: usize = 256;
 const MAX_OLIGO_BP: usize = 128;
 const MAX_TARGET_BASES: usize = 2_000_000;
 const MAX_SCAN_BUDGET: usize = 64_000_000;
+const MAX_PRODUCT_PAIR_ROWS: usize = 256;
 
 fn read_table(path: &Path) -> Result<Vec<u8>, EngineError> {
     let io = |error| EngineError::new(ErrorCode::Io, format!("Primer table input: {error}"));
@@ -411,7 +414,12 @@ fn read_library(path: &Path) -> Result<(PrimerLibrary, String), EngineError> {
     Ok((library, input_sha256))
 }
 
-fn exact_placements(search: &[u8], length: usize, primer: &[u8]) -> Vec<PrimerLibraryPlacement> {
+fn exact_placements(
+    search: &[u8],
+    length: usize,
+    primer: &[u8],
+    limit: usize,
+) -> Vec<PrimerLibraryPlacement> {
     if primer.len() > length {
         return vec![];
     }
@@ -430,7 +438,7 @@ fn exact_placements(search: &[u8], length: usize, primer: &[u8]) -> Vec<PrimerLi
                 end_0based_exclusive: start + primer.len(),
                 reverse,
             });
-            if placements.len() == 2 {
+            if placements.len() == limit {
                 return placements;
             }
             offset = start + 1;
@@ -440,6 +448,111 @@ fn exact_placements(search: &[u8], length: usize, primer: &[u8]) -> Vec<PrimerLi
 }
 
 impl GentleEngine {
+    /// Check existing primer sequences against one loaded DNA product without
+    /// creating amplicons, changing annotations or looking at other references.
+    pub(crate) fn inspect_product_primer_pair(
+        &self,
+        request: ProductPrimerPairRequest,
+    ) -> Result<ProductPrimerPairReport, EngineError> {
+        let dna = self.state.sequences.get(&request.seq_id).ok_or_else(|| {
+            EngineError::new(ErrorCode::NotFound, "Primer check product is not loaded")
+        })?;
+        if super::sequence_ops::project_sequence_kind(dna) != "dna"
+            || dna.is_empty()
+            || dna.len() > MAX_TARGET_BASES
+        {
+            return Err(EngineError::invalid_input(
+                "Primer check requires a loaded DNA product of 1 to 2 million bases",
+            ));
+        }
+        let oligo = |raw: &str| {
+            let bases = canonical_oligo_sequence(raw);
+            if bases.is_empty()
+                || bases.len() > MAX_OLIGO_BP
+                || !bases.bytes().all(|base| matches!(base, b'A' | b'C' | b'G' | b'T'))
+            {
+                return Err(EngineError::invalid_input(
+                    "Supply two existing 5'-to-3' primers of 1 to 128 unambiguous bases each",
+                ));
+            }
+            Ok(bases)
+        };
+        let forward = oligo(&request.forward_sequence_5_to_3)?;
+        let reverse = oligo(&request.reverse_sequence_5_to_3)?;
+        let length = dna.len();
+        let circular = dna.is_circular();
+        let mut search = dna.forward_bytes().to_ascii_uppercase();
+        let non_acgt_bases = search.iter().filter(|base| !b"ACGT".contains(base)).count();
+        if circular {
+            search.extend_from_within(..(forward.len().max(reverse.len()) - 1).min(length - 1));
+        }
+        let find = |primer: &str| {
+            let sites = exact_placements(&search, length, primer.as_bytes(), MAX_PRODUCT_PAIR_ROWS + 1);
+            if sites.len() > MAX_PRODUCT_PAIR_ROWS {
+                return Err(EngineError::invalid_input(
+                    "More than 256 exact binding sites for one primer; no partial report is shown",
+                ));
+            }
+            Ok(sites)
+        };
+        let forward_sites = find(&forward)?;
+        let reverse_sites = find(&reverse)?;
+        let mut amplicons = Vec::new();
+        for (f_index, f) in forward_sites.iter().enumerate() {
+            for (r_index, r) in reverse_sites.iter().enumerate() {
+                // Identical oligos do not generate two products by swapping role labels.
+                if f.reverse == r.reverse || (forward == reverse && f.reverse) {
+                    continue;
+                }
+                let (plus, minus) = if f.reverse { (r, f) } else { (f, r) };
+                let minus_start = if circular && minus.start_0based < plus.start_0based {
+                    minus.start_0based + length
+                } else {
+                    minus.start_0based
+                };
+                if plus.end_0based_exclusive > minus_start {
+                    continue;
+                }
+                let end = minus_start + (minus.end_0based_exclusive - minus.start_0based);
+                let length_bp = end - plus.start_0based;
+                if length_bp > length {
+                    continue;
+                }
+                amplicons.push(ProductPrimerPairAmplicon {
+                    forward_site_1based: f_index + 1,
+                    reverse_site_1based: r_index + 1,
+                    start_0based: plus.start_0based,
+                    end_0based_exclusive: end,
+                    length_bp,
+                });
+                if amplicons.len() > MAX_PRODUCT_PAIR_ROWS {
+                    return Err(EngineError::invalid_input(
+                        "More than 256 possible amplicons; no partial report is shown",
+                    ));
+                }
+            }
+        }
+        amplicons.sort_unstable_by_key(|row| (
+            row.start_0based, row.end_0based_exclusive, row.forward_site_1based,
+            row.reverse_site_1based,
+        ));
+        Ok(ProductPrimerPairReport {
+            schema: PRODUCT_PRIMER_PAIR_SCHEMA.into(),
+            target: PrimerLibraryTarget {
+                seq_id: request.seq_id,
+                length_bp: length,
+                circular,
+                sequence_sha256: sha256_hex_bytes(dna.forward_bytes()),
+            },
+            forward_sequence_5_to_3: forward,
+            reverse_sequence_5_to_3: reverse,
+            forward_sites,
+            reverse_sites,
+            amplicons,
+            non_acgt_bases,
+        })
+    }
+
     /// Write only portable source entries, atomically refusing to replace an existing file.
     pub fn write_primer_library(path: &Path, library: &PrimerLibrary) -> Result<(), EngineError> {
         if library.schema != PRIMER_LIBRARY_SCHEMA
@@ -547,7 +660,7 @@ impl GentleEngine {
             }
             for primer in &mut primers {
                 let placements =
-                    exact_placements(&search, length, primer.sequence_5_to_3.as_bytes());
+                    exact_placements(&search, length, primer.sequence_5_to_3.as_bytes(), 2);
                 let status = match placements.len() {
                     0 => PrimerLibraryMatchStatus::Unmatched,
                     1 => PrimerLibraryMatchStatus::Unique,
@@ -587,6 +700,154 @@ mod tests {
 
     // Invented strings and table rows; no association with a real assay.
     const CSV: &[u8] = b"Name,Sequence,Description,Labels\r\nFirst,acct,\"example, note\",test\r\nAlias,A C C T,,\r\nReverse,TAGG,,\r\nRepeated,ACG,,\r\nWrap,CGACG,,\r\nAbsent,GGGG,,\r\n";
+
+    fn product_primer_pair_request(seq_id: &str) -> ProductPrimerPairRequest {
+        ProductPrimerPairRequest {
+            seq_id: seq_id.into(),
+            forward_sequence_5_to_3: " aa cg ".into(),
+            reverse_sequence_5_to_3: "gcaa".into(),
+        }
+    }
+
+    fn product_primer_pair_engine(templates: &[(&str, &str, bool)]) -> GentleEngine {
+        let mut state = ProjectState::default();
+        for &(id, bases, circular) in templates {
+            let mut dna = DNAsequence::from_sequence(bases).unwrap();
+            dna.set_circular(circular);
+            state.sequences.insert(id.into(), dna);
+        }
+        GentleEngine::from_state(state)
+    }
+
+    #[test]
+    fn product_primer_pair_is_read_only_through_the_shared_shell_operation() {
+        let mut engine = product_primer_pair_engine(&[("ligation", "AACGCCCTTGC", false)]);
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let history = engine.history_summary();
+        let request = product_primer_pair_request("ligation");
+        let expected = engine.inspect_product_primer_pair(request.clone()).unwrap();
+        let operation = Operation::InspectProductPrimerPair { request };
+        assert!(LifecycleRequest::Operation(&operation).preserves_project_content());
+        assert!(GentleEngine::operation_checkpoint_kind(&operation).is_none());
+        let cmd = ShellCommand::Op {
+            payload: serde_json::to_string(&operation).unwrap(),
+        };
+        assert!(!cmd.is_state_mutating());
+        let shell = execute_shell_command(&mut engine, &cmd).unwrap();
+        assert!(!shell.state_changed);
+        assert_eq!(
+            shell.output["result"]["product_primer_pair"],
+            serde_json::to_value(&expected).unwrap(),
+        );
+        assert_eq!(expected.forward_sequence_5_to_3, "AACG");
+        assert_eq!(expected.reverse_sequence_5_to_3, "GCAA");
+        assert_eq!(expected.forward_sites, [PrimerLibraryPlacement {
+            start_0based: 0,
+            end_0based_exclusive: 4,
+            reverse: false,
+        }]);
+        assert_eq!(expected.reverse_sites, [PrimerLibraryPlacement {
+            start_0based: 7,
+            end_0based_exclusive: 11,
+            reverse: true,
+        }]);
+        assert_eq!(expected.amplicons, [ProductPrimerPairAmplicon {
+            forward_site_1based: 1,
+            reverse_site_1based: 1,
+            start_0based: 0,
+            end_0based_exclusive: 11,
+            length_bp: 11,
+        }]);
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.history_summary().undo_count, history.undo_count);
+        assert_eq!(engine.history_summary().redo_count, history.redo_count);
+    }
+
+    #[test]
+    fn product_primer_pair_handles_reversed_roles_and_circular_origin() {
+        let engine = product_primer_pair_engine(&[
+            ("reversed", "GCAAGGGCGTT", false),
+            ("circle", "GCCCTTGCTTAAAC", true),
+        ]);
+        let reversed = engine
+            .inspect_product_primer_pair(product_primer_pair_request("reversed"))
+            .unwrap();
+        assert!(reversed.forward_sites[0].reverse);
+        assert!(!reversed.reverse_sites[0].reverse);
+        assert_eq!(reversed.amplicons.len(), 1);
+        assert_eq!(reversed.amplicons[0].length_bp, 11);
+
+        let circular = engine
+            .inspect_product_primer_pair(product_primer_pair_request("circle"))
+            .unwrap();
+        assert!(circular.target.circular);
+        assert_eq!(circular.target.length_bp, 14);
+        assert_eq!(circular.forward_sites, [PrimerLibraryPlacement {
+            start_0based: 11,
+            end_0based_exclusive: 15,
+            reverse: false,
+        }]);
+        assert_eq!(circular.reverse_sites[0].start_0based, 4);
+        assert_eq!(circular.amplicons, [ProductPrimerPairAmplicon {
+            forward_site_1based: 1,
+            reverse_site_1based: 1,
+            start_0based: 11,
+            end_0based_exclusive: 22,
+            length_bp: 11,
+        }]);
+    }
+
+    #[test]
+    fn product_primer_pair_distinguishes_unpaired_repeated_and_ambiguous_template_sites() {
+        let engine = product_primer_pair_engine(&[
+            ("outward", "TTGCCCCAACG", false),
+            ("repeated", "AACGTAACGCCCTTGC", false),
+            ("unknown", "AACGCCCTTGN", false),
+            ("same", "AACGCCCGTT", false),
+        ]);
+        let check = |id| engine.inspect_product_primer_pair(product_primer_pair_request(id)).unwrap();
+        let outward = check("outward");
+        assert_eq!(outward.forward_sites.len(), 1);
+        assert_eq!(outward.reverse_sites.len(), 1);
+        assert!(outward.amplicons.is_empty());
+        let repeated = check("repeated");
+        assert_eq!(
+            repeated.amplicons.iter().map(|row| row.length_bp).collect::<Vec<_>>(),
+            [16, 11],
+        );
+        let unknown = check("unknown");
+        assert_eq!(unknown.non_acgt_bases, 1);
+        assert!(unknown.reverse_sites.is_empty());
+        assert!(unknown.amplicons.is_empty());
+
+        let mut same = product_primer_pair_request("same");
+        same.reverse_sequence_5_to_3 = "AACG".into();
+        let same = engine.inspect_product_primer_pair(same).unwrap();
+        assert_eq!(same.forward_sites, same.reverse_sites);
+        assert_eq!(same.amplicons.len(), 1);
+        assert_eq!(same.amplicons[0].length_bp, 10);
+    }
+
+    #[test]
+    fn product_primer_pair_rejects_bad_oligos_and_excess_rows_without_a_partial_report() {
+        let sites = "A".repeat(300);
+        let pairs = format!("{}{}", "A".repeat(17), "T".repeat(17));
+        let engine = product_primer_pair_engine(&[
+            ("sites", &sites, false),
+            ("pairs", &pairs, false),
+        ]);
+        let mut request = product_primer_pair_request("sites");
+        request.forward_sequence_5_to_3 = "AANC".into();
+        let error = engine.inspect_product_primer_pair(request.clone()).unwrap_err();
+        assert!(error.message.contains("unambiguous"));
+        request.forward_sequence_5_to_3 = "A".into();
+        let error = engine.inspect_product_primer_pair(request.clone()).unwrap_err();
+        assert!(error.message.contains("More than 256 exact binding sites"));
+        request.seq_id = "pairs".into();
+        request.reverse_sequence_5_to_3 = "A".into();
+        let error = engine.inspect_product_primer_pair(request).unwrap_err();
+        assert!(error.message.contains("More than 256 possible amplicons"));
+    }
 
     #[test]
     fn primer_library_preview_reports_exact_per_target_matches_without_project_changes() {
@@ -854,15 +1115,15 @@ mod tests {
 
     #[test]
     fn primer_library_palindromes_and_overlapping_hits_are_not_unique() {
-        let palindrome = exact_placements(b"CGATATCG", 8, b"ATAT");
+        let palindrome = exact_placements(b"CGATATCG", 8, b"ATAT", 2);
         assert_eq!(palindrome.len(), 2);
         assert!(palindrome.iter().all(|hit| hit.start_0based == 2));
         assert!(!palindrome[0].reverse && palindrome[1].reverse);
-        let overlap = exact_placements(b"AAAAAA", 6, b"AAA");
+        let overlap = exact_placements(b"AAAAAA", 6, b"AAA", 2);
         assert_eq!(overlap.len(), 2);
         assert_eq!(overlap[1].start_0based, 1);
-        assert!(exact_placements(b"ACNG", 4, b"ACAG").is_empty());
-        assert!(exact_placements(b"AAA", 2, b"AAA").is_empty());
+        assert!(exact_placements(b"ACNG", 4, b"ACAG", 2).is_empty());
+        assert!(exact_placements(b"AAA", 2, b"AAA", 2).is_empty());
     }
 
     #[test]

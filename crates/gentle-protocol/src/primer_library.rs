@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 pub const PRIMER_LIBRARY_PREVIEW_SCHEMA: &str = "gentle.primer_library_preview.v1";
 pub const PRIMER_LIBRARY_SCHEMA: &str = "gentle.primer_library.v1";
+pub const PRODUCT_PRIMER_PAIR_SCHEMA: &str = "gentle.product_primer_pair.v1";
 pub const MAX_PRIMER_LIBRARY_TARGETS: usize = 16;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -192,4 +193,38 @@ pub struct PrimerLibraryPlacement {
     pub end_0based_exclusive: usize,
     /// True for a reverse-complement match on the stored forward strand.
     pub reverse: bool,
+}
+
+/// One supplied pair against the current bytes of one loaded DNA product.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProductPrimerPairRequest {
+    pub seq_id: String,
+    pub forward_sequence_5_to_3: String,
+    pub reverse_sequence_5_to_3: String,
+}
+
+/// Exact, template-only matches; product rows are hypotheses, not assay validation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductPrimerPairReport {
+    pub schema: String,
+    pub target: PrimerLibraryTarget,
+    pub forward_sequence_5_to_3: String,
+    pub reverse_sequence_5_to_3: String,
+    pub forward_sites: Vec<PrimerLibraryPlacement>,
+    pub reverse_sites: Vec<PrimerLibraryPlacement>,
+    pub amplicons: Vec<ProductPrimerPairAmplicon>,
+    pub non_acgt_bases: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductPrimerPairAmplicon {
+    /// One-based indexes into the corresponding primer's site list.
+    pub forward_site_1based: usize,
+    pub reverse_site_1based: usize,
+    /// Coordinates follow the stored forward strand regardless of primer role.
+    pub start_0based: usize,
+    /// May exceed the circular template length for a product crossing the origin.
+    pub end_0based_exclusive: usize,
+    pub length_bp: usize,
 }

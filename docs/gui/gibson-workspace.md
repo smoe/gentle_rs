@@ -213,6 +213,22 @@ annotation or history entry is created. This is not a sequencing check.
     - `docs/tutorial/03-05_gibson_specialist_testing_gui.md`
   - deliberately does not embed the generic PCR/qPCR specialist UI
 
+#### Check an existing primer pair on the product
+
+Open the Gibson or ligation product, then right-click its DNA map and select
+**Check primer pair on this product...**. Paste the two existing oligos in
+their original 5′→3′ orientation and choose **Check exact matches**.
+
+Expand the two primer rows to see their exact sites, coordinates and extension
+directions. The amplicon list shows the expected size and both site numbers
+for every inward-facing pair on this product. Circular coordinates show where
+a site or amplicon wraps around the map origin. Two primers can both have
+sites without forming a pair; repeated sites may give several candidate sizes.
+
+The check uses the complete oligos. It does not account for mismatches,
+nonbinding 5′ tails or experimental PCR conditions. It adds no annotations
+or sequences and does not search for off-targets on other sequences.
+
 <!-- manual-page-nav:start -->
 
 ---

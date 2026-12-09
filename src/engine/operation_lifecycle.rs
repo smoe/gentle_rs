@@ -17,6 +17,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
         Operation::AlignSequences { .. }
             | Operation::InspectPrimerInventory { .. }
             | Operation::PreviewPrimerLibrary { .. }
+            | Operation::InspectProductPrimerPair { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }
             | Operation::SuggestVendorPlasmidAnnotations { .. }
@@ -86,6 +87,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
         | Operation::PrepareCodonOptimization { .. }
         | Operation::AssessCodonUsage { .. }
         | Operation::ComputeBenchCalculation { .. }
+        | Operation::InspectProductPrimerPair { .. }
         | Operation::PreviewRestrictionDigestGel { .. } => {
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)
         }

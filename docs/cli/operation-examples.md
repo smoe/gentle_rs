@@ -6,6 +6,15 @@ No direct GUI counterpart: This chapter documents an automation interface, examp
 
 ### Example operations
 
+## Check an existing primer pair on one product
+
+Check two existing oligos on the loaded DNA sequence with ID `product`.
+The result gives exact sites and expected amplicon sizes on that product
+only; it does not change the project or assess global specificity.
+
+```bash
+gentle_cli --state PROJECT.json op '{"InspectProductPrimerPair":{"request":{"seq_id":"product","forward_sequence_5_to_3":"AACG","reverse_sequence_5_to_3":"GCAA"}}}'
+```
 
 ## Bench calculator
 

@@ -40795,6 +40795,7 @@ impl GentleEngine {
             codon_usage_assessment: None,
             bench_calculation: None,
             restriction_digest_gel: None,
+            product_primer_pair: None,
             dna_sequence_design_receipt: None,
             op_id,
             created_seq_ids: vec![],
@@ -46959,6 +46960,10 @@ impl GentleEngine {
                 }
                 Operation::PreviewPrimerLibrary { request } => {
                     result.primer_library_preview = Some(Box::new(self.preview_primer_library(request)?));
+                }
+                Operation::InspectProductPrimerPair { request } => {
+                    result.product_primer_pair =
+                        Some(Box::new(self.inspect_product_primer_pair(request)?));
                 }
                 Operation::SearchProject { request } => {
                     result.project_search = Some(Box::new(self.project_search(request)?));

@@ -4916,6 +4916,9 @@ pub enum Operation {
     PreviewPrimerLibrary {
         request: gentle_protocol::primer_library::PrimerLibraryPreviewRequest,
     },
+    InspectProductPrimerPair {
+        request: gentle_protocol::primer_library::ProductPrimerPairRequest,
+    },
     SearchProject {
         request: gentle_protocol::project_search::ProjectSearchRequest,
     },
@@ -10744,6 +10747,7 @@ impl GentleEngine {
                 | Operation::GetTssCollection { .. }
                 | Operation::InspectPrimerInventory { .. }
                 | Operation::PreviewPrimerLibrary { .. }
+                | Operation::InspectProductPrimerPair { .. }
                 | Operation::PreviewSequenceFileRecords { .. }
                 | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }

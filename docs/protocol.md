@@ -16474,6 +16474,33 @@ is implied. File access and the qPrimerDB lookup are confirmation-gated
 through generic MCP `op`;
 the preview preserves project contents and does not create an undo step.
 
+## Existing primer pair on one product
+
+`InspectProductPrimerPair` takes `request: { seq_id, forward_sequence_5_to_3,
+reverse_sequence_5_to_3 }`. It checks one loaded linear or circular DNA
+sequence (1 to 2 million bases). Each existing oligo may contain 1 to 128
+bases after whitespace and case normalization and U-to-T conversion; only
+A/C/G/T are admitted. Non-ACGT product bases do not match unambiguous oligos
+and are counted in `non_acgt_bases`.
+
+`OpResult.product_primer_pair` (`gentle.product_primer_pair.v1`) contains
+the target ID, topology, length, forward-base SHA-256, normalized oligos,
+`forward_sites`, `reverse_sites` and `amplicons`. Exact full-oligo sites
+are reported in both extension directions. Coordinates are zero-based,
+end-exclusive on the stored forward strand; a circular site or amplicon
+that crosses the origin has an unrolled end. On a site row, `reverse: true`
+means extension toward decreasing coordinates.
+
+An amplicon requires one site for each role, facing inward without overlap.
+Either role can extend in the forward direction. Each row references the
+two one-based site indices and gives the full expected length including both
+primers; circular products span at most one revolution. Identical oligos do
+not duplicate the same product on swapping roles. More than 256 sites for one
+oligo or 256 possible amplicons is an error, not a truncated report.
+
+This is a read-only, exact sequence check: no annealing model, nonbinding
+tails, global specificity claim, network request, new sequences or undo step.
+
 ## Primer inventory
 
 `InspectPrimerInventory` is read-only. Without `source` it lists tracked
