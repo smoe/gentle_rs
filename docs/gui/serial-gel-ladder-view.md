@@ -22,8 +22,10 @@ amount (pmol) and a final digest volume (uL). Enter both values or leave
 both blank. Click **Preview Digest Gel** again after editing. The estimate
 is per predicted fragment instance, assuming complete digestion and no
 loss; it is not a measured yield or a concentration per gel band.
-Use **Digest** to keep the fragments in the project, then **Export Pool Gel
-SVG** to save their gel. For the same read-only simulation without a GUI, use
+Use **Copy Digest Gel SVG** to copy the current simulation to the clipboard.
+The SVG labels the sample lane with the resolved enzymes and identifies it as
+predicted. Use **Digest** only if you want to keep the fragments in the project.
+For the same read-only simulation without a GUI, use
 [`PreviewRestrictionDigestGel`](../protocol.md#restriction-digest-gel-preview)
 through the shared `op` route.
 

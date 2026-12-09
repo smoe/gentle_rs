@@ -26460,6 +26460,15 @@ impl MainAreaDna {
         (revision == preview.project_revision).then_some(preview)
     }
 
+    fn current_restriction_digest_gel_svg(&self) -> Option<String> {
+        let (_, layout) = self
+            .current_restriction_digest_gel_preview()?
+            .output
+            .as_ref()
+            .ok()?;
+        Some(crate::pool_gel::export_pool_gel_svg(layout))
+    }
+
     fn render_restriction_digest_gel_preview(&self, ui: &mut egui::Ui) {
         let Some(preview) = self.current_restriction_digest_gel_preview() else {
             return;
@@ -26473,6 +26482,16 @@ impl MainAreaDna {
                     ui.small("Assumes complete digestion, no loss, and one copy of each fragment per template molecule. Not a concentration per band.");
                 }
                 Self::paint_pool_gel_preview(ui, layout);
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button("Copy Digest Gel SVG")
+                        .on_hover_text("Copy the simulated gel as SVG without creating fragments.")
+                        .clicked()
+                        && let Some(svg) = self.current_restriction_digest_gel_svg()
+                    {
+                        ui.ctx().copy_text(svg);
+                    }
+                });
             }
             Err(message) => {
                 ui.colored_label(egui::Color32::from_rgb(180, 40, 40), message);

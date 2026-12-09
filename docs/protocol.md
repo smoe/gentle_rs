@@ -16351,7 +16351,8 @@ loss. It is not a band concentration, yield prediction or measurement. With
 no quantity it is `null`.
 
 `include_svg: true` returns the existing gel renderer's SVG string in
-`svg`; by default it is omitted. No file is written, no fragments or
+`svg`, with a predicted-digest lane labelled by the resolved enzymes.
+By default the SVG is omitted. No file is written, no fragments or
 containers are created, and no undo checkpoint is added. Generic MCP `op`
 keeps its existing `confirm: true` gate.
 

@@ -858,7 +858,10 @@ impl GentleEngine {
             None
         };
         let (found, _) = self.resolve_enzymes(&request.enzymes)?;
-        let effective_enzymes = found.iter().map(|enzyme| enzyme.name.clone()).collect();
+        let effective_enzymes = found
+            .iter()
+            .map(|enzyme| enzyme.name.clone())
+            .collect::<Vec<_>>();
         let fragments = Self::digest_with_guard(dna, found, self.max_fragments_per_container())?
             .iter()
             .enumerate()
@@ -881,8 +884,12 @@ impl GentleEngine {
                 topology_form: fragment.topology,
             })
             .collect::<Vec<_>>();
-        let layout = crate::pool_gel::build_pool_gel_layout(
-            &members,
+        let layout = crate::pool_gel::build_serial_gel_layout(
+            &[crate::pool_gel::GelSampleInput {
+                name: format!("Predicted digest ({})", effective_enzymes.join(", ")),
+                role_label: None,
+                members,
+            }],
             &request.ladders,
             Some(&request.conditions),
         )

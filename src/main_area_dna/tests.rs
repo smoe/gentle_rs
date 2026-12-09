@@ -49,6 +49,54 @@ fn restriction_digest_gel_preview_follows_the_current_template_and_controls() {
 }
 
 #[test]
+fn restriction_digest_gel_svg_copy_matches_shared_export() {
+    let dna = DNAsequence::from_sequence("AAGAATTCCCGG").expect("synthetic template");
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".into(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let revision = engine.read().unwrap().mutation_revision();
+    let mut area = MainAreaDna::new(dna, Some("template".into()), Some(engine.clone()));
+    assert!(area.current_restriction_digest_gel_svg().is_none());
+    area.digest_enzymes_text = " EcoRI ".into();
+    area.preview_restriction_digest_gel("template");
+    let (preview_report, layout) = area
+        .current_restriction_digest_gel_preview()
+        .unwrap()
+        .output
+        .as_ref()
+        .unwrap();
+    assert!(preview_report.svg.is_none(), "render SVG only on request");
+    let sample = layout.lanes.iter().find(|lane| !lane.is_ladder).unwrap();
+    assert_eq!(sample.name, "Predicted digest (EcoRI)");
+
+    let mut request = preview_report.request.clone();
+    request.include_svg = true;
+    let (shared_report, _) = engine
+        .read()
+        .unwrap()
+        .preview_restriction_digest_gel(request)
+        .unwrap();
+    let copied = area.current_restriction_digest_gel_svg().unwrap();
+    assert_eq!(Some(&copied), shared_report.svg.as_ref());
+    assert!(copied.contains("Predicted digest"));
+    assert!(copied.contains("EcoRI"));
+
+    area.digest_enzymes_text = "BamHI".into();
+    assert!(area.current_restriction_digest_gel_svg().is_none());
+    area.restriction_digest_quantity_inputs.template_pmol = "2".into();
+    area.preview_restriction_digest_gel("template");
+    assert!(
+        area.current_restriction_digest_gel_preview()
+            .unwrap()
+            .output
+            .is_err()
+    );
+    assert!(area.current_restriction_digest_gel_svg().is_none());
+    assert_eq!(engine.read().unwrap().mutation_revision(), revision);
+    assert_eq!(engine.read().unwrap().undo_available(), 0);
+}
+
+#[test]
 fn restriction_digest_gel_preview_forwards_optional_quantity_without_project_changes() {
     use gentle_protocol::restriction_digest_gel::RestrictionDigestQuantity;
 

@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-09 - Copy A Predicted Digest Gel As SVG
+
+- Copy a current read-only digest preview directly from the DNA window,
+  without adding fragments. Name the predicted sample lane with the resolved
+  enzymes in both the preview and shared SVG.
+
 ## 2026-12-09 - Use Protein Sequences In The Bench Calculator
 
 - Estimate the molar mass of one unmodified amino-acid chain using GENtle's
