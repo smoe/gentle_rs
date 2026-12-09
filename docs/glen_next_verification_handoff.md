@@ -467,6 +467,22 @@ Tools > Suggest catalog annotations...**, choose a synthetic staged snapshot,
 scan, dismiss, then add one proposal and undo it. Confirm the scan does not
 edit the project or contact the vendor. Current-source Rust execution remains pending.
 
+## SnapGene Workflow Follow-Up Acceptance
+
+The Main thread owns Rust and native verification. Use a single integrated
+revision covering the digest-gel and A260 commits, split-view changes and
+later calculator and catalog follow-ups. Record the full SHA, lockfile,
+platform, profile, nonempty counts and exit status; a build from only the
+previous main does not cover the new work. No new downloads or live calls.
+
+- **Digest gel:** run the `restriction_digest_gel_preview` filter with the same
+  command. On synthetic linear and circular inputs with a unique cut, check
+  that **Preview Digest Gel** shows the resolved enzyme and predicted band
+  sizes, including one linearized product from the circular input. With blank
+  quantity fields, show no concentration; with both entered, show only the
+  theoretical value per fragment. Changing either input invalidates the old
+  preview. No project fragment, container or history entry is created.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,

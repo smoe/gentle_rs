@@ -16,7 +16,12 @@ gel. The preview creates no project sequences, containers or undo entry.
 The preview shows the resolved enzyme names and uses the existing **gel
 ladders** setting (blank means automatic). **Gel: TAE/TBE** changes the virtual
 migration model, not the digest reaction. After changing the template, enzymes,
-buffer or ladders, click again to refresh the preview.
+buffer or ladders, click again to refresh the preview. Expand
+**Theoretical fragment concentration (optional)** to enter a template
+amount (pmol) and a final digest volume (uL). Enter both values or leave
+both blank. Click **Preview Digest Gel** again after editing. The estimate
+is per predicted fragment instance, assuming complete digestion and no
+loss; it is not a measured yield or a concentration per gel band.
 Use **Digest** to keep the fragments in the project, then **Export Pool Gel
 SVG** to save their gel. For the same read-only simulation without a GUI, use
 [`PreviewRestrictionDigestGel`](../protocol.md#restriction-digest-gel-preview)

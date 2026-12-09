@@ -258,7 +258,9 @@ use gentle_protocol::{
     OrthologCutRunNormalizationInput,
     OrthologCutRunQuantitativeComparisonStatus, OrthologCutRunSupportStatus,
     OrthologPromoterCohortReport, OrthologPromoterComparisonReport,
-    restriction_digest_gel::{RestrictionDigestGelReport, RestrictionDigestGelRequest},
+    restriction_digest_gel::{
+        RestrictionDigestGelReport, RestrictionDigestGelRequest, RestrictionDigestQuantity,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -1259,11 +1261,54 @@ struct EngineDisplaySyncKey {
     compact_lane_layout: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct RestrictionDigestQuantityInputs {
+    template_pmol: String,
+    volume_ul: String,
+}
+
+impl RestrictionDigestQuantityInputs {
+    fn quantity(&self) -> Result<Option<RestrictionDigestQuantity>, String> {
+        let template_pmol = self.template_pmol.trim();
+        let volume_ul = self.volume_ul.trim();
+        if template_pmol.is_empty() && volume_ul.is_empty() {
+            return Ok(None);
+        }
+        if template_pmol.is_empty() || volume_ul.is_empty() {
+            return Err(
+                "Enter both template amount and final digest volume, or leave both blank".into(),
+            );
+        }
+        Ok(Some(RestrictionDigestQuantity {
+            template_pmol: template_pmol
+                .parse()
+                .map_err(|_| "Enter a number for template amount (pmol)".to_string())?,
+            final_digest_volume_ul: volume_ul
+                .parse()
+                .map_err(|_| "Enter a number for final digest volume (uL)".to_string())?,
+        }))
+    }
+
+    fn render(&mut self, ui: &mut egui::Ui) {
+        ui.collapsing("Theoretical fragment concentration (optional)", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Template amount (pmol)");
+                ui.add(egui::TextEdit::singleline(&mut self.template_pmol).desired_width(85.0));
+                ui.label("Final digest volume (uL)");
+                ui.add(egui::TextEdit::singleline(&mut self.volume_ul).desired_width(85.0));
+            });
+            ui.small("Leave both blank to omit the estimate. These inputs are not gel loading or reaction settings.");
+        });
+    }
+}
+
+#[derive(Clone, Debug)]
 struct RestrictionDigestGelPreview {
     seq_id: String,
     enzyme_text: String,
     ladder_text: String,
     buffer: GelBufferModel,
+    quantity_inputs: RestrictionDigestQuantityInputs,
     project_revision: u64,
     output: Result<(RestrictionDigestGelReport, crate::pool_gel::PoolGelLayout), String>,
 }
@@ -1478,6 +1523,7 @@ pub struct MainAreaDna {
     digest_prefix_text: String,
     restriction_digest_gel_preview: Option<RestrictionDigestGelPreview>,
     restriction_digest_gel_buffer: GelBufferModel,
+    restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs,
     merge_inputs_text: String,
     ligation_inputs_text: String,
     ligation_output_prefix: String,
@@ -2387,6 +2433,7 @@ impl MainAreaDna {
             digest_prefix_text: "digest".to_string(),
             restriction_digest_gel_preview: None,
             restriction_digest_gel_buffer: GelBufferModel::default(),
+            restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs::default(),
             merge_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_output_prefix: "ligation".to_string(),
@@ -7184,6 +7231,7 @@ impl MainAreaDna {
                     }
                 });
 
+                self.restriction_digest_quantity_inputs.render(ui);
                 self.render_restriction_digest_gel_preview(ui);
 
                 ui.horizontal(|ui| {
@@ -26304,13 +26352,9 @@ impl MainAreaDna {
         };
         let enzymes = Self::parse_ids(&self.digest_enzymes_text);
         let ladders = Self::parse_ids(&self.pool_gel_ladders);
-        self.restriction_digest_gel_preview = Some(RestrictionDigestGelPreview {
-            seq_id: seq_id.to_string(),
-            enzyme_text: self.digest_enzymes_text.clone(),
-            ladder_text: self.pool_gel_ladders.clone(),
-            buffer: self.restriction_digest_gel_buffer,
-            project_revision: engine.mutation_revision(),
-            output: engine
+        let quantity_inputs = self.restriction_digest_quantity_inputs.clone();
+        let output = quantity_inputs.quantity().and_then(|quantity| {
+            engine
                 .preview_restriction_digest_gel(RestrictionDigestGelRequest {
                     seq_id: seq_id.to_string(),
                     enzymes,
@@ -26319,10 +26363,19 @@ impl MainAreaDna {
                         buffer_model: self.restriction_digest_gel_buffer,
                         ..GelRunConditions::default()
                     },
-                    quantity: None,
+                    quantity,
                     include_svg: false,
                 })
-                .map_err(|error| error.message),
+                .map_err(|error| error.message)
+        });
+        self.restriction_digest_gel_preview = Some(RestrictionDigestGelPreview {
+            seq_id: seq_id.to_string(),
+            enzyme_text: self.digest_enzymes_text.clone(),
+            ladder_text: self.pool_gel_ladders.clone(),
+            buffer: self.restriction_digest_gel_buffer,
+            quantity_inputs,
+            project_revision: engine.mutation_revision(),
+            output,
         });
     }
 
@@ -26332,6 +26385,7 @@ impl MainAreaDna {
             || self.digest_enzymes_text != preview.enzyme_text
             || self.pool_gel_ladders != preview.ladder_text
             || self.restriction_digest_gel_buffer != preview.buffer
+            || self.restriction_digest_quantity_inputs != preview.quantity_inputs
         {
             return None;
         }
@@ -26347,6 +26401,10 @@ impl MainAreaDna {
             Ok((report, layout)) => {
                 ui.label("Virtual digest gel (predicted, not measured)");
                 ui.small(format!("Enzymes: {}", report.effective_enzymes.join(", ")));
+                if let Some(concentration) = report.theoretical_molarity_per_fragment_um {
+                    ui.label(format!("Theoretical concentration per fragment: {concentration:.4e} uM"));
+                    ui.small("Assumes complete digestion, no loss, and one copy of each fragment per template molecule. Not a concentration per band.");
+                }
                 Self::paint_pool_gel_preview(ui, layout);
             }
             Err(message) => {

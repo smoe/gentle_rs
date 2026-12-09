@@ -49,6 +49,47 @@ fn restriction_digest_gel_preview_follows_the_current_template_and_controls() {
 }
 
 #[test]
+fn restriction_digest_gel_preview_forwards_optional_quantity_without_project_changes() {
+    use gentle_protocol::restriction_digest_gel::RestrictionDigestQuantity;
+
+    let dna = DNAsequence::from_sequence("AAGAATTCCCGG").expect("synthetic template");
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".to_string(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("template".into()), Some(engine.clone()));
+    area.digest_enzymes_text = "EcoRI".into();
+    let before = serde_json::to_value(engine.read().unwrap().state()).unwrap();
+
+    area.preview_restriction_digest_gel("template");
+    let (report, _) = area.current_restriction_digest_gel_preview().unwrap().output.as_ref().unwrap();
+    assert_eq!(report.request.quantity, None);
+    assert_eq!(report.theoretical_molarity_per_fragment_um, None);
+
+    area.restriction_digest_quantity_inputs.template_pmol = " 2 ".into();
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.preview_restriction_digest_gel("template");
+    assert!(area.current_restriction_digest_gel_preview().unwrap().output.as_ref().unwrap_err().contains("both"));
+
+    area.restriction_digest_quantity_inputs.volume_ul = "40".into();
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.preview_restriction_digest_gel("template");
+    let (report, _) = area.current_restriction_digest_gel_preview().unwrap().output.as_ref().unwrap();
+    assert_eq!(report.request.quantity, Some(RestrictionDigestQuantity {
+        template_pmol: 2.0,
+        final_digest_volume_ul: 40.0,
+    }));
+    assert_eq!(report.theoretical_molarity_per_fragment_um, Some(0.05));
+
+    area.restriction_digest_quantity_inputs.volume_ul = "0".into();
+    assert!(area.current_restriction_digest_gel_preview().is_none());
+    area.preview_restriction_digest_gel("template");
+    assert!(area.current_restriction_digest_gel_preview().unwrap().output.as_ref().unwrap_err().contains("must be positive"));
+    let engine = engine.read().unwrap();
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), 0);
+}
+
+#[test]
 fn annotated_format_parity_gui_export_extension_selection() {
     use crate::engine::ExportFormat;
     for path in ["sequence.embl", "sequence.emb", "sequence.EMBL"] {

@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-09 - Show Theoretical Fragment Concentration In The Digest Preview
+
+- Accept optional template amount and final digest volume in the DNA
+  window's gel preview. Display the shared read-only calculation per
+  predicted fragment and discard the displayed preview when inputs change.
+
 ## 2026-12-09 - Adopt Reviewed Catalog Annotations In One Batch
 
 - Review proposed additions separately from existing exact matches. Adopt
