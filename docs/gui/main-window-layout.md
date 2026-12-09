@@ -26,6 +26,9 @@ molar mass, or select **Estimate molar mass from sequence** and paste
 one strand of unmodified DNA or RNA. Choose the molecule type and ends.
 For double-stranded DNA, GENtle assumes a complementary second strand
 with the same end chemistry. Use a known mass for modified molecules.
+Choose **Protein (amino-acid sequence)** for the estimate of one unmodified
+chain with free termini. Enter a known molar mass for a modified protein
+or a complex.
 
 **Dilution to a target concentration** returns the volumes of stock solution
 and diluent to mix. **Dilution from known volumes** goes the other way:

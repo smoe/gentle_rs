@@ -6,8 +6,9 @@ use gentle_protocol::bench_calculator::NucleicAcidBaseCounts;
 use gentle_protocol::bench_calculator::{
     A260BulkMolecule, A260Model, A260OligoModelId, A260OligoPolymer, A260Reading, AmountUnit,
     BENCH_CALCULATION_SCHEMA, BenchCalculationReport, BenchCalculationRequest as Request,
-    BenchCalculationValue as Value, MassUnit, MolarityUnit, NucleicAcidConversion, NucleicAcidEnds,
-    NucleicAcidMassInput, NucleicAcidMolarMass, NucleicAcidMolecule, Quantity, VolumeUnit,
+    BenchCalculationValue as Value, MassUnit, MolarMassConversion, MolarityUnit, NucleicAcidEnds,
+    NucleicAcidMassInput, NucleicAcidMolarMass, NucleicAcidMolecule, ProteinMolarMass, Quantity,
+    VolumeUnit,
 };
 
 fn input(value: f64, label: &str, positive: bool) -> Result<f64, EngineError> {
@@ -71,6 +72,53 @@ fn mass_from_molarity(
     let litres = base(volume.value, volume.unit.factor(), "Final volume", true)?;
     let moles = representable(molar * litres, molar > 0.0)?;
     mass_from_amount(moles, mw, unit)
+}
+
+fn convert_with_molar_mass(conversion: MolarMassConversion, mw: f64) -> Result<Value, EngineError> {
+    match conversion {
+        MolarMassConversion::MassToAmount { mass, output_unit } => {
+            amount_from_mass(mass, mw, output_unit)
+        }
+        MolarMassConversion::AmountToMass {
+            amount,
+            output_unit,
+        } => {
+            let moles = base(amount.value, amount.unit.factor(), "Amount", false)?;
+            mass_from_amount(moles, mw, output_unit)
+        }
+        MolarMassConversion::MassFromMolarity {
+            molarity,
+            final_volume,
+            output_unit,
+        } => mass_from_molarity(molarity, final_volume, mw, output_unit),
+    }
+}
+
+fn estimate_protein_molar_mass(sequence: &str) -> Result<ProteinMolarMass, EngineError> {
+    const CANONICAL_RESIDUES: &[u8] = b"ACDEFGHIKLMNPQRSTVWY";
+    let mut residue_count = 0;
+    for residue in sequence.bytes().filter(|byte| !byte.is_ascii_whitespace()) {
+        if !CANONICAL_RESIDUES.contains(&residue.to_ascii_uppercase()) {
+            return Err(EngineError::invalid_input(
+                "Enter one plain protein sequence with canonical amino acids only (no FASTA header, ambiguity, gaps or stops)",
+            ));
+        }
+        residue_count += 1;
+        if residue_count > 100_000 {
+            return Err(EngineError::invalid_input(
+                "Protein mass estimation accepts at most 100000 residues",
+            ));
+        }
+    }
+    let estimate = crate::AMINO_ACIDS.protein_molecular_weight_kda(sequence);
+    let mass_kda = estimate
+        .molecular_weight_kda
+        .ok_or_else(|| EngineError::invalid_input("Enter a nonempty protein sequence"))?;
+    Ok(ProteinMolarMass {
+        model: "gentle_unmodified_polypeptide_v1".into(),
+        residue_count: estimate.residue_count,
+        g_per_mol: mass_kda * 1_000.0,
+    })
 }
 
 fn dilution_from_volumes(
@@ -322,6 +370,7 @@ impl GentleEngine {
         request: Request,
     ) -> Result<BenchCalculationReport, EngineError> {
         let mut nucleic_acid_molar_mass = None;
+        let mut protein_molar_mass = None;
         let result = match request {
             Request::MassToAmount {
                 mass,
@@ -349,23 +398,16 @@ impl GentleEngine {
                 let estimate = estimate_molar_mass(nucleic_acid)?;
                 let mw = estimate.g_per_mol;
                 nucleic_acid_molar_mass = Some(estimate);
-                match conversion {
-                    NucleicAcidConversion::MassToAmount { mass, output_unit } => {
-                        amount_from_mass(mass, mw, output_unit)?
-                    }
-                    NucleicAcidConversion::AmountToMass {
-                        amount,
-                        output_unit,
-                    } => {
-                        let moles = base(amount.value, amount.unit.factor(), "Amount", false)?;
-                        mass_from_amount(moles, mw, output_unit)?
-                    }
-                    NucleicAcidConversion::MassFromMolarity {
-                        molarity,
-                        final_volume,
-                        output_unit,
-                    } => mass_from_molarity(molarity, final_volume, mw, output_unit)?,
-                }
+                convert_with_molar_mass(conversion, mw)?
+            }
+            Request::ProteinConversion {
+                ref sequence,
+                conversion,
+            } => {
+                let estimate = estimate_protein_molar_mass(sequence)?;
+                let mw = estimate.g_per_mol;
+                protein_molar_mass = Some(estimate);
+                convert_with_molar_mass(conversion, mw)?
             }
             Request::Dilution {
                 stock,
@@ -422,6 +464,7 @@ impl GentleEngine {
             request,
             result,
             nucleic_acid_molar_mass,
+            protein_molar_mass,
         })
     }
 }
@@ -429,6 +472,7 @@ impl GentleEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gentle_protocol::bench_calculator::NucleicAcidConversion;
 
     fn quantity<U>(value: f64, unit: U) -> Quantity<U> {
         Quantity { value, unit }
@@ -471,6 +515,60 @@ mod tests {
         };
         assert_eq!(mass.unit, MassUnit::Ug);
         close(mass.value, 0.1);
+    }
+
+    #[test]
+    fn bench_protein_conversion_uses_shared_residue_masses_and_round_trips() {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "kind": "protein_conversion",
+            "sequence": "a\nG",
+            "conversion": {
+                "kind": "amount_to_mass",
+                "amount": {"value": 1.0, "unit": "pmol"},
+                "output_unit": "ng"
+            }
+        }))
+        .unwrap();
+        let report = GentleEngine::compute_bench_calculation(request.clone()).unwrap();
+        let estimate = report.protein_molar_mass.as_ref().unwrap();
+        assert_eq!(estimate.model, "gentle_unmodified_polypeptide_v1");
+        assert_eq!(estimate.residue_count, 2);
+        assert!(report.nucleic_acid_molar_mass.is_none());
+        let expected = 18.015_28 + f64::from(71.0788_f32) + f64::from(57.0519_f32);
+        close(estimate.g_per_mol, expected);
+        let Value::Mass { mass } = report.result else {
+            panic!("expected mass")
+        };
+        close(mass.value, expected / 1_000.0);
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(
+            serde_json::from_value::<BenchCalculationReport>(json).unwrap(),
+            report
+        );
+
+        let back = GentleEngine::compute_bench_calculation(Request::ProteinConversion {
+            sequence: "AG".into(),
+            conversion: MolarMassConversion::MassToAmount {
+                mass,
+                output_unit: AmountUnit::Pmol,
+            },
+        })
+        .unwrap();
+        let Value::Amount { amount } = back.result else {
+            panic!("expected amount")
+        };
+        close(amount.value, 1.0);
+    }
+
+    #[test]
+    fn bench_protein_conversion_rejects_stops_ambiguity_and_unbounded_input() {
+        for sequence in ["", "  ", "AX", "A|G", "A*G", "A-G", ">chain\nAG"] {
+            assert!(
+                estimate_protein_molar_mass(sequence).is_err(),
+                "{sequence:?}"
+            );
+        }
+        assert!(estimate_protein_molar_mass(&"A".repeat(100_001)).is_err());
     }
 
     #[test]

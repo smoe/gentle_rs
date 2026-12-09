@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-09 - Use Protein Sequences In The Bench Calculator
+
+- Estimate the molar mass of one unmodified amino-acid chain using GENtle's
+  existing residue mass model. Use the estimate for mass-to-amount,
+  amount-to-mass and mass-from-molarity conversions in the GUI and shared op.
+
 ## 2026-12-09 - Correct GUI Parity For Raw Engine Operations
 
 - List the bench calculator, digest preview and annotation operations as

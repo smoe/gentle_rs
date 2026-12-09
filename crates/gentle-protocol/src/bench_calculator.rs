@@ -137,7 +137,7 @@ pub struct NucleicAcidMassInput {
 /// Unit conversions that can use the estimated molar mass.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum NucleicAcidConversion {
+pub enum MolarMassConversion {
     MassToAmount {
         mass: Quantity<MassUnit>,
         output_unit: AmountUnit,
@@ -153,12 +153,23 @@ pub enum NucleicAcidConversion {
     },
 }
 
+/// Compatibility name for the existing nucleic-acid conversion input.
+pub type NucleicAcidConversion = MolarMassConversion;
+
 /// A versioned estimate, without counterion, hydration or modification masses.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NucleicAcidMolarMass {
     pub model: String,
     pub input_strand_bases: u64,
     pub strand_count: u8,
+    pub g_per_mol: f64,
+}
+
+/// Estimated molar mass of one unmodified linear polypeptide chain.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProteinMolarMass {
+    pub model: String,
+    pub residue_count: usize,
     pub g_per_mol: f64,
 }
 
@@ -185,6 +196,10 @@ pub enum BenchCalculationRequest {
     NucleicAcidConversion {
         nucleic_acid: NucleicAcidMassInput,
         conversion: NucleicAcidConversion,
+    },
+    ProteinConversion {
+        sequence: String,
+        conversion: MolarMassConversion,
     },
     Dilution {
         stock: Quantity<MolarityUnit>,
@@ -250,4 +265,45 @@ pub struct BenchCalculationReport {
     pub result: BenchCalculationValue,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nucleic_acid_molar_mass: Option<NucleicAcidMolarMass>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protein_molar_mass: Option<ProteinMolarMass>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn bench_protein_conversion_wire_model_is_additive() {
+        let payload = json!({
+            "kind": "protein_conversion",
+            "sequence": "AG",
+            "conversion": {
+                "kind": "amount_to_mass",
+                "amount": {"value": 1.0, "unit": "pmol"},
+                "output_unit": "ng"
+            }
+        });
+        let request: BenchCalculationRequest = serde_json::from_value(payload.clone()).unwrap();
+        assert!(matches!(
+            request,
+            BenchCalculationRequest::ProteinConversion { .. }
+        ));
+        assert_eq!(serde_json::to_value(request).unwrap(), payload);
+
+        let legacy = json!({
+            "schema": BENCH_CALCULATION_SCHEMA,
+            "request": {
+                "kind": "amount_to_mass",
+                "amount": {"value": 1.0, "unit": "pmol"},
+                "molar_mass_g_per_mol": 1000.0,
+                "output_unit": "ng"
+            },
+            "result": {"kind": "mass", "mass": {"value": 1.0, "unit": "ng"}}
+        });
+        let report: BenchCalculationReport = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(report.protein_molar_mass.is_none());
+        assert_eq!(serde_json::to_value(report).unwrap(), legacy);
+    }
 }

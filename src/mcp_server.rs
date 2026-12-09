@@ -5676,6 +5676,32 @@ mod tests {
     }
 
     #[test]
+    fn bench_protein_conversion_mcp_returns_mass_from_molarity_without_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let project_path = dir.path().join("not-created.json");
+        let response = op_tool_result(project_path.to_str().unwrap(), &json!({
+            "confirm": true,
+            "operation": {"ComputeBenchCalculation": {"request": {
+                "kind": "protein_conversion",
+                "sequence": "AG",
+                "conversion": {
+                    "kind": "mass_from_molarity",
+                    "molarity": {"value": 20, "unit": "nM"},
+                    "final_volume": {"value": 50, "unit": "uL"},
+                    "output_unit": "ng"
+                }
+            }}}
+        }));
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["bench_calculation"];
+        assert_eq!(report["protein_molar_mass"]["residue_count"], 2);
+        assert_eq!(report["result"]["mass"]["unit"], "ng");
+        let mass = report["result"]["mass"]["value"].as_f64().unwrap();
+        assert!((mass - 0.14614598).abs() < 1e-8, "got {mass} ng");
+        assert!(!project_path.exists());
+    }
+
+    #[test]
     fn restriction_digest_gel_preview_mcp_preserves_project_bytes() {
         let root = tempfile::tempdir().unwrap();
         let project_path = root.path().join("digest preview project.json");

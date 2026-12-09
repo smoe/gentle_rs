@@ -24,7 +24,7 @@ the separate online vector-design studio, ordering, delivery or GMP services.
 | DNA translation | Core | [Transcript/CDS derivation](cli/dotplot.md) returns translated protein from annotated DNA, with [translation-table provenance](gui/loading-and-creating-sequences.md). This verifies the core conversion, not every input mode of a standalone translator. |
 | DNA mass/moles | Core | [Bench calculator](protocol.md#bench-calculator) converts both ways with a supplied molar mass or a composition estimate for unmodified single- or double-stranded DNA. |
 | RNA mass/moles | Core | The same conversions support supplied molar mass or a composition estimate for unmodified single-stranded RNA with explicit ends. |
-| Protein mass/moles | Partial | The calculator uses a supplied molar mass; automatic use of the [unmodified protein estimate](../src/amino_acids.rs) remains separate. |
+| Protein mass/moles | Core | Convert both ways with a supplied molar mass or the estimate for a single unmodified amino-acid chain. The calculator does not infer modifications or complexes. |
 | OD260 to concentration | Core | [A260 calculator](protocol.md#bench-calculator) requires an explicit path-length convention and dilution; uses a bulk factor, a supplied coefficient or a sequence-based estimate for a single unpaired oligo. |
 | Mass from molarity | Core | The calculator uses molar mass, target molarity and final volume with explicit units. |
 | Dilution | Core | Plan stock and diluent volumes or check final molarity and volume from a known mix. Above-stock targets are refused; mass-concentration input remains separate. |

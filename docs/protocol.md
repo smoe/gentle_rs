@@ -16228,6 +16228,7 @@ for a numeric result.
 | `amount_to_mass` | `amount`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = amount times molar mass |
 | `mass_from_molarity` | `molarity`, `final_volume`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = molarity times final volume times molar mass |
 | `nucleic_acid_conversion` | `nucleic_acid`, `conversion` | The same three conversions with molar mass estimated from base counts |
+| `protein_conversion` | `sequence`, `conversion` | The same three conversions with molar mass estimated from an amino-acid chain |
 | `dilution` | `stock`, `target`, `final_volume`, `output_unit` (volume) | Stock volume = final volume times target / stock; diluent makes up the rest |
 | `dilution_from_volumes` | `stock`, `stock_volume`, `diluent_volume`, `output_unit` (volume) | Final volume = stock plus diluent; concentration = stock molarity times stock fraction |
 | `a260_concentration` | `reading`, `dilution_fold`, `model` | Estimated original-sample concentration from blank-corrected absorbance at 260 nm |
@@ -16275,6 +16276,18 @@ and applies a correction per strand: -61.9646 g/mol for hydroxyl ends,
 +18.0153 g/mol (water) for 5' monophosphate and 3' OH, and zero for a
 covalently closed strand. Use a documented molar mass for modified bases,
 labels, other end chemistry or when including counterions or hydration.
+
+For `protein_conversion`, pass one plain amino-acid `sequence` and the same
+kind of `conversion` object as for nucleic acids. The estimate assumes one
+unmodified linear chain with free termini. GENtle uses its
+[bundled residue mass table](../assets/amino_acids.json) plus one water
+molecule for the termini. It accepts 1 to 100,000 canonical residues,
+ignores ASCII whitespace and case, and refuses headers, ambiguous symbols,
+gaps and stops. No cleavage, translation, bonds between side chains or other
+modifications are inferred. Use a documented molar mass for modified proteins
+or complexes. The report echoes the supplied sequence and includes
+`protein_molar_mass` with `g_per_mol`, `residue_count` and the model ID
+`gentle_unmodified_polypeptide_v1`.
 
 For A260, supply `reading: { kind: "raw", absorbance, path_length_cm }` for
 an unnormalized reading at a positive physical path length, or

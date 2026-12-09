@@ -7,9 +7,9 @@ use crate::{
 use eframe::egui;
 use gentle_protocol::bench_calculator::{
     A260BulkMolecule, A260Model, A260OligoPolymer, A260Reading, AmountUnit, BenchCalculationReport,
-    BenchCalculationRequest as Request, BenchCalculationValue as Value, MassUnit, MolarityUnit,
-    NucleicAcidConversion, NucleicAcidEnds, NucleicAcidMassInput, NucleicAcidMolecule, Quantity,
-    VolumeUnit,
+    BenchCalculationRequest as Request, BenchCalculationValue as Value, MassUnit,
+    MolarMassConversion, MolarityUnit, NucleicAcidEnds, NucleicAcidMassInput, NucleicAcidMolecule,
+    Quantity, VolumeUnit,
 };
 
 fn open_request_id() -> egui::Id {
@@ -232,9 +232,33 @@ impl A260Inputs {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SequenceMassMolecule {
+    NucleicAcid(NucleicAcidMolecule),
+    Protein,
+}
+
+impl SequenceMassMolecule {
+    const ALL: [Self; 4] = [
+        Self::NucleicAcid(NucleicAcidMolecule::SingleStrandedDna),
+        Self::NucleicAcid(NucleicAcidMolecule::DoubleStrandedDna),
+        Self::NucleicAcid(NucleicAcidMolecule::SingleStrandedRna),
+        Self::Protein,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::NucleicAcid(NucleicAcidMolecule::SingleStrandedDna) => "Single-stranded DNA",
+            Self::NucleicAcid(NucleicAcidMolecule::DoubleStrandedDna) => "Double-stranded DNA",
+            Self::NucleicAcid(NucleicAcidMolecule::SingleStrandedRna) => "Single-stranded RNA",
+            Self::Protein => "Protein (amino-acid sequence)",
+        }
+    }
+}
+
 struct SequenceMassInputs {
     enabled: bool,
-    molecule: NucleicAcidMolecule,
+    molecule: SequenceMassMolecule,
     ends: NucleicAcidEnds,
     sequence: String,
 }
@@ -243,7 +267,7 @@ impl Default for SequenceMassInputs {
     fn default() -> Self {
         Self {
             enabled: false,
-            molecule: NucleicAcidMolecule::SingleStrandedDna,
+            molecule: SequenceMassMolecule::NucleicAcid(NucleicAcidMolecule::SingleStrandedDna),
             ends: NucleicAcidEnds::Hydroxyl,
             sequence: String::new(),
         }
@@ -251,12 +275,18 @@ impl Default for SequenceMassInputs {
 }
 
 impl SequenceMassInputs {
-    fn request(&self, conversion: NucleicAcidConversion) -> Result<Request, String> {
-        let counts = GentleEngine::count_bench_nucleic_acid_bases(&self.sequence, self.molecule)
+    fn request(&self, conversion: MolarMassConversion) -> Result<Request, String> {
+        let SequenceMassMolecule::NucleicAcid(molecule) = self.molecule else {
+            return Ok(Request::ProteinConversion {
+                sequence: self.sequence.clone(),
+                conversion,
+            });
+        };
+        let counts = GentleEngine::count_bench_nucleic_acid_bases(&self.sequence, molecule)
             .map_err(|error| error.message)?;
         Ok(Request::NucleicAcidConversion {
             nucleic_acid: NucleicAcidMassInput {
-                molecule: self.molecule,
+                molecule,
                 ends: self.ends,
                 counts,
             },
@@ -271,43 +301,44 @@ impl SequenceMassInputs {
                     ui,
                     "molar_mass_molecule",
                     &mut self.molecule,
-                    &[
-                        NucleicAcidMolecule::SingleStrandedDna,
-                        NucleicAcidMolecule::DoubleStrandedDna,
-                        NucleicAcidMolecule::SingleStrandedRna,
-                    ],
-                    |molecule| match molecule {
-                        NucleicAcidMolecule::SingleStrandedDna => "Single-stranded DNA",
-                        NucleicAcidMolecule::DoubleStrandedDna => "Double-stranded DNA",
-                        NucleicAcidMolecule::SingleStrandedRna => "Single-stranded RNA",
-                    },
+                    &SequenceMassMolecule::ALL,
+                    SequenceMassMolecule::label,
                 );
-                unit_picker(
-                    ui,
-                    "molar_mass_ends",
-                    &mut self.ends,
-                    &[
-                        NucleicAcidEnds::Hydroxyl,
-                        NucleicAcidEnds::FivePrimeMonophosphate,
-                        NucleicAcidEnds::CovalentlyClosed,
-                    ],
-                    |ends| match ends {
-                        NucleicAcidEnds::Hydroxyl => "5' OH / 3' OH",
-                        NucleicAcidEnds::FivePrimeMonophosphate => "5' phosphate / 3' OH",
-                        NucleicAcidEnds::CovalentlyClosed => "Covalently closed",
-                    },
-                ) || molecule
+                (self.molecule != SequenceMassMolecule::Protein
+                    && unit_picker(
+                        ui,
+                        "molar_mass_ends",
+                        &mut self.ends,
+                        &[
+                            NucleicAcidEnds::Hydroxyl,
+                            NucleicAcidEnds::FivePrimeMonophosphate,
+                            NucleicAcidEnds::CovalentlyClosed,
+                        ],
+                        |ends| match ends {
+                            NucleicAcidEnds::Hydroxyl => "5' OH / 3' OH",
+                            NucleicAcidEnds::FivePrimeMonophosphate => "5' phosphate / 3' OH",
+                            NucleicAcidEnds::CovalentlyClosed => "Covalently closed",
+                        },
+                    ))
+                    || molecule
             })
             .inner;
+        let protein = self.molecule == SequenceMassMolecule::Protein;
         changed |= ui
             .add(
                 egui::TextEdit::multiline(&mut self.sequence)
                     .desired_rows(2)
                     .code_editor()
-                    .hint_text("Paste one strand, without FASTA header"),
+                    .hint_text(if protein {
+                        "Paste one unmodified amino-acid chain, without a FASTA header"
+                    } else {
+                        "Paste one strand, without a FASTA header"
+                    }),
             )
             .changed();
-        if self.molecule == NucleicAcidMolecule::DoubleStrandedDna {
+        if self.molecule
+            == SequenceMassMolecule::NucleicAcid(NucleicAcidMolecule::DoubleStrandedDna)
+        {
             ui.small("Assumes a fully complementary duplex with identical end chemistry on both strands.");
         }
         changed
@@ -405,15 +436,15 @@ impl BenchCalculatorUi {
     fn request(&self) -> Result<Request, String> {
         let volume = || self.volume.parse("final volume");
         let conversion = match self.mode {
-            Mode::MassToAmount => NucleicAcidConversion::MassToAmount {
+            Mode::MassToAmount => MolarMassConversion::MassToAmount {
                 mass: self.mass.parse("mass")?,
                 output_unit: self.amount_unit,
             },
-            Mode::AmountToMass => NucleicAcidConversion::AmountToMass {
+            Mode::AmountToMass => MolarMassConversion::AmountToMass {
                 amount: self.amount.parse("amount")?,
                 output_unit: self.mass_unit,
             },
-            Mode::MassFromMolarity => NucleicAcidConversion::MassFromMolarity {
+            Mode::MassFromMolarity => MolarMassConversion::MassFromMolarity {
                 molarity: self.molarity.parse("molarity")?,
                 final_volume: volume()?,
                 output_unit: self.mass_unit,
@@ -441,12 +472,12 @@ impl BenchCalculatorUi {
         }
         let molar_mass_g_per_mol = parse_number(&self.mw, "molar mass")?;
         Ok(match conversion {
-            NucleicAcidConversion::MassToAmount { mass, output_unit } => Request::MassToAmount {
+            MolarMassConversion::MassToAmount { mass, output_unit } => Request::MassToAmount {
                 mass,
                 output_unit,
                 molar_mass_g_per_mol,
             },
-            NucleicAcidConversion::AmountToMass {
+            MolarMassConversion::AmountToMass {
                 amount,
                 output_unit,
             } => Request::AmountToMass {
@@ -454,7 +485,7 @@ impl BenchCalculatorUi {
                 output_unit,
                 molar_mass_g_per_mol,
             },
-            NucleicAcidConversion::MassFromMolarity {
+            MolarMassConversion::MassFromMolarity {
                 molarity,
                 final_volume,
                 output_unit,
@@ -495,7 +526,7 @@ impl BenchCalculatorUi {
             ) {
                 changed |= ui
                     .checkbox(&mut self.sequence_mass.enabled, "Estimate molar mass from sequence")
-                    .on_hover_text("For unmodified DNA or RNA only. Use a documented molar mass for modified molecules.")
+                    .on_hover_text("Use an unmodified DNA or RNA strand or protein chain. For modified molecules or complexes, enter a documented molar mass.")
                     .changed();
                 if self.sequence_mass.enabled {
                     changed |= self.sequence_mass.render(ui);
@@ -704,6 +735,12 @@ impl BenchCalculatorUi {
             {
                 present(ui, "Estimated molar mass", estimate.g_per_mol, "g/mol");
                 ui.small("Covalent mass of unmodified bases and backbone; excludes salts and modifications.");
+            }
+            if let Some(Ok(report)) = &self.result
+                && let Some(estimate) = &report.protein_molar_mass
+            {
+                present(ui, "Estimated molar mass", estimate.g_per_mol, "g/mol");
+                ui.small("One unmodified chain with free ends. Excludes processing, modifications and oligomerization.");
             }
         });
         if !open {

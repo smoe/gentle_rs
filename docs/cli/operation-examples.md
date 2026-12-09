@@ -23,6 +23,13 @@ has approximately 0.5734 ng of covalent mass:
 gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"nucleic_acid_conversion","nucleic_acid":{"molecule":"single_stranded_rna","ends":"hydroxyl","counts":{"a":1,"u":1}},"conversion":{"kind":"amount_to_mass","amount":{"value":1,"unit":"pmol"},"output_unit":"ng"}}}}'
 ```
 
+For 1 pmol of the unmodified synthetic peptide `AG`, the shared estimate
+is approximately 0.1461 ng:
+
+```bash
+gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"protein_conversion","sequence":"AG","conversion":{"kind":"amount_to_mass","amount":{"value":1,"unit":"pmol"},"output_unit":"ng"}}}}'
+```
+
 For a dilution from 1 mM to 100 uM in 100 uL, the result is 10 uL stock and
 90 uL diluent:
 
