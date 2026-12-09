@@ -40936,6 +40936,7 @@ impl GentleEngine {
             project_search: None,
             sequence_file_records_preview: None,
             vendor_annotation_review: None,
+            local_annotation_review: None,
             gel_image: None,
             gel_image_analysis: None,
             gel_workbench: None,
@@ -46975,6 +46976,32 @@ impl GentleEngine {
                     })?;
                     let review = review_vendor_annotations(&seq_id, target, Path::new(&snapshot_path))?;
                     result.vendor_annotation_review = Some(Box::new(review));
+                }
+                Operation::ApplyVendorPlasmidAnnotations { request } => {
+                    let review = self.apply_vendor_annotation_batch(request)?;
+                    result.changed_seq_ids.push(review.target_id.clone());
+                    result.messages.push(format!(
+                        "Added {} catalog annotation(s); left {} existing match(es) unchanged",
+                        review.added_proposal_indices.len(),
+                        review.existing_matches.len(),
+                    ));
+                    result.vendor_annotation_review = Some(Box::new(review));
+                }
+                Operation::ReviewLocalAnnotationReference { seq_id, reference } => {
+                    let target = self.state.sequences.get(&seq_id).ok_or_else(|| {
+                        EngineError::new(ErrorCode::NotFound, "Local annotation target not found")
+                    })?;
+                    let review = review_local_annotations(&seq_id, target, &reference)?;
+                    result.local_annotation_review = Some(Box::new(review));
+                }
+                Operation::ApplyLocalReferenceAnnotations { request } => {
+                    let review = self.apply_local_annotation_batch(request)?;
+                    result.changed_seq_ids.push(review.target_id.clone());
+                    result.messages.push(format!(
+                        "Added {} local annotation(s); left {} existing match(es) unchanged",
+                        review.added_proposal_indices.len(), review.existing_matches.len(),
+                    ));
+                    result.local_annotation_review = Some(Box::new(review));
                 }
                 Operation::DesignPrimerPairs {
                     template,

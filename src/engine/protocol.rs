@@ -5933,6 +5933,8 @@ pub struct OpResult {
         Option<Box<gentle_protocol::sequence_file_records::SequenceFileRecordsPreview>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vendor_annotation_review: Option<Box<super::VendorAnnotationReview>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_annotation_review: Option<Box<super::LocalAnnotationReview>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]

@@ -55,11 +55,56 @@ primer-binding annotation into an oligo. An existing feature of the same type,
 strand and coordinates is left alone. Review is bounded to 32 references,
 16 MiB of object bytes, 512 source features and 200,000 bases per record.
 
-Select one suggestion and click **Add selected annotation**. This applies the
-ordinary undoable feature-curation operation with the label and content-hash
-provenance. A change to the target bases, topology or feature table invalidates
-the review. Scan again before adding another proposal. Matching sequence
+Review the type, interval, strand and source of each proposed annotation.
+Check the rows to add, or use **Select all proposals** after reviewing the
+list. **Already present: leave unchanged** shows matching project annotations
+separately. **Add selected annotations** adds the batch in one undoable step;
+no existing records are replaced. Adopted records retain the source feature
+type (which drives GENtle's map color), label and hash provenance.
+
+Headless clients use `op` with `ApplyVendorPlasmidAnnotations` and a
+`request`: `seq_id`, `snapshot_path`, `expected_snapshot_sha256`,
+`expected_target_sha256`, `expected_annotation_sha256`, and the
+zero-based `selected_indices` into the review's `proposals` table. Copy
+the expected hashes from `snapshot_sha256`, `target_sha256` and
+`annotation_sha256` in the review. The operation re-verifies the snapshot
+and its objects and checks that target bases, topology and feature table
+still match. Duplicate or out-of-range indices reject the entire batch.
+The result reports `added_proposal_indices` and the distinct
+`existing_matches` left unchanged. `already_annotated` retains its existing
+count of matching source features, which may exceed the distinct count.
+
+Scan again after applying a batch or changing the target. Matching sequence
 supports annotation transfer; it does not demonstrate feature function.
+
+### Local GenBank and EMBL references
+
+The same dialog also accepts an explicit GenBank or EMBL file. Click **List
+reference records**, then **Scan selected record**. With more than one record
+the selection starts empty: choose a one-based record number before scanning.
+Names and accessions may repeat; the displayed number identifies the record's
+position in the file. Only that record supplies annotations. No reference
+sequence is added to the project.
+
+The same exact-match, existing-feature and batch-adoption rules apply. Local
+files must be regular non-symlink files of at most 2 MiB. The reader permits
+up to 256 records, each with at most 200,000 bases and 512 features. It requires
+a complete, valid file even if only one record will be used. The recorded
+provenance is the hash of the exact source bytes plus the record number.
+
+For automation, use `PreviewSequenceFileRecords` to enumerate the file and
+obtain `source_sha256`. Then use generic `op` with
+`{"ReviewLocalAnnotationReference":{"seq_id":"plasmid","reference":{"path":"reference.gb","expected_sha256":"sha256:...","record_number":2}}}`.
+Omitting `record_number` is allowed only for a single-record file. The result
+is `result.local_annotation_review` (`gentle.local_annotation_review.v1`).
+
+Use `ApplyLocalReferenceAnnotations` with a `request` containing `seq_id`, the
+same `reference`, and the reviewed `selected_indices` (zero-based positions in
+`proposals`). Copy `target_sha256`, `annotation_sha256`, and `review_sha256`
+from the review into `expected_target_sha256`, `expected_annotation_sha256`,
+and `expected_review_sha256`. Switching to another record in the same file
+requires a new review. A change to the file bytes, target or reviewed record
+rejects the whole batch. Generic MCP `op` retains its confirmation requirement.
 
 ## SnapGene import verification, 2026-12-04
 

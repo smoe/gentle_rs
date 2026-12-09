@@ -12771,6 +12771,7 @@ Error: `{err}`"
                 project_search: None,
                 sequence_file_records_preview: None,
                 vendor_annotation_review: None,
+                local_annotation_review: None,
                 tss_inventory: None,
                 tss_collection: None,
                 tss_collection_list: None,

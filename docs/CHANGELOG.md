@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-09 - Adopt Reviewed Catalog Annotations In One Batch
+
+- Review proposed additions separately from existing exact matches. Adopt
+  selected rows in one undoable change after rechecking the source snapshot
+  and target. The DNA window and shared operation use the same batch path.
+- Accept local GenBank and EMBL references. Require a record selection for
+  multi-record input and bind any adoption to the reviewed record and bytes.
+
 ## 2026-12-08 - Add A Unit-Aware Bench Calculator
 
 - Convert mass and amount with a supplied molar mass, compute mass from

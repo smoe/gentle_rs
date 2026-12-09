@@ -5994,6 +5994,9 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "SearchProject",
     "ApplyPrimerInventoryChange",
     "SuggestVendorPlasmidAnnotations",
+    "ApplyVendorPlasmidAnnotations",
+    "ReviewLocalAnnotationReference",
+    "ApplyLocalReferenceAnnotations",
     "BuildTranscriptAssayCdnaSimilarityMap",
     "RedesignTranscriptAssaySpecificityFailures",
     "DesignTranscriptAssayPanel",
@@ -7917,7 +7920,11 @@ mod catalog_surfacing_tests {
 
 fn engine_operation_surfacing(op_name: &str) -> CapabilitySurfacingSet {
     let mut surfacing = CapabilitySurfacingSet {
-        gui: if op_name == "ComputeBenchCalculation" {
+        gui: if matches!(
+            op_name,
+            "ComputeBenchCalculation" | "ApplyVendorPlasmidAnnotations"
+                | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations"
+        ) {
             AdapterSurfacing::Prominent
         } else {
             AdapterSurfacing::ShellPassthrough
@@ -8095,6 +8102,9 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         operation,
         "ExportRackEquipmentJson"
             | "SuggestVendorPlasmidAnnotations"
+            | "ApplyVendorPlasmidAnnotations"
+            | "ReviewLocalAnnotationReference"
+            | "ApplyLocalReferenceAnnotations"
             | "PreviewPrimerLibrary"
             | "PreviewSequenceFileRecords"
             | "ImportSequenceFileRecords"

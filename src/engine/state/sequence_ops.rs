@@ -2326,6 +2326,18 @@ impl GentleEngine {
             Operation::ImportSequenceFileRecords { request } => {
                 Self::push_unique_token(&mut summary.file_paths, &request.path);
             }
+            Operation::ApplyVendorPlasmidAnnotations { request } => {
+                Self::push_unique_token(&mut summary.sequence_ids, &request.seq_id);
+                Self::push_unique_token(&mut summary.file_paths, &request.snapshot_path);
+            }
+            Operation::ReviewLocalAnnotationReference { seq_id, reference } => {
+                Self::push_unique_token(&mut summary.sequence_ids, seq_id);
+                Self::push_unique_token(&mut summary.file_paths, &reference.path);
+            }
+            Operation::ApplyLocalReferenceAnnotations { request } => {
+                Self::push_unique_token(&mut summary.sequence_ids, &request.seq_id);
+                Self::push_unique_token(&mut summary.file_paths, &request.reference.path);
+            }
             Operation::CreateSequenceFromText { output_id, .. } => {
                 if let Some(output_id) = output_id {
                     Self::push_unique_token(&mut summary.sequence_ids, output_id);

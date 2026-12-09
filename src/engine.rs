@@ -1389,9 +1389,13 @@ mod project_search;
 #[path = "engine/analysis/vendor_plasmid_annotations.rs"]
 mod vendor_plasmid_annotations;
 pub use vendor_plasmid_annotations::{
-    VendorAnnotationProposal, VendorAnnotationReview, VendorAnnotationSource,
+    CatalogAnnotationProposal, LocalAnnotationBatchRequest, LocalAnnotationProposal,
+    LocalAnnotationReferenceRequest, LocalAnnotationReview, LocalAnnotationSource,
+    VendorAnnotationBatchRequest, VendorAnnotationProposal, VendorAnnotationReview, VendorAnnotationSource,
 };
-pub(crate) use vendor_plasmid_annotations::review_vendor_annotations;
+#[cfg(any(feature = "desktop-gui", test))]
+pub(crate) use vendor_plasmid_annotations::inspect_local_annotation_reference;
+pub(crate) use vendor_plasmid_annotations::{review_local_annotations, review_vendor_annotations};
 #[path = "engine/state/sequence_ops.rs"]
 mod sequence_ops;
 #[path = "engine/state/fragment_ligation.rs"]
@@ -4916,6 +4920,16 @@ pub enum Operation {
     SuggestVendorPlasmidAnnotations {
         seq_id: SeqId,
         snapshot_path: String,
+    },
+    ApplyVendorPlasmidAnnotations {
+        request: VendorAnnotationBatchRequest,
+    },
+    ReviewLocalAnnotationReference {
+        seq_id: SeqId,
+        reference: LocalAnnotationReferenceRequest,
+    },
+    ApplyLocalReferenceAnnotations {
+        request: LocalAnnotationBatchRequest,
     },
     DesignPrimerPairs {
         template: SeqId,
@@ -10727,6 +10741,7 @@ impl GentleEngine {
                 | Operation::PreviewSequenceFileRecords { .. }
                 | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }
+                | Operation::ReviewLocalAnnotationReference { .. }
                 | Operation::ListTssCollections { .. }
                 | Operation::ExportTssViewSvg { .. }
                 | Operation::PlanRegulatoryFragmentPanel { .. }

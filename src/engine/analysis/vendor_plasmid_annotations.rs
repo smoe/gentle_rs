@@ -1,15 +1,18 @@
-//! Read-only feature proposals from an explicitly selected vendor cache snapshot.
+//! Exact-match review and batch adoption from a content-bound vendor snapshot.
 
-use super::{DNAsequence, EngineError, ErrorCode};
-#[cfg(any(feature = "desktop-gui", test))]
 use super::{
-    Engine, FeatureLocationEditStrand, FeatureRecordCreateRequest, FeatureRecordCurationRequest,
-    FeatureRecordQualifier, GentleEngine, OpResult, Operation,
+    DNAsequence, EngineError, ErrorCode, FeatureLocationEditStrand, FeatureRecordQualifier,
+    GentleEngine,
 };
 use crate::{
-    digest_utils::sha256_hex_bytes, feature_record_curation::annotation_state_fingerprint_sha256,
+    digest_utils::{sha256_hex_bytes, sha256_prefixed_bytes},
+    dna_sequence::preview::SequenceFilePreview,
+    feature_record_curation::{annotation_state_fingerprint_sha256, build_simple_feature},
 };
 use gb_io::seq::{Feature, Location};
+#[cfg(any(feature = "desktop-gui", test))]
+use gentle_protocol::sequence_file_records::SequenceFileRecordsPreview;
+use gentle_protocol::sequence_file_records::{SequenceFileFormat, SequenceFileRecord};
 use memchr::memmem::Finder;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -50,7 +53,7 @@ struct Entry {
     object: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VendorAnnotationSource {
     pub collection: String,
     pub id: String,
@@ -60,14 +63,16 @@ pub struct VendorAnnotationSource {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct VendorAnnotationProposal {
+pub struct CatalogAnnotationProposal<S> {
     pub label: String,
     pub kind: String,
     pub start: usize,
     pub end: usize,
     pub reverse: bool,
-    pub sources: Vec<VendorAnnotationSource>,
+    pub sources: Vec<S>,
 }
+
+pub type VendorAnnotationProposal = CatalogAnnotationProposal<VendorAnnotationSource>;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VendorAnnotationReview {
@@ -79,8 +84,110 @@ pub struct VendorAnnotationReview {
     pub ambiguous: usize,
     pub unsupported: usize,
     pub already_annotated: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub existing_matches: Vec<VendorAnnotationProposal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added_proposal_indices: Vec<usize>,
     target_sha256: String,
     annotation_sha256: String,
+}
+
+/// Recheck the reviewed snapshot and target before appending any selected row.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VendorAnnotationBatchRequest {
+    pub seq_id: String,
+    pub snapshot_path: String,
+    pub expected_snapshot_sha256: String,
+    pub expected_target_sha256: String,
+    pub expected_annotation_sha256: String,
+    pub selected_indices: Vec<usize>,
+}
+
+impl VendorAnnotationReview {
+    /// Bind one explicit selection to the source and target returned by review.
+    pub fn batch_request(
+        &self,
+        snapshot_path: String,
+        selected_indices: Vec<usize>,
+    ) -> VendorAnnotationBatchRequest {
+        VendorAnnotationBatchRequest {
+            seq_id: self.target_id.clone(),
+            snapshot_path,
+            expected_snapshot_sha256: self.snapshot_sha256.clone(),
+            expected_target_sha256: self.target_sha256.clone(),
+            expected_annotation_sha256: self.annotation_sha256.clone(),
+            selected_indices,
+        }
+    }
+}
+
+/// One local file and optionally one one-based record, bound to the previewed bytes.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalAnnotationReferenceRequest {
+    pub path: String,
+    pub expected_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_number: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalAnnotationSource {
+    pub file_name: String,
+    pub source_sha256: String,
+    pub format: SequenceFileFormat,
+    pub record: SequenceFileRecord,
+}
+
+pub type LocalAnnotationProposal = CatalogAnnotationProposal<LocalAnnotationSource>;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LocalAnnotationReview {
+    pub schema: String,
+    pub target_id: String,
+    pub reference: LocalAnnotationSource,
+    pub proposals: Vec<LocalAnnotationProposal>,
+    pub existing_matches: Vec<LocalAnnotationProposal>,
+    pub already_annotated: usize,
+    pub ambiguous: usize,
+    pub unsupported: usize,
+    pub added_proposal_indices: Vec<usize>,
+    pub review_sha256: String,
+    target_sha256: String,
+    annotation_sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalAnnotationBatchRequest {
+    pub seq_id: String,
+    pub reference: LocalAnnotationReferenceRequest,
+    pub expected_target_sha256: String,
+    pub expected_annotation_sha256: String,
+    pub expected_review_sha256: String,
+    pub selected_indices: Vec<usize>,
+}
+
+impl LocalAnnotationReview {
+    pub fn batch_request(
+        &self,
+        path: String,
+        selected_indices: Vec<usize>,
+    ) -> LocalAnnotationBatchRequest {
+        LocalAnnotationBatchRequest {
+            seq_id: self.target_id.clone(),
+            reference: LocalAnnotationReferenceRequest {
+                path,
+                expected_sha256: self.reference.source_sha256.clone(),
+                record_number: Some(self.reference.record.record_number),
+            },
+            expected_target_sha256: self.target_sha256.clone(),
+            expected_annotation_sha256: self.annotation_sha256.clone(),
+            expected_review_sha256: self.review_sha256.clone(),
+            selected_indices,
+        }
+    }
 }
 
 fn invalid(message: impl Into<String>) -> EngineError {
@@ -203,11 +310,7 @@ fn public_https(value: &str) -> bool {
     })
 }
 
-pub(crate) fn review_vendor_annotations(
-    target_id: &str,
-    target: &DNAsequence,
-    snapshot_path: &Path,
-) -> Result<VendorAnnotationReview, EngineError> {
+fn validate_annotation_target(target: &DNAsequence) -> Result<(), EngineError> {
     if target.is_empty()
         || target.is_protein_sequence()
         || target.len() > MAX_BASES
@@ -221,6 +324,133 @@ pub(crate) fn review_vendor_annotations(
             "Review requires nucleotide data within 200,000 bases and 2,000 target features",
         ));
     }
+    Ok(())
+}
+
+fn validate_genbank_lengths(bytes: &[u8]) -> Result<(), EngineError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| invalid("GenBank input is not UTF-8"))?;
+    // Validate every declaration before the reader can allocate from it.
+    for header in text.lines().filter(|line| line.starts_with("LOCUS ")) {
+        let fields = header.split_whitespace().collect::<Vec<_>>();
+        if !fields.windows(2).any(|pair| {
+            pair[1].eq_ignore_ascii_case("bp")
+                && pair[0]
+                    .parse::<usize>()
+                    .is_ok_and(|len| (1..=MAX_BASES).contains(&len))
+        }) {
+            return Err(invalid(
+                "GenBank input needs a bounded LOCUS length for every record",
+            ));
+        }
+    }
+    Ok(())
+}
+
+type MatchKey = (usize, usize, bool, String);
+
+struct AnnotationMatches<S> {
+    search: Vec<u8>,
+    proposals: BTreeMap<MatchKey, CatalogAnnotationProposal<S>>,
+    existing: BTreeMap<MatchKey, CatalogAnnotationProposal<S>>,
+    conflicts: BTreeSet<MatchKey>,
+    ambiguous: usize,
+    unsupported: usize,
+    already_annotated: usize,
+}
+
+impl<S: Clone + Eq> AnnotationMatches<S> {
+    fn new(target: &DNAsequence) -> Self {
+        let mut search = target.forward_bytes().to_ascii_uppercase();
+        if target.is_circular() {
+            search.extend_from_within(..);
+        }
+        Self {
+            search,
+            proposals: BTreeMap::new(),
+            existing: BTreeMap::new(),
+            conflicts: BTreeSet::new(),
+            ambiguous: 0,
+            unsupported: 0,
+            already_annotated: 0,
+        }
+    }
+
+    fn scan(&mut self, target: &DNAsequence, source: &DNAsequence, identity: &S) {
+        let bases = source.forward_bytes().to_ascii_uppercase();
+        for feature in source.features() {
+            if feature.kind.eq_ignore_ascii_case("source")
+                || feature.kind.eq_ignore_ascii_case("primer_bind")
+            {
+                continue;
+            }
+            let Some((lo, hi, reverse)) = exact_range(feature, bases.len()) else {
+                self.unsupported += 1;
+                continue;
+            };
+            let pattern = &bases[lo..hi];
+            if pattern.len() < MIN_FEATURE_BP || !pattern.iter().all(|base| b"ACGT".contains(base))
+            {
+                self.unsupported += 1;
+                continue;
+            }
+            let locations = hits(&self.search, target.len(), pattern);
+            let [(start, flipped)] = locations.as_slice() else {
+                if !locations.is_empty() {
+                    self.ambiguous += 1;
+                }
+                continue;
+            };
+            let (start, end, reverse) = (*start, *start + pattern.len(), reverse ^ *flipped);
+            if end > target.len() {
+                self.unsupported += 1;
+                continue;
+            }
+            let kind = feature.kind.to_string();
+            let current = target.features().iter().find(|current| {
+                current.kind.eq_ignore_ascii_case(&kind)
+                    && exact_range(current, target.len()) == Some((start, end, reverse))
+            });
+            let key = (start, end, reverse, kind.to_ascii_lowercase());
+            let label = current.map_or_else(|| label(feature), label);
+            let rows = if current.is_some() {
+                self.already_annotated += 1;
+                &mut self.existing
+            } else {
+                &mut self.proposals
+            };
+            let row = rows
+                .entry(key.clone())
+                .or_insert_with(|| CatalogAnnotationProposal {
+                    label: label.clone(),
+                    kind,
+                    start,
+                    end,
+                    reverse,
+                    sources: vec![],
+                });
+            if current.is_none() && row.label != label {
+                self.conflicts.insert(key);
+            }
+            if !row.sources.contains(identity) {
+                row.sources.push(identity.clone());
+            }
+        }
+    }
+
+    fn finish(mut self) -> Self {
+        self.ambiguous += self.conflicts.len();
+        self.proposals
+            .retain(|key, _| !self.conflicts.contains(key));
+        self
+    }
+}
+
+pub(crate) fn review_vendor_annotations(
+    target_id: &str,
+    target: &DNAsequence,
+    snapshot_path: &Path,
+) -> Result<VendorAnnotationReview, EngineError> {
+    validate_annotation_target(target)?;
     let snapshots = snapshot_path
         .parent()
         .filter(|dir| dir.file_name().is_some_and(|name| name == "snapshots"))
@@ -280,6 +510,8 @@ pub(crate) fn review_vendor_annotations(
         ambiguous: 0,
         unsupported: 0,
         already_annotated: 0,
+        existing_matches: vec![],
+        added_proposal_indices: vec![],
         target_sha256: sha256_hex_bytes(target.forward_bytes()),
         annotation_sha256: annotation_state_fingerprint_sha256(
             target_id,
@@ -288,12 +520,7 @@ pub(crate) fn review_vendor_annotations(
             target.features(),
         )?,
     };
-    let mut search = target.forward_bytes().to_ascii_uppercase();
-    if target.is_circular() {
-        search.extend_from_within(..);
-    }
-    let mut proposals = BTreeMap::<(usize, usize, bool, String), VendorAnnotationProposal>::new();
-    let mut conflicts = BTreeSet::new();
+    let mut matches = AnnotationMatches::new(target);
     let mut total_bytes = 0u64;
     let mut total_features = 0usize;
     for entry in snapshot.entries {
@@ -320,23 +547,8 @@ pub(crate) fn review_vendor_annotations(
                 entry.id
             )));
         }
-        // Avoid allocating an unchecked LOCUS length in the GenBank reader.
         if ["gb", "gbk", "gbff", "genbank"].contains(&suffix) {
-            let header = bytes
-                .split(|byte| *byte == b'\n')
-                .next()
-                .unwrap_or_default();
-            let header =
-                std::str::from_utf8(header).map_err(|_| invalid("GenBank LOCUS is not UTF-8"))?;
-            let fields: Vec<_> = header.split_whitespace().collect();
-            if !fields.windows(2).any(|pair| {
-                pair[1].eq_ignore_ascii_case("bp")
-                    && pair[0]
-                        .parse::<usize>()
-                        .is_ok_and(|len| (1..=MAX_BASES).contains(&len))
-            }) {
-                return Err(invalid("Cached GenBank input needs a bounded LOCUS length"));
-            }
+            validate_genbank_lengths(&bytes)?;
         }
         let source = crate::dna_sequence::preview::decode_annotated_record(&bytes, &path).map_err(
             |error| {
@@ -358,93 +570,200 @@ pub(crate) fn review_vendor_annotations(
             page: entry.page,
             sha256: entry.sha256,
         };
-        let bases = source.forward_bytes().to_ascii_uppercase();
-        for feature in source.features() {
-            if feature.kind.eq_ignore_ascii_case("source")
-                || feature.kind.eq_ignore_ascii_case("primer_bind")
-            {
-                continue;
-            }
-            let Some((lo, hi, reverse)) = exact_range(feature, bases.len()) else {
-                report.unsupported += 1;
-                continue;
-            };
-            let pattern = &bases[lo..hi];
-            if pattern.len() < MIN_FEATURE_BP || !pattern.iter().all(|base| b"ACGT".contains(base))
-            {
-                report.unsupported += 1;
-                continue;
-            }
-            let locations = hits(&search, target.len(), pattern);
-            let [(start, flipped)] = locations.as_slice() else {
-                if !locations.is_empty() {
-                    report.ambiguous += 1;
-                }
-                continue;
-            };
-            let (start, end, reverse) = (*start, *start + pattern.len(), reverse ^ *flipped);
-            if end > target.len() {
-                report.unsupported += 1;
-                continue;
-            }
-            let kind = feature.kind.to_string();
-            if target.features().iter().any(|current| {
-                current.kind.eq_ignore_ascii_case(&kind)
-                    && exact_range(current, target.len()) == Some((start, end, reverse))
-            }) {
-                report.already_annotated += 1;
-                continue;
-            }
-            let key = (start, end, reverse, kind.to_ascii_lowercase());
-            let label = label(feature);
-            let row = proposals
-                .entry(key.clone())
-                .or_insert_with(|| VendorAnnotationProposal {
-                    label: label.clone(),
-                    kind,
-                    start,
-                    end,
-                    reverse,
-                    sources: vec![],
-                });
-            if row.label != label {
-                conflicts.insert(key);
-            }
-            if !row
-                .sources
-                .iter()
-                .any(|old| old.id == source_record.id && old.collection == source_record.collection)
-            {
-                row.sources.push(source_record.clone());
-            }
-        }
+        matches.scan(target, &source, &source_record);
     }
-    report.ambiguous += conflicts.len();
-    report.proposals = proposals
-        .into_iter()
-        .filter_map(|(key, row)| (!conflicts.contains(&key)).then_some(row))
-        .collect();
+    let matches = matches.finish();
+    report.ambiguous = matches.ambiguous;
+    report.unsupported = matches.unsupported;
+    report.already_annotated = matches.already_annotated;
+    report.proposals = matches.proposals.into_values().collect();
+    report.existing_matches = matches.existing.into_values().collect();
     Ok(report)
+}
+
+fn load_local_annotation_reference(
+    path: &Path,
+    expected_sha256: Option<&str>,
+) -> Result<SequenceFilePreview, EngineError> {
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase);
+    let genbank = matches!(
+        extension.as_deref(),
+        Some("gb" | "gbk" | "gbff" | "genbank")
+    );
+    if !genbank && !matches!(extension.as_deref(), Some("embl" | "emb")) {
+        return Err(invalid("Choose an annotated GenBank or EMBL reference"));
+    }
+    let bytes = bounded_file(path, MAX_OBJECT_BYTES)?;
+    if genbank {
+        validate_genbank_lengths(&bytes)?;
+    }
+    let preview = SequenceFilePreview::decode_local_annotation_reference(
+        &bytes,
+        path.to_path_buf(),
+        expected_sha256,
+    )
+    .map_err(|error| invalid(format!("Cannot decode local reference: {error:#}")))?;
+    if preview
+        .records
+        .iter()
+        .any(|source| source.len() > MAX_BASES || source.features().len() > MAX_FEATURES)
+    {
+        return Err(invalid(
+            "Local reference records are limited to 200,000 bases and 512 features each",
+        ));
+    }
+    Ok(preview)
+}
+
+#[cfg(any(feature = "desktop-gui", test))]
+pub(crate) fn inspect_local_annotation_reference(
+    path: &Path,
+) -> Result<SequenceFileRecordsPreview, EngineError> {
+    Ok(load_local_annotation_reference(path, None)?.summary())
+}
+
+pub(crate) fn review_local_annotations(
+    target_id: &str,
+    target: &DNAsequence,
+    request: &LocalAnnotationReferenceRequest,
+) -> Result<LocalAnnotationReview, EngineError> {
+    validate_annotation_target(target)?;
+    let path = Path::new(&request.path);
+    let preview = load_local_annotation_reference(path, Some(&request.expected_sha256))?;
+    let selected = match request.record_number {
+        Some(number) => number
+            .checked_sub(1)
+            .filter(|index| *index < preview.records.len())
+            .ok_or_else(|| {
+                invalid(format!(
+                    "Local reference record number {number} is out of range; expected 1..={}",
+                    preview.records.len()
+                ))
+            })?,
+        None if preview.records.len() == 1 => 0,
+        None => {
+            return Err(invalid(format!(
+                "Local reference contains {} records; explicitly select a one-based record_number",
+                preview.records.len(),
+            )));
+        }
+    };
+    let reference = LocalAnnotationSource {
+        file_name: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        source_sha256: preview.source_sha256.clone(),
+        format: preview.format,
+        record: preview.summary().records.swap_remove(selected),
+    };
+    let mut matches = AnnotationMatches::new(target);
+    matches.scan(target, &preview.records[selected], &reference);
+    let matches = matches.finish();
+    let mut review = LocalAnnotationReview {
+        schema: "gentle.local_annotation_review.v1".into(),
+        target_id: target_id.into(),
+        reference,
+        proposals: matches.proposals.into_values().collect(),
+        existing_matches: matches.existing.into_values().collect(),
+        already_annotated: matches.already_annotated,
+        ambiguous: matches.ambiguous,
+        unsupported: matches.unsupported,
+        added_proposal_indices: vec![],
+        review_sha256: String::new(),
+        target_sha256: sha256_hex_bytes(target.forward_bytes()),
+        annotation_sha256: annotation_state_fingerprint_sha256(
+            target_id,
+            target.len(),
+            target.is_circular(),
+            target.features(),
+        )?,
+    };
+    // Include the selected source record and ordered proposals, not just file bytes.
+    let binding = serde_json::to_vec(&review).map_err(|error| {
+        EngineError::internal(format!("Cannot bind local annotation review: {error}"))
+    })?;
+    review.review_sha256 = sha256_prefixed_bytes(&binding);
+    Ok(review)
+}
+
+fn checked_selection(mut selected: Vec<usize>) -> Result<Vec<usize>, EngineError> {
+    if selected.is_empty() || selected.len() > MAX_FEATURES {
+        return Err(invalid("Select between one and 512 reviewed annotations"));
+    }
+    selected.sort_unstable();
+    if selected.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(invalid("Duplicate catalog annotation selection"));
+    }
+    Ok(selected)
+}
+
+fn build_selected_features<S>(
+    proposals: &[CatalogAnnotationProposal<S>],
+    selected: &[usize],
+    notes: impl Fn(&CatalogAnnotationProposal<S>) -> Vec<String>,
+) -> Result<Vec<Feature>, EngineError> {
+    selected
+        .iter()
+        .map(|&index| {
+            let proposal = proposals.get(index).ok_or_else(|| {
+                invalid(format!("Catalog proposal index {index} is out of range"))
+            })?;
+            let mut qualifiers = vec![FeatureRecordQualifier {
+                key: "label".into(),
+                value: Some(proposal.label.clone()),
+            }];
+            qualifiers.extend(
+                notes(proposal)
+                    .into_iter()
+                    .map(|note| FeatureRecordQualifier {
+                        key: "note".into(),
+                        value: Some(note),
+                    }),
+            );
+            build_simple_feature(
+                &proposal.kind,
+                proposal.start,
+                proposal.end,
+                if proposal.reverse {
+                    FeatureLocationEditStrand::Reverse
+                } else {
+                    FeatureLocationEditStrand::Forward
+                },
+                &qualifiers,
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::{Engine, Operation, ProjectState};
     use crate::engine_shell::{ShellCommand, execute_shell_command};
     use gb_io::seq::Seq;
 
     const PATTERN: &str = "ATCGAAGTTCGTAC";
+    const SECOND: &str = "ATGTCCGCTATGCG";
+    const THIRD: &str = "CGGAAACTTCTACG";
 
     fn synthetic_catalog(base: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
-        // One invented local feature and no borrowed vendor sequence.
+        // Three invented local features and no borrowed vendor sequence.
         let mut seq = Seq::empty();
         seq.name = Some("SYNTHETIC".into());
-        seq.seq = PATTERN.as_bytes().to_vec();
-        seq.features.push(Feature {
-            kind: "misc_feature".into(),
-            location: Location::simple_range(0, PATTERN.len() as i64),
-            qualifiers: vec![("label".into(), Some("Toy marker".into()))],
-        });
+        for (index, bases) in [PATTERN, SECOND, THIRD].iter().enumerate() {
+            let start = seq.seq.len() as i64;
+            seq.seq.extend_from_slice(bases.as_bytes());
+            seq.features.push(Feature {
+                kind: "misc_feature".into(),
+                location: Location::simple_range(start, seq.seq.len() as i64),
+                qualifiers: vec![("label".into(), Some(format!("Toy marker {}", index + 1)))],
+            });
+        }
         let gb = crate::annotated_sequence_io::genbank_bytes(&seq).unwrap();
         fs::create_dir(base.join("snapshots")).unwrap();
         fs::create_dir(base.join("objects")).unwrap();
@@ -526,8 +845,19 @@ mod tests {
         );
         assert_eq!(row.sources[0].id, "one");
 
-        let result = engine.apply_vendor_annotation(&report, 0).unwrap();
-        assert_eq!(result.changed_seq_ids, ["target"]);
+        let op = Operation::ApplyVendorPlasmidAnnotations {
+            request: report.batch_request(snapshot.to_str().unwrap().into(), vec![0]),
+        };
+        let command = ShellCommand::Op {
+            payload: serde_json::to_string(&op).unwrap(),
+        };
+        assert!(command.is_state_mutating());
+        let result = execute_shell_command(&mut engine, &command).unwrap();
+        assert!(result.state_changed);
+        assert_eq!(
+            result.output["result"]["changed_seq_ids"],
+            serde_json::json!(["target"])
+        );
         let target = &engine.state().sequences["target"];
         assert_eq!(target.forward_bytes(), bytes);
         assert_eq!(target.features().len(), 1);
@@ -541,9 +871,239 @@ mod tests {
                 .qualifier_values("note")
                 .any(|note| note.contains(&report.snapshot_sha256))
         );
-        assert!(engine.apply_vendor_annotation(&report, 0).is_err());
+        assert!(engine.apply(op).is_err());
         engine.undo_last_operation().unwrap();
         assert!(engine.state().sequences["target"].features().is_empty());
+    }
+
+    #[test]
+    fn vendor_annotation_batch_preserves_existing_features_and_uses_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let (snapshot, object) = synthetic_catalog(dir.path());
+        let mut dna = DNAsequence::from_sequence(&format!("{PATTERN}{SECOND}{THIRD}")).unwrap();
+        let existing = Feature {
+            kind: "misc_feature".into(),
+            location: Location::simple_range(0, PATTERN.len() as i64),
+            qualifiers: vec![("label".into(), Some("Existing project label".into()))],
+        };
+        dna.features_mut().push(existing.clone());
+        let mut state = ProjectState::default();
+        state.sequences.insert("target".into(), dna);
+        let mut engine = GentleEngine::from_state(state);
+        let review =
+            review_vendor_annotations("target", &engine.state().sequences["target"], &snapshot)
+                .unwrap();
+        assert_eq!(review.proposals.len(), 2);
+        assert_eq!(review.already_annotated, 1);
+        assert_eq!(review.existing_matches[0].label, "Existing project label");
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let operation = |indices| Operation::ApplyVendorPlasmidAnnotations {
+            request: review.batch_request(snapshot.to_str().unwrap().into(), indices),
+        };
+        let undo_before = engine.undo_available();
+        for invalid in [vec![], vec![0, 0], vec![0, 2]] {
+            assert!(engine.apply(operation(invalid)).is_err());
+            assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+            assert_eq!(engine.undo_available(), undo_before);
+        }
+        let mut bytes = fs::read(&object).unwrap();
+        bytes[0] ^= 1;
+        fs::write(&object, &bytes).unwrap();
+        assert!(engine.apply(operation(vec![0, 1])).is_err());
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        bytes[0] ^= 1;
+        fs::write(&object, bytes).unwrap();
+
+        let mut detached = engine.fork_detached_execution();
+        let outcome = detached.engine_mut().apply(operation(vec![1, 0])).unwrap();
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        engine.commit_detached_execution(&mut detached).unwrap();
+        let receipt = outcome.vendor_annotation_review.unwrap();
+        assert_eq!(receipt.added_proposal_indices, [0, 1]);
+        assert_eq!(receipt.existing_matches.len(), 1);
+        assert_eq!(engine.undo_available(), undo_before + 1);
+        let target = &engine.state().sequences["target"];
+        assert_eq!(target.features().len(), 3);
+        assert_eq!(
+            serde_json::to_value(&target.features()[0]).unwrap(),
+            serde_json::to_value(existing).unwrap()
+        );
+        assert!(engine.apply(operation(vec![0, 1])).is_err());
+        engine.undo_last_operation().unwrap();
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        engine.redo_last_operation().unwrap();
+        assert_eq!(engine.state().sequences["target"].features().len(), 3);
+    }
+
+    fn synthetic_local_record(label: &str, format: SequenceFileFormat) -> Vec<u8> {
+        // Same invented record identity and bases; only the annotation differs.
+        let mut seq = Seq::empty();
+        seq.name = Some("DUPLICATE".into());
+        seq.accession = Some("SYNTHETIC".into());
+        seq.seq = PATTERN.as_bytes().to_vec();
+        seq.features.push(Feature {
+            kind: "misc_feature".into(),
+            location: Location::simple_range(0, PATTERN.len() as i64),
+            qualifiers: vec![("label".into(), Some(label.to_owned()))],
+        });
+        match format {
+            SequenceFileFormat::GenBank => {
+                crate::annotated_sequence_io::genbank_bytes(&seq).unwrap()
+            }
+            SequenceFileFormat::Embl => crate::annotated_sequence_io::embl_bytes(&seq).unwrap(),
+            _ => panic!("test supports GenBank and EMBL"),
+        }
+    }
+
+    #[test]
+    fn local_annotation_reference_requires_an_explicit_record_and_binds_the_adoption() {
+        let dir = tempfile::tempdir().unwrap();
+        for (extension, format) in [
+            ("gb", SequenceFileFormat::GenBank),
+            ("embl", SequenceFileFormat::Embl),
+        ] {
+            for crlf in [false, true] {
+                let path = dir
+                    .path()
+                    .join(format!("same name's reference.{extension}"));
+                let first = synthetic_local_record("First marker", format);
+                let second = synthetic_local_record("Second marker", format);
+                let document = format!(
+                    "{}\n{}",
+                    String::from_utf8(first).unwrap(),
+                    String::from_utf8(second).unwrap()
+                );
+                let document = if crlf {
+                    document.replace('\n', "\r\n")
+                } else {
+                    document
+                };
+                fs::write(&path, document.as_bytes()).unwrap();
+
+                let inventory = inspect_local_annotation_reference(&path).unwrap();
+                assert_eq!(inventory.records.len(), 2);
+                assert_eq!(inventory.records[0].name, inventory.records[1].name);
+                assert_eq!(
+                    inventory.records[0].accession,
+                    inventory.records[1].accession
+                );
+                let reference = |record_number| LocalAnnotationReferenceRequest {
+                    path: path.to_str().unwrap().into(),
+                    expected_sha256: inventory.source_sha256.clone(),
+                    record_number,
+                };
+                let mut state = ProjectState::default();
+                state.sequences.insert(
+                    "target".into(),
+                    DNAsequence::from_sequence(PATTERN).unwrap(),
+                );
+                let mut engine = GentleEngine::from_state(state);
+                let before = serde_json::to_value(engine.state()).unwrap();
+                for (selection, message) in [
+                    (None, "explicitly select"),
+                    (Some(0), "out of range"),
+                    (Some(3), "out of range"),
+                ] {
+                    let error = engine
+                        .apply(Operation::ReviewLocalAnnotationReference {
+                            seq_id: "target".into(),
+                            reference: reference(selection),
+                        })
+                        .unwrap_err();
+                    assert!(error.message.contains(message), "{}", error.message);
+                }
+                let command = ShellCommand::Op {
+                    payload: serde_json::to_string(&Operation::ReviewLocalAnnotationReference {
+                        seq_id: "target".into(),
+                        reference: reference(Some(2)),
+                    })
+                    .unwrap(),
+                };
+                assert!(
+                    command.is_state_mutating(),
+                    "generic op confirmation precedes the local file read"
+                );
+                let out = execute_shell_command(&mut engine, &command).unwrap();
+                assert!(!out.state_changed);
+                assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+                let review: LocalAnnotationReview =
+                    serde_json::from_value(out.output["result"]["local_annotation_review"].clone())
+                        .unwrap();
+                assert_eq!(review.reference.record.record_number, 2);
+                assert_eq!(review.reference.format, format);
+                assert_eq!(review.reference.source_sha256, inventory.source_sha256);
+                assert_eq!(review.proposals.len(), 1);
+                assert_eq!(review.proposals[0].label, "Second marker");
+
+                let apply = review.batch_request(path.to_str().unwrap().into(), vec![0]);
+                let mut wrong_record = apply.clone();
+                wrong_record.reference.record_number = Some(1);
+                assert!(
+                    engine
+                        .apply(Operation::ApplyLocalReferenceAnnotations {
+                            request: wrong_record
+                        })
+                        .unwrap_err()
+                        .message
+                        .contains("proposals changed")
+                );
+                fs::write(&path, format!("{document}\n")).unwrap();
+                assert!(
+                    engine
+                        .apply(Operation::ApplyLocalReferenceAnnotations {
+                            request: apply.clone()
+                        })
+                        .unwrap_err()
+                        .message
+                        .contains("changed since preview")
+                );
+                assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+
+                fs::write(&path, document.as_bytes()).unwrap();
+                let out = engine
+                    .apply(Operation::ApplyLocalReferenceAnnotations { request: apply })
+                    .unwrap();
+                assert_eq!(
+                    out.local_annotation_review.unwrap().added_proposal_indices,
+                    [0]
+                );
+                let feature = &engine.state().sequences["target"].features()[0];
+                assert_eq!(label(feature), "Second marker");
+                assert!(
+                    feature
+                        .qualifier_values("note")
+                        .any(|note| note.contains(&inventory.source_sha256))
+                );
+                assert_eq!(fs::read(&path).unwrap(), document.as_bytes());
+                assert_eq!(engine.undo_available(), 1);
+                engine.undo_last_operation().unwrap();
+                assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+            }
+        }
+    }
+
+    #[test]
+    fn local_annotation_reference_single_record_can_be_unambiguous() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("one.embl");
+        fs::write(
+            &path,
+            synthetic_local_record("Only marker", SequenceFileFormat::Embl),
+        )
+        .unwrap();
+        let preview = inspect_local_annotation_reference(&path).unwrap();
+        let review = review_local_annotations(
+            "target",
+            &DNAsequence::from_sequence(PATTERN).unwrap(),
+            &LocalAnnotationReferenceRequest {
+                path: path.to_str().unwrap().into(),
+                expected_sha256: preview.source_sha256,
+                record_number: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(review.reference.record.record_number, 1);
+        assert_eq!(review.proposals[0].label, "Only marker");
     }
 
     #[test]
@@ -563,60 +1123,97 @@ mod tests {
     }
 }
 
-#[cfg(any(feature = "desktop-gui", test))]
 impl GentleEngine {
-    pub(crate) fn apply_vendor_annotation(
-        &mut self,
-        review: &VendorAnnotationReview,
-        row: usize,
-    ) -> Result<OpResult, EngineError> {
+    fn checked_catalog_target(
+        &self,
+        seq_id: &str,
+        expected_target_sha256: &str,
+        expected_annotation_sha256: &str,
+    ) -> Result<&DNAsequence, EngineError> {
         let target = self
             .state
             .sequences
-            .get(&review.target_id)
+            .get(seq_id)
             .ok_or_else(|| invalid("Reviewed sequence no longer exists"))?;
-        if sha256_hex_bytes(target.forward_bytes()) != review.target_sha256
+        if sha256_hex_bytes(target.forward_bytes()) != expected_target_sha256
             || annotation_state_fingerprint_sha256(
-                &review.target_id,
+                seq_id,
                 target.len(),
                 target.is_circular(),
                 target.features(),
-            )? != review.annotation_sha256
+            )? != expected_annotation_sha256
         {
             return Err(invalid(
-                "Sequence or annotations changed; scan the catalog again",
+                "Sequence or annotations changed; scan the reference again",
             ));
         }
-        let proposal = review
-            .proposals
-            .get(row)
-            .ok_or_else(|| invalid("Select one reviewed annotation"))?;
-        let mut qualifiers = vec![FeatureRecordQualifier {
-            key: "label".into(),
-            value: Some(proposal.label.clone()),
-        }];
-        for source in &proposal.sources {
-            qualifiers.push(FeatureRecordQualifier {
-                key: "note".into(),
-                value: Some(format!("Exact match to {} annotation {}/{}; source SHA-256 {}; catalog snapshot SHA-256 {}", review.vendor, source.collection, source.id, source.sha256, review.snapshot_sha256)),
-            });
+        Ok(target)
+    }
+
+    fn append_catalog_annotations(
+        &mut self,
+        seq_id: &str,
+        additions: Vec<Feature>,
+    ) -> Result<(), EngineError> {
+        // All selections, coordinates and source checks have passed before writing.
+        let target = self
+            .state
+            .sequences
+            .get_mut(seq_id)
+            .ok_or_else(|| invalid("Reviewed sequence no longer exists"))?;
+        target.features_mut().extend(additions);
+        Ok(())
+    }
+
+    pub(super) fn apply_vendor_annotation_batch(
+        &mut self,
+        request: VendorAnnotationBatchRequest,
+    ) -> Result<VendorAnnotationReview, EngineError> {
+        let selected = checked_selection(request.selected_indices)?;
+        let target = self.checked_catalog_target(
+            &request.seq_id,
+            &request.expected_target_sha256,
+            &request.expected_annotation_sha256,
+        )?;
+        let mut review =
+            review_vendor_annotations(&request.seq_id, target, Path::new(&request.snapshot_path))?;
+        if review.snapshot_sha256 != request.expected_snapshot_sha256 {
+            return Err(invalid("Catalog snapshot changed; scan the catalog again"));
         }
-        self.apply(Operation::ApplyFeatureRecordCuration {
-            request: FeatureRecordCurationRequest::Create(FeatureRecordCreateRequest {
-                seq_id: review.target_id.clone(),
-                feature_kind: proposal.kind.clone(),
-                start_0based: proposal.start as i64,
-                end_0based_exclusive: proposal.end as i64,
-                strand: if proposal.reverse {
-                    FeatureLocationEditStrand::Reverse
-                } else {
-                    FeatureLocationEditStrand::Forward
-                },
-                qualifiers,
-                expected_annotation_state_fingerprint_sha256: Some(
-                    review.annotation_sha256.clone(),
-                ),
-            }),
-        })
+        let additions = build_selected_features(&review.proposals, &selected, |proposal| {
+            proposal.sources.iter().map(|source| {
+                format!("Exact match to {} annotation {}/{}; source SHA-256 {}; catalog snapshot SHA-256 {}", review.vendor, source.collection, source.id, source.sha256, review.snapshot_sha256)
+            }).collect()
+        })?;
+        self.append_catalog_annotations(&request.seq_id, additions)?;
+        review.added_proposal_indices = selected;
+        Ok(review)
+    }
+
+    pub(super) fn apply_local_annotation_batch(
+        &mut self,
+        request: LocalAnnotationBatchRequest,
+    ) -> Result<LocalAnnotationReview, EngineError> {
+        let selected = checked_selection(request.selected_indices)?;
+        let target = self.checked_catalog_target(
+            &request.seq_id,
+            &request.expected_target_sha256,
+            &request.expected_annotation_sha256,
+        )?;
+        let mut review = review_local_annotations(&request.seq_id, target, &request.reference)?;
+        if review.review_sha256 != request.expected_review_sha256 {
+            return Err(invalid(
+                "Local reference record or proposals changed; scan the selected record again",
+            ));
+        }
+        let additions = build_selected_features(&review.proposals, &selected, |_| {
+            vec![format!(
+                "Exact match to local reference record {}; source {}",
+                review.reference.record.record_number, review.reference.source_sha256,
+            )]
+        })?;
+        self.append_catalog_annotations(&request.seq_id, additions)?;
+        review.added_proposal_indices = selected;
+        Ok(review)
     }
 }

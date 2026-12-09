@@ -22256,6 +22256,35 @@ fn candidate_macro_template_delete_descriptor(id: &str, description: &str) -> Va
     })
 }
 
+fn local_annotation_reference_descriptor(id: &str, apply: bool) -> Value {
+    let detail = if apply {
+        "request carries the target, hash-bound reference, expected review and target hashes, and selected proposal indices."
+    } else {
+        "reference carries the local GenBank/EMBL path, its expected SHA-256, and the one-based record_number (required for multiple records)."
+    };
+    json!({
+        "id": id, "kind": "operation",
+        "mutating": "external", "requires_confirmation": true,
+        "args": [{
+            "name": "SEQ_ID", "subject_kind": "sequence", "required": true,
+            "detail": "Loaded target sequence."
+        }, {
+            "name": "REQUEST", "subject_kind": "other", "required": true,
+            "detail": detail
+        }],
+        "reads": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}],
+        "effects": [],
+        "precondition_expr": {"all": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}]},
+        "description": if apply {
+            "Verify and adopt selected annotations from one reviewed local record in one undoable change."
+        } else {
+            "Review exact annotation matches from one explicitly selected local GenBank/EMBL record."
+        },
+        "annotation_status": "fact_annotated",
+        "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn annotated_introspection_capability_descriptors() -> Vec<Value> {
     vec![
         json!({
@@ -22579,6 +22608,25 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("SuggestVendorPlasmidAnnotations")
         }),
+        json!({
+            "id": "ApplyVendorPlasmidAnnotations", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [{
+                "name": "SEQ_ID", "subject_kind": "sequence", "required": true,
+                "detail": "Loaded target sequence carried by request.seq_id."
+            }, {
+                "name": "REQUEST", "subject_kind": "other", "required": true,
+                "detail": "Reviewed source path and source, target and annotation hashes; explicit zero-based selected_indices from proposals."
+            }],
+            "reads": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}],
+            "effects": [],
+            "precondition_expr": {"all": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}]},
+            "description": "Recheck the reviewed local snapshot and append the selected exact matches in one undoable operation.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("ApplyVendorPlasmidAnnotations")
+        }),
+        local_annotation_reference_descriptor("ReviewLocalAnnotationReference", false),
+        local_annotation_reference_descriptor("ApplyLocalReferenceAnnotations", true),
         genome_edit_intent_capability_descriptor(),
         taxonomy_capability_descriptor("ResolveNcbiTaxonomy", false),
         taxonomy_capability_descriptor("FetchNcbiTaxonomy", true),
@@ -32739,7 +32787,10 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect all" => Some(vec![]),
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
         | "SearchProject" | "PreviewSequenceFileRecords" | "ImportSequenceFileRecords" => Some(vec![]),
-        "SuggestVendorPlasmidAnnotations" => Some(vec![
+        "SuggestVendorPlasmidAnnotations" | "ApplyVendorPlasmidAnnotations"
+        | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations" => Some(vec![
+            json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
+        ]),
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
         ]),
         "sequence create" => Some(vec![]),
@@ -67562,6 +67613,7 @@ fn execute_op_command(
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
             | Operation::ComputeBenchCalculation { .. }
+            | Operation::ReviewLocalAnnotationReference { .. }
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }

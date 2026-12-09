@@ -16239,6 +16239,14 @@ The result has `kind: amount` with `amount`, `kind: mass` with `mass`, or
 solution arithmetic, not a pipette-volume recommendation, optical-density
 estimate, or molecular-mass model.
 
+## Catalog annotation from a local reference
+
+`ReviewLocalAnnotationReference` and `ApplyLocalReferenceAnnotations` reuse the
+exact-match catalog review and batch-adoption engine. See the [request and
+record-selection contract](vendor_plasmid_cache.md#local-genbank-and-embl-references)
+for the byte hash, one-based record selection and review binding. Review has
+no project effects; applying appends only the selected proposals.
+
 ## Primer library preview
 
 `PreviewPrimerLibrary` takes `request: { seq_ids, path | qprimerdb }`. Supply

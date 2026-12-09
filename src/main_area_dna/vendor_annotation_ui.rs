@@ -1,13 +1,20 @@
-//! Read-only catalog search and explicit adoption of one reviewed feature.
+//! Read-only catalog search and explicit adoption of reviewed feature batches.
 
 use super::MainAreaDna;
 use crate::{
     app::native_file_picker::{FileSelection, native_file_sheet_available, poll_file_selection},
     egui_compat::{HostedWindowSpec, show_hosted_window},
-    engine::{GentleEngine, VendorAnnotationReview, review_vendor_annotations},
+    engine::{
+        CatalogAnnotationProposal, DetachedEngineExecution, Engine, GentleEngine,
+        LocalAnnotationReferenceRequest, LocalAnnotationReview, OpResult, Operation,
+        VendorAnnotationReview, inspect_local_annotation_reference, review_local_annotations,
+        review_vendor_annotations,
+    },
 };
 use eframe::egui;
+use gentle_protocol::sequence_file_records::SequenceFileRecordsPreview;
 use std::{
+    collections::BTreeSet,
     fmt,
     path::PathBuf,
     sync::{Arc, Mutex, RwLock, Weak, mpsc},
@@ -17,17 +24,37 @@ use std::{
 
 struct Scan {
     engine: Weak<RwLock<GentleEngine>>,
-    results: Mutex<mpsc::Receiver<Result<VendorAnnotationReview, String>>>,
+    results: Mutex<mpsc::Receiver<Result<ScanOutcome, String>>>,
+}
+
+enum AnnotationReview {
+    Vendor(VendorAnnotationReview),
+    Local(LocalAnnotationReview),
+}
+
+enum ScanOutcome {
+    Records(SequenceFileRecordsPreview),
+    Reviewed(AnnotationReview),
+}
+
+struct ApplyBatch {
+    engine: Weak<RwLock<GentleEngine>>,
+    seq_id: String,
+    started: Instant,
+    results: Mutex<mpsc::Receiver<Result<(DetachedEngineExecution, OpResult), String>>>,
 }
 
 #[derive(Default)]
 pub(super) struct VendorAnnotationUi {
     open: bool,
-    snapshot: String,
+    source_path: String,
+    local_records: Option<SequenceFileRecordsPreview>,
+    record_number: Option<usize>,
     picker: Option<Mutex<FileSelection>>,
     running: Option<Scan>,
-    review: Option<(Weak<RwLock<GentleEngine>>, VendorAnnotationReview)>,
-    selected: Option<usize>,
+    applying: Option<ApplyBatch>,
+    review: Option<(Weak<RwLock<GentleEngine>>, AnnotationReview)>,
+    selected: BTreeSet<usize>,
     status: String,
 }
 
@@ -46,9 +73,22 @@ impl fmt::Debug for VendorAnnotationUi {
 }
 
 impl VendorAnnotationUi {
+    fn is_vendor_path(&self) -> bool {
+        std::path::Path::new(&self.source_path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    }
+
+    fn clear_source(&mut self) {
+        self.local_records = None;
+        self.record_number = None;
+        self.clear_review();
+    }
+
     fn clear_review(&mut self) {
         self.review = None;
-        self.selected = None;
+        self.selected.clear();
         self.status.clear();
     }
 
@@ -60,10 +100,10 @@ impl VendorAnnotationUi {
             match value {
                 Ok(Some(path)) => {
                     if let Some(path) = path.to_str() {
-                        self.snapshot = path.into();
-                        self.clear_review();
+                        self.source_path = path.into();
+                        self.clear_source();
                     } else {
-                        self.status = "The snapshot path is not representable as UTF-8".into();
+                        self.status = "The reference path is not representable as UTF-8".into();
                     }
                 }
                 Ok(None) => {}
@@ -76,7 +116,11 @@ impl VendorAnnotationUi {
                     let engine = running.engine.clone();
                     self.running = None;
                     match result {
-                        Ok(review) => self.review = Some((engine, review)),
+                        Ok(ScanOutcome::Records(records)) => {
+                            self.record_number = (records.records.len() == 1).then_some(1);
+                            self.local_records = Some(records);
+                        }
+                        Ok(ScanOutcome::Reviewed(review)) => self.review = Some((engine, review)),
                         Err(error) => self.status = error,
                     }
                 }
@@ -87,6 +131,220 @@ impl VendorAnnotationUi {
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
+    }
+
+    fn start_scan(
+        &mut self,
+        ctx: &egui::Context,
+        engine: Weak<RwLock<GentleEngine>>,
+        task: impl FnOnce() -> Result<ScanOutcome, String> + Send + 'static,
+    ) {
+        let (send, receive) = mpsc::channel();
+        let wake = ctx.clone();
+        let viewport = ctx.viewport_id();
+        match std::thread::Builder::new()
+            .name("catalog-annotation-review".into())
+            .spawn(move || {
+                let _ = send.send(task());
+                wake.request_repaint_of(viewport);
+            }) {
+            Ok(_) => {
+                self.running = Some(Scan {
+                    engine,
+                    results: Mutex::new(receive),
+                })
+            }
+            Err(error) => self.status = format!("Could not start catalog review: {error}"),
+        }
+    }
+
+    fn poll_apply(&mut self, area: &mut MainAreaDna, ctx: &egui::Context) {
+        let Some(applying) = &mut self.applying else {
+            return;
+        };
+        let outcome = match applying.results.get_mut().unwrap().try_recv() {
+            Ok(outcome) => outcome,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err("Annotation batch ended without a result".into())
+            }
+            Err(mpsc::TryRecvError::Empty) => return,
+        };
+        let applying = self.applying.take().unwrap();
+        let (mut detached, result) = match outcome {
+            Ok(batch) => batch,
+            Err(error) => {
+                self.status = error;
+                return;
+            }
+        };
+        let current = applying.engine.upgrade().filter(|past| {
+            area.seq_id.as_deref() == Some(applying.seq_id.as_str())
+                && area
+                    .engine
+                    .as_ref()
+                    .is_some_and(|current| Arc::ptr_eq(past, current))
+        });
+        if let Some(engine) = current {
+            let commit = engine
+                .try_write()
+                .ok()
+                .map(|mut engine| engine.commit_detached_execution(&mut detached));
+            match commit {
+                Some(Ok(old)) => {
+                    std::thread::spawn(move || drop(old));
+                    self.clear_review();
+                    self.status = result.messages.first().cloned().unwrap_or_default();
+                    area.handle_operation_success(result, applying.started);
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }
+                Some(Err(error)) => self.status = error.message,
+                None => {
+                    self.status = "Project is busy; the batch was not applied. Try again.".into()
+                }
+            }
+        } else {
+            self.status = "Project or target changed; the batch was not applied.".into();
+        }
+        std::thread::spawn(move || drop(detached));
+    }
+}
+
+fn row_title<S>(row: &CatalogAnnotationProposal<S>) -> String {
+    let strand = if row.reverse { "reverse" } else { "forward" };
+    format!(
+        "{} ({})  {}..{}  {}",
+        row.label,
+        row.kind,
+        row.start + 1,
+        row.end,
+        strand
+    )
+}
+
+impl AnnotationReview {
+    fn target_id(&self) -> &str {
+        match self {
+            Self::Vendor(report) => &report.target_id,
+            Self::Local(report) => &report.target_id,
+        }
+    }
+
+    fn apply_operation(&self, path: String, selected: Vec<usize>) -> Operation {
+        match self {
+            Self::Vendor(review) => Operation::ApplyVendorPlasmidAnnotations {
+                request: review.batch_request(path, selected),
+            },
+            Self::Local(review) => Operation::ApplyLocalReferenceAnnotations {
+                request: review.batch_request(path, selected),
+            },
+        }
+    }
+
+    fn render(&self, ui: &mut egui::Ui, ready: bool, selected: &mut BTreeSet<usize>) {
+        match self {
+            Self::Vendor(report) => {
+                ui.label(format!(
+                    "{} | snapshot {}",
+                    report.vendor,
+                    &report.snapshot_sha256[..12]
+                ));
+                render_review_rows(
+                    ui,
+                    ready,
+                    selected,
+                    &report.proposals,
+                    &report.existing_matches,
+                    (report.ambiguous, report.unsupported),
+                    |row| {
+                        row.sources
+                            .iter()
+                            .map(|source| {
+                                format!(
+                                    "{} / {}: {}\n{}\nSHA-256 {}",
+                                    source.collection,
+                                    source.id,
+                                    source.name,
+                                    source.page,
+                                    source.sha256
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n\n")
+                    },
+                );
+            }
+            Self::Local(report) => {
+                let reference = &report.reference;
+                let heading = format!(
+                    "{} | record {}",
+                    reference.file_name, reference.record.record_number
+                );
+                let origin = format!("{heading}\n{}", reference.source_sha256);
+                ui.label(heading).on_hover_text(&origin);
+                render_review_rows(
+                    ui,
+                    ready,
+                    selected,
+                    &report.proposals,
+                    &report.existing_matches,
+                    (report.ambiguous, report.unsupported),
+                    |_| origin.clone(),
+                );
+            }
+        }
+    }
+}
+
+fn render_review_rows<S>(
+    ui: &mut egui::Ui,
+    ready: bool,
+    selection: &mut BTreeSet<usize>,
+    proposals: &[CatalogAnnotationProposal<S>],
+    existing: &[CatalogAnnotationProposal<S>],
+    (ambiguous, unsupported): (usize, usize),
+    describe_source: impl Fn(&CatalogAnnotationProposal<S>) -> String,
+) {
+    ui.label(format!("{} proposals, {ambiguous} ambiguous, {unsupported} unsupported, {} locations already annotated", proposals.len(), existing.len()));
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(
+                ready && !proposals.is_empty(),
+                egui::Button::new("Select all proposals"),
+            )
+            .clicked()
+        {
+            *selection = (0..proposals.len()).collect();
+        }
+        if ui
+            .add_enabled(
+                ready && !selection.is_empty(),
+                egui::Button::new("Clear selection"),
+            )
+            .clicked()
+        {
+            selection.clear();
+        }
+    });
+    for (index, row) in proposals.iter().enumerate() {
+        let mut selected = selection.contains(&index);
+        if ui
+            .add_enabled(ready, egui::Checkbox::new(&mut selected, row_title(row)))
+            .on_hover_text(describe_source(row))
+            .changed()
+        {
+            if selected {
+                selection.insert(index);
+            } else {
+                selection.remove(&index);
+            }
+        }
+    }
+    if !existing.is_empty() {
+        ui.collapsing("Already present: leave unchanged", |ui| {
+            for row in existing {
+                ui.label(row_title(row));
+            }
+        });
     }
 }
 
@@ -101,7 +359,9 @@ impl MainAreaDna {
         }
         let mut state = std::mem::take(&mut self.vendor_annotation);
         state.poll(ctx);
+        state.poll_apply(self, ctx);
         let mut open = true;
+        let mut list_records = false;
         let mut scan = false;
         let mut apply = false;
         let spec = HostedWindowSpec::new(
@@ -113,34 +373,57 @@ impl MainAreaDna {
         show_hosted_window(ctx, &spec, &mut open, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.label(format!("Target: {}", self.seq_id.as_deref().unwrap_or("no project sequence")));
-                ui.label("Choose a staged vendor snapshot. Exact matches are proposals, not validated feature function.");
-                let ready = state.running.is_none() && state.picker.is_none();
+                ui.label("Choose a staged vendor snapshot or a local GenBank/EMBL reference. Exact matches are proposals, not validated feature function.");
+                let ready = state.running.is_none() && state.applying.is_none() && state.picker.is_none();
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(ready, egui::TextEdit::singleline(&mut state.snapshot).hint_text("Cache snapshot JSON")).changed() { state.clear_review(); }
+                    if ui.add_enabled(ready, egui::TextEdit::singleline(&mut state.source_path).hint_text("Snapshot JSON or GenBank/EMBL")).changed() { state.clear_source(); }
                     if ui.add_enabled(ready, egui::Button::new("Browse...")).clicked() {
                         let pick: FileSelection = Box::pin(async {
-                            if !native_file_sheet_available() { return Err("Cannot open the snapshot picker without a native window") }
-                            let selected = rfd::AsyncFileDialog::new().add_filter("Vendor snapshot", &["json"]).pick_file().await;
+                            if !native_file_sheet_available() { return Err("Cannot open the reference picker without a native window") }
+                            let selected = rfd::AsyncFileDialog::new()
+                                .add_filter("Catalog reference", &["json", "gb", "gbk", "gbff", "genbank", "embl", "emb"])
+                                .pick_file().await;
                             Ok(selected.map(|file| file.path().to_path_buf()))
                         });
                         state.picker = Some(Mutex::new(pick));
                         ctx.request_repaint();
                     }
                 });
-                scan = ui.add_enabled(ready && self.seq_id.is_some() && !state.snapshot.trim().is_empty(), egui::Button::new("Scan cache snapshot")).clicked();
+                let ready_to_scan = ready && self.seq_id.is_some();
+                if state.is_vendor_path() {
+                    scan = ui.add_enabled(ready_to_scan, egui::Button::new("Scan cache snapshot")).clicked();
+                } else {
+                    list_records = ui.add_enabled(ready && !state.source_path.trim().is_empty(), egui::Button::new("List reference records")).clicked();
+                    if let Some(inventory) = &state.local_records {
+                        let before = state.record_number;
+                        ui.add_enabled_ui(ready, |ui| {
+                            egui::ComboBox::from_id_salt("local_annotation_record")
+                                .selected_text(state.record_number.map_or_else(|| "Choose a record".into(), |number| format!("Record {number}")))
+                                .show_ui(ui, |ui| {
+                                    for record in &inventory.records {
+                                        let name = record.name.as_deref().unwrap_or("(unnamed)");
+                                        let accession = record.accession.as_deref().unwrap_or("no accession");
+                                        ui.selectable_value(&mut state.record_number, Some(record.record_number),
+                                            format!("{}: {name} | {accession} | {} bp | {} features", record.record_number, record.length_bp, record.feature_count));
+                                    }
+                                });
+                        });
+                        let changed = state.record_number != before;
+                        if changed { state.clear_review(); }
+                        scan = ui.add_enabled(ready_to_scan && state.record_number.is_some(), egui::Button::new("Scan selected record")).clicked();
+                    }
+                }
                 if state.running.is_some() { ui.spinner(); }
+                if state.applying.is_some() {
+                    ui.spinner();
+                    ui.label("Rechecking and preparing the batch. Close this window to discard a pending result.");
+                }
                 if let Some((_, report)) = &state.review {
                     ui.separator();
-                    ui.label(format!("{} | snapshot {}", report.vendor, &report.snapshot_sha256[..12]));
-                    ui.label(format!("{} proposals, {} ambiguous, {} unsupported, {} already annotated", report.proposals.len(), report.ambiguous, report.unsupported, report.already_annotated));
-                    for (index, row) in report.proposals.iter().enumerate() {
-                        let strand = if row.reverse { "reverse" } else { "forward" };
-                        let title = format!("{} ({})  {}..{}  {}", row.label, row.kind, row.start + 1, row.end, strand);
-                        let sources = row.sources.iter().map(|source| format!("{} / {}: {}\n{}\nSHA-256 {}", source.collection, source.id, source.name, source.page, source.sha256)).collect::<Vec<_>>().join("\n\n");
-                        ui.selectable_value(&mut state.selected, Some(index), title).on_hover_text(sources);
-                    }
-                    let current_target = self.seq_id.as_deref() == Some(report.target_id.as_str());
-                    apply = ui.add_enabled(ready && current_target && state.selected.is_some(), egui::Button::new("Add selected annotation")).clicked();
+                    report.render(ui, ready, &mut state.selected);
+                    let current_target = self.seq_id.as_deref() == Some(report.target_id());
+                    ui.label(format!("Will add {} selected annotation(s). Existing annotations will not be replaced.", state.selected.len()));
+                    apply = ui.add_enabled(ready && current_target && !state.selected.is_empty(), egui::Button::new("Add selected annotations")).clicked();
                 }
                 if !state.status.is_empty() { ui.label(&state.status); }
             });
@@ -149,7 +432,15 @@ impl MainAreaDna {
             self.vendor_annotation = VendorAnnotationUi::default();
             return;
         }
-        if scan {
+        if list_records {
+            state.clear_source();
+            let path = PathBuf::from(&state.source_path);
+            state.start_scan(ctx, Weak::new(), move || {
+                inspect_local_annotation_reference(&path)
+                    .map(ScanOutcome::Records)
+                    .map_err(|error| error.message)
+            });
+        } else if scan {
             state.clear_review();
             if let (Some(engine), Some(seq_id)) = (&self.engine, &self.seq_id) {
                 let captured = engine
@@ -157,66 +448,89 @@ impl MainAreaDna {
                     .ok()
                     .and_then(|guard| guard.state().sequences.get(seq_id).cloned());
                 if let Some(dna) = captured {
-                    let (send, receive) = mpsc::channel();
                     let id = seq_id.clone();
-                    let path = PathBuf::from(state.snapshot.trim());
-                    let wake = ctx.clone();
-                    let viewport = ctx.viewport_id();
-                    match std::thread::Builder::new()
-                        .name("vendor-annotation-review".into())
-                        .spawn(move || {
-                            let result = review_vendor_annotations(&id, &dna, &path)
-                                .map_err(|error| error.message);
-                            let _ = send.send(result);
-                            wake.request_repaint_of(viewport);
-                        }) {
-                        Ok(_) => {
-                            state.running = Some(Scan {
-                                engine: Arc::downgrade(engine),
-                                results: Mutex::new(receive),
-                            })
-                        }
-                        Err(error) => {
-                            state.status = format!("Could not start catalog review: {error}")
-                        }
+                    let path = state.source_path.clone();
+                    if state.is_vendor_path() {
+                        state.start_scan(ctx, Arc::downgrade(engine), move || {
+                            review_vendor_annotations(&id, &dna, std::path::Path::new(&path))
+                                .map(AnnotationReview::Vendor)
+                                .map(ScanOutcome::Reviewed)
+                                .map_err(|error| error.message)
+                        });
+                    } else if let (Some(inventory), Some(number)) =
+                        (&state.local_records, state.record_number)
+                    {
+                        let reference = LocalAnnotationReferenceRequest {
+                            path,
+                            expected_sha256: inventory.source_sha256.clone(),
+                            record_number: Some(number),
+                        };
+                        state.start_scan(ctx, Arc::downgrade(engine), move || {
+                            review_local_annotations(&id, &dna, &reference)
+                                .map(AnnotationReview::Local)
+                                .map(ScanOutcome::Reviewed)
+                                .map_err(|error| error.message)
+                        });
                     }
                 } else {
                     state.status = "Active sequence is unavailable or the project is busy".into();
                 }
             }
-        } else if apply
-            && let Some(row) = state.selected
-            && let Some((original, review)) = state.review.take()
-        {
-            state.selected = None;
-            if let Some(engine) = self.engine.clone().filter(|current| {
-                original
-                    .upgrade()
-                    .is_some_and(|past| Arc::ptr_eq(&past, current))
-            }) {
-                let started = Instant::now();
-                let result = engine
-                    .try_write()
-                    .ok()
-                    .map(|mut guard| guard.apply_vendor_annotation(&review, row));
-                match result {
-                    Some(Ok(result)) => {
-                        self.handle_operation_success(result, started);
-                        state.status =
-                            "Annotation added; scan again before applying another proposal".into();
-                        ctx.request_repaint_of(egui::ViewportId::ROOT);
-                    }
-                    Some(Err(error)) => state.status = error.message,
-                    None => {
-                        state.review = Some((original, review));
-                        state.selected = Some(row);
-                        state.status = "Project is busy; try again".into();
-                    }
-                }
-            } else {
-                state.status = "Project changed; scan again before applying any proposal".into();
-            }
+        } else if apply {
+            self.launch_vendor_annotation_batch(&mut state, ctx);
         }
         self.vendor_annotation = state;
+    }
+
+    fn launch_vendor_annotation_batch(&self, state: &mut VendorAnnotationUi, ctx: &egui::Context) {
+        let Some((original, review)) = &state.review else {
+            return;
+        };
+        let Some(engine) = self.engine.as_ref().filter(|current| {
+            original
+                .upgrade()
+                .is_some_and(|past| Arc::ptr_eq(&past, current))
+        }) else {
+            state.status = "Project changed; scan again before applying any proposal".into();
+            return;
+        };
+        let Some(mut detached) = engine
+            .try_read()
+            .ok()
+            .map(|engine| engine.fork_detached_execution())
+        else {
+            state.status = "Project is busy; try again".into();
+            return;
+        };
+        let operation = review.apply_operation(
+            state.source_path.clone(),
+            state.selected.iter().copied().collect(),
+        );
+        let seq_id = review.target_id().to_string();
+        let (send, receive) = mpsc::channel();
+        let wake = ctx.clone();
+        let viewport = ctx.viewport_id();
+        match std::thread::Builder::new()
+            .name("catalog-annotation-apply".into())
+            .spawn(move || {
+                let outcome = detached
+                    .engine_mut()
+                    .apply(operation)
+                    .map(|result| (detached, result))
+                    .map_err(|error| error.message);
+                let _ = send.send(outcome);
+                wake.request_repaint_of(viewport);
+            }) {
+            Ok(_) => {
+                state.status.clear();
+                state.applying = Some(ApplyBatch {
+                    engine: Arc::downgrade(engine),
+                    seq_id,
+                    started: Instant::now(),
+                    results: Mutex::new(receive),
+                });
+            }
+            Err(error) => state.status = format!("Could not start annotation batch: {error}"),
+        }
     }
 }

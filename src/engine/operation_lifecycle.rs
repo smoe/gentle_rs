@@ -20,6 +20,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }
             | Operation::SuggestVendorPlasmidAnnotations { .. }
+            | Operation::ReviewLocalAnnotationReference { .. }
             | Operation::ScreenTranscriptionTermination { .. }
             | Operation::ResolveNcbiTaxonomy { .. }
             | Operation::FetchNcbiTaxonomy { .. }

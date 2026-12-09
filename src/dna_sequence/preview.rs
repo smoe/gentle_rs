@@ -66,6 +66,31 @@ impl SequenceFilePreview {
         Self::read(path, Some(expected_sha256))
     }
 
+    /// Decode explicit GenBank/EMBL reference bytes read under the annotation limits.
+    pub(crate) fn decode_local_annotation_reference(
+        bytes: &[u8],
+        path: PathBuf,
+        expected_sha256: Option<&str>,
+    ) -> Result<Self> {
+        let format = Self::format_for_path(&path)?;
+        ensure!(
+            matches!(format, PreviewFormat::GenBank | PreviewFormat::Embl),
+            "Local annotation references must be GenBank or EMBL"
+        );
+        let source_sha256 = sha256_prefixed_bytes(bytes);
+        ensure!(
+            expected_sha256.is_none_or(|expected| expected == source_sha256),
+            "The local reference has changed since preview; list its records again"
+        );
+        Ok(Self {
+            format,
+            source_sha256,
+            records: decode_records(format, bytes, &path)?,
+            #[cfg(any(feature = "desktop-gui", test))]
+            path,
+        })
+    }
+
     fn read(path: PathBuf, expected: Option<&str>) -> Result<Self> {
         let format = Self::format_for_path(&path)?;
         let bytes = read_bounded_file(&path)
