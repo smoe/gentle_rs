@@ -5824,6 +5824,84 @@ mod tests {
     }
 
     #[test]
+    fn gibson_origin_comparison_uses_bound_spans_without_project_writes() {
+        use crate::engine::{Engine, Operation};
+        use product_origins::GibsonSpanKind;
+
+        let mut engine = test_engine_with_sequences();
+        let mut plan = multi_insert_plan();
+        let reverse_id = plan.fragments[1].seq_id.clone();
+        let reverse_bases =
+            bio::alphabets::dna::revcomp(engine.state().sequences[&reverse_id].forward_bytes());
+        engine.state_mut().sequences.insert(
+            reverse_id.clone(),
+            DNAsequence::from_sequence(std::str::from_utf8(&reverse_bases).unwrap()).unwrap(),
+        );
+        plan.fragments[1].orientation = "reverse".into();
+        let result = engine.apply(Operation::ApplyGibsonAssemblyPlan {
+            plan_json: serde_json::to_string(&plan).unwrap(),
+        }).unwrap();
+        let product_id = result.created_seq_ids.last().unwrap();
+        let record = engine.gibson_product_origins(product_id).unwrap();
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let before_revision = engine.mutation_revision();
+        let before_undo = engine.undo_available();
+        let before_history = engine.operation_log().len();
+
+        for index in [1, 2, 3] {
+            let span = &record.spans[index];
+            let comparison = engine.compare_gibson_origin(product_id, &record, index).unwrap();
+            let len = span.product_end_0based_exclusive - span.product_start_0based;
+            assert_eq!(comparison.source, *span.source.as_ref().unwrap());
+            assert_eq!(comparison.source.reverse, index == 2);
+            assert_eq!(comparison.source_in_product_orientation, comparison.product);
+            assert_eq!(comparison.alignment.target_span_start_0based, span.product_start_0based);
+            assert_eq!(comparison.alignment.target_span_end_0based, span.product_end_0based_exclusive);
+            assert_eq!(comparison.alignment.matches, len);
+            assert_eq!(comparison.alignment.cigar, format!("{len}="));
+        }
+        assert!(record.spans[3].source.as_ref().unwrap().start_0based > 0);
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.mutation_revision(), before_revision);
+        assert_eq!(engine.undo_available(), before_undo);
+        assert_eq!(engine.operation_log().len(), before_history);
+
+        assert!(engine.compare_gibson_origin(product_id, &record, record.spans.len()).is_err());
+        let mut stale = record.clone();
+        stale.plan_id.push_str("_stale");
+        assert!(engine.compare_gibson_origin(product_id, &stale, 1)
+            .unwrap_err().message.contains("origins changed"));
+        let mut overlap = record.clone();
+        overlap.spans[1].kind = GibsonSpanKind::EngineeredOverlap;
+        overlap.spans[1].source = None;
+        engine
+            .state_mut()
+            .metadata
+            .get_mut(product_origins::KEY)
+            .unwrap()[record.product_node_id.as_str()] = serde_json::to_value(&overlap).unwrap();
+        assert!(engine.compare_gibson_origin(product_id, &overlap, 1)
+            .unwrap_err().message.contains("no unchanged source span"));
+        engine
+            .state_mut()
+            .metadata
+            .get_mut(product_origins::KEY)
+            .unwrap()[record.product_node_id.as_str()] = serde_json::to_value(&record).unwrap();
+
+        engine.state_mut().sequences.insert(
+            reverse_id.clone(),
+            DNAsequence::from_sequence(&"A".repeat(reverse_bases.len())).unwrap(),
+        );
+        assert!(engine.compare_gibson_origin(product_id, &record, 2)
+            .unwrap_err().message.contains("differs"));
+        engine.state_mut().sequences.remove(&reverse_id);
+        assert!(engine.compare_gibson_origin(product_id, &record, 2)
+            .unwrap_err().message.contains("not loaded"));
+        engine.state_mut().sequences.get_mut(product_id).unwrap().set_circular(false);
+        assert!(engine.compare_gibson_origin(product_id, &record, 1)
+            .unwrap_err().message.contains("Product sequence or topology changed"));
+    }
+
+    #[test]
     fn derive_execution_plan_multi_insert_creates_all_primers_and_product() {
         let engine = test_engine_with_sequences();
         let execution =

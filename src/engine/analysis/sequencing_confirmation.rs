@@ -1513,7 +1513,78 @@ impl GentleEngine {
             PairwiseAlignmentMode::Global => aligner.global(query_span, target_span),
             PairwiseAlignmentMode::Local => aligner.local(query_span, target_span),
         };
+        let report = Self::summarize_pairwise_alignment(
+            query_seq_id,
+            query_span_start_0based,
+            target_seq_id,
+            target_span_start_0based,
+            mode,
+            scalar_scores,
+            gap_open,
+            gap_extend,
+            &alignment,
+            alignment.operations.iter().copied(),
+        );
+        ComputedPairwiseAlignment {
+            report,
+            operations: alignment.operations,
+            query_span_bases: query_span.to_vec(),
+            target_span_bases: target_span.to_vec(),
+        }
+    }
 
+    /// Report a known, exact global DNA alignment without searching for a placement.
+    pub(crate) fn report_exact_dna_alignment(
+        query_id: &str,
+        query: &[u8],
+        target_id: &str,
+        target_start: usize,
+        target: &[u8],
+    ) -> Result<SequenceAlignmentReport, EngineError> {
+        if query.is_empty() || !query.eq_ignore_ascii_case(target) {
+            return Err(EngineError::invalid_input(
+                "The recorded source span does not match the product section.",
+            ));
+        }
+        let len = query.len();
+        let match_score = default_pairwise_match_score();
+        let score = i32::try_from(len)
+            .ok()
+            .and_then(|len| len.checked_mul(match_score))
+            .ok_or_else(|| EngineError::invalid_input("Alignment score exceeds the report range"))?;
+        Ok(Self::summarize_pairwise_alignment(
+            query_id,
+            0,
+            target_id,
+            target_start,
+            PairwiseAlignmentMode::Global,
+            Some((match_score, default_pairwise_mismatch_score())),
+            default_pairwise_gap_open(),
+            default_pairwise_gap_extend(),
+            &bio::alignment::Alignment {
+                score,
+                xend: len,
+                yend: len,
+                xlen: len,
+                ylen: len,
+                ..Default::default()
+            },
+            std::iter::repeat_n(bio::alignment::AlignmentOperation::Match, len),
+        ))
+    }
+
+    fn summarize_pairwise_alignment(
+        query_seq_id: &str,
+        query_span_start_0based: usize,
+        target_seq_id: &str,
+        target_span_start_0based: usize,
+        mode: PairwiseAlignmentMode,
+        scalar_scores: Option<(i32, i32)>,
+        gap_open: i32,
+        gap_extend: i32,
+        alignment: &bio::alignment::Alignment,
+        operations: impl Iterator<Item = bio::alignment::AlignmentOperation>,
+    ) -> SequenceAlignmentReport {
         let mut matches = 0usize;
         let mut mismatches = 0usize;
         let mut insertions = 0usize;
@@ -1521,7 +1592,7 @@ impl GentleEngine {
         let mut cigar = String::new();
         let mut run_len = 0usize;
         let mut run_code = 'M';
-        for op in &alignment.operations {
+        for op in operations {
             let code = match op {
                 bio::alignment::AlignmentOperation::Match => {
                     matches += 1;
@@ -1571,25 +1642,25 @@ impl GentleEngine {
         } else {
             matches as f64 / aligned_columns as f64
         };
-        let query_coverage_fraction = if query_span.is_empty() {
+        let query_coverage_fraction = if alignment.xlen == 0 {
             0.0
         } else {
-            query_covered as f64 / query_span.len() as f64
+            query_covered as f64 / alignment.xlen as f64
         };
-        let target_coverage_fraction = if target_span.is_empty() {
+        let target_coverage_fraction = if alignment.ylen == 0 {
             0.0
         } else {
-            target_covered as f64 / target_span.len() as f64
+            target_covered as f64 / alignment.ylen as f64
         };
-        let report = SequenceAlignmentReport {
+        SequenceAlignmentReport {
             schema: SEQUENCE_ALIGNMENT_REPORT_SCHEMA.to_string(),
             mode,
             query_seq_id: query_seq_id.to_string(),
             target_seq_id: target_seq_id.to_string(),
             query_span_start_0based,
-            query_span_end_0based: query_span_start_0based + query_span.len(),
+            query_span_end_0based: query_span_start_0based + alignment.xlen,
             target_span_start_0based,
-            target_span_end_0based: target_span_start_0based + target_span.len(),
+            target_span_end_0based: target_span_start_0based + alignment.ylen,
             aligned_query_start_0based: query_span_start_0based + alignment.xstart,
             aligned_query_end_0based_exclusive: query_span_start_0based + alignment.xend,
             aligned_target_start_0based: target_span_start_0based + alignment.ystart,
@@ -1609,12 +1680,6 @@ impl GentleEngine {
             query_coverage_fraction,
             target_coverage_fraction,
             cigar,
-        };
-        ComputedPairwiseAlignment {
-            report,
-            operations: alignment.operations,
-            query_span_bases: query_span.to_vec(),
-            target_span_bases: target_span.to_vec(),
         }
     }
 

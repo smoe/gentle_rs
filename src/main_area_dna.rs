@@ -4655,6 +4655,7 @@ impl MainAreaDna {
         self.render_plasmid_presentation_export(ctx);
         self.render_fragment_ligation_workspace(ctx);
         self.render_vendor_annotation_workspace(ctx);
+        self.render_gibson_comparison_window(ctx);
         self.render_primer_inventory(ctx);
         self.render_primer_library(ctx);
         self.poll_snapgene_export(ctx);
@@ -4759,6 +4760,7 @@ impl MainAreaDna {
         self.render_plasmid_presentation_export(ui.ctx());
         self.render_fragment_ligation_workspace(ui.ctx());
         self.render_vendor_annotation_workspace(ui.ctx());
+        self.render_gibson_comparison_window(ui.ctx());
         self.render_primer_inventory(ui.ctx());
         self.render_primer_library(ui.ctx());
         self.poll_snapgene_export(ui.ctx());
@@ -28501,7 +28503,9 @@ impl MainAreaDna {
                 let mut map_save_region_range: Option<(usize, usize)> = None;
                 let mut map_delete_feature: Option<usize> = None;
                 response.context_menu(|ui| {
-                    self.gibson_origins_context_menu(ui);
+                    if self.gibson_origins_context_menu(ui) {
+                        return;
+                    }
                     let mut showed_any = false;
                     if self.render_selection_navigation_controls(ui, false) {
                         ui.close();

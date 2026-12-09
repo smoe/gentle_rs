@@ -43,6 +43,17 @@ display or check an older record. GENtle reports unavailable coordinates
 instead of filling them in from annotations or today's source sequences.
 The map explains an in-silico assembly, not a measured result.
 
+To compare an unchanged source fragment with its recorded product section,
+right-click its colored band and select **Compare source with product**.
+You can also select **Compare source** next to its row in the origin list.
+The read-only window aligns the two spans in product orientation and labels
+their coordinates. A reverse-complemented source has descending source
+coordinates. The comparison uses the recorded spans, not a search for a new
+placement. If the source is missing, unverified or has different bases, or the product no
+longer matches the record, GENtle does not compare the spans. Engineered
+overlaps have no unchanged source span to compare. No project sequence,
+annotation or history entry is created. This is not a sequencing check.
+
 - `Patterns -> Gibson...`
   - opens a dedicated destination-first Gibson specialist window for one or
     more inserts into one destination.

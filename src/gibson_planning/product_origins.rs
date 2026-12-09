@@ -4,8 +4,9 @@ use super::GibsonAssemblyPreview;
 use crate::{
     digest_utils::sha256_prefixed_bytes,
     dna_sequence::DNAsequence,
-    engine::{GentleEngine, Operation},
+    engine::{EngineError, GentleEngine, Operation},
 };
+use gentle_protocol::SequenceAlignmentReport;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -69,6 +70,16 @@ pub enum GibsonSourceStatus {
     Available,
     NotLoaded,
     Unverified,
+}
+
+/// Exact, read-only comparison of one recorded origin with its product section.
+#[derive(Debug)]
+pub struct GibsonFragmentComparison {
+    pub source: GibsonSourceSpan,
+    pub source_in_product_orientation: String,
+    pub product: String,
+    /// Query coordinates are span-local; target coordinates refer to the product.
+    pub alignment: SequenceAlignmentReport,
 }
 
 /// Project the same pieces, in the same order, as the executable assembly.
@@ -305,5 +316,74 @@ impl GentleEngine {
         } else {
             GibsonSourceStatus::Unverified
         }
+    }
+
+    /// Inspect a selected saved origin without creating a sequence or applying an operation.
+    pub fn compare_gibson_origin(
+        &self,
+        product_id: &str,
+        displayed: &GibsonProductOrigins,
+        index: usize,
+    ) -> Result<GibsonFragmentComparison, EngineError> {
+        let record = self.gibson_product_origins(product_id).map_err(|status| {
+            EngineError::invalid_input(match status {
+                GibsonOriginUnavailable::ProductChanged => "Product sequence or topology changed.",
+                _ => "The saved Gibson fragment record is unavailable or invalid.",
+            })
+        })?;
+        if &record != displayed {
+            return Err(EngineError::invalid_input(
+                "Gibson fragment origins changed; select the fragment again.",
+            ));
+        }
+        let span = record.spans.get(index).ok_or_else(|| {
+            EngineError::invalid_input("The selected Gibson fragment does not exist.")
+        })?;
+        let source = span.source.as_ref().ok_or_else(|| {
+            EngineError::invalid_input("Engineered overlaps have no unchanged source span.")
+        })?;
+        match self.gibson_source_status(source, record.sources.get(&source.seq_id)) {
+            GibsonSourceStatus::Available => {}
+            GibsonSourceStatus::NotLoaded => {
+                return Err(EngineError::invalid_input("The recorded source is not loaded."));
+            }
+            GibsonSourceStatus::Unverified => {
+                return Err(EngineError::invalid_input(
+                    "The loaded source differs from the recorded source or was not bound.",
+                ));
+            }
+        }
+        let sequences = &self.state().sequences;
+        let bases = &sequences[&source.seq_id].forward_bytes()
+            [source.start_0based..source.end_0based_exclusive];
+        let oriented = if source.reverse {
+            bio::alphabets::dna::revcomp(bases)
+        } else {
+            bases.to_vec()
+        };
+        let product = &sequences[product_id].forward_bytes()
+            [span.product_start_0based..span.product_end_0based_exclusive];
+        let alignment = Self::report_exact_dna_alignment(
+            &source.seq_id,
+            &oriented,
+            product_id,
+            span.product_start_0based,
+            product,
+        )?;
+        let text = |bases: &[u8]| {
+            if !bases.is_ascii() {
+                return Err(EngineError::invalid_input(
+                    "The saved span contains non-ASCII bases.",
+                ));
+            }
+            String::from_utf8(bases.to_ascii_uppercase())
+                .map_err(|_| EngineError::invalid_input("The saved span contains invalid text."))
+        };
+        Ok(GibsonFragmentComparison {
+            source: source.clone(),
+            source_in_product_orientation: text(&oriented)?,
+            product: text(product)?,
+            alignment,
+        })
     }
 }

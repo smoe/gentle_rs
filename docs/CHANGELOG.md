@@ -11,6 +11,12 @@
   close button left the restored entry intact. The focused Rust regression
   `macos_history_child_paints_journal_and_handles_native_close` passed 1/1.
 
+## 2026-12-09 - Compare A Recorded Gibson Fragment With Its Product
+
+- Inspect the unchanged source span and its product section directly from the
+  DNA map. Keep the recorded orientation and coordinates, and refuse missing
+  or changed inputs without writing project state.
+
 ## 2026-12-09 - Render A Predicted Digest Fragment Map
 
 - Inspect fragment lengths even when fragments share a predicted gel band.

@@ -48121,6 +48121,36 @@ fn test_build_splicing_expert_view_accepts_misc_rna_seed_feature() {
 }
 
 #[test]
+fn gibson_origin_comparison_exact_report_matches_global_alignment() {
+    let standard = GentleEngine::compute_pairwise_alignment_report(
+        "source",
+        "ACGT",
+        None,
+        None,
+        "product",
+        "TTACGTAA",
+        Some(2),
+        Some(6),
+        PairwiseAlignmentMode::Global,
+        default_pairwise_match_score(),
+        default_pairwise_mismatch_score(),
+        default_pairwise_gap_open(),
+        default_pairwise_gap_extend(),
+    )
+    .unwrap();
+    let exact =
+        GentleEngine::report_exact_dna_alignment("source", b"ACGT", "product", 2, b"ACGT").unwrap();
+    assert_eq!(
+        serde_json::to_value(exact).unwrap(),
+        serde_json::to_value(standard.report).unwrap(),
+    );
+    assert!(
+        GentleEngine::report_exact_dna_alignment("source", b"ACGT", "product", 2, b"ACGA")
+            .is_err()
+    );
+}
+
+#[test]
 fn test_align_sequences_global_sets_structured_result() {
     let mut state = ProjectState::default();
     state.sequences.insert(
