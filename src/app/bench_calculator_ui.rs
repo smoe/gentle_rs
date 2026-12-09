@@ -170,7 +170,7 @@ impl BenchCalculatorUi {
         }
         let spec = HostedWindowSpec::new(
             "Bench calculator",
-            egui::Id::new("bench_calculator"),
+            egui::Id::unique("bench_calculator"),
             egui::vec2(440.0, 330.0),
             egui::vec2(320.0, 245.0),
         );
