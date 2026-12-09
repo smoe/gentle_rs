@@ -16209,6 +16209,36 @@ The operation does not read additional files, alter project contents, trigger
 an implicit save or create an undo step. Generic MCP and CLI `op` keep their
 normal host rules. GUI navigation does not persist the chosen position.
 
+## Bench calculator
+
+`ComputeBenchCalculation` takes a `request` with a `kind`. It returns
+`result.bench_calculation` (`gentle.bench_calculation.v1`) with that request
+and a unit-bearing result. No sequences, paths or project settings are read
+by the calculator; no project write, network call or undo step is needed.
+Generic MCP `op` retains its existing `confirm: true` gate.
+
+| Request kind | Fields | Calculation |
+|---|---|---|
+| `mass_to_amount` | `mass`, `molar_mass_g_per_mol`, `output_unit` (amount) | Amount = mass / molar mass |
+| `amount_to_mass` | `amount`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = amount times molar mass |
+| `mass_from_molarity` | `molarity`, `final_volume`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = molarity times final volume times molar mass |
+| `dilution` | `stock`, `target`, `final_volume`, `output_unit` (volume) | Stock volume = final volume times target / stock; diluent makes up the rest |
+
+Quantities are `{ value, unit }`. Mass units: `pg`, `ng`, `ug`, `mg`, `g`.
+Amount: `fmol`, `pmol`, `nmol`, `umol`, `mmol`, `mol`.
+Volume: `nL`, `uL`, `mL`, `L`. Molarity: `pM`, `nM`, `uM`, `mM`, `M`.
+Unit symbols are case-sensitive. Molar mass is a positive, explicitly
+supplied number in g/mol, not estimated from sequence. Values must be finite
+and nonnegative; stock molarity and final volume must be positive. Above-stock
+targets are refused, except for numerical equality within four relative
+floating-point epsilons after converting units. A zero target requires only
+diluent. Nonrepresentable inputs and results return an error.
+
+The result has `kind: amount` with `amount`, `kind: mass` with `mass`, or
+`kind: dilution` with `stock_volume` and `diluent_volume`. This is ideal
+solution arithmetic, not a pipette-volume recommendation, optical-density
+estimate, or molecular-mass model.
+
 ## Primer library preview
 
 `PreviewPrimerLibrary` takes `request: { seq_ids, path | qprimerdb }`. Supply

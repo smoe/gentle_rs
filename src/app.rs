@@ -70,6 +70,7 @@ pub(crate) mod tss_collection_ui;
 #[path = "app/history_ui.rs"]
 mod history_ui;
 mod project_search_ui;
+mod bench_calculator_ui;
 
 #[path = "app/root_ui.rs"]
 mod root_ui;
@@ -770,6 +771,7 @@ pub struct GENtleApp {
     splash_started_at: Instant,
     splash_dismissed: bool,
     show_about_dialog: bool,
+    bench_calculator: bench_calculator_ui::BenchCalculatorUi,
     show_about_details_dialog: bool,
     show_help_dialog: bool,
     help_doc: HelpDoc,
@@ -2739,6 +2741,7 @@ impl Default for GENtleApp {
             splash_started_at: Instant::now(),
             splash_dismissed: false,
             show_about_dialog: false,
+            bench_calculator: Default::default(),
             show_about_details_dialog: false,
             show_help_dialog: false,
             help_doc: HelpDoc::Gui,
@@ -12619,6 +12622,7 @@ Error: `{err}`"
                 ncbi_taxonomy: None,
                 codon_optimization_preparation: None,
                 codon_usage_assessment: None,
+                bench_calculation: None,
                 dna_sequence_design_receipt: None,
                 primer_group_target_design: None,
                 cryptic_splicing_screen: None,
@@ -17530,6 +17534,10 @@ Error: `{err}`"
                 self.render_pattern_routine_catalog_menu(ui);
             });
             ui.menu_button(self.tr("menu.services"), |ui| {
+                if ui.button("Bench calculator...").clicked() {
+                    self.bench_calculator.open = true;
+                    ui.close();
+                }
                 if ui.button(self.tr("menu.services.protein_expression_handoff")).clicked() {
                     let ctx = ui.ctx().clone();
                     self.execute_command_palette_action(
@@ -26099,6 +26107,7 @@ impl GENtleApp {
                 self.render_about_details_dialog(ctx);
                 self.render_command_palette_dialog(ctx);
                 self.render_project_search(ctx);
+                self.bench_calculator.render(ctx);
                 self.render_jobs_panel(ctx);
                 self.render_history_panel(ctx);
                 self.render_unsaved_changes_dialog(ctx);

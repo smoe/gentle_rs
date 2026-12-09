@@ -7,6 +7,27 @@ No direct GUI counterpart: This chapter documents an automation interface, examp
 ### Example operations
 
 
+## Bench calculator
+
+With the same numeric molar mass you would use at the bench (g/mol), convert
+100 ng to 2 pmol in this synthetic example:
+
+```bash
+gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"mass_to_amount","mass":{"value":100,"unit":"ng"},"molar_mass_g_per_mol":50000,"output_unit":"pmol"}}}'
+```
+
+For a dilution from 1 mM to 100 uM in 100 uL, the result is 10 uL stock and
+90 uL diluent:
+
+```bash
+gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"dilution","stock":{"value":1,"unit":"mM"},"target":{"value":100,"unit":"uM"},"final_volume":{"value":100,"unit":"uL"},"output_unit":"uL"}}}'
+```
+
+Read `result.bench_calculation`. The same operation payload works in the
+shared shell and via MCP `op` (`confirm: true`). The
+[calculator contract](../protocol.md#bench-calculator) documents all units
+and the two other request kinds.
+
 ## Load and Create Sequences
 
 Load a file:

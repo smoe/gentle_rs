@@ -1382,6 +1382,8 @@ mod sequence_design;
 mod taxonomy;
 #[path = "engine/analysis/primer_library.rs"]
 mod primer_library;
+#[path = "engine/analysis/bench_calculator.rs"]
+mod bench_calculator;
 #[path = "engine/state/project_search.rs"]
 mod project_search;
 #[path = "engine/analysis/vendor_plasmid_annotations.rs"]
@@ -3504,6 +3506,10 @@ pub enum Operation {
     /// Describe exact CDS codon occurrences and reference counts without sequence changes.
     AssessCodonUsage {
         request: Box<gentle_protocol::taxonomy::CodonUsageAssessmentRequest>,
+    },
+    /// Convert units or calculate a dilution without using project state.
+    ComputeBenchCalculation {
+        request: gentle_protocol::bench_calculator::BenchCalculationRequest,
     },
     PlanDnaSequenceDesign {
         request: Box<gentle_protocol::sequence_design::DnaSequenceDesignRequest>,
@@ -10583,6 +10589,7 @@ impl GentleEngine {
                 | Operation::FetchNcbiTaxonomy { .. }
                 | Operation::PrepareCodonOptimization { .. }
                 | Operation::AssessCodonUsage { .. }
+                | Operation::ComputeBenchCalculation { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }
                 | Operation::ExportTssTfbsProfiles { .. }

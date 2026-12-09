@@ -30,6 +30,7 @@ pub mod genomic_regions;
 pub mod isoform_evidence;
 pub mod primer_inventory;
 pub mod primer_library;
+pub mod bench_calculator;
 pub mod project_search;
 pub mod sequence_file_records;
 /// Drawing-backed tube visualization profiles and shared rack processing limits.
@@ -5803,6 +5804,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "FetchNcbiTaxonomy",
     "PrepareCodonOptimization",
     "AssessCodonUsage",
+    "ComputeBenchCalculation",
     "PlanDnaSequenceDesign",
     "ApplyDnaSequenceDesign",
     "LoadFile",
@@ -7915,7 +7917,11 @@ mod catalog_surfacing_tests {
 
 fn engine_operation_surfacing(op_name: &str) -> CapabilitySurfacingSet {
     let mut surfacing = CapabilitySurfacingSet {
-        gui: AdapterSurfacing::ShellPassthrough,
+        gui: if op_name == "ComputeBenchCalculation" {
+            AdapterSurfacing::Prominent
+        } else {
+            AdapterSurfacing::ShellPassthrough
+        },
         cli: AdapterSurfacing::ShellPassthrough,
         mcp: AdapterSurfacing::ShellPassthrough,
         js: AdapterSurfacing::ShellPassthrough,

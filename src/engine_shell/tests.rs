@@ -33747,6 +33747,33 @@ fn introspection_keeps_primer_inventory_and_vendor_review_approval_contract() {
 }
 
 #[test]
+fn bench_calculation_shared_op_is_discoverable_and_has_no_project_effects() {
+    let rows = introspection_capability_descriptors(Some("operation"));
+    let descriptor = rows.iter().find(|row| row["id"] == "ComputeBenchCalculation").unwrap();
+    assert_eq!(descriptor["annotation_status"], "fact_annotated");
+    assert_eq!(descriptor["requires_confirmation"], false);
+    assert_eq!(descriptor["effects"], json!([]));
+    let command = ShellCommand::Op { payload: json!({"ComputeBenchCalculation": {"request": {
+        "kind":"dilution", "stock":{"value":1,"unit":"mM"},
+        "target":{"value":100,"unit":"uM"}, "final_volume":{"value":100,"unit":"uL"},
+        "output_unit":"uL"
+    }}}).to_string() };
+    assert!(!command.is_state_mutating());
+    let mut engine = GentleEngine::default();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let history = engine.history_summary();
+    let output = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!output.state_changed);
+    let report = &output.output["result"]["bench_calculation"];
+    assert_eq!(report["schema"], "gentle.bench_calculation.v1");
+    assert_eq!(report["result"]["stock_volume"]["unit"], "uL");
+    assert!((report["result"]["stock_volume"]["value"].as_f64().unwrap() - 10.0).abs() < 1e-10);
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.history_summary().undo_count, history.undo_count);
+    assert_eq!(engine.history_summary().redo_count, history.redo_count);
+}
+
+#[test]
 fn primer_library_preview_declares_host_read_confirmation_without_project_effects() {
     let rows = introspection_capability_descriptors(Some("operation"));
     let id = "PreviewPrimerLibrary";

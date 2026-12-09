@@ -22,16 +22,15 @@ the separate online vector-design studio, ordering, delivery or GMP services.
 | Codon table | Partial | [Bundled assets](../assets/README.md) distinguish translation tables from preferred codons. Neither is a browsable, sourced table of per-species usage frequencies. |
 | Codon optimization | Partial | [Sequence design](cli/sequence-design.md) supports bounded synonymous changes; [reverse translation](gui/loading-and-creating-sequences.md) offers codon preferences. Broader codon objectives already have a [plan](dna_sequence_optimization_plan.md); these are not a general host-optimization verdict. |
 | DNA translation | Core | [Transcript/CDS derivation](cli/dotplot.md) returns translated protein from annotated DNA, with [translation-table provenance](gui/loading-and-creating-sequences.md). This verifies the core conversion, not every input mode of a standalone translator. |
-| DNA mass/moles | Gap | Track a bidirectional converter with explicit units and strand/length assumptions. A DNA size filter is not a converter. |
-| RNA mass/moles | Gap | Track both directions using RNA-specific molecular mass; do not silently reuse the DNA assumption. |
-| Protein mass/moles | Gap | GENtle [estimates unmodified protein mass](../src/amino_acids.rs), but does not expose a bidirectional amount converter. Reuse the estimate or accept a supplied molecular weight. |
+| DNA mass/moles | Partial | [Bench calculator](protocol.md#bench-calculator) converts both ways with a supplied molar mass. Sequence- or strand-derived molar masses remain separate. |
+| RNA mass/moles | Partial | Same unit-aware conversion with the caller's RNA molar mass. No DNA factor is substituted. |
+| Protein mass/moles | Partial | The calculator uses a supplied molar mass; automatic use of the [unmodified protein estimate](../src/amino_acids.rs) remains separate. |
 | OD260 to concentration | Gap | Track a calculator that reports the chosen nucleic-acid factor, path-length convention, dilution and output units alongside the estimate. |
-| Mass from molarity | Gap | Track a general solution calculator taking molecular weight, target molarity and final volume, with explicit units. |
-| Dilution | Gap | Track stock and diluent volumes for a specified final volume; flag impossible inputs rather than returning a negative volume. |
+| Mass from molarity | Core | The calculator uses molar mass, target molarity and final volume with explicit units. |
+| Dilution | Core | The calculator returns stock and diluent volumes for molar concentrations and refuses above-stock targets. Mass-concentration input remains separate. |
 | OD600 to cell count | Gap | Track only a calibration-based estimate. Report the calibration and units; without one, report that cell count is unavailable. |
 | ORF database search | Partial | [GenBank accession fetch](gui/loading-and-creating-sequences.md) and the [local ORF overlay](gui/toolbar-buttons.md) exist. [VectorBuilder's search](https://en.vectorbuilder.com/tool/orf-search.html) retrieves database records by name, symbol or accession. Track species-aware lookup and inspection of versioned transcript/CDS alternatives before import; scanning the displayed sequence is not a substitute. |
 
-**Suggested first step:** implement mass/moles, mass from molarity and dilution
-as read-only calculations sharing unit handling. Check a round trip, mixed
-units and invalid inputs before adding optical-density tools, which require
-measurement assumptions. No project mutation or vendor account is needed.
+**Next bench scope:** validate the calculator natively before adding sequence
+mass models, mass concentrations or optical-density tools. A260 and OD600
+require explicit measurement assumptions and, for cell counts, calibration.
