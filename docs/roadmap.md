@@ -291,7 +291,8 @@ Existing implementations retain their own verification ledgers.
   [junction plan](observed_junction_consequences_plan.md).
 - Synonymous restriction-site introduction with verification-digest proof.
 - Verify [catalog annotation batch review](vendor_plasmid_cache.md#suggest-catalog-annotations)
-  natively, including explicit selection in multi-record GenBank/EMBL files.
+  natively: adopt and undo a batch, and check explicit selection in multi-record
+  GenBank/EMBL files.
 - Termination catalogs/calibration, circular-complete scans and dedicated GUI:
   [termination plan](transcription_termination_annotation_plan.md).
 - Glossary/help inversion from typed descriptors:

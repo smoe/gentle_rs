@@ -23,6 +23,8 @@ use std::{
     time::Instant,
 };
 
+const CATALOG_ANNOTATION_APPLY_STACK_SIZE: usize = 16 * 1024 * 1024;
+
 struct Scan {
     engine: Weak<RwLock<GentleEngine>>,
     results: Mutex<mpsc::Receiver<Result<ScanOutcome, String>>>,
@@ -560,6 +562,8 @@ impl MainAreaDna {
         let viewport = ctx.viewport_id();
         match std::thread::Builder::new()
             .name("catalog-annotation-apply".into())
+            // The shared engine dispatcher can exceed a default worker stack in debug builds.
+            .stack_size(CATALOG_ANNOTATION_APPLY_STACK_SIZE)
             .spawn(move || {
                 let outcome = detached
                     .engine_mut()
@@ -580,5 +584,95 @@ impl MainAreaDna {
             }
             Err(error) => state.status = format!("Could not start annotation batch: {error}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{dna_sequence::DNAsequence, engine::ProjectState};
+    use gb_io::seq::{Feature, Location, Seq};
+    use std::{process::Command, time::Duration};
+
+    #[test]
+    fn catalog_annotation_apply_worker_adopts_one_undoable_batch() {
+        // Cargo's stack override can mask a missing production worker stack size.
+        if std::env::var_os("RUST_MIN_STACK").is_some() {
+            let qualified = concat!(module_path!(), "::catalog_annotation_apply_worker_adopts_one_undoable_batch");
+            let test = qualified.split_once("::").unwrap().1;
+            let child = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test])
+                .env_remove("RUST_MIN_STACK")
+                .output()
+                .expect("run catalog worker test with the default process environment");
+            let stdout = String::from_utf8_lossy(&child.stdout);
+            assert!(
+                child.status.success() && stdout.contains("test result: ok. 1 passed;"),
+                "catalog worker process exited {}\n{stdout}\n{}",
+                child.status,
+                String::from_utf8_lossy(&child.stderr),
+            );
+            return;
+        }
+        crate::test_support::run_heavy_test("catalog-annotation-fixture", exercise_apply_worker);
+    }
+
+    fn exercise_apply_worker() {
+        const BASES: &str = "ATCGAAGTTCGTACATGTCCGCTATGCG";
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("synthetic annotations.gb");
+        let mut reference = Seq::empty();
+        reference.name = Some("SYNTHETIC".into());
+        reference.seq = BASES.as_bytes().to_vec();
+        for (start, end, label) in [(0, 14, "First marker"), (14, 28, "Second marker")] {
+            reference.features.push(Feature {
+                kind: "misc_feature".into(),
+                location: Location::simple_range(start, end),
+                qualifiers: vec![("label".into(), Some(label.into()))],
+            });
+        }
+        std::fs::write(&path, crate::annotated_sequence_io::genbank_bytes(&reference).unwrap())
+            .unwrap();
+        let dna = DNAsequence::from_sequence(BASES).unwrap();
+        let source_path = path.to_str().unwrap().to_owned();
+        let request = LocalAnnotationReferenceRequest {
+            path: source_path.clone(),
+            expected_sha256: inspect_local_annotation_reference(&path).unwrap().source_sha256,
+            record_number: Some(1),
+        };
+        let review = review_local_annotations("target", &dna, &request).unwrap();
+        assert_eq!(review.proposals.len(), 2);
+
+        let mut project = ProjectState::default();
+        project.sequences.insert("target".into(), dna.clone());
+        let engine = Arc::new(RwLock::new(GentleEngine::from_state(project)));
+        let mut area = MainAreaDna::new(dna, Some("target".into()), Some(engine.clone()));
+        let mut state = VendorAnnotationUi {
+            source_path,
+            review: Some((Arc::downgrade(&engine), AnnotationReview::Local(review))),
+            selected: BTreeSet::from([0, 1]),
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        area.launch_vendor_annotation_batch(&mut state, &ctx);
+        assert!(state.applying.is_some(), "{}", state.status);
+        assert_eq!(engine.read().unwrap().undo_available(), 0);
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while state.applying.is_some() && Instant::now() < deadline {
+            state.poll_apply(&mut area, &ctx);
+            if state.applying.is_some() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        assert!(state.applying.is_none(), "catalog worker did not finish");
+        assert!(state.review.is_none(), "batch not adopted: {}", state.status);
+        let mut engine = engine.write().unwrap();
+        assert_eq!(engine.undo_available(), 1);
+        assert_eq!(engine.state().sequences["target"].features().len(), 2);
+        assert_eq!(area.dna.read().unwrap().features().len(), 2);
+        engine.undo_last_operation().unwrap();
+        assert!(engine.state().sequences["target"].features().is_empty());
+        assert_eq!(engine.undo_available(), 0);
     }
 }

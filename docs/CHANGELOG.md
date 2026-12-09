@@ -1,5 +1,10 @@
 # GENtle Changelog
 
+## 2026-12-09 - Prevent A Crash When Adopting Catalog Annotations
+
+- Give the background annotation apply worker an explicit stack for engine
+  dispatch. The reviewed batch still commits in one undoable step.
+
 ## 2026-12-09 - Fit The Circular Map And Keep Restriction Labels Readable
 
 - Use the full map pane at fit zoom with or without split. Keep restriction
