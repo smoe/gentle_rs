@@ -457,15 +457,21 @@ and Glen's passing Lua check do not need to be repeated for the Deno fix.
 
 ## Vendor Catalog Annotation Review
 
-Run `cargo test --locked --lib vendor_annotation_review_` on the exact pushed
-revision. The synthetic tests bind the cached bytes, check reverse placements
-and repeated hits, refuse tampering and stale target facts, and confirm explicit
-apply and undo with unchanged sequence bytes. Check shared `op` through the
-headless adapters: host approval before local file read, no project write.
-Native smoke: open **Sequence
-Tools > Suggest catalog annotations...**, choose a synthetic staged snapshot,
-scan, dismiss, then add one proposal and undo it. Confirm the scan does not
-edit the project or contact the vendor. Current-source Rust execution remains pending.
+On the integrated revision, run the `vendor_annotation` and
+`local_annotation_reference` filters with `cargo test --locked --offline --lib`.
+The synthetic tests cover cache and record binding, reverse placements, repeats,
+tamper refusal, class conflicts, exact batch adoption and one Undo. The local
+cases include GenBank and EMBL with duplicate record names and LF/CRLF bytes.
+Shared `op` must require approval before reading the local reference; review
+does not write the project.
+
+Native smoke: open **Sequence Tools > Suggest catalog annotations...** with
+a synthetic staged snapshot, scan, then apply one reviewed proposal. Confirm
+that a class shown in the proposal is on the adopted feature and the map color
+matches the swatch; existing features must remain unchanged. Undo the whole
+batch. Repeat with a synthetic two-record local reference: require an explicit
+record number and confirm only that record contributes proposals. Neither scan
+imports a reference or contacts a vendor. Current-source execution is pending.
 
 ## SnapGene Workflow Follow-Up Acceptance
 

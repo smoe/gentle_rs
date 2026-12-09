@@ -10,6 +10,7 @@ use crate::{
         VendorAnnotationReview, inspect_local_annotation_reference, review_local_annotations,
         review_vendor_annotations,
     },
+    render_dna::RenderDna,
 };
 use eframe::egui;
 use gentle_protocol::sequence_file_records::SequenceFileRecordsPreview;
@@ -54,6 +55,7 @@ pub(super) struct VendorAnnotationUi {
     running: Option<Scan>,
     applying: Option<ApplyBatch>,
     review: Option<(Weak<RwLock<GentleEngine>>, AnnotationReview)>,
+    proposal_colors: Vec<Option<egui::Color32>>,
     selected: BTreeSet<usize>,
     status: String,
 }
@@ -88,6 +90,7 @@ impl VendorAnnotationUi {
 
     fn clear_review(&mut self) {
         self.review = None;
+        self.proposal_colors.clear();
         self.selected.clear();
         self.status.clear();
     }
@@ -120,7 +123,10 @@ impl VendorAnnotationUi {
                             self.record_number = (records.records.len() == 1).then_some(1);
                             self.local_records = Some(records);
                         }
-                        Ok(ScanOutcome::Reviewed(review)) => self.review = Some((engine, review)),
+                        Ok(ScanOutcome::Reviewed(review)) => {
+                            self.proposal_colors = review.proposal_colors();
+                            self.review = Some((engine, review));
+                        }
                         Err(error) => self.status = error,
                     }
                 }
@@ -211,8 +217,15 @@ impl VendorAnnotationUi {
 
 fn row_title<S>(row: &CatalogAnnotationProposal<S>) -> String {
     let strand = if row.reverse { "reverse" } else { "forward" };
+    let class = if let Some(class) = &row.regulatory_class {
+        format!(" / {class}")
+    } else if row.regulatory_class_conflict {
+        " / conflicting classes, not copied".into()
+    } else {
+        String::new()
+    };
     format!(
-        "{} ({})  {}..{}  {}",
+        "{} ({}{class})  {}..{}  {}",
         row.label,
         row.kind,
         row.start + 1,
@@ -222,6 +235,26 @@ fn row_title<S>(row: &CatalogAnnotationProposal<S>) -> String {
 }
 
 impl AnnotationReview {
+    fn proposal_colors(&self) -> Vec<Option<egui::Color32>> {
+        fn color(
+            feature: Result<gb_io::seq::Feature, crate::engine::EngineError>,
+        ) -> Option<egui::Color32> {
+            feature.ok().as_ref().map(RenderDna::feature_color)
+        }
+        match self {
+            Self::Vendor(review) => review
+                .proposals
+                .iter()
+                .map(|row| color(review.build_proposal(row)))
+                .collect(),
+            Self::Local(review) => review
+                .proposals
+                .iter()
+                .map(|row| color(review.build_proposal(row)))
+                .collect(),
+        }
+    }
+
     fn target_id(&self) -> &str {
         match self {
             Self::Vendor(report) => &report.target_id,
@@ -240,7 +273,13 @@ impl AnnotationReview {
         }
     }
 
-    fn render(&self, ui: &mut egui::Ui, ready: bool, selected: &mut BTreeSet<usize>) {
+    fn render(
+        &self,
+        ui: &mut egui::Ui,
+        ready: bool,
+        selected: &mut BTreeSet<usize>,
+        colors: &[Option<egui::Color32>],
+    ) {
         match self {
             Self::Vendor(report) => {
                 ui.label(format!(
@@ -252,7 +291,7 @@ impl AnnotationReview {
                     ui,
                     ready,
                     selected,
-                    &report.proposals,
+                    (&report.proposals, colors),
                     &report.existing_matches,
                     (report.ambiguous, report.unsupported),
                     |row| {
@@ -285,7 +324,7 @@ impl AnnotationReview {
                     ui,
                     ready,
                     selected,
-                    &report.proposals,
+                    (&report.proposals, colors),
                     &report.existing_matches,
                     (report.ambiguous, report.unsupported),
                     |_| origin.clone(),
@@ -299,7 +338,7 @@ fn render_review_rows<S>(
     ui: &mut egui::Ui,
     ready: bool,
     selection: &mut BTreeSet<usize>,
-    proposals: &[CatalogAnnotationProposal<S>],
+    (proposals, colors): (&[CatalogAnnotationProposal<S>], &[Option<egui::Color32>]),
     existing: &[CatalogAnnotationProposal<S>],
     (ambiguous, unsupported): (usize, usize),
     describe_source: impl Fn(&CatalogAnnotationProposal<S>) -> String,
@@ -327,11 +366,20 @@ fn render_review_rows<S>(
     });
     for (index, row) in proposals.iter().enumerate() {
         let mut selected = selection.contains(&index);
-        if ui
-            .add_enabled(ready, egui::Checkbox::new(&mut selected, row_title(row)))
-            .on_hover_text(describe_source(row))
-            .changed()
-        {
+        let changed = ui
+            .horizontal_wrapped(|ui| {
+                if let Some(Some(color)) = colors.get(index) {
+                    let (rect, response) =
+                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().rect_filled(rect, 1.0, *color);
+                    response.on_hover_text("Preview of the DNA map color after adoption");
+                }
+                ui.add_enabled(ready, egui::Checkbox::new(&mut selected, row_title(row)))
+                    .on_hover_text(describe_source(row))
+                    .changed()
+            })
+            .inner;
+        if changed {
             if selected {
                 selection.insert(index);
             } else {
@@ -420,7 +468,7 @@ impl MainAreaDna {
                 }
                 if let Some((_, report)) = &state.review {
                     ui.separator();
-                    report.render(ui, ready, &mut state.selected);
+                    report.render(ui, ready, &mut state.selected, &state.proposal_colors);
                     let current_target = self.seq_id.as_deref() == Some(report.target_id());
                     ui.label(format!("Will add {} selected annotation(s). Existing annotations will not be replaced.", state.selected.len()));
                     apply = ui.add_enabled(ready && current_target && !state.selected.is_empty(), egui::Button::new("Add selected annotations")).clicked();

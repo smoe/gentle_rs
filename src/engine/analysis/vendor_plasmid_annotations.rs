@@ -70,6 +70,64 @@ pub struct CatalogAnnotationProposal<S> {
     pub end: usize,
     pub reverse: bool,
     pub sources: Vec<S>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regulatory_class: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub regulatory_class_conflict: bool,
+}
+
+impl<S> CatalogAnnotationProposal<S> {
+    fn record_regulatory_class(&mut self, feature: &Feature) {
+        if self.regulatory_class_conflict {
+            return;
+        }
+        for value in feature.qualifier_values("regulatory_class") {
+            let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+            if value.is_empty() {
+                continue;
+            }
+            if let Some(previous) = &self.regulatory_class {
+                if !value.eq_ignore_ascii_case(previous) {
+                    self.regulatory_class = None;
+                    self.regulatory_class_conflict = true;
+                    return;
+                }
+            } else {
+                self.regulatory_class = Some(value.to_ascii_lowercase());
+            }
+        }
+    }
+
+    fn build_addition(
+        &self,
+        notes: impl IntoIterator<Item = String>,
+    ) -> Result<Feature, EngineError> {
+        let mut qualifiers = vec![FeatureRecordQualifier {
+            key: "label".into(),
+            value: Some(self.label.clone()),
+        }];
+        if let Some(class) = &self.regulatory_class {
+            qualifiers.push(FeatureRecordQualifier {
+                key: "regulatory_class".into(),
+                value: Some(class.clone()),
+            });
+        }
+        qualifiers.extend(notes.into_iter().map(|note| FeatureRecordQualifier {
+            key: "note".into(),
+            value: Some(note),
+        }));
+        build_simple_feature(
+            &self.kind,
+            self.start,
+            self.end,
+            if self.reverse {
+                FeatureLocationEditStrand::Reverse
+            } else {
+                FeatureLocationEditStrand::Forward
+            },
+            &qualifiers,
+        )
+    }
 }
 
 pub type VendorAnnotationProposal = CatalogAnnotationProposal<VendorAnnotationSource>;
@@ -88,6 +146,8 @@ pub struct VendorAnnotationReview {
     pub existing_matches: Vec<VendorAnnotationProposal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub added_proposal_indices: Vec<usize>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub review_sha256: String,
     target_sha256: String,
     annotation_sha256: String,
 }
@@ -102,6 +162,8 @@ pub struct VendorAnnotationBatchRequest {
     pub expected_target_sha256: String,
     pub expected_annotation_sha256: String,
     pub selected_indices: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_review_sha256: Option<String>,
 }
 
 impl VendorAnnotationReview {
@@ -118,7 +180,18 @@ impl VendorAnnotationReview {
             expected_target_sha256: self.target_sha256.clone(),
             expected_annotation_sha256: self.annotation_sha256.clone(),
             selected_indices,
+            expected_review_sha256: (!self.review_sha256.is_empty())
+                .then(|| self.review_sha256.clone()),
         }
+    }
+
+    pub(crate) fn build_proposal(
+        &self,
+        proposal: &VendorAnnotationProposal,
+    ) -> Result<Feature, EngineError> {
+        proposal.build_addition(proposal.sources.iter().map(|source| {
+            format!("Exact match to {} annotation {}/{}; source SHA-256 {}; catalog snapshot SHA-256 {}", self.vendor, source.collection, source.id, source.sha256, self.snapshot_sha256)
+        }))
     }
 }
 
@@ -170,6 +243,16 @@ pub struct LocalAnnotationBatchRequest {
 }
 
 impl LocalAnnotationReview {
+    pub(crate) fn build_proposal(
+        &self,
+        proposal: &LocalAnnotationProposal,
+    ) -> Result<Feature, EngineError> {
+        proposal.build_addition([format!(
+            "Exact match to local reference record {}; source {}",
+            self.reference.record.record_number, self.reference.source_sha256,
+        )])
+    }
+
     pub fn batch_request(
         &self,
         path: String,
@@ -427,10 +510,13 @@ impl<S: Clone + Eq> AnnotationMatches<S> {
                     end,
                     reverse,
                     sources: vec![],
+                    regulatory_class: None,
+                    regulatory_class_conflict: false,
                 });
             if current.is_none() && row.label != label {
                 self.conflicts.insert(key);
             }
+            row.record_regulatory_class(current.unwrap_or(feature));
             if !row.sources.contains(identity) {
                 row.sources.push(identity.clone());
             }
@@ -512,6 +598,7 @@ pub(crate) fn review_vendor_annotations(
         already_annotated: 0,
         existing_matches: vec![],
         added_proposal_indices: vec![],
+        review_sha256: String::new(),
         target_sha256: sha256_hex_bytes(target.forward_bytes()),
         annotation_sha256: annotation_state_fingerprint_sha256(
             target_id,
@@ -578,6 +665,10 @@ pub(crate) fn review_vendor_annotations(
     report.already_annotated = matches.already_annotated;
     report.proposals = matches.proposals.into_values().collect();
     report.existing_matches = matches.existing.into_values().collect();
+    let binding = serde_json::to_vec(&report).map_err(|error| {
+        EngineError::internal(format!("Cannot bind vendor annotation review: {error}"))
+    })?;
+    report.review_sha256 = sha256_prefixed_bytes(&binding);
     Ok(report)
 }
 
@@ -705,7 +796,7 @@ fn checked_selection(mut selected: Vec<usize>) -> Result<Vec<usize>, EngineError
 fn build_selected_features<S>(
     proposals: &[CatalogAnnotationProposal<S>],
     selected: &[usize],
-    notes: impl Fn(&CatalogAnnotationProposal<S>) -> Vec<String>,
+    build: impl Fn(&CatalogAnnotationProposal<S>) -> Result<Feature, EngineError>,
 ) -> Result<Vec<Feature>, EngineError> {
     selected
         .iter()
@@ -713,29 +804,7 @@ fn build_selected_features<S>(
             let proposal = proposals.get(index).ok_or_else(|| {
                 invalid(format!("Catalog proposal index {index} is out of range"))
             })?;
-            let mut qualifiers = vec![FeatureRecordQualifier {
-                key: "label".into(),
-                value: Some(proposal.label.clone()),
-            }];
-            qualifiers.extend(
-                notes(proposal)
-                    .into_iter()
-                    .map(|note| FeatureRecordQualifier {
-                        key: "note".into(),
-                        value: Some(note),
-                    }),
-            );
-            build_simple_feature(
-                &proposal.kind,
-                proposal.start,
-                proposal.end,
-                if proposal.reverse {
-                    FeatureLocationEditStrand::Reverse
-                } else {
-                    FeatureLocationEditStrand::Forward
-                },
-                &qualifiers,
-            )
+            build(proposal)
         })
         .collect()
 }
@@ -758,10 +827,14 @@ mod tests {
         for (index, bases) in [PATTERN, SECOND, THIRD].iter().enumerate() {
             let start = seq.seq.len() as i64;
             seq.seq.extend_from_slice(bases.as_bytes());
+            let mut qualifiers = vec![("label".into(), Some(format!("Toy marker {}", index + 1)))];
+            if index == 0 {
+                qualifiers.push(("regulatory_class".into(), Some("Enhancer".into())));
+            }
             seq.features.push(Feature {
                 kind: "misc_feature".into(),
                 location: Location::simple_range(start, seq.seq.len() as i64),
-                qualifiers: vec![("label".into(), Some(format!("Toy marker {}", index + 1)))],
+                qualifiers,
             });
         }
         let gb = crate::annotated_sequence_io::genbank_bytes(&seq).unwrap();
@@ -844,10 +917,28 @@ mod tests {
             (4, 4 + PATTERN.len(), true)
         );
         assert_eq!(row.sources[0].id, "one");
+        assert_eq!(row.regulatory_class.as_deref(), Some("enhancer"));
+        let reviewed_feature = report.build_proposal(row).unwrap();
+        #[cfg(feature = "desktop-gui")]
+        assert_eq!(
+            crate::render_dna::RenderDna::feature_color(&reviewed_feature),
+            eframe::egui::Color32::from_rgb(45, 150, 65)
+        );
 
-        let op = Operation::ApplyVendorPlasmidAnnotations {
-            request: report.batch_request(snapshot.to_str().unwrap().into(), vec![0]),
-        };
+        let request = report.batch_request(snapshot.to_str().unwrap().into(), vec![0]);
+        for expected_review_sha256 in [None, Some(sha256_prefixed_bytes(b"other review"))] {
+            let error = engine
+                .apply(Operation::ApplyVendorPlasmidAnnotations {
+                    request: VendorAnnotationBatchRequest {
+                        expected_review_sha256,
+                        ..request.clone()
+                    },
+                })
+                .unwrap_err();
+            assert!(error.message.contains("scan again"));
+            assert!(engine.state().sequences["target"].features().is_empty());
+        }
+        let op = Operation::ApplyVendorPlasmidAnnotations { request };
         let command = ShellCommand::Op {
             payload: serde_json::to_string(&op).unwrap(),
         };
@@ -863,6 +954,14 @@ mod tests {
         assert_eq!(target.features().len(), 1);
         let feature = &target.features()[0];
         assert_eq!(
+            feature.qualifier_values("regulatory_class").next(),
+            Some("enhancer")
+        );
+        assert_eq!(
+            serde_json::to_value(feature).unwrap(),
+            serde_json::to_value(reviewed_feature).unwrap()
+        );
+        assert_eq!(
             exact_range(feature, target.len()),
             Some((4, 4 + PATTERN.len(), true))
         );
@@ -877,6 +976,34 @@ mod tests {
     }
 
     #[test]
+    fn vendor_annotation_regulatory_class_conflict_never_picks_a_source_by_order() {
+        let target = DNAsequence::from_sequence(PATTERN).unwrap();
+        for classes in [["enhancer", "silencer"], ["silencer", "enhancer"]] {
+            let mut matches = AnnotationMatches::new(&target);
+            for class in classes {
+                let mut source = DNAsequence::from_sequence(PATTERN).unwrap();
+                source.features_mut().push(Feature {
+                    kind: "regulatory".into(),
+                    location: Location::simple_range(0, PATTERN.len() as i64),
+                    qualifiers: vec![
+                        ("label".into(), Some("Same label".into())),
+                        ("regulatory_class".into(), Some(class.into())),
+                    ],
+                });
+                matches.scan(&target, &source, &class);
+            }
+            let matches = matches.finish();
+            assert_eq!(matches.proposals.len(), 1);
+            let proposal = matches.proposals.values().next().unwrap();
+            assert!(proposal.regulatory_class_conflict);
+            assert!(proposal.regulatory_class.is_none());
+            assert_eq!(proposal.sources.len(), 2);
+            let addition = proposal.build_addition([]).unwrap();
+            assert_eq!(addition.qualifier_values("regulatory_class").count(), 0);
+        }
+    }
+
+    #[test]
     fn vendor_annotation_batch_preserves_existing_features_and_uses_one_undo_step() {
         let dir = tempfile::tempdir().unwrap();
         let (snapshot, object) = synthetic_catalog(dir.path());
@@ -884,7 +1011,10 @@ mod tests {
         let existing = Feature {
             kind: "misc_feature".into(),
             location: Location::simple_range(0, PATTERN.len() as i64),
-            qualifiers: vec![("label".into(), Some("Existing project label".into()))],
+            qualifiers: vec![
+                ("label".into(), Some("Existing project label".into())),
+                ("regulatory_class".into(), Some("silencer".into())),
+            ],
         };
         dna.features_mut().push(existing.clone());
         let mut state = ProjectState::default();
@@ -896,6 +1026,10 @@ mod tests {
         assert_eq!(review.proposals.len(), 2);
         assert_eq!(review.already_annotated, 1);
         assert_eq!(review.existing_matches[0].label, "Existing project label");
+        assert_eq!(
+            review.existing_matches[0].regulatory_class.as_deref(),
+            Some("silencer")
+        );
         let before = serde_json::to_value(engine.state()).unwrap();
         let operation = |indices| Operation::ApplyVendorPlasmidAnnotations {
             request: review.batch_request(snapshot.to_str().unwrap().into(), indices),
@@ -914,8 +1048,16 @@ mod tests {
         bytes[0] ^= 1;
         fs::write(&object, bytes).unwrap();
 
+        let mut legacy_request =
+            review.batch_request(snapshot.to_str().unwrap().into(), vec![1, 0]);
+        legacy_request.expected_review_sha256 = None;
         let mut detached = engine.fork_detached_execution();
-        let outcome = detached.engine_mut().apply(operation(vec![1, 0])).unwrap();
+        let outcome = detached
+            .engine_mut()
+            .apply(Operation::ApplyVendorPlasmidAnnotations {
+                request: legacy_request,
+            })
+            .unwrap();
         assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
         engine.commit_detached_execution(&mut detached).unwrap();
         let receipt = outcome.vendor_annotation_review.unwrap();
@@ -944,7 +1086,10 @@ mod tests {
         seq.features.push(Feature {
             kind: "misc_feature".into(),
             location: Location::simple_range(0, PATTERN.len() as i64),
-            qualifiers: vec![("label".into(), Some(label.to_owned()))],
+            qualifiers: vec![
+                ("label".into(), Some(label.to_owned())),
+                ("regulatory_class".into(), Some("silencer".into())),
+            ],
         });
         match format {
             SequenceFileFormat::GenBank => {
@@ -1034,6 +1179,10 @@ mod tests {
                 assert_eq!(review.reference.source_sha256, inventory.source_sha256);
                 assert_eq!(review.proposals.len(), 1);
                 assert_eq!(review.proposals[0].label, "Second marker");
+                assert_eq!(
+                    review.proposals[0].regulatory_class.as_deref(),
+                    Some("silencer")
+                );
 
                 let apply = review.batch_request(path.to_str().unwrap().into(), vec![0]);
                 let mut wrong_record = apply.clone();
@@ -1069,6 +1218,10 @@ mod tests {
                 );
                 let feature = &engine.state().sequences["target"].features()[0];
                 assert_eq!(label(feature), "Second marker");
+                assert_eq!(
+                    feature.qualifier_values("regulatory_class").next(),
+                    Some("silencer")
+                );
                 assert!(
                     feature
                         .qualifier_values("note")
@@ -1180,10 +1333,22 @@ impl GentleEngine {
         if review.snapshot_sha256 != request.expected_snapshot_sha256 {
             return Err(invalid("Catalog snapshot changed; scan the catalog again"));
         }
+        let needs_class_review = selected.iter().any(|&index| {
+            review
+                .proposals
+                .get(index)
+                .is_some_and(|row| row.regulatory_class.is_some() || row.regulatory_class_conflict)
+        });
+        if match &request.expected_review_sha256 {
+            Some(expected) => expected != &review.review_sha256,
+            None => needs_class_review,
+        } {
+            return Err(invalid(
+                "Catalog annotation review changed or is missing; scan again",
+            ));
+        }
         let additions = build_selected_features(&review.proposals, &selected, |proposal| {
-            proposal.sources.iter().map(|source| {
-                format!("Exact match to {} annotation {}/{}; source SHA-256 {}; catalog snapshot SHA-256 {}", review.vendor, source.collection, source.id, source.sha256, review.snapshot_sha256)
-            }).collect()
+            review.build_proposal(proposal)
         })?;
         self.append_catalog_annotations(&request.seq_id, additions)?;
         review.added_proposal_indices = selected;
@@ -1206,11 +1371,8 @@ impl GentleEngine {
                 "Local reference record or proposals changed; scan the selected record again",
             ));
         }
-        let additions = build_selected_features(&review.proposals, &selected, |_| {
-            vec![format!(
-                "Exact match to local reference record {}; source {}",
-                review.reference.record.record_number, review.reference.source_sha256,
-            )]
+        let additions = build_selected_features(&review.proposals, &selected, |proposal| {
+            review.build_proposal(proposal)
         })?;
         self.append_catalog_annotations(&request.seq_id, additions)?;
         review.added_proposal_indices = selected;

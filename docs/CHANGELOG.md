@@ -12,6 +12,14 @@
   copying the selected bases. Route the Services menu and command palette
   through the same option-free `ui open bench-calculator` intent.
 
+## 2026-12-09 - Preview Class And Color Before Catalog Adoption
+
+- Show the map swatch and source-reported regulatory class of proposed
+  annotations. Copy an agreed class with the feature; surface incompatible
+  source classes rather than choosing one. Keep existing features intact.
+- Bind vendor batches carrying class information to the exact review as
+  well as the snapshot and target state.
+
 ## 2026-12-09 - Estimate Oligo Concentration From A260
 
 - Add a sequence-based extinction estimate for a single unmodified DNA or

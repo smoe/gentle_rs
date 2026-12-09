@@ -56,6 +56,11 @@ strand and coordinates is left alone. Review is bounded to 32 references,
 16 MiB of object bytes, 512 source features and 200,000 bases per record.
 
 Review the type, interval, strand and source of each proposed annotation.
+The swatch previews GENtle's map color, not the original vendor's styling.
+An explicit `regulatory_class` is shown and copied if the nonempty source
+claims agree. If they disagree, the row says so and leaves the class unset;
+it can still be adopted without that class. GENtle does not infer a class
+from a label or color.
 Check the rows to add, or use **Select all proposals** after reviewing the
 list. **Already present: leave unchanged** shows matching project annotations
 separately. **Add selected annotations** adds the batch in one undoable step;
@@ -64,12 +69,15 @@ type (which drives GENtle's map color), label and hash provenance.
 
 Headless clients use `op` with `ApplyVendorPlasmidAnnotations` and a
 `request`: `seq_id`, `snapshot_path`, `expected_snapshot_sha256`,
-`expected_target_sha256`, `expected_annotation_sha256`, and the
+`expected_target_sha256`, `expected_annotation_sha256`, `expected_review_sha256`, and the
 zero-based `selected_indices` into the review's `proposals` table. Copy
 the expected hashes from `snapshot_sha256`, `target_sha256` and
-`annotation_sha256` in the review. The operation re-verifies the snapshot
+`annotation_sha256` and `review_sha256` in the review. The operation re-verifies the snapshot
 and its objects and checks that target bases, topology and feature table
-still match. Duplicate or out-of-range indices reject the entire batch.
+still match, then checks the reviewed proposals' digest. Legacy requests
+without `expected_review_sha256` remain valid only when none of the selected
+rows carries a regulatory class or a class conflict. Duplicate or out-of-range
+indices reject the entire batch.
 The result reports `added_proposal_indices` and the distinct
 `existing_matches` left unchanged. `already_annotated` retains its existing
 count of matching source features, which may exceed the distinct count.

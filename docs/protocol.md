@@ -16350,6 +16350,12 @@ record-selection contract](vendor_plasmid_cache.md#local-genbank-and-embl-refere
 for the byte hash, one-based record selection and review binding. Review has
 no project effects; applying appends only the selected proposals.
 
+Local and vendor proposal rows can include an explicit `regulatory_class` or
+`regulatory_class_conflict: true`. The latter leaves the class unset, not
+inferred from a reference name. `ApplyVendorPlasmidAnnotations` requires the
+review's `review_sha256` as `expected_review_sha256` when a selected row
+has either field. Existing annotations are not recolored or changed.
+
 ## Primer library preview
 
 `PreviewPrimerLibrary` takes `request: { seq_ids, path | qprimerdb }`. Supply
