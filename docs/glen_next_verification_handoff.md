@@ -457,13 +457,12 @@ and Glen's passing Lua check do not need to be repeated for the Deno fix.
 
 ## Vendor Catalog Annotation Review
 
-On the integrated revision, run the `vendor_annotation` and
-`local_annotation_reference` filters with `cargo test --locked --offline --lib`.
-The synthetic tests cover cache and record binding, reverse placements, repeats,
-tamper refusal, class conflicts, exact batch adoption and one Undo. The local
-cases include GenBank and EMBL with duplicate record names and LF/CRLF bytes.
-Shared `op` must require approval before reading the local reference; review
-does not write the project.
+The [focused Rust receipt below](#snapgene-workflow-follow-up-acceptance)
+covers the vendor and local annotation filters. The synthetic tests check
+cache and record binding, reverse placements, repeats, tamper refusal, class
+conflicts, exact batch adoption and one Undo. The local cases include GenBank
+and EMBL with duplicate record names and LF/CRLF bytes. Shared `op` requires
+approval before reading the local reference; review does not write the project.
 
 ### Native macOS Catalog Batch And Undo At c7a8c84a
 
@@ -490,37 +489,84 @@ sequence was imported during the scan.
 
 ## SnapGene Workflow Follow-Up Acceptance
 
-The Main thread owns Rust and native verification. Use a single integrated
-revision covering the digest-gel and A260 commits, split-view changes and
-later calculator and catalog follow-ups. Record the full SHA, lockfile,
-platform, profile, nonempty counts and exit status; a build from only the
-previous main does not cover the new work. No new downloads or live calls.
+**Automated receipt, 2026-12-09:** macOS arm64, Rust/Cargo
+`1.101.0-beta.5`, default desktop features, locked/offline, one build job
+and debug information disabled. Nextest run
+`3f0fb5dd-510c-44cc-a05c-fd2627f96089` ran **43/43** focused library tests
+successfully across `GENtle` and `gentle-shell`; 5,338 were filtered out.
+It tested Git tree `ec84801e32658bf0125de0d07c7fd4c57f73487c` before the
+commit split. The final tree at `96936c38ff2ba3aeb72d48989e682285591991bc`
+matched byte-for-byte; `cargo check --locked --offline` passed after the
+split. The lockfile SHA-256 was
+`ad7aefb8e2c3e88e3fa56cefef7a626042d938e9f47bc832bf4fafc9045f5103`.
+Do not repeat these completed checks for this handoff. The receipt does not
+cover native behavior or later changes, including circular-map fitting
+(`4af0d042`) and the catalog adoption stack fix (`b6c03a79`).
 
-- **Calculator:** run the `bench_calculation` filter with
-  `cargo test --locked --offline --lib`. In the desktop app, open it from
+**Later focused receipts on the working tree above `c7a8c84a`:** locked,
+offline Nextest on macOS arm64. The protein-conversion filter passed 4/4
+(run `58239179-d117-4e0f-b89b-1aedceb0a367`), covering calculation,
+validation, serialization and the shared operation path. The digest SVG
+copy test passed 1/1 (run `0618fca9-1b54-4ec0-8655-9543a3b97bd5`),
+covering identical shared SVG, resolved enzyme labelling, rejection of
+obsolete or invalid previews and unchanged project revision and undo state.
+The test does not exercise the native clipboard. The annotation apply-worker
+test passed 1/1 (run `5b9f7f47-bd2c-4d5a-9052-fc31fee4ac22`): it committed
+two added rows, reported one unchanged project match under its actual label,
+and undid both additions in one step. This is not a native dialog test.
+The fragment-map filter passed 2/2 (run
+`00601d93-0d32-41ce-ae58-377d04b4d92a`): the shared operation renders a
+circular fragment, the DNA-window controller renders a numbered linear
+fragment, and out-of-range or stale selections produce no map. The tests
+check unchanged project state and undo state, not the native clipboard.
+
+**Scope audit:** These are the original follow-up priorities, not a single
+release or native-acceptance receipt.
+
+| Priority | Implemented scope and evidence |
+|---|---|
+| 6. Digest to gel | The shared read-only digest uses the existing enzyme catalog and cut logic. The report separates fragment sizes, optional theoretical molarity, and predicted bands. The DNA window and shared `op` expose the gel and a numbered fragment's map. Evidence: digest, SVG-copy and fragment-map tests above. |
+| 7. Split map and text | One window shares selection across independent map and text viewports, including circular zoom, without persisting split navigation. Evidence: the original split, text-hit and zoom tests. The later circular-map fitting change is outside that original receipt. |
+| 8. Catalog adoption | Exact-match review includes source, interval and class/color. One batch adds the selected features without replacing existing matches; the dialog separates added and unchanged rows. GenBank/EMBL record selection is explicit. Evidence: the original catalog and local-reference tests, plus the apply-worker test above. |
+| 9. Synonymous restriction-site design | Not implemented in this follow-up. The digest preview and other read-only outputs do not satisfy the requested sequence-change search or its downstream integration. |
+| 10. Bench calculator | The shared calculation supports DNA, RNA and unmodified protein mass/amount, mass from molarity, A260 with explicit model/path length, and dilution. Evidence: the original calculator tests and the later protein-conversion tests above. OD600-to-cell-count is outside scope. |
+
+**Manual macOS acceptance of the follow-up commits: skipped at the owner's
+request on 2026-12-09.** The [earlier catalog batch/Undo pass](#native-macos-catalog-batch-and-undo-at-c7a8c84a)
+applies only to its stated source and scope. No new native pass is claimed.
+The following cases are retained for future verification. If run later,
+confirm the build SHA in About, record the SHA and macOS version, and use
+only local synthetic data.
+
+- **Calculator:** in the desktop app, open it from
   Services and the DNA toolbar; verify the same dialog appears without copied
   bases. Use the [documented examples](cli/operation-examples.md#bench-calculator)
   for mass/amount, both dilution directions and raw versus normalized A260,
   including the oligo estimate. The project and History must stay unchanged.
-- **Digest gel:** run the `restriction_digest_gel_preview` filter with the same
-  command. On synthetic linear and circular inputs with a unique cut, check
+- **Digest gel:** on synthetic linear and circular inputs with a unique cut, check
   that **Preview Digest Gel** shows the resolved enzyme and predicted band
   sizes, including one linearized product from the circular input. With blank
   quantity fields, show no concentration; with both entered, show only the
   theoretical value per fragment. Changing either input invalidates the old
-  preview. No project fragment, container or history entry is created.
-- **Split view:** run the `split_sequence`, `circular_zoom`,
-  `circular_text_link` and `multipart_join_creates_exon_rects_and_intron_connectors`
-  library filters. In wide and narrow DNA windows, verify the respective
+  preview. **Copy Digest Gel SVG** should copy a predicted gel labelled with
+  the resolved enzymes. Request one numbered fragment map and verify its
+  preview label, length and topology match the corresponding fragment. No
+  project fragment, container or history entry is created.
+- **Split view:** in wide and narrow DNA windows, verify the respective
   side-by-side and stacked layouts. Pan the map and scroll text independently,
   verify normal and disabled follow behavior, and click a shared base and a
   gap between two joined segments. Rotate and zoom a circular map, then click
   the moved feature. Closing and reopening must reset the split and map zoom.
+  If testing the later `4af0d042` build, also verify that the fitted ring and
+  its labels stay visible in a narrow pane after rotation and zoom.
+- **Catalog annotation:** check that the adopted feature class and map color
+  match the review, and that the receipt distinguishes added and unchanged
+  rows. In a synthetic multi-record GenBank/EMBL reference, verify that an
+  explicit record number is required and only that record supplies proposals.
+  Do not repeat the already recorded macOS cache batch/Undo check.
 
-Also run `cargo test --locked --offline -p gentle-shell ui_intent_target` and
-`cargo check --locked --offline` with default desktop features on the same
-revision. Report native cases individually as passed, failed or not run.
-This checklist is not an acceptance receipt.
+Report native cases individually as passed, failed or not run. This checklist
+does not record a native pass.
 
 ## Two-Fragment Cloning Workspace
 
