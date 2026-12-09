@@ -193,7 +193,8 @@ In priority order, informed by the [9.0 release notes](https://www.snapgene.com/
 3. Verify [circular map rotation](gui/map-interactions.md#rotate-a-circular-map)
    on a native host with a selected feature and restriction-cut interval.
    Include [split map/text views](gui/map-interactions.md#split-the-map-and-sequence-text)
-   and circular zoom. Metadata, tooltip and trace polish follow demonstrated need.
+   and circular fit/zoom with dense restriction labels and the GC track visible.
+   Metadata, tooltip and trace polish follow demonstrated need.
 
 Cloud CRISPR scoring is not an adoption candidate.
 

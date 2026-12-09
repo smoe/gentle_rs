@@ -90,7 +90,7 @@ use crate::{
     dna_sequence::DNAsequence,
     engine::{ConstructRole, EvidenceClass, RestrictionEnzymeDisplayMode},
     feature_location::{feature_ranges_sorted_i64, normalize_range, unwrap_ranges_monotonic},
-    gc_contents::{GcContents, GcRegion},
+    gc_contents::GcContents,
     render_dna::RenderDna,
     render_dna::RestrictionEnzymePosition,
     render_dna::kozak::{KozakStartCache, MARKER_COLOR},
@@ -117,6 +117,15 @@ pub static GRAY_1: LazyLock<Stroke> = LazyLock::new(|| Stroke {
 });
 const MCS_CIRCULAR_LABEL_FONT_SIZE: f32 = 11.5;
 const MCS_CIRCULAR_LABEL_PAD_X: f32 = 12.0;
+
+struct CircularRestrictionLabel {
+    key: RestrictionEnzymeKey,
+    tick: Pos2,
+    galley: Arc<egui::Galley>,
+    color: Color32,
+    selected: bool,
+    hovered: bool,
+}
 const MCS_CIRCULAR_LABEL_PAD_Y: f32 = 5.0;
 const CONSTRUCT_REASONING_CIRCULAR_THICKNESS_FACTOR: f32 = 0.45;
 const CONSTRUCT_REASONING_CIRCULAR_GAP_FACTOR: f32 = 0.45;
@@ -802,8 +811,6 @@ impl RenderDnaCircular {
         if !show_gc {
             return;
         }
-        let radius = self.radius * 2.0 / 3.0;
-        let mut last_point = self.pos2xy(0, radius);
         if let Ok(dna) = self.dna.read() {
             let key = (dna.feature_generation(), dna.len(), gc_content_bin_size_bp);
             if self.gc_cache_key == Some(key) {
@@ -817,28 +824,58 @@ impl RenderDnaCircular {
                 self.gc_cache_misses = self.gc_cache_misses.saturating_add(1);
             }
         }
-        for gc_region in self.gc_cache.regions() {
-            last_point = self.draw_gc_arc(gc_region, radius, painter, last_point);
+        let mesh = self.gc_ring_mesh(painter.pixels_per_point());
+        if !mesh.is_empty() {
+            painter.add(Shape::mesh(mesh));
         }
     }
 
-    /// Draws a GC content arc segment
-    fn draw_gc_arc(
-        &self,
-        gc_region: &GcRegion,
-        radius: f32,
-        painter: &egui::Painter,
-        last_point: Pos2,
-    ) -> Pos2 {
-        let point = self.pos2xy(gc_region.to() as i64, radius);
-        let color = Color32::from_rgb(
-            255 - (gc_region.gc() * 255.0) as u8,
-            (gc_region.gc() * 255.0) as u8,
-            0,
-        );
-        let stroke = Stroke::new(10.0_f32, color);
-        painter.line_segment([last_point, point], stroke);
-        point
+    fn gc_ring_mesh(&self, pixels_per_point: f32) -> egui::Mesh {
+        let mut mesh = egui::Mesh::default();
+        let radius = self.radius * 2.0 / 3.0;
+        if radius <= 0.0 || self.sequence_length <= 0 {
+            return mesh;
+        }
+        let half_width = 5.0_f32.min(radius * 0.5);
+        let feather = (0.5 / pixels_per_point).min(half_width);
+        let inner = radius - half_width;
+        let outer = radius + half_width;
+        // Keep the arc's chord error below a quarter of a physical pixel.
+        let max_angle = (2.0 / f64::from((outer + feather) * pixels_per_point))
+            .sqrt()
+            .min(std::f64::consts::FRAC_PI_8);
+        let length = self.sequence_length as f64;
+        for region in self.gc_cache.regions() {
+            let from = region.from() as f64;
+            let span = (region.to() - region.from()) as f64;
+            let segments = ((span / length * std::f64::consts::TAU) / max_angle)
+                .ceil()
+                .max(1.0) as usize;
+            let gc = (region.gc() * 255.0) as u8;
+            let color = Color32::from_rgb(255 - gc, gc, 0);
+            for step in 0..=segments {
+                let bp = (from + span * step as f64 / segments as f64) % length;
+                let first = mesh.vertices.len() as u32;
+                // Feather only the circular edges; adjacent bins share their radial edge.
+                for (edge, tint) in [
+                    (inner - feather, Color32::TRANSPARENT),
+                    (inner, color),
+                    (outer, color),
+                    (outer + feather, Color32::TRANSPARENT),
+                ] {
+                    mesh.colored_vertex(self.position_on_ring(bp, edge), tint);
+                }
+                if step != 0 {
+                    for lane in 0..3 {
+                        let before = first - 4 + lane;
+                        let after = first + lane;
+                        mesh.add_triangle(before, before + 1, after);
+                        mesh.add_triangle(before + 1, after + 1, after);
+                    }
+                }
+            }
+        }
+        mesh
     }
 
     /// Draws the backbone of the circular DNA with tick marks
@@ -1747,17 +1784,14 @@ impl RenderDnaCircular {
             );
             return;
         }
-        let mut last_rects = [Rect::NOTHING; 2];
+        let label_bounds = self.area.intersect(painter.clip_rect()).shrink(4.0);
+        let tick_radius = self.radius + (self.radius * 0.15).min(10.0);
+        let label_offset = tick_radius + 5.0;
+        let label_edges = [self.center.x - label_offset, self.center.x + label_offset];
+        let mut columns = [Vec::new(), Vec::new()];
         for (restriction_enzyme_key, names) in visible_groups {
             let pos = restriction_enzyme_key.pos() as i64;
             let right_half = self.on_right_half(pos);
-            let last_rect = &mut last_rects[usize::from(right_half)];
-            let label = names.join(", ");
-            let label = if right_half {
-                format!("{pos} {label}")
-            } else {
-                format!("{label} {pos}")
-            };
             let cuts = restriction_enzyme_key.number_of_cuts();
             let mut font_color = DnaDisplay::restriction_enzyme_group_color(cuts);
             let mut cut_color = DnaDisplay::restriction_enzyme_geometry_color(
@@ -1774,39 +1808,88 @@ impl RenderDnaCircular {
             }
 
             let p1 = self.pos2xy(pos, self.radius);
-            let p2 = self.pos2xy(pos, self.radius * 1.15);
-            let mut p3 = self.pos2xy(pos, self.radius * 1.25);
-            p3.y = p2.y;
-            if right_half {
-                p3.y = p3.y.max(last_rect.bottom() + 3.0);
-            } else {
-                p3.y = p3.y.min(last_rect.top() - 3.0).max(0.0);
-            }
-            let mut p4 = self.pos2xy(pos, self.radius * 1.28);
-            p4.y = p3.y;
-            painter.line_segment([p1, p2], Stroke::new(1.2_f32, cut_color));
-            painter.line_segment([p2, p3], GRAY_1.to_owned());
+            let tick = self.pos2xy(pos, tick_radius);
+            painter.line_segment(
+                [p1, tick],
+                Stroke::new(if selected_here { 2.0 } else { 1.2 }, cut_color),
+            );
 
-            let align = if right_half {
-                Align2::LEFT_CENTER
+            let side = usize::from(right_half);
+            let width = if right_half {
+                label_bounds.right() - label_edges[side]
             } else {
-                Align2::RIGHT_CENTER
+                label_edges[side] - label_bounds.left()
             };
-            if let Some(he) = &self.hover_enzyme
-                && he.key == restriction_enzyme_key
-            {
-                painter.rect_filled(he.area, 0.0, Color32::LIGHT_YELLOW);
+            if width <= 0.0 || label_bounds.height() <= 0.0 {
+                continue;
             }
-            if selected_here {
-                painter.line_segment([p1, p2], Stroke::new(2.0_f32, Color32::BLACK));
+            let layout = |text| painter.layout_no_wrap(text, font_tick.clone(), font_color);
+            let names_text = names.join(", ");
+            let mut galley = layout(if right_half {
+                format!("{pos} {names_text}")
+            } else {
+                format!("{names_text} {pos}")
+            });
+            if galley.size().x > width {
+                galley = layout(names_text);
             }
-            *last_rect = painter.text(p4, align, label, font_tick.to_owned(), font_color);
-            let site = RestrictionEnzymePosition::new(*last_rect, restriction_enzyme_key)
-                .with_label_area(*last_rect);
-            if selected_here {
-                self.selected_enzyme = Some(site.clone());
+            if galley.size().x > width && names.len() > 1 {
+                galley = layout(format!("{}+", names[0]));
             }
-            self.restriction_enzyme_sites.push(site);
+            if galley.size().x <= width {
+                let hovered = self.hover_enzyme.as_ref().is_some_and(|site| {
+                    site.key == restriction_enzyme_key
+                });
+                columns[side].push(CircularRestrictionLabel {
+                    key: restriction_enzyme_key,
+                    tick,
+                    galley,
+                    color: font_color,
+                    selected: selected_here,
+                    hovered,
+                });
+            }
+        }
+
+        for (side, mut labels) in columns.into_iter().enumerate() {
+            let row_height = labels.iter()
+                .map(|label| label.galley.size().y)
+                .fold(0.0, f32::max);
+            let step = row_height + 3.0;
+            let slots = ((label_bounds.height() + 3.0) / step).floor().max(0.0) as usize;
+            if labels.len() > slots {
+                labels.sort_by_key(|label| {
+                    (!label.selected, !label.hovered, label.key.number_of_cuts())
+                });
+                labels.truncate(slots);
+            }
+            labels.sort_by(|left, right| {
+                left.tick.y.total_cmp(&right.tick.y).then_with(|| left.key.cmp(&right.key))
+            });
+            let mut next_slot = 0;
+            let label_count = labels.len();
+            for (index, label) in labels.into_iter().enumerate() {
+                let desired = ((label.tick.y - label_bounds.top() - row_height * 0.5) / step)
+                    .round().max(0.0) as usize;
+                // Reserve enough slots below for all remaining labels in screen order.
+                let slot = desired.clamp(next_slot, slots - (label_count - index));
+                next_slot = slot + 1;
+                let size = label.galley.size();
+                let x = label_edges[side] - if side == 0 { size.x } else { 0.0 };
+                let y = label_bounds.top() + slot as f32 * step + (row_height - size.y) * 0.5;
+                let area = Rect::from_min_size(Pos2::new(x, y), size);
+                let leader_x = label_edges[side] + if side == 0 { 3.0 } else { -3.0 };
+                painter.line_segment([label.tick, Pos2::new(leader_x, area.center().y)], *GRAY_1);
+                if label.hovered {
+                    painter.rect_filled(area, 0.0, Color32::LIGHT_YELLOW);
+                }
+                painter.galley(area.min, label.galley, label.color);
+                let site = RestrictionEnzymePosition::new(area, label.key).with_label_area(area);
+                if label.selected {
+                    self.selected_enzyme = Some(site.clone());
+                }
+                self.restriction_enzyme_sites.push(site);
+            }
         }
     }
 
@@ -2070,6 +2153,43 @@ mod tests {
     }
 
     #[test]
+    fn circular_restriction_labels_fit_disjoint_columns_under_density_and_rotation() {
+        let mut renderer = test_renderer_with_feature(make_test_feature(Location::simple_range(0, 1)), 1200);
+        let mut dna = DNAsequence::from_sequence(&"GAATTCCCCC".repeat(120)).unwrap();
+        dna.set_circular(true);
+        *dna.restriction_enzymes_mut() =
+            crate::enzymes::Enzymes::default().restriction_enzymes_by_name(&["EcoRI"]);
+        dna.update_computed_features();
+        let count = dna.restriction_enzyme_groups().len();
+        *renderer.dna.write().unwrap() = dna;
+        {
+            let mut display = renderer.display.write().unwrap();
+            display.set_show_restriction_enzyme_sites(true);
+            display.set_restriction_enzyme_display_mode(RestrictionEnzymeDisplayMode::AllInView);
+        }
+        let context = egui::Context::default();
+        let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+            for size in [Vec2::new(380.0, 250.0), Vec2::new(310.0, 600.0)] {
+                let area = Rect::from_min_size(Pos2::new(140.0, 100.0), size);
+                for angle in [0, 137] {
+                    renderer.set_rotation(CircularMapRotation::new(angle));
+                    renderer.render(ui, area);
+                    let sites = &renderer.restriction_enzyme_sites;
+                    assert!(sites.len() > 2 && sites.len() < count);
+                    assert!(sites.iter().any(|site| site.area.right() < area.center().x));
+                    assert!(sites.iter().any(|site| site.area.left() > area.center().x));
+                    for (index, site) in sites.iter().enumerate() {
+                        assert!(area.contains_rect(site.area));
+                        assert_eq!(renderer.restriction_label_at(site.area.center()), Some(site.key.clone()));
+                        assert!(!sites[..index].iter().any(|other| other.area.intersects(site.area)));
+                    }
+                }
+            }
+        });
+        output.textures_delta.clear();
+    }
+
+    #[test]
     fn circular_rotation_rebuilds_restriction_label_hit_rects_without_losing_selection() {
         let mut renderer =
             test_renderer_with_feature(make_test_feature(Location::simple_range(10, 20)), 1000);
@@ -2223,6 +2343,39 @@ mod tests {
         let badge_size = RenderDnaCircular::mcs_label_badge_size(text_size);
         assert!(badge_size.x > text_size.x);
         assert!(badge_size.y > text_size.y);
+    }
+
+    #[test]
+    fn circular_gc_ring_preserves_colors_and_closes_at_each_bin_boundary() {
+        let mut renderer = test_renderer_with_feature(make_test_feature(Location::simple_range(0, 1)), 125);
+        renderer.set_rotation(CircularMapRotation::new(137));
+        let sequence = format!("{}{}", "G".repeat(100), "A".repeat(25));
+        for bin_size in [125, 100] {
+            renderer.gc_cache = GcContents::new_from_sequence_with_bin_size(sequence.as_bytes(), bin_size);
+            let mesh = renderer.gc_ring_mesh(2.0);
+            assert!(mesh.is_valid());
+            let samples: Vec<_> = mesh.vertices.chunks_exact(4).collect();
+            assert!(samples.len() > 30, "a full or partial bin must be a smooth arc");
+            let first = samples[0];
+            let last = samples.last().unwrap();
+            for (start, end) in first.iter().zip(*last) {
+                assert_eq!(start.pos, end.pos, "the ring must close at the origin");
+            }
+            for sample in &samples {
+                assert_eq!(sample[0].color, Color32::TRANSPARENT);
+                assert_eq!(sample[3].color, Color32::TRANSPARENT);
+            }
+            if bin_size == 100 {
+                let boundary = samples.windows(2)
+                    .find(|pair| pair[0][1].color != pair[1][1].color)
+                    .expect("color change at the short final bin");
+                assert_eq!(boundary[0][1].color, Color32::from_rgb(0, 255, 0));
+                assert_eq!(boundary[1][1].color, Color32::from_rgb(255, 0, 0));
+                for (left, right) in boundary[0].iter().zip(boundary[1]) {
+                    assert_eq!(left.pos, right.pos, "bins must meet without a seam");
+                }
+            }
+        }
     }
 
     #[test]

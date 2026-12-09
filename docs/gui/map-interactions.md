@@ -23,6 +23,14 @@ Use **Map zoom** to enlarge or shrink the ring independently of the sequence
 text. **Fit circle** restores the original scale. Features, selections and
 hit targets follow the same geometry; zoom does not change base coordinates.
 
+The ring fits the available map pane, including in split view. Restriction
+labels occupy separate columns beside the ring. At high density or in a small
+pane, GENtle drops positions from labels, shortens grouped names or omits
+labels that cannot fit, while keeping cut marks visible. Hover over a label
+to see its full names and cut position.
+Widen the map pane or choose a more selective enzyme filter to reduce clutter.
+The GC-content track draws each bin as an arc on a continuous ring.
+
 ### Split the map and sequence text
 
 Turn on **Split map and text** in the DNA toolbar to see both in the same

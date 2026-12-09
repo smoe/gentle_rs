@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-09 - Fit The Circular Map And Keep Restriction Labels Readable
+
+- Use the full map pane at fit zoom with or without split. Keep restriction
+  labels separate and within the map pane, retaining cut marks when names do
+  not fit. Avoid overlapping restriction labels in the circular sequence text.
+- Draw the circular GC track as adjoining arcs, preserving the existing bins
+  and colors even when one bin spans the whole circle.
+
 ## 2026-12-09 - Show Theoretical Fragment Concentration In The Digest Preview
 
 - Accept optional template amount and final digest volume in the DNA

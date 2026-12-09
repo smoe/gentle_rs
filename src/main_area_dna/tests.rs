@@ -90,6 +90,37 @@ fn restriction_digest_gel_preview_forwards_optional_quantity_without_project_cha
 }
 
 #[test]
+fn circular_map_uses_available_canvas_with_and_without_split() {
+    for (width, split) in [(1200.0, false), (1200.0, true), (760.0, true)] {
+        let mut dna = DNAsequence::from_sequence(&"ACGT".repeat(300)).unwrap();
+        dna.set_circular(true);
+        let mut viewer = MainAreaDna::new(dna, Some("circle".into()), None);
+        viewer.show_map = true;
+        viewer.set_split_sequence_view(split);
+        let context = egui::Context::default();
+        let mut output = context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0))),
+                ..Default::default()
+            },
+            |ui| viewer.render_inside_without_auxiliary_windows(ui),
+        );
+        output.textures_delta.clear();
+        let backbone = output.shapes.iter().find_map(|clipped| match &clipped.shape {
+            egui::Shape::Circle(circle) if circle.stroke == *crate::render_dna_circular::BLACK_1 => {
+                Some((circle, clipped.clip_rect))
+            }
+            _ => None,
+        });
+        let (circle, clip) = backbone.expect("circular map backbone");
+        assert!(circle.radius > 35.0, "radius {} at width {width}, split {split}", circle.radius);
+        assert!(clip.contains_rect(egui::Rect::from_center_size(
+            circle.center, egui::Vec2::splat(circle.radius * 2.0),
+        )));
+    }
+}
+
+#[test]
 fn split_sequence_view_reuses_selection_without_persisting_navigation() {
     let mut dna = DNAsequence::from_sequence(&"A".repeat(1000)).unwrap();
     dna.set_circular(false);

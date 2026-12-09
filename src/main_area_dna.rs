@@ -27758,6 +27758,7 @@ impl MainAreaDna {
         render_auxiliary_windows: bool,
     ) {
         crate::gentle_gui_profile_scope!("MainAreaDna::render_middle_with_auxiliary_windows");
+        let map_pane = ui.available_rect_before_wrap().intersect(ui.clip_rect());
         ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui| {
             self.update_dna_map();
             let side_panel_height = {
@@ -28097,17 +28098,24 @@ impl MainAreaDna {
             } else {
                 self.refresh_gibson_origins();
                 let dark_mode = ui.visuals().dark_mode;
-                let response = theme::canvas_frame(dark_mode)
+                let canvas_frame = theme::canvas_frame(dark_mode);
+                let map_bounds = map_pane - canvas_frame.total_margin();
+                let response = canvas_frame
                     .show(ui, |ui| {
                         crate::gentle_gui_profile_scope!("MainAreaDna::dna_map_canvas");
                         ui.vertical(|ui| {
                         self.render_circular_map_controls(ui);
                         self.render_gibson_origins_legend(ui);
-                        if !self.is_circular() {
-                            self.render_source_annotation_comparison(ui, "dna_map", self.get_selected_feature_id());
+                        if self.is_circular() {
+                            // Fit to the central pane, not the height of the toolbar row.
+                            let min = ui.next_widget_position();
+                            let rect = egui::Rect::from_min_max(
+                                min, map_bounds.max.max(min + Vec2::splat(1.0)),
+                            );
+                            return ui.put(rect, self.map_dna.to_owned());
                         }
+                        self.render_source_annotation_comparison(ui, "dna_map", self.get_selected_feature_id());
                         ui.horizontal(|ui| {
-                        if !self.is_circular() {
                             let slider_column_width =
                                 if ENABLE_LINEAR_VERTICAL_PAN { 30.0 } else { 0.0 };
                             let available = ui.available_size();
@@ -28170,9 +28178,6 @@ impl MainAreaDna {
                                 });
                             }
                             response
-                        } else {
-                            ui.add(self.map_dna.to_owned())
-                        }
                         }).inner
                         }).inner
                     })

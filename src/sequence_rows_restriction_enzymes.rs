@@ -213,7 +213,8 @@ impl RowRestrictionEnzymes {
             x: rect.left() + self.number_offset,
             y: rect.top() + self.block_offset,
         };
-        let (seq_end_exclusive, visible_groups) = {
+        let line_height = self.line_height();
+        let (seq_end_exclusive, visible_groups, circular) = {
             let Ok(dna) = self.dna.read() else {
                 return;
             };
@@ -222,23 +223,47 @@ impl RowRestrictionEnzymes {
             if seq_end_exclusive <= seq_offset {
                 return;
             }
+            let circular = dna.is_circular();
+            let circular_display = if circular {
+                let Ok(display) = self.display.read() else {
+                    return;
+                };
+                if !display.show_restriction_enzyme_sites() {
+                    return;
+                }
+                Some(display)
+            } else {
+                None
+            };
             let visible_groups = dna
                 .restriction_enzyme_groups()
                 .iter()
-                .filter(|(re, _)| {
+                .filter(|(re, names)| {
                     Self::restriction_site_overlaps_block(re, seq_offset, seq_end_exclusive)
+                        && circular_display.as_ref().is_none_or(|display| {
+                            DnaDisplay::restriction_group_matches_mode(
+                                display.restriction_enzyme_display_mode(),
+                                display.preferred_restriction_enzymes(),
+                                re,
+                                names,
+                            )
+                        })
                 })
                 .map(|(re, label)| (re.clone(), label.clone()))
                 .collect::<Vec<_>>();
-            (seq_end_exclusive, visible_groups)
+            (seq_end_exclusive, visible_groups, circular)
         };
         let base_y = pos.y;
+        let tick_height = if circular { line_height } else { self.line_height } / 2.0;
+        let mut occupied = Vec::<Rect>::new();
+        let label_bounds = rect.intersect(painter.clip_rect());
         for (re, label) in visible_groups {
             let start = seq_offset as isize;
             let end_exclusive = seq_end_exclusive as isize;
             let visible_from = re.from().max(start) as usize;
             let visible_to = re.to().min(end_exclusive.saturating_sub(1)) as usize;
-            let y = base_y + re.number_of_cuts() as f32 - 1.0;
+            let lane = re.number_of_cuts().saturating_sub(1);
+            let y = base_y + (if circular { lane.min(3) } else { lane }) as f32;
             let label_color = DnaDisplay::restriction_enzyme_group_color(re.number_of_cuts());
             let cut_color = DnaDisplay::restriction_enzyme_geometry_color(re.cut_geometry());
             self.draw_recognition_span(
@@ -252,28 +277,33 @@ impl RowRestrictionEnzymes {
             );
             if re.to() >= start && re.to() < end_exclusive {
                 let x = self.x_for_sequence_position(rect, seq_offset, re.to() as usize);
-                painter.text(
-                    Pos2::new(x, y),
-                    Align2::RIGHT_TOP,
-                    label.join(","),
-                    FontId {
-                        size: 9.0,
-                        family: FontFamily::Proportional,
-                    },
-                    label_color,
-                );
+                let font = FontId::new(9.0, FontFamily::Proportional);
+                if circular {
+                    let galley = painter.layout_no_wrap(label.join(","), font, label_color);
+                    let anchor = Pos2::new(x, base_y + 4.0);
+                    let area = Align2::RIGHT_TOP.anchor_size(anchor, galley.size());
+                    if area.left() >= pos.x
+                        && label_bounds.contains_rect(area)
+                        && !occupied.iter().any(|other| other.intersects(area))
+                    {
+                        painter.galley(area.min, galley, label_color);
+                        occupied.push(area.expand(2.0));
+                    }
+                } else {
+                    painter.text(Pos2::new(x, y), Align2::RIGHT_TOP, label.join(","), font, label_color);
+                }
             }
             if re.pos() >= start && re.pos() < end_exclusive {
                 let x = self.x_for_sequence_position(rect, seq_offset, re.pos() as usize);
                 painter.line_segment(
-                    [Pos2::new(x, y - self.line_height / 2.0), Pos2::new(x, y)],
+                    [Pos2::new(x, y - tick_height), Pos2::new(x, y)],
                     Stroke::new(1.0_f32, cut_color),
                 );
             }
             if re.mate_pos() >= start && re.mate_pos() < end_exclusive {
                 let x = self.x_for_sequence_position(rect, seq_offset, re.mate_pos() as usize);
                 painter.line_segment(
-                    [Pos2::new(x, y + self.line_height / 2.0), Pos2::new(x, y)],
+                    [Pos2::new(x, y + tick_height), Pos2::new(x, y)],
                     Stroke::new(1.0_f32, cut_color),
                 );
             }
@@ -300,7 +330,11 @@ impl RowRestrictionEnzymes {
             .map(|d| d.show_reverse_complement())
             .unwrap_or(false)
         {
-            self.line_height / 2.0
+            if self.line_height > 0.0 && self.dna.read().is_ok_and(|dna| dna.is_circular()) {
+                (self.line_height / 2.0).max(16.0)
+            } else {
+                self.line_height / 2.0
+            }
         } else {
             0.0
         }
@@ -310,6 +344,50 @@ impl RowRestrictionEnzymes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn circular_text_keeps_cuts_without_overlapping_labels() {
+        use eframe::egui;
+
+        let mut dna = DNAsequence::from_sequence(&"GAATTC".repeat(16)).unwrap();
+        dna.set_circular(true);
+        *dna.restriction_enzymes_mut() =
+            crate::enzymes::Enzymes::default().restriction_enzymes_by_name(&["EcoRI"]);
+        dna.update_computed_features();
+        let count = dna.restriction_enzyme_groups().len();
+        let display = Arc::new(RwLock::new(DnaDisplay::default()));
+        {
+            let mut display = display.write().unwrap();
+            display.set_show_reverse_complement(true);
+            display.set_show_restriction_enzyme_sites(true);
+            display.set_restriction_enzyme_display_mode(crate::engine::RestrictionEnzymeDisplayMode::AllInView);
+        }
+        let mut row = RowRestrictionEnzymes::new(Arc::new(RwLock::new(dna)), display);
+        let area = Rect::from_min_size(Pos2::new(20.0, 40.0), Vec2::new(300.0, 36.0));
+        row.compute_line_height(&Vec2::new(2.0, 14.0));
+        row.layout(0.0, 36.0, &area);
+        let context = egui::Context::default();
+        let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+            row.render(1, 0, ui.painter(), &area);
+        });
+        output.textures_delta.clear();
+        let mut labels = Vec::<Rect>::new();
+        let mut ticks = 0;
+        for clipped in &output.shapes {
+            match &clipped.shape {
+                egui::Shape::Text(text) => {
+                    let label = Rect::from_min_size(text.pos, text.galley.size());
+                    assert!(area.contains_rect(label));
+                    assert!(!labels.iter().any(|other| other.intersects(label)));
+                    labels.push(label);
+                }
+                egui::Shape::LineSegment { points, .. } if points[0].x == points[1].x => ticks += 1,
+                _ => {}
+            }
+        }
+        assert!(labels.len() > 1 && labels.len() < count);
+        assert_eq!(ticks, count * 2);
+    }
 
     #[test]
     fn hidden_restriction_row_reports_no_blocks() {
