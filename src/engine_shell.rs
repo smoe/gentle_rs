@@ -70785,6 +70785,7 @@ fn execute_shell_command_with_options_inner(
                     input: input.clone(),
                     enzymes: enzymes.clone(),
                     output_prefix: output_prefix.clone(),
+                    selection: None,
                 })
                 .map_err(|error| error.to_string())?;
             ShellRunResult {

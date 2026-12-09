@@ -1017,9 +1017,9 @@ impl DNAsequence {
         self.bump_restriction_enzyme_group_generation();
     }
 
-    fn split_at_restriction_enzyme_site_circular(&self, site: &RestrictionEnzymeSite) -> Self {
+    fn split_at_restriction_enzyme_site_circular(&self, site: &RestrictionEnzymeSite) -> (usize, Self) {
         let Some((forward_cut, reverse_cut)) = site.strand_cut_positions_unwrapped() else {
-            return self.clone();
+            return (0, self.clone());
         };
         let right = forward_cut.max(reverse_cut).rem_euclid(self.len() as isize);
 
@@ -1050,12 +1050,15 @@ impl DNAsequence {
             ret.overhang.reverse_3 = overhang_rc;
         }
 
-        ret
+        (right as usize, ret)
     }
 
-    fn split_at_restriction_enzyme_site_linear(&self, site: &RestrictionEnzymeSite) -> Vec<Self> {
+    fn split_at_restriction_enzyme_site_linear(
+        &self,
+        site: &RestrictionEnzymeSite,
+    ) -> Vec<(usize, Self)> {
         let Some((strand_cut_1, strand_cut_2)) = site.strand_cut_positions_unwrapped() else {
-            return vec![self.clone()];
+            return vec![(0, self.clone())];
         };
         let left = usize::try_from(strand_cut_1.min(strand_cut_2))
             .expect("restriction cut must start within the linear sequence");
@@ -1093,12 +1096,24 @@ impl DNAsequence {
             seq2.overhang.reverse_3 = overhang_rc;
         }
 
-        vec![seq1, seq2]
+        vec![(0, seq1), (right, seq2)]
     }
 
     pub fn split_at_restriction_enzyme_site(&self, site: &RestrictionEnzymeSite) -> Vec<Self> {
+        self.split_at_restriction_enzyme_site_with_starts(site)
+            .into_iter()
+            .map(|(_, dna)| dna)
+            .collect()
+    }
+
+    /// The start returned with each product is its retained core's first base
+    /// in the parent, not the recognition start or the nearer strand cut.
+    pub(crate) fn split_at_restriction_enzyme_site_with_starts(
+        &self,
+        site: &RestrictionEnzymeSite,
+    ) -> Vec<(usize, Self)> {
         if !site.can_cleave(self.len(), self.is_circular()) {
-            return vec![self.clone()];
+            return vec![(0, self.clone())];
         }
         if self.is_circular() {
             vec![self.split_at_restriction_enzyme_site_circular(site)]
@@ -1586,7 +1601,7 @@ mod tests {
         let site = sites.first().unwrap();
 
         // Create new sequence from cut
-        let new_seq = orig_seq.split_at_restriction_enzyme_site_circular(site);
+        let (_, new_seq) = orig_seq.split_at_restriction_enzyme_site_circular(site);
         assert_eq!(new_seq.get_forward_string(), "CGCATG");
         assert_eq!(new_seq.overhang.forward_5, "GATC".as_bytes());
         assert_eq!(new_seq.overhang.forward_3, "".as_bytes());
@@ -1607,7 +1622,7 @@ mod tests {
         let sites = kpn_i.get_sites(&orig_seq, None);
         assert_eq!(sites.len(), 1);
 
-        let seq = orig_seq.split_at_restriction_enzyme_site_circular(&sites[0]);
+        let (_, seq) = orig_seq.split_at_restriction_enzyme_site_circular(&sites[0]);
         assert_eq!(seq.get_forward_string(), "CGCATG");
         assert_eq!(seq.overhang.forward_3, "GTAC".as_bytes());
         assert_eq!(seq.overhang.reverse_3, "CATG".as_bytes());
@@ -1635,7 +1650,7 @@ mod tests {
         let site = sites.first().unwrap();
 
         // Create new sequence from cut
-        let seqs = orig_seq.split_at_restriction_enzyme_site_linear(site);
+        let seqs = orig_seq.split_at_restriction_enzyme_site(site);
         assert_eq!(seqs[0].get_forward_string(), "ATG");
         assert_eq!(seqs[1].get_forward_string(), "CGC");
         assert_eq!(seqs[0].overhang.forward_3, "".as_bytes());
@@ -1657,7 +1672,7 @@ mod tests {
         let sites = kpn_i.get_sites(&orig_seq, None);
         assert_eq!(sites.len(), 1);
 
-        let seqs = orig_seq.split_at_restriction_enzyme_site_linear(&sites[0]);
+        let seqs = orig_seq.split_at_restriction_enzyme_site(&sites[0]);
         assert_eq!(seqs[0].get_forward_string(), "ATG");
         assert_eq!(seqs[1].get_forward_string(), "CGC");
         assert_eq!(seqs[0].overhang.forward_3, "GTAC".as_bytes());
@@ -1679,7 +1694,7 @@ mod tests {
         let sites = eco_rv.get_sites(&orig_seq, None);
         assert_eq!(sites.len(), 1);
 
-        let seqs = orig_seq.split_at_restriction_enzyme_site_linear(&sites[0]);
+        let seqs = orig_seq.split_at_restriction_enzyme_site(&sites[0]);
         assert_eq!(seqs[0].get_forward_string(), "ATGGAT");
         assert_eq!(seqs[1].get_forward_string(), "ATCGC");
         assert!(seqs[0].overhang.forward_3.is_empty());

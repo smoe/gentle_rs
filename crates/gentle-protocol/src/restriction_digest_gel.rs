@@ -1,4 +1,4 @@
-//! Portable inputs and outputs for a read-only restriction digest gel simulation.
+//! Portable restriction digest preview, fragment origins and reviewed selection.
 
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +39,39 @@ pub struct RestrictionDigestGelFragment {
     pub label: String,
     pub length_bp: usize,
     pub topology: GelTopologyForm,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<RestrictionDigestFragmentOrigin>,
+}
+
+/// One forward-strand span of the template, in fragment traversal order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestrictionDigestOriginSpan {
+    pub start_0based: usize,
+    pub end_0based_exclusive: usize,
+}
+
+/// Cut boundaries in template coordinates, counted between bases.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestrictionDigestEndCut {
+    pub enzyme: String,
+    pub forward_boundary_0based: usize,
+    pub reverse_boundary_0based: usize,
+}
+
+/// Origin of the fragment core, excluding separately stored overhangs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestrictionDigestFragmentOrigin {
+    pub forward_spans: Vec<RestrictionDigestOriginSpan>,
+    pub left_cut: Option<RestrictionDigestEndCut>,
+    pub right_cut: Option<RestrictionDigestEndCut>,
+}
+
+/// A selection from one reviewed preview, never a request to create all fragments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestrictionDigestSelection {
+    pub expected_preview_sha256: String,
+    pub fragment_numbers_1based: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,6 +90,9 @@ pub struct RestrictionDigestGelReport {
     pub selected_ladders: Vec<String>,
     pub effective_conditions: GelRunConditions,
     pub fragments: Vec<RestrictionDigestGelFragment>,
+    /// Locks the template, enzyme definitions and ordered fragment table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_sha256: Option<String>,
     pub bands: Vec<RestrictionDigestGelBand>,
     /// Per fragment instance, not per band. Assumes complete digestion, no loss
     /// and one copy of each predicted fragment per template molecule.

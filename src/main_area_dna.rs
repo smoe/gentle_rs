@@ -259,7 +259,8 @@ use gentle_protocol::{
     OrthologCutRunQuantitativeComparisonStatus, OrthologCutRunSupportStatus,
     OrthologPromoterCohortReport, OrthologPromoterComparisonReport,
     restriction_digest_gel::{
-        RestrictionDigestGelReport, RestrictionDigestGelRequest, RestrictionDigestQuantity,
+        RestrictionDigestEndCut, RestrictionDigestGelReport, RestrictionDigestGelRequest,
+        RestrictionDigestQuantity, RestrictionDigestSelection,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -1310,6 +1311,7 @@ struct RestrictionDigestGelPreview {
     buffer: GelBufferModel,
     quantity_inputs: RestrictionDigestQuantityInputs,
     map_fragment: usize,
+    project_instance: u64,
     project_revision: u64,
     output: Result<(RestrictionDigestGelReport, crate::pool_gel::PoolGelLayout), String>,
 }
@@ -1531,6 +1533,7 @@ pub struct MainAreaDna {
     digest_enzymes_text: String,
     digest_prefix_text: String,
     restriction_digest_gel_preview: Option<RestrictionDigestGelPreview>,
+    restriction_digest_selected: BTreeSet<usize>,
     restriction_digest_gel_buffer: GelBufferModel,
     restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs,
     restriction_digest_map_fragment: usize,
@@ -2479,6 +2482,7 @@ impl MainAreaDna {
             digest_enzymes_text: "BamHI,EcoRI".to_string(),
             digest_prefix_text: "digest".to_string(),
             restriction_digest_gel_preview: None,
+            restriction_digest_selected: BTreeSet::new(),
             restriction_digest_gel_buffer: GelBufferModel::default(),
             restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs::default(),
             restriction_digest_map_fragment: 0,
@@ -7240,6 +7244,7 @@ impl MainAreaDna {
                                 input: template_seq_id.clone(),
                                 enzymes,
                                 output_prefix: Some(self.digest_prefix_text.clone()),
+                                selection: None,
                             });
                             ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
                         }
@@ -22575,6 +22580,7 @@ impl MainAreaDna {
             input: template,
             enzymes,
             output_prefix: Some(self.digest_prefix_text.clone()),
+            selection: None,
         }) {
             Ok(v) => v,
             Err(e) => {
@@ -26423,6 +26429,7 @@ impl MainAreaDna {
     }
 
     fn preview_restriction_digest_gel(&mut self, seq_id: &str) {
+        self.restriction_digest_selected.clear();
         let Some(engine) = self.engine.as_ref().and_then(|engine| engine.read().ok()) else {
             self.op_status = "Could not read the project for digest gel preview".to_string();
             return;
@@ -26454,6 +26461,7 @@ impl MainAreaDna {
             buffer: self.restriction_digest_gel_buffer,
             quantity_inputs,
             map_fragment,
+            project_instance: engine.instance_id(),
             project_revision: engine.mutation_revision(),
             output,
         });
@@ -26470,8 +26478,9 @@ impl MainAreaDna {
         {
             return None;
         }
-        let revision = self.engine.as_ref()?.read().ok()?.mutation_revision();
-        (revision == preview.project_revision).then_some(preview)
+        let engine = self.engine.as_ref()?.read().ok()?;
+        (engine.instance_id() == preview.project_instance
+            && engine.mutation_revision() == preview.project_revision).then_some(preview)
     }
 
     fn current_restriction_digest_gel_svg(&self) -> Option<String> {
@@ -26492,10 +26501,29 @@ impl MainAreaDna {
         report.fragment_map_svg.as_deref()
     }
 
-    fn render_restriction_digest_gel_preview(&self, ui: &mut egui::Ui) {
+    fn selected_restriction_digest_operation(&self) -> Option<Operation> {
+        let selected = &self.restriction_digest_selected;
+        if selected.is_empty() {
+            return None;
+        }
+        let (report, _) = self.current_restriction_digest_gel_preview()?.output.as_ref().ok()?;
+        Some(Operation::Digest {
+            input: report.request.seq_id.clone(),
+            enzymes: report.effective_enzymes.clone(),
+            output_prefix: Some(self.digest_prefix_text.clone()),
+            selection: Some(RestrictionDigestSelection {
+                expected_preview_sha256: report.preview_sha256.clone()?,
+                fragment_numbers_1based: selected.iter().copied().collect(),
+            }),
+        })
+    }
+
+    fn render_restriction_digest_gel_preview(&mut self, ui: &mut egui::Ui) {
+        let mut selected = std::mem::take(&mut self.restriction_digest_selected);
         let Some(preview) = self.current_restriction_digest_gel_preview() else {
             return;
         };
+        let mut keep = false;
         match &preview.output {
             Ok((report, layout)) => {
                 ui.label("Virtual digest gel (predicted, not measured)");
@@ -26522,14 +26550,60 @@ impl MainAreaDna {
                     }
                 });
                 ui.collapsing("Predicted fragments", |ui| {
-                    for fragment in &report.fragments {
-                        ui.label(format!("{}: {} bp", fragment.label, fragment.length_bp));
-                    }
+                    ui.small("Template spans: 1-based inclusive, forward strand. Cuts: 0-based boundaries, forward/reverse.");
+                    egui::ScrollArea::both().id_salt("digest_fragment_table").max_height(215.0)
+                        .show(ui, |ui| {
+                            egui::Grid::new("digest_fragment_rows").striped(true).show(ui, |ui| {
+                                for header in ["Keep", "Fragment", "bp", "Topology", "Template spans (+)", "Left cut", "Right cut"] {
+                                    ui.strong(header);
+                                }
+                                ui.end_row();
+                                for (index, fragment) in report.fragments.iter().enumerate() {
+                                    let number = index + 1;
+                                    let mut checked = selected.contains(&number);
+                                    if ui.checkbox(&mut checked, "").changed() {
+                                        if checked { selected.insert(number); }
+                                        else { selected.remove(&number); }
+                                    }
+                                    ui.label(&fragment.label);
+                                    ui.label(fragment.length_bp.to_string());
+                                    ui.label(fragment.topology.display_label());
+                                    let cut_label = |cut: Option<&RestrictionDigestEndCut>| {
+                                        cut.map_or_else(|| "-".into(), |cut| format!(
+                                            "{} {}/{}", cut.enzyme, cut.forward_boundary_0based,
+                                            cut.reverse_boundary_0based,
+                                        ))
+                                    };
+                                    if let Some(origin) = &fragment.origin {
+                                        let spans = origin.forward_spans.iter().map(|span| format!(
+                                            "{}..{}", span.start_0based + 1, span.end_0based_exclusive,
+                                        )).collect::<Vec<_>>().join(", ");
+                                        ui.label(spans);
+                                        ui.label(cut_label(origin.left_cut.as_ref()));
+                                        ui.label(cut_label(origin.right_cut.as_ref()));
+                                    } else {
+                                        ui.label("Unavailable");
+                                        ui.label("-");
+                                        ui.label("-");
+                                    }
+                                    ui.end_row();
+                                }
+                            });
+                        });
+                    keep = ui.add_enabled(!selected.is_empty() && report.preview_sha256.is_some(),
+                        egui::Button::new(format!("Keep {} selected fragment(s)", selected.len())))
+                        .on_hover_text("Add only these fragments in one undoable operation.")
+                        .clicked();
                 });
             }
             Err(message) => {
                 ui.colored_label(egui::Color32::from_rgb(180, 40, 40), message);
             }
+        }
+        self.restriction_digest_selected = selected;
+        if keep && let Some(operation) = self.selected_restriction_digest_operation() {
+            self.apply_operation_with_feedback(operation);
+            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
         }
     }
 

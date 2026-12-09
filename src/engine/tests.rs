@@ -8165,6 +8165,7 @@ fn test_ligation_protocol_sticky_uses_overhang_compatibility() {
             input: "x".to_string(),
             enzymes: vec!["BamHI".to_string()],
             output_prefix: Some("frag".to_string()),
+            selection: None,
         })
         .unwrap();
     assert!(digest_res.created_seq_ids.len() >= 2);
@@ -8207,6 +8208,7 @@ fn test_sticky_ligation_restores_junction_sequence_and_transfers_features() {
             input: "source".to_string(),
             enzymes: vec!["BamHI".to_string()],
             output_prefix: Some("digest".to_string()),
+            selection: None,
         })
         .expect("digest source");
     assert_eq!(digest.created_seq_ids.len(), 2);
@@ -8255,6 +8257,7 @@ fn test_workflow_digest_merge_ligation_is_deterministic() {
                 input: "x".to_string(),
                 enzymes: vec!["BamHI".to_string(), "EcoRI".to_string()],
                 output_prefix: Some("d".to_string()),
+                selection: None,
             })
             .unwrap();
         let merge = engine
@@ -22927,6 +22930,7 @@ fn restriction_digest_gel_preview_matches_materialized_products_without_writes()
                 input: id.to_string(),
                 enzymes: enzymes.clone(),
                 output_prefix: None,
+                selection: None,
             })
             .unwrap();
         let applied = engine
@@ -22985,6 +22989,87 @@ fn restriction_digest_fragment_map_shared_op_is_read_only() {
     }
     assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
     assert_eq!(engine.undo_available(), 0);
+}
+
+#[test]
+fn restriction_digest_fragment_table_traces_linear_and_wrapping_multienzyme_products() {
+    let bases = "AAGAATTCCCGATATCGG";
+    for (circular, expected) in [
+        (false, vec![vec![(0, 3)], vec![(7, 13)], vec![(13, 18)]]),
+        (true, vec![vec![(7, 13)], vec![(13, 18), (0, 3)]]),
+    ] {
+        let mut template = seq(bases);
+        template.set_circular(circular);
+        let mut state = ProjectState::default();
+        state.sequences.insert("template".into(), template);
+        let mut engine = GentleEngine::from_state(state);
+        let request = serde_json::from_value(serde_json::json!({
+            "PreviewRestrictionDigestGel":{"request":{
+                "seq_id":"template", "enzymes":["EcoRI","EcoRV"]
+            }}
+        })).unwrap();
+        let result = engine.apply(request).unwrap();
+        let report = result.restriction_digest_gel.unwrap();
+        let spans = report.fragments.iter().map(|fragment| {
+            fragment.origin.as_ref().unwrap().forward_spans.iter()
+                .map(|span| (span.start_0based, span.end_0based_exclusive))
+                .collect::<Vec<_>>()
+        }).collect::<Vec<_>>();
+        assert_eq!(spans, expected);
+        let middle = report.fragments[usize::from(!circular)].origin.as_ref().unwrap();
+        let left = middle.left_cut.as_ref().unwrap();
+        assert_eq!((&*left.enzyme,left.forward_boundary_0based,left.reverse_boundary_0based),
+            ("EcoRI",3,7));
+        let right = middle.right_cut.as_ref().unwrap();
+        assert_eq!((&*right.enzyme,right.forward_boundary_0based,right.reverse_boundary_0based),
+            ("EcoRV",13,13));
+        assert!(report.preview_sha256.as_deref().unwrap().starts_with("sha256:"));
+        assert_eq!(engine.state().sequences.len(), 1);
+        assert_eq!(engine.undo_available(), 0);
+    }
+}
+
+#[test]
+fn restriction_digest_fragment_table_adopts_only_reviewed_rows_with_one_undo() {
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".into(), seq("AAGAATTCCCGATATCGG"));
+    let mut engine = GentleEngine::from_state(state);
+    let preview = engine.apply(serde_json::from_value(serde_json::json!({
+        "PreviewRestrictionDigestGel":{"request":{
+            "seq_id":"template","enzymes":["EcoRI","EcoRV"]
+        }}
+    })).unwrap()).unwrap().restriction_digest_gel.unwrap();
+    let fingerprint = preview.preview_sha256.as_ref().unwrap();
+    let operation = |numbers: Vec<usize>, lock: &str| serde_json::from_value(
+        serde_json::json!({"Digest":{
+            "input":"template", "enzymes":["EcoRI","EcoRV"], "output_prefix":"reviewed",
+            "selection":{"fragment_numbers_1based":numbers,"expected_preview_sha256":lock}
+        }})
+    ).unwrap();
+    for (numbers, lock) in [
+        (vec![], fingerprint.as_str()), (vec![2,2], fingerprint.as_str()),
+        (vec![0,1], fingerprint.as_str()), (vec![1,4], fingerprint.as_str()),
+        (vec![1], "sha256:stale")
+    ] {
+        assert!(engine.apply(operation(numbers, lock)).is_err());
+        assert_eq!(engine.state().sequences.len(), 1);
+        assert_eq!(engine.undo_available(), 0);
+    }
+    let result = engine.apply(operation(vec![3,1], fingerprint)).unwrap();
+    assert_eq!(result.created_seq_ids, ["reviewed_1","reviewed_3"]);
+    assert_eq!(engine.state().sequences["reviewed_1"].get_forward_string(), "AAG");
+    assert_eq!(engine.state().sequences["reviewed_3"].get_forward_string(), "ATCGG");
+    // The reverse overhang is stored in the template's left-to-right alignment.
+    assert_eq!(engine.state().sequences["reviewed_1"].overhang().reverse_5, b"TTAA");
+    assert_eq!(engine.undo_available(), 1);
+    engine.undo_last_operation().unwrap();
+    assert_eq!(engine.state().sequences.len(), 1);
+    assert_eq!(engine.state().sequences["template"].get_forward_string(), "AAGAATTCCCGATATCGG");
+
+    engine.state_mut().sequences.get_mut("template").unwrap().set_circular(true);
+    assert!(engine.apply(operation(vec![1], fingerprint)).unwrap_err()
+        .message.contains("no longer matches"));
+    assert_eq!(engine.state().sequences.len(), 1);
 }
 
 #[test]
@@ -23054,6 +23139,7 @@ fn test_digest_respects_max_fragments_per_container() {
             input: "x".to_string(),
             enzymes: vec!["BamHI".to_string()],
             output_prefix: Some("frag".to_string()),
+            selection: None,
         })
         .unwrap_err();
     assert!(err.message.contains("max_fragments_per_container"));
@@ -38180,6 +38266,7 @@ fn test_export_lab_assistant_instructions_operation_writes_markdown_and_payload(
             input: "x".to_string(),
             enzymes: vec!["BamHI".to_string()],
             output_prefix: Some("frag".to_string()),
+            selection: None,
         })
         .expect("digest");
 
@@ -38265,6 +38352,7 @@ fn test_export_lab_assistant_instructions_writes_odt_and_docx_reports() {
                 input: "x".to_string(),
                 enzymes: vec!["BamHI".to_string()],
                 output_prefix: Some("frag".to_string()),
+                selection: None,
             })
             .expect("digest");
 
@@ -39093,6 +39181,7 @@ fn test_containers_created_on_load_and_digest() {
             input: "pgex".to_string(),
             enzymes: vec!["BamHI".to_string(), "EcoRI".to_string()],
             output_prefix: Some("frag".to_string()),
+            selection: None,
         })
         .unwrap();
     assert!(digest.created_seq_ids.len() >= 2);
@@ -39252,6 +39341,7 @@ fn digest_sequence_and_container_reject_partially_unknown_enzyme_lists_before_mu
             input: "digest_input".to_string(),
             enzymes: vec!["BamHI".to_string(), "NotAnEnzyme".to_string()],
             output_prefix: Some("direct_fragment".to_string()),
+            selection: None,
         })
         .expect_err("partially unknown direct digest enzymes must fail");
     assert_eq!(direct.code, ErrorCode::InvalidInput);
@@ -66270,6 +66360,7 @@ fn collection_digest_preview_apply_matches_direct_digest_and_preserves_lineage()
                 input: source_seq_id.to_string(),
                 enzymes: vec!["EcoRI".to_string()],
                 output_prefix: Some(format!("batch__{source_seq_id}")),
+                selection: None,
             })
             .expect("direct member digest");
         direct_ids_by_source.insert(source_seq_id.to_string(), direct.created_seq_ids);
@@ -66503,6 +66594,7 @@ fn collection_digest_dense_members_use_load_independent_shared_guards() {
                 input: member.source_seq_id.clone(),
                 enzymes: vec!["BamHI".to_string()],
                 output_prefix: Some(member.effective_output_prefix.clone()),
+                selection: None,
             })
             .expect("direct dense member digest");
         let direct_lengths = direct

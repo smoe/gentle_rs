@@ -37387,6 +37387,7 @@ impl GentleEngine {
                 vec![forward_enzyme.clone(), reverse_enzyme.clone()]
             },
             output_prefix: Some(format!("{report_token}_insert_digest")),
+            selection: None,
         };
         let vector_digest_operation = Operation::Digest {
             input: destination_vector_seq_id.clone(),
@@ -37396,6 +37397,7 @@ impl GentleEngine {
                 vec![forward_enzyme.clone(), reverse_enzyme.clone()]
             },
             output_prefix: Some(format!("{report_token}_vector_digest")),
+            selection: None,
         };
         let staged_workflow = Workflow {
             run_id: format!("{report_token}_workflow"),
@@ -46021,15 +46023,24 @@ impl GentleEngine {
                     input,
                     enzymes,
                     output_prefix,
+                    selection,
                 } => {
                     parent_seq_ids.push(input.clone());
-                    let fragments = self.restriction_digest_fragments(&input, &enzymes)?;
+                    let fragments = match selection {
+                        Some(selection) => {
+                            self.restriction_digest_selected_fragments(&input, &enzymes, selection)?
+                        }
+                        None => self.restriction_digest_fragments(&input, &enzymes)?
+                            .into_iter().enumerate()
+                            .map(|(index, dna)| (index + 1, dna))
+                            .collect(),
+                    };
                     let prefix = output_prefix.unwrap_or_else(|| format!("{input}_digest"));
 
-                    for (i, mut fragment) in fragments.into_iter().enumerate() {
+                    for (number, mut fragment) in fragments {
                         // Keep digest interactive by deferring expensive feature recomputation.
                         Self::prepare_sequence_light(&mut fragment);
-                        let candidate = format!("{}_{}", prefix, i + 1);
+                        let candidate = format!("{prefix}_{number}");
                         let seq_id = self.unique_seq_id(&candidate);
                         self.state.sequences.insert(seq_id.clone(), fragment);
                         self.add_lineage_node(

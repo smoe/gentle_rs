@@ -43,6 +43,7 @@ fn restriction_digest_gel_preview_follows_the_current_template_and_controls() {
             input: "template".to_string(),
             enzymes: vec!["EcoRI".to_string()],
             output_prefix: None,
+            selection: None,
         })
         .unwrap();
     assert!(area.current_restriction_digest_gel_preview().is_none());
@@ -125,6 +126,30 @@ fn restriction_digest_fragment_map_tracks_the_requested_fragment() {
     assert!(area.current_restriction_digest_fragment_map_svg().is_none());
     area.preview_restriction_digest_gel("template");
     assert!(area.current_restriction_digest_fragment_map_svg().is_none());
+    assert_eq!(engine.read().unwrap().undo_available(), 0);
+    assert_eq!(engine.read().unwrap().state().sequences.len(), 1);
+}
+
+#[test]
+fn restriction_digest_fragment_table_selection_is_bound_to_current_preview() {
+    let dna = DNAsequence::from_sequence("AAGAATTCCCGG").unwrap();
+    let mut state = ProjectState::default();
+    state.sequences.insert("template".into(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("template".into()), Some(engine.clone()));
+    area.digest_enzymes_text = "EcoRI".into();
+    area.preview_restriction_digest_gel("template");
+    assert!(area.selected_restriction_digest_operation().is_none());
+    area.restriction_digest_selected.insert(2);
+    let Some(Operation::Digest { selection: Some(selection), .. }) =
+        area.selected_restriction_digest_operation()
+    else { panic!("expected a reviewed fragment selection"); };
+    assert_eq!(selection.fragment_numbers_1based, [2]);
+    area.digest_enzymes_text = "EcoRV".into();
+    assert!(area.selected_restriction_digest_operation().is_none());
+    area.digest_enzymes_text = "EcoRI".into();
+    area.preview_restriction_digest_gel("template");
+    assert!(area.restriction_digest_selected.is_empty());
     assert_eq!(engine.read().unwrap().undo_available(), 0);
     assert_eq!(engine.read().unwrap().state().sequences.len(), 1);
 }

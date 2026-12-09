@@ -3102,6 +3102,7 @@ impl GentleEngine {
                 input: request.vector_seq_id.clone(),
                 enzymes: enzymes.clone(),
                 output_prefix: Some(format!("{}_vector_digest", request.panel_id)),
+                selection: None,
             },
         )?;
         Self::extend_unique(created_seq_ids, &vector_digest.created_seq_ids);
@@ -3249,6 +3250,7 @@ impl GentleEngine {
                             "{}_{}_insert_digest",
                             member.member_id, allele
                         )),
+                        selection: None,
                     },
                 )?;
                 Self::extend_unique(created_seq_ids, &insert_digest.created_seq_ids);

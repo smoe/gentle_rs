@@ -10,11 +10,30 @@
 //! - shared sequence export/pool materialization helpers
 
 use super::*;
+use gentle_protocol::restriction_digest_gel::{
+    RestrictionDigestEndCut, RestrictionDigestFragmentOrigin, RestrictionDigestGelFragment,
+    RestrictionDigestOriginSpan, RestrictionDigestSelection,
+};
 
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 
 const PRIMER3_PROGRESS_PREFIX: &str = "PRIMER3_PROGRESS=";
+
+struct TracedDigestFragment {
+    dna: DNAsequence,
+    template_start: usize,
+    left_cut: Option<RestrictionDigestEndCut>,
+    right_cut: Option<RestrictionDigestEndCut>,
+}
+
+struct TracedDigestPreview {
+    products: Vec<TracedDigestFragment>,
+    fragments: Vec<RestrictionDigestGelFragment>,
+    effective_enzymes: Vec<String>,
+    fingerprint: String,
+}
+
 #[cfg(not(test))]
 const PRIMER3_PROGRESS_SIGNAL_AFTER: Duration = Duration::from_secs(2);
 // Tests shorten the interval so a stalled-progress case does not take seconds,
@@ -817,6 +836,113 @@ impl GentleEngine {
         Self::digest_with_guard(dna, found, self.max_fragments_per_container())
     }
 
+    fn traced_digest_preview(
+        &self,
+        input: &str,
+        names: &[String],
+    ) -> Result<TracedDigestPreview, EngineError> {
+        let template = self.restriction_digest_template(input)?;
+        if project_sequence_kind(template) != "dna" {
+            return Err(EngineError::invalid_input(
+                "Restriction digest gel preview requires a DNA sequence",
+            ));
+        }
+        let (enzymes, _) = self.resolve_enzymes(names)?;
+        let effective_enzymes = enzymes.iter().map(|enzyme| enzyme.name.clone()).collect();
+        let products =
+            Self::digest_with_origins(template, &enzymes, self.max_fragments_per_container())?;
+        let mut fragments = Vec::with_capacity(products.len());
+        for (index, product) in products.iter().enumerate() {
+            let len = product.dna.len();
+            if len == 0 {
+                return Err(EngineError::invalid_input(
+                    "Digest produced a zero-length fragment; no gel summary can represent it",
+                ));
+            }
+            let start = product.template_start;
+            if start >= template.len() || len > template.len()
+                || (!template.is_circular() && len > template.len() - start)
+            {
+                return Err(EngineError::internal("Digest fragment trace exceeds its template"));
+            }
+            let first_len = len.min(template.len() - start);
+            let mut forward_spans = vec![RestrictionDigestOriginSpan {
+                start_0based: start,
+                end_0based_exclusive: start + first_len,
+            }];
+            if first_len != len {
+                forward_spans.push(RestrictionDigestOriginSpan {
+                    start_0based: 0,
+                    end_0based_exclusive: len - first_len,
+                });
+            }
+            // Validate the trace against the actual split sequence, including repeats.
+            if !forward_spans.iter().flat_map(|part| {
+                &template.forward_bytes()[part.start_0based..part.end_0based_exclusive]
+            }).eq(product.dna.forward_bytes()) {
+                return Err(EngineError::internal("Digest fragment does not match its template trace"));
+            }
+            fragments.push(RestrictionDigestGelFragment {
+                label: format!("Fragment {}", index + 1),
+                length_bp: len,
+                topology: Self::infer_gel_topology_form_from_dna(&product.dna),
+                origin: Some(RestrictionDigestFragmentOrigin {
+                    forward_spans,
+                    left_cut: product.left_cut.clone(),
+                    right_cut: product.right_cut.clone(),
+                }),
+            });
+        }
+        let encoded = canonical_json_string(&(
+            "gentle.restriction_digest_review.v1",
+            input,
+            sha256_prefixed_bytes(template.forward_bytes()),
+            template.is_circular(),
+            template.features(),
+            template.overhang(),
+            &enzymes,
+            &fragments,
+        )).map_err(|error| {
+            EngineError::internal("Could not bind the restriction digest preview").with_cause(error)
+        })?;
+        Ok(TracedDigestPreview {
+            products,
+            fragments,
+            effective_enzymes,
+            fingerprint: sha256_prefixed_str(&encoded),
+        })
+    }
+
+    pub(super) fn restriction_digest_selected_fragments(
+        &self,
+        input: &str,
+        enzymes: &[String],
+        selection: RestrictionDigestSelection,
+    ) -> Result<Vec<(usize, DNAsequence)>, EngineError> {
+        let selected = selection.fragment_numbers_1based.iter().copied().collect::<BTreeSet<_>>();
+        if selected.is_empty() || selected.len() != selection.fragment_numbers_1based.len()
+            || selected.contains(&0)
+        {
+            return Err(EngineError::invalid_input(
+                "Select a nonempty set of distinct, one-based digest fragment numbers",
+            ));
+        }
+        let TracedDigestPreview { products, fingerprint, .. } =
+            self.traced_digest_preview(input, enzymes)?;
+        if fingerprint != selection.expected_preview_sha256 {
+            return Err(EngineError::invalid_input(
+                "The digest preview no longer matches the input or digest; review it again",
+            ));
+        }
+        if selected.last().is_some_and(|number| *number > products.len()) {
+            return Err(EngineError::invalid_input("Selected digest fragment number is out of range"));
+        }
+        Ok(products.into_iter().enumerate().filter_map(|(index, product)| {
+            let number = index + 1;
+            selected.contains(&number).then_some((number, product.dna))
+        }).collect())
+    }
+
     /// Simulate one digest and display its products in one virtual gel lane.
     /// Returns the same report to GUI and machine callers, with no side effects.
     pub(crate) fn preview_restriction_digest_gel(
@@ -830,15 +956,9 @@ impl GentleEngine {
         EngineError,
     > {
         use gentle_protocol::restriction_digest_gel::{
-            RESTRICTION_DIGEST_GEL_SCHEMA, RestrictionDigestGelBand, RestrictionDigestGelFragment,
+            RESTRICTION_DIGEST_GEL_SCHEMA, RestrictionDigestGelBand,
             RestrictionDigestGelReport,
         };
-        let dna = self.restriction_digest_template(&request.seq_id)?;
-        if project_sequence_kind(dna) != "dna" {
-            return Err(EngineError::invalid_input(
-                "Restriction digest gel preview requires a DNA sequence",
-            ));
-        }
         let theoretical_molarity_per_fragment_um = if let Some(quantity) = request.quantity {
             // pmol / uL equals umol / L.
             let ratio = quantity.template_pmol / quantity.final_digest_volume_ul;
@@ -857,26 +977,8 @@ impl GentleEngine {
         } else {
             None
         };
-        let (found, _) = self.resolve_enzymes(&request.enzymes)?;
-        let effective_enzymes = found
-            .iter()
-            .map(|enzyme| enzyme.name.clone())
-            .collect::<Vec<_>>();
-        let mut products = Self::digest_with_guard(dna, found, self.max_fragments_per_container())?;
-        let fragments = products
-            .iter()
-            .enumerate()
-            .map(|(index, dna)| RestrictionDigestGelFragment {
-                label: format!("Fragment {}", index + 1),
-                length_bp: dna.len(),
-                topology: Self::infer_gel_topology_form_from_dna(dna),
-            })
-            .collect::<Vec<_>>();
-        if fragments.iter().any(|fragment| fragment.length_bp == 0) {
-            return Err(EngineError::invalid_input(
-                "Digest produced a zero-length fragment; no gel summary can represent it",
-            ));
-        }
+        let TracedDigestPreview { mut products, fragments, effective_enzymes, fingerprint } =
+            self.traced_digest_preview(&request.seq_id, &request.enzymes)?;
         let members = fragments
             .iter()
             .map(|fragment| crate::pool_gel::GelSampleMember {
@@ -918,6 +1020,7 @@ impl GentleEngine {
                             fragments.len(),
                         ))
                     })?;
+                let product = &mut product.dna;
                 product.set_name(format!("Predicted digest: Fragment {number}"));
                 let display = DisplaySettings {
                     linear_view_start_bp: 0,
@@ -942,6 +1045,7 @@ impl GentleEngine {
             selected_ladders: layout.selected_ladders.clone(),
             effective_conditions: layout.conditions.clone(),
             fragments,
+            preview_sha256: Some(fingerprint),
             bands,
             theoretical_molarity_per_fragment_um,
             svg,
@@ -955,8 +1059,22 @@ impl GentleEngine {
         enzymes: Vec<RestrictionEnzyme>,
         max_fragments: usize,
     ) -> Result<Vec<DNAsequence>, EngineError> {
-        let mut fragments = vec![dna.clone()];
-        for enzyme in &enzymes {
+        Ok(Self::digest_with_origins(dna, &enzymes, max_fragments)?
+            .into_iter().map(|part| part.dna).collect())
+    }
+
+    fn digest_with_origins(
+        template: &DNAsequence,
+        enzymes: &[RestrictionEnzyme],
+        max_fragments: usize,
+    ) -> Result<Vec<TracedDigestFragment>, EngineError> {
+        let mut fragments = vec![TracedDigestFragment {
+            dna: template.clone(),
+            template_start: 0,
+            left_cut: None,
+            right_cut: None,
+        }];
+        for enzyme in enzymes {
             let mut seen_states: HashSet<u64> = HashSet::new();
             let mut rounds: usize = 0;
             let mut last_fragment_count = fragments.len();
@@ -981,7 +1099,8 @@ impl GentleEngine {
                 // Detect cyclic/non-converging fragment states.
                 let mut state_hasher = DefaultHasher::new();
                 fragments.len().hash(&mut state_hasher);
-                for seq in &fragments {
+                for part in &fragments {
+                    let seq = &part.dna;
                     seq.get_forward_string().hash(&mut state_hasher);
                     seq.overhang().forward_3.hash(&mut state_hasher);
                     seq.overhang().forward_5.hash(&mut state_hasher);
@@ -1002,18 +1121,44 @@ impl GentleEngine {
                 }
 
                 let mut found_one = false;
-                let mut new_fragments: Vec<DNAsequence> = vec![];
-                for seq in fragments.drain(..) {
+                let mut new_fragments = Vec::new();
+                for part in fragments.drain(..) {
+                    let seq = &part.dna;
                     if let Some(site) = enzyme
-                        .get_sites(&seq, None)
+                        .get_sites(seq, None)
                         .iter()
                         .find(|site| site.can_cleave(seq.len(), seq.is_circular()))
                     {
-                        let split = seq.split_at_restriction_enzyme_site(site);
+                        let project_boundary = |offset: isize| {
+                            if template.is_circular() {
+                                let len = template.len();
+                                (part.template_start + offset.rem_euclid(len as isize) as usize) % len
+                            } else {
+                                part.template_start + offset as usize
+                            }
+                        };
+                        let (forward, reverse) = site.strand_cut_positions_unwrapped()
+                            .expect("cleavable site has strand cuts");
+                        let cut = RestrictionDigestEndCut {
+                            enzyme: enzyme.name.clone(),
+                            forward_boundary_0based: project_boundary(forward),
+                            reverse_boundary_0based: project_boundary(reverse),
+                        };
+                        let circular = seq.is_circular();
+                        let split = seq.split_at_restriction_enzyme_site_with_starts(site);
                         found_one = true;
-                        new_fragments.extend(split);
+                        for (index, (start, dna)) in split.into_iter().enumerate() {
+                            new_fragments.push(TracedDigestFragment {
+                                dna,
+                                template_start: project_boundary(start as isize),
+                                left_cut: if circular || index == 1 { Some(cut.clone()) }
+                                    else { part.left_cut.clone() },
+                                right_cut: if circular || index == 0 { Some(cut.clone()) }
+                                    else { part.right_cut.clone() },
+                            });
+                        }
                     } else {
-                        new_fragments.push(seq);
+                        new_fragments.push(part);
                     }
 
                     if new_fragments.len() > max_fragments {
@@ -4553,6 +4698,7 @@ impl GentleEngine {
                 input,
                 enzymes,
                 output_prefix,
+                ..
             } => vec![format!(
                 "Digest `{input}` with {} and keep fragments under prefix `{}`.",
                 Self::lab_join_or_dash(enzymes),

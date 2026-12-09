@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-09 - Trace And Keep Selected Digest Fragments
+
+- Display actual template spans and end cuts for each predicted fragment,
+  including circular origin wraps and separate overhangs. Keep only the
+  reviewed rows in one undoable operation after revalidating the preview.
+
 ## 2026-12-09 - Restore Native Operation History On macOS
 
 - Paint Operation History in its own native viewport, without depending on

@@ -24919,6 +24919,7 @@ Error: `{err}`"
                 input,
                 enzymes,
                 output_prefix,
+                ..
             } => {
                 format!(
                     "Digest: input={input}, enzymes=[{}], output_prefix={}",

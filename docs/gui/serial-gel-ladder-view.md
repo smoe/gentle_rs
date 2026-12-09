@@ -25,8 +25,18 @@ loss; it is not a measured yield or a concentration per gel band.
 Use **Copy Digest Gel SVG** to copy the current simulation to the clipboard.
 The SVG labels the sample lane with the resolved enzymes and identifies it as
 predicted. Use **Digest** only if you want to keep the fragments in the project.
-Open **Predicted fragments** to see each fragment's number and length, even
-when fragments share a band. To copy a single fragment's linear or circular
+Open **Predicted fragments** to see each fragment's number, core length,
+topology, and source spans on the template, even when fragments share a band.
+Spans count bases from 1, in forward-strand traversal order; two spans mark a
+fragment crossing the origin. End cuts show the enzyme and its forward/reverse
+boundaries between bases, counted from 0. Core spans exclude overhangs.
+Check the rows you want to keep and click **Keep N selected fragment(s)**.
+That adds only those fragments (including their overhangs) in one undoable
+step, with the original fragment numbers in their IDs. If the preview has
+changed, run it again and select the rows again. **Digest** still keeps all
+fragments.
+
+To copy a single fragment's linear or circular
 map, set **Fragment map** to that number, refresh the preview, and click
 **Copy Fragment Map SVG**. Set it back to zero to omit the map. This shows
 the predicted product, not an interval on the input sequence.

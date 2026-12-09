@@ -16343,6 +16343,26 @@ from sample bands with apparent sizes, length ranges and preview-local
 fragment labels. A band can represent several fragments. The labels are not
 project sequence IDs.
 
+New previews add each fragment's `origin.forward_spans` in template
+traversal order, in zero-based half-open coordinates. These are the retained
+core bases, excluding separately stored overhangs. Two spans represent a
+wrap across the origin of a circular template. `origin.left_cut` and
+`origin.right_cut` report the enzyme and both 0-based strand-cut boundaries
+between bases; on circular templates, boundary 0 is the origin. A null cut
+means no cut from this simulated digest at that end.
+
+`preview_sha256` binds the template ID, bases, topology, annotations and
+overhangs, the resolved enzyme definitions/order and the ordered fragment
+table. Gel-only controls (ladders, quantity and rendering options) do not
+change this digest binding. To add only reviewed fragments, use the same
+shared `Digest` operation with its input and enzyme list and the optional
+`selection: { expected_preview_sha256, fragment_numbers_1based }` object.
+The numbers must be nonempty, distinct and in range. The engine recomputes
+the binding and rejects stale or invalid selections before creating any
+fragments. A successful selection creates only those fragments, in preview
+order with their original ordinals in the output IDs, in one undoable step.
+Without `selection`, `Digest` still creates all fragments.
+
 Provide `quantity: { template_pmol, final_digest_volume_ul }` only when both
 values are known and positive. The ratio (pmol/uL) is
 `theoretical_molarity_per_fragment_um`: the concentration of each fragment

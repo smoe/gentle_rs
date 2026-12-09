@@ -4623,6 +4623,8 @@ pub enum Operation {
         input: SeqId,
         enzymes: Vec<String>,
         output_prefix: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection: Option<gentle_protocol::restriction_digest_gel::RestrictionDigestSelection>,
     },
     DigestCollection {
         collection_subject: CollectionSubjectRef,

@@ -26127,6 +26127,7 @@ fn execute_export_lab_instructions_writes_bench_handoff_markdown() {
             input: "cloning_input".to_string(),
             enzymes: vec!["BamHI".to_string()],
             output_prefix: Some("digest_product".to_string()),
+            selection: None,
         })
         .expect("digest");
 
@@ -33835,6 +33836,30 @@ fn restriction_digest_gel_preview_op_returns_the_same_band_report_without_change
     assert_eq!(report["theoretical_molarity_per_fragment_um"], 0.4);
     assert_eq!(report["fragments"].as_array().unwrap().len(), 2);
     assert!(report["svg"].as_str().unwrap().contains("<svg"));
+    assert_eq!(
+        report["fragments"][1]["origin"]["forward_spans"],
+        json!([{"start_0based": 7, "end_0based_exclusive": 12}])
+    );
+    let keep = ShellCommand::Op {
+        payload: json!({"Digest": {
+            "input": "template",
+            "enzymes": ["EcoRI"],
+            "selection": {
+                "expected_preview_sha256": report["preview_sha256"],
+                "fragment_numbers_1based": [2]
+            }
+        }})
+        .to_string(),
+    };
+    assert!(keep.is_state_mutating());
+    let kept = execute_shell_command(&mut engine, &keep).unwrap();
+    assert!(kept.state_changed);
+    assert_eq!(
+        kept.output["result"]["created_seq_ids"],
+        json!(["template_digest_2"])
+    );
+    assert_eq!(engine.state().sequences.len(), 2);
+    assert_eq!(engine.undo_available(), undo + 1);
 }
 
 #[test]

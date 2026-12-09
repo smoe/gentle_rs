@@ -882,6 +882,14 @@ from apparent band sizes. See the [request and result contract](../protocol.md#r
 for the optional theoretical molarity and in-memory gel SVG. Set
 `map_fragment_1based` to a fragment number to return its map as
 `result.restriction_digest_gel.fragment_map_svg`.
+To keep selected rows, pass the returned `preview_sha256` into
+`Digest.selection.expected_preview_sha256` together with the reviewed
+`fragment_numbers_1based`. For example, after replacing the placeholder
+with the current preview's digest:
+
+```bash
+gentle_cli shell 'op {"Digest":{"input":"pgex","enzymes":["EcoRI"],"output_prefix":"reviewed","selection":{"expected_preview_sha256":"sha256:<from preview>","fragment_numbers_1based":[1]}}}'
+```
 
 Render pool gel SVG with ladder selection (engine operation):
 
