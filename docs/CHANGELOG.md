@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-09 - Restore Native Operation History On macOS
+
+- Paint Operation History in its own native viewport, without depending on
+  a main-window repaint. Undo and Redo still use the standard project actions.
+- Verified on macOS 27.2.1 (26B131) with local desktop build `1796847367020`
+  from the repaired working tree based on `b411b28d`: importing the synthetic
+  `HistoryToy.fa` showed one journal entry when the window opened. Undo and
+  Redo in that window changed the counts from 1/0 to 0/1 and back; the native
+  close button left the restored entry intact. The focused Rust regression
+  `macos_history_child_paints_journal_and_handles_native_close` passed 1/1.
+
 ## 2026-12-09 - Render A Predicted Digest Fragment Map
 
 - Inspect fragment lengths even when fragments share a predicted gel band.

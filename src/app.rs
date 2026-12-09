@@ -69,6 +69,7 @@ pub(crate) mod tss_collection_ui;
 
 #[path = "app/history_ui.rs"]
 mod history_ui;
+use history_ui::HistoryUiState;
 mod project_search_ui;
 mod bench_calculator_ui;
 pub(crate) use bench_calculator_ui::request_bench_calculator_open;
@@ -1377,11 +1378,6 @@ enum ConfigurationTab {
     Microarrays,
     Graphics,
     Language,
-}
-
-#[derive(Clone, Debug, Default)]
-struct HistoryUiState {
-    show_panel: bool,
 }
 
 #[derive(Clone, Debug)]
