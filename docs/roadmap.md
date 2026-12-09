@@ -290,9 +290,9 @@ Existing implementations retain their own verification ledgers.
 - Observed-structure/J1 affected-source verification; J2/J3 stay owner-gated:
   [junction plan](observed_junction_consequences_plan.md).
 - Synonymous restriction-site introduction with verification-digest proof.
-- Verify [catalog annotation batch review](vendor_plasmid_cache.md#suggest-catalog-annotations)
-  natively: adopt and undo a batch, and check explicit selection in multi-record
-  GenBank/EMBL files.
+- Catalog annotations: [macOS cache batch/Undo at `c7a8c84a`](glen_next_verification_handoff.md#native-macos-catalog-batch-and-undo-at-c7a8c84a)
+  needs no rerun. Keep native Windows, adopted class/color and explicit
+  multi-record GenBank/EMBL selection open.
 - Termination catalogs/calibration, circular-complete scans and dedicated GUI:
   [termination plan](transcription_termination_annotation_plan.md).
 - Glossary/help inversion from typed descriptors:

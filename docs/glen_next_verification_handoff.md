@@ -465,13 +465,28 @@ cases include GenBank and EMBL with duplicate record names and LF/CRLF bytes.
 Shared `op` must require approval before reading the local reference; review
 does not write the project.
 
-Native smoke: open **Sequence Tools > Suggest catalog annotations...** with
-a synthetic staged snapshot, scan, then apply one reviewed proposal. Confirm
-that a class shown in the proposal is on the adopted feature and the map color
-matches the swatch; existing features must remain unchanged. Undo the whole
-batch. Repeat with a synthetic two-record local reference: require an explicit
-record number and confirm only that record contributes proposals. Neither scan
-imports a reference or contacts a vendor. Current-source execution is pending.
+### Native macOS Catalog Batch And Undo At c7a8c84a
+
+**Passed**, 2026-12-09, on macOS 27.2.1 (`26B131`). The desktop binary
+reported source `c7a8c84a124aa950d2f2a72759d0ba0ec732ef53` and build
+`1796837821871`. It was built offline with the committed lockfile and
+`--no-default-features --features desktop-gui`. Lockfile SHA-256:
+`ad7aefb8e2c3e88e3fa56cefef7a626042d938e9f47bc832bf4fafc9045f5103`.
+
+In a separate untitled project, **Sequence Tools > Suggest catalog
+annotations... > Scan cache snapshot** on synthetic `ToyCircle` returned
+two proposals and one existing match. The synthetic snapshot SHA-256 was
+`a75b0b7db6245fa2d9ca188d168c4b3fb947e685f27dea5028c13edc8d275c49`.
+**Add selected annotations** added both proposals without crashing and
+reported the existing match unchanged. One **Edit > Undo** removed both
+additions: the DNA viewer's regulatory count went `1 -> 3 -> 1`, and the
+main window went from `Undo 2 / Redo 0` to `Undo 1 / Redo 1`.
+
+Do not repeat this macOS cache adopt/Undo smoke or the completed automated
+checks. Native Windows acceptance, the post-adoption class and map-color
+comparison, and explicit record selection with a synthetic multi-record
+GenBank/EMBL reference remain open. No vendor was contacted and no reference
+sequence was imported during the scan.
 
 ## SnapGene Workflow Follow-Up Acceptance
 
