@@ -33774,6 +33774,33 @@ fn bench_calculation_shared_op_is_discoverable_and_has_no_project_effects() {
 }
 
 #[test]
+fn bench_calculation_a260_shared_op_echoes_the_measurement_basis_without_writes() {
+    let command = ShellCommand::Op {
+        payload: json!({"ComputeBenchCalculation": {"request": {
+            "kind": "a260_concentration",
+            "reading": {"kind": "raw", "absorbance": 0.02, "path_length_cm": 0.1},
+            "dilution_fold": 5,
+            "model": {"kind": "bulk", "molecule": "double_stranded_dna"}
+        }}})
+        .to_string(),
+    };
+    assert!(!command.is_state_mutating());
+    let mut engine = GentleEngine::default();
+    let revision = engine.mutation_revision();
+    let output = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!output.state_changed);
+    assert_eq!(engine.mutation_revision(), revision);
+    let report = &output.output["result"]["bench_calculation"];
+    assert_eq!(report["request"]["reading"]["path_length_cm"], 0.1);
+    assert_eq!(report["result"]["kind"], "a260_bulk_mass_concentration");
+    assert_eq!(report["result"]["factor_ng_cm_per_ul"], 50.0);
+    let concentration = report["result"]["concentration_ng_per_ul"]
+        .as_f64()
+        .unwrap();
+    assert!((concentration - 50.0).abs() < 1e-10);
+}
+
+#[test]
 fn primer_library_preview_declares_host_read_confirmation_without_project_effects() {
     let rows = introspection_capability_descriptors(Some("operation"));
     let id = "PreviewPrimerLibrary";

@@ -13,6 +13,9 @@
 - Convert mass and amount with a supplied molar mass, compute mass from
   molarity and volume, or calculate stock and diluent volumes. The GUI and
   shared operation use the same read-only arithmetic and explicit units.
+- Estimate nucleic-acid concentration from A260 with explicit optical-path
+  basis and dilution, using published bulk factors or a supplied molar
+  extinction coefficient. This does not infer sample purity.
 
 ## 2026-12-08 - Look Up Selected Genes In qPrimerDB
 

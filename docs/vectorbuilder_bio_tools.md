@@ -25,12 +25,12 @@ the separate online vector-design studio, ordering, delivery or GMP services.
 | DNA mass/moles | Partial | [Bench calculator](protocol.md#bench-calculator) converts both ways with a supplied molar mass. Sequence- or strand-derived molar masses remain separate. |
 | RNA mass/moles | Partial | Same unit-aware conversion with the caller's RNA molar mass. No DNA factor is substituted. |
 | Protein mass/moles | Partial | The calculator uses a supplied molar mass; automatic use of the [unmodified protein estimate](../src/amino_acids.rs) remains separate. |
-| OD260 to concentration | Gap | Track a calculator that reports the chosen nucleic-acid factor, path-length convention, dilution and output units alongside the estimate. |
+| OD260 to concentration | Core | [A260 calculator](protocol.md#bench-calculator) requires an explicit path-length convention and dilution; uses a documented bulk factor or caller-supplied molar extinction coefficient. |
 | Mass from molarity | Core | The calculator uses molar mass, target molarity and final volume with explicit units. |
 | Dilution | Core | The calculator returns stock and diluent volumes for molar concentrations and refuses above-stock targets. Mass-concentration input remains separate. |
 | OD600 to cell count | Gap | Track only a calibration-based estimate. Report the calibration and units; without one, report that cell count is unavailable. |
 | ORF database search | Partial | [GenBank accession fetch](gui/loading-and-creating-sequences.md) and the [local ORF overlay](gui/toolbar-buttons.md) exist. [VectorBuilder's search](https://en.vectorbuilder.com/tool/orf-search.html) retrieves database records by name, symbol or accession. Track species-aware lookup and inspection of versioned transcript/CDS alternatives before import; scanning the displayed sequence is not a substitute. |
 
-**Next bench scope:** validate the calculator natively before adding sequence
-mass models, mass concentrations or optical-density tools. A260 and OD600
-require explicit measurement assumptions and, for cell counts, calibration.
+**Next bench scope:** validate the calculator natively. Sequence-derived mass
+and mass-concentration dilution remain separate. OD600-based cell counts
+require an explicit calibration.

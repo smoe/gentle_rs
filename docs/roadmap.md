@@ -222,9 +222,9 @@ See [robotic simulation plan](robotic_wetlab_simulation_plan.md).
 These are unselected follow-ups, not release commitments or execution authority.
 Existing implementations retain their own verification ledgers.
 
-- Verify the [bench calculator](protocol.md#bench-calculator) on a native host.
-  Keep sequence-derived mass, mass concentrations and [OD estimates](vectorbuilder_bio_tools.md)
-  separate.
+- Verify the [bench calculator](protocol.md#bench-calculator), including A260
+  path-length handling, on a native host. Keep sequence-derived mass, mass
+  concentrations and [OD600 cell counts](vectorbuilder_bio_tools.md) separate.
 - Sequence-design GUI, codon objectives and a verified standalone compiler
   contract: [scope](dna_sequence_optimization_plan.md).
 - Full-taxdump indexing and separately reviewed objective selection beyond

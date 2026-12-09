@@ -23,10 +23,18 @@ For a dilution from 1 mM to 100 uM in 100 uL, the result is 10 uL stock and
 gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"dilution","stock":{"value":1,"unit":"mM"},"target":{"value":100,"unit":"uM"},"final_volume":{"value":100,"unit":"uL"},"output_unit":"uL"}}}'
 ```
 
+For a blank-corrected dsDNA reading of 0.02 at a raw optical path of 0.1 cm
+after a five-fold dilution, the bulk estimate for the original sample is
+50 ng/uL:
+
+```bash
+gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"a260_concentration","reading":{"kind":"raw","absorbance":0.02,"path_length_cm":0.1},"dilution_fold":5,"model":{"kind":"bulk","molecule":"double_stranded_dna"}}}}'
+```
+
 Read `result.bench_calculation`. The same operation payload works in the
 shared shell and via MCP `op` (`confirm: true`). The
-[calculator contract](../protocol.md#bench-calculator) documents all units
-and the two other request kinds.
+[calculator contract](../protocol.md#bench-calculator) documents all units,
+request kinds and the A260 measurement assumptions.
 
 ## Load and Create Sequences
 

@@ -2,8 +2,9 @@
 
 use super::{EngineError, GentleEngine};
 use gentle_protocol::bench_calculator::{
-    BENCH_CALCULATION_SCHEMA, BenchCalculationReport, BenchCalculationRequest as Request,
-    BenchCalculationValue as Value, MassUnit, Quantity,
+    A260BulkMolecule, A260Model, A260Reading, BENCH_CALCULATION_SCHEMA, BenchCalculationReport,
+    BenchCalculationRequest as Request, BenchCalculationValue as Value, MassUnit, MolarityUnit,
+    Quantity,
 };
 
 fn input(value: f64, label: &str, positive: bool) -> Result<f64, EngineError> {
@@ -39,6 +40,63 @@ fn mass_from_amount(moles: f64, mw: f64, unit: MassUnit) -> Result<Value, Engine
             unit,
         },
     })
+}
+
+fn a260_concentration(
+    reading: A260Reading,
+    dilution_fold: f64,
+    model: A260Model,
+) -> Result<Value, EngineError> {
+    let (absorbance, path_length_cm) = match reading {
+        A260Reading::Raw {
+            absorbance,
+            path_length_cm,
+        } => (
+            absorbance,
+            input(path_length_cm, "Optical path length (cm)", true)?,
+        ),
+        A260Reading::NormalizedToOneCm { absorbance } => (absorbance, 1.0),
+    };
+    let absorbance = input(absorbance, "Blank-corrected A260", false)?;
+    let dilution_fold = input(dilution_fold, "Dilution fold", true)?;
+    if dilution_fold < 1.0 {
+        return Err(EngineError::invalid_input(
+            "Dilution fold must be at least one (use one if undiluted)",
+        ));
+    }
+    let normalized = representable(absorbance / path_length_cm, absorbance > 0.0)?;
+    let original = representable(normalized * dilution_fold, absorbance > 0.0)?;
+    match model {
+        A260Model::Bulk { molecule } => {
+            // Bulk conversion factors documented in the NanoDrop Lite user guide.
+            let factor = match molecule {
+                A260BulkMolecule::DoubleStrandedDna => 50.0,
+                A260BulkMolecule::SingleStrandedDna => 33.0,
+                A260BulkMolecule::Rna => 40.0,
+            };
+            Ok(Value::A260BulkMassConcentration {
+                concentration_ng_per_ul: representable(original * factor, absorbance > 0.0)?,
+                factor_ng_cm_per_ul: factor,
+            })
+        }
+        A260Model::SuppliedMolarExtinction {
+            coefficient_l_per_mol_cm,
+        } => {
+            let coefficient = input(
+                coefficient_l_per_mol_cm,
+                "Molar extinction coefficient at 260 nm",
+                true,
+            )?;
+            let molar = representable(original / coefficient, absorbance > 0.0)?;
+            let unit = MolarityUnit::Um;
+            Ok(Value::A260MolarConcentration {
+                concentration: Quantity {
+                    value: representable(molar / unit.factor(), absorbance > 0.0)?,
+                    unit,
+                },
+            })
+        }
+    }
 }
 
 impl GentleEngine {
@@ -124,6 +182,11 @@ impl GentleEngine {
                     },
                 }
             }
+            Request::A260Concentration {
+                reading,
+                dilution_fold,
+                model,
+            } => a260_concentration(reading, dilution_fold, model)?,
         };
         Ok(BenchCalculationReport {
             schema: BENCH_CALCULATION_SCHEMA.into(),
@@ -136,7 +199,7 @@ impl GentleEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gentle_protocol::bench_calculator::{AmountUnit, MolarityUnit, VolumeUnit};
+    use gentle_protocol::bench_calculator::{AmountUnit, VolumeUnit};
 
     fn quantity<U>(value: f64, unit: U) -> Quantity<U> {
         Quantity { value, unit }
@@ -173,6 +236,97 @@ mod tests {
         };
         assert_eq!(mass.unit, MassUnit::Ug);
         close(mass.value, 0.1);
+    }
+
+    #[test]
+    fn bench_calculation_a260_uses_the_declared_path_basis_and_bulk_factor() {
+        let readings = [
+            A260Reading::Raw {
+                absorbance: 0.02,
+                path_length_cm: 0.1,
+            },
+            A260Reading::NormalizedToOneCm { absorbance: 0.2 },
+        ];
+        for reading in readings {
+            for (molecule, factor) in [
+                (A260BulkMolecule::DoubleStrandedDna, 50.0),
+                (A260BulkMolecule::SingleStrandedDna, 33.0),
+                (A260BulkMolecule::Rna, 40.0),
+            ] {
+                let request = Request::A260Concentration {
+                    reading,
+                    dilution_fold: 5.0,
+                    model: A260Model::Bulk { molecule },
+                };
+                let report = GentleEngine::compute_bench_calculation(request).unwrap();
+                assert_eq!(report.request, request);
+                let Value::A260BulkMassConcentration {
+                    concentration_ng_per_ul,
+                    factor_ng_cm_per_ul,
+                } = report.result
+                else {
+                    panic!("expected bulk mass concentration");
+                };
+                close(concentration_ng_per_ul, factor);
+                assert_eq!(factor_ng_cm_per_ul, factor);
+            }
+        }
+    }
+
+    #[test]
+    fn bench_calculation_a260_molar_coefficient_round_trips_through_the_wire() {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "kind": "a260_concentration",
+            "reading": {"kind": "normalized_to_one_cm", "absorbance": 0.2},
+            "dilution_fold": 5,
+            "model": {"kind": "supplied_molar_extinction", "coefficient_l_per_mol_cm": 100000}
+        }))
+        .unwrap();
+        let report = GentleEngine::compute_bench_calculation(request).unwrap();
+        let Value::A260MolarConcentration { concentration } = report.result else {
+            panic!("expected molar concentration");
+        };
+        assert_eq!(concentration.unit, MolarityUnit::Um);
+        close(concentration.value, 10.0);
+        let encoded = serde_json::to_value(&report).unwrap();
+        assert_eq!(encoded["result"]["kind"], "a260_molar_concentration");
+        assert_eq!(encoded["result"]["concentration"]["unit"], "uM");
+        assert_eq!(
+            serde_json::from_value::<BenchCalculationReport>(encoded).unwrap(),
+            report,
+        );
+    }
+
+    #[test]
+    fn bench_calculation_a260_refuses_invalid_or_contradictory_inputs() {
+        for (absorbance, path_length_cm, dilution_fold, coefficient) in [
+            (-0.1, 1.0, 1.0, 100000.0),
+            (0.1, 0.0, 1.0, 100000.0),
+            (0.1, 1.0, 0.5, 100000.0),
+            (0.1, 1.0, 1.0, 0.0),
+            (0.1, 1.0, 1.0, f64::INFINITY),
+            (f64::NAN, 1.0, 1.0, 100000.0),
+        ] {
+            assert!(
+                GentleEngine::compute_bench_calculation(Request::A260Concentration {
+                    reading: A260Reading::Raw {
+                        absorbance,
+                        path_length_cm
+                    },
+                    dilution_fold,
+                    model: A260Model::SuppliedMolarExtinction {
+                        coefficient_l_per_mol_cm: coefficient,
+                    },
+                })
+                .is_err()
+            );
+        }
+        assert!(
+            serde_json::from_value::<A260Reading>(serde_json::json!({
+                "kind": "normalized_to_one_cm", "absorbance": 0.2, "path_length_cm": 0.1
+            }))
+            .is_err()
+        );
     }
 
     #[test]

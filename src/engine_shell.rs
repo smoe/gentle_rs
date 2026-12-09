@@ -22638,9 +22638,9 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         codon_usage_capability_descriptor("codon-optimization assess"),
         no_project_inspection_operation_descriptor(
             "ComputeBenchCalculation",
-            "Convert mass and amount with a supplied molar mass, calculate mass from molarity and volume, or compute stock and diluent volumes. No state or file effects.",
+            "Convert mass and amount, calculate mass from molarity and volume, compute dilution volumes, or estimate nucleic-acid concentration from A260. No state or file effects.",
             vec![json!({"name":"REQUEST","required":true,"subject_kind":"other",
-                "detail":"Unit-bearing request.kind: mass_to_amount, amount_to_mass, mass_from_molarity, or dilution."})],
+                "detail":"Unit-bearing request.kind: mass_to_amount, amount_to_mass, mass_from_molarity, dilution, or a260_concentration."})],
         ),
         sequence_design_capability_descriptor("sequence-design plan", false),
         sequence_design_capability_descriptor("ApplyDnaSequenceDesign", true),

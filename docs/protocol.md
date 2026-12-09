@@ -16223,6 +16223,7 @@ Generic MCP `op` retains its existing `confirm: true` gate.
 | `amount_to_mass` | `amount`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = amount times molar mass |
 | `mass_from_molarity` | `molarity`, `final_volume`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = molarity times final volume times molar mass |
 | `dilution` | `stock`, `target`, `final_volume`, `output_unit` (volume) | Stock volume = final volume times target / stock; diluent makes up the rest |
+| `a260_concentration` | `reading`, `dilution_fold`, `model` | Estimated original-sample concentration from blank-corrected absorbance at 260 nm |
 
 Quantities are `{ value, unit }`. Mass units: `pg`, `ng`, `ug`, `mg`, `g`.
 Amount: `fmol`, `pmol`, `nmol`, `umol`, `mmol`, `mol`.
@@ -16235,9 +16236,32 @@ floating-point epsilons after converting units. A zero target requires only
 diluent. Nonrepresentable inputs and results return an error.
 
 The result has `kind: amount` with `amount`, `kind: mass` with `mass`, or
-`kind: dilution` with `stock_volume` and `diluent_volume`. This is ideal
-solution arithmetic, not a pipette-volume recommendation, optical-density
-estimate, or molecular-mass model.
+`kind: dilution` with `stock_volume` and `diluent_volume` for the unit
+conversions. This is ideal solution arithmetic, not pipette-volume guidance.
+
+For A260, supply `reading: { kind: "raw", absorbance, path_length_cm }` for
+an unnormalized reading at a positive physical path length, or
+`{ kind: "normalized_to_one_cm", absorbance }` if the instrument already
+normalized it. Do not apply a physical path length a second time.
+`dilution_fold` is the measured sample's final volume divided by the volume
+of original sample in it (at least 1, use 1 if undiluted).
+
+- `model: { kind: "bulk", molecule }` accepts `double_stranded_dna`,
+  `single_stranded_dna`, or `rna`. It returns
+  `kind: a260_bulk_mass_concentration` with `concentration_ng_per_ul` and
+  `factor_ng_cm_per_ul`. Factors 50, 33 and 40, respectively, come from the
+  [NanoDrop Lite user guide, Protein Measurements](https://assets.thermofisher.com/TFS-Assets/CAD/manuals/User-Guide-2752-NanoDrop-Lite-UG.pdf#page=13).
+  The result is absorbance times dilution fold times factor divided by path
+  length. These are bulk approximations, not per-sequence calibrations.
+- `model: { kind: "supplied_molar_extinction", coefficient_l_per_mol_cm }`
+  uses a positive caller-supplied coefficient at 260 nm. It returns
+  `kind: a260_molar_concentration` with `concentration` in `uM`: absorbance
+  times dilution fold divided by path length and coefficient, converted from
+  mol/L. Use this model for an oligo with a documented coefficient rather
+  than applying the bulk ssDNA factor. See the [oligonucleotide quantification note](https://documents.thermofisher.com/TFS-Assets/CAD/Application-Notes/TN52607-E-0914M-Oligonucleotides-Mweb.pdf#page=3).
+
+A260 does not establish purity, distinguish nucleic acids in mixtures, or
+calibrate an instrument. There is no OD600-to-cell-count estimate.
 
 ## Catalog annotation from a local reference
 

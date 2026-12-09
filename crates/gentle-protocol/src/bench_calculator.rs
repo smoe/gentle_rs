@@ -50,7 +50,37 @@ pub struct Quantity<U> {
     pub unit: U,
 }
 
-/// Molar masses are supplied by the caller in g/mol, not estimated by GENtle.
+/// The absorbance must be blank-corrected and its path-length basis explicit.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum A260Reading {
+    Raw {
+        absorbance: f64,
+        path_length_cm: f64,
+    },
+    NormalizedToOneCm {
+        absorbance: f64,
+    },
+}
+
+/// Bulk approximation categories, not sequence-specific extinction coefficients.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum A260BulkMolecule {
+    DoubleStrandedDna,
+    SingleStrandedDna,
+    Rna,
+}
+
+/// Select a bulk mass approximation or a supplied molar extinction coefficient.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum A260Model {
+    Bulk { molecule: A260BulkMolecule },
+    SuppliedMolarExtinction { coefficient_l_per_mol_cm: f64 },
+}
+
+/// Mass conversions require a caller-supplied molar mass.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum BenchCalculationRequest {
@@ -76,6 +106,11 @@ pub enum BenchCalculationRequest {
         final_volume: Quantity<VolumeUnit>,
         output_unit: VolumeUnit,
     },
+    A260Concentration {
+        reading: A260Reading,
+        dilution_fold: f64,
+        model: A260Model,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -90,6 +125,13 @@ pub enum BenchCalculationValue {
     Dilution {
         stock_volume: Quantity<VolumeUnit>,
         diluent_volume: Quantity<VolumeUnit>,
+    },
+    A260BulkMassConcentration {
+        concentration_ng_per_ul: f64,
+        factor_ng_cm_per_ul: f64,
+    },
+    A260MolarConcentration {
+        concentration: Quantity<MolarityUnit>,
     },
 }
 

@@ -20,6 +20,10 @@ view; opening a tool does not create a separate project.
 
 Use **Services > Bench calculator...** for mass/amount conversion with a
 known molar mass, mass from molarity and volume, or stock/diluent volumes.
+**Concentration from A260** estimates the original sample's concentration
+using a bulk DNA/RNA factor or your supplied molar extinction coefficient.
+Enter the blank-corrected reading and dilution, and check whether the
+instrument already normalized the reading to a 1 cm optical path.
 Inputs and results have explicit units. The calculator does not change the
 project or estimate molecular mass from sequence. See the
 [calculation examples](../cli/operation-examples.md#bench-calculator).

@@ -6,8 +6,8 @@ use crate::{
 };
 use eframe::egui;
 use gentle_protocol::bench_calculator::{
-    AmountUnit, BenchCalculationRequest as Request, BenchCalculationValue as Value, MassUnit,
-    MolarityUnit, Quantity, VolumeUnit,
+    A260BulkMolecule, A260Model, A260Reading, AmountUnit, BenchCalculationRequest as Request,
+    BenchCalculationValue as Value, MassUnit, MolarityUnit, Quantity, VolumeUnit,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,14 +16,16 @@ enum Mode {
     AmountToMass,
     MassFromMolarity,
     Dilution,
+    A260,
 }
 
 impl Mode {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::MassToAmount,
         Self::AmountToMass,
         Self::MassFromMolarity,
         Self::Dilution,
+        Self::A260,
     ];
 
     fn label(self) -> &'static str {
@@ -32,6 +34,7 @@ impl Mode {
             Self::AmountToMass => "Amount to mass",
             Self::MassFromMolarity => "Mass from molarity",
             Self::Dilution => "Dilution",
+            Self::A260 => "Concentration from A260",
         }
     }
 }
@@ -61,6 +64,127 @@ fn parse_number(text: &str, label: &str) -> Result<f64, String> {
     text.trim()
         .parse()
         .map_err(|_| format!("Enter a number for {label}. Use a decimal point."))
+}
+
+fn number_input(ui: &mut egui::Ui, label: &str, text: &mut String) -> bool {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(label);
+        ui.add(egui::TextEdit::singleline(text).desired_width(100.0))
+            .changed()
+    })
+    .inner
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum A260Choice {
+    Bulk(A260BulkMolecule),
+    SuppliedCoefficient,
+}
+
+impl A260Choice {
+    const ALL: [Self; 4] = [
+        Self::Bulk(A260BulkMolecule::DoubleStrandedDna),
+        Self::Bulk(A260BulkMolecule::SingleStrandedDna),
+        Self::Bulk(A260BulkMolecule::Rna),
+        Self::SuppliedCoefficient,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Bulk(A260BulkMolecule::DoubleStrandedDna) => {
+                "Double-stranded DNA (bulk estimate)"
+            }
+            Self::Bulk(A260BulkMolecule::SingleStrandedDna) => {
+                "Single-stranded DNA (bulk estimate)"
+            }
+            Self::Bulk(A260BulkMolecule::Rna) => "RNA (bulk estimate)",
+            Self::SuppliedCoefficient => "Known molar extinction coefficient",
+        }
+    }
+}
+
+struct A260Inputs {
+    absorbance: String,
+    normalized_to_one_cm: bool,
+    path_length_cm: String,
+    dilution_fold: String,
+    choice: A260Choice,
+    coefficient: String,
+}
+
+impl Default for A260Inputs {
+    fn default() -> Self {
+        Self {
+            absorbance: String::new(),
+            normalized_to_one_cm: false,
+            path_length_cm: String::new(),
+            dilution_fold: "1".into(),
+            choice: A260Choice::Bulk(A260BulkMolecule::DoubleStrandedDna),
+            coefficient: String::new(),
+        }
+    }
+}
+
+impl A260Inputs {
+    fn request(&self) -> Result<Request, String> {
+        let absorbance = parse_number(&self.absorbance, "blank-corrected A260")?;
+        let reading = if self.normalized_to_one_cm {
+            A260Reading::NormalizedToOneCm { absorbance }
+        } else {
+            A260Reading::Raw {
+                absorbance,
+                path_length_cm: parse_number(&self.path_length_cm, "optical path length")?,
+            }
+        };
+        let model = match self.choice {
+            A260Choice::Bulk(molecule) => A260Model::Bulk { molecule },
+            A260Choice::SuppliedCoefficient => A260Model::SuppliedMolarExtinction {
+                coefficient_l_per_mol_cm: parse_number(
+                    &self.coefficient,
+                    "molar extinction coefficient",
+                )?,
+            },
+        };
+        Ok(Request::A260Concentration {
+            reading,
+            dilution_fold: parse_number(&self.dilution_fold, "dilution fold")?,
+            model,
+        })
+    }
+
+    fn render(&mut self, ui: &mut egui::Ui) -> bool {
+        let before = self.choice;
+        egui::ComboBox::from_id_salt("a260_model")
+            .selected_text(self.choice.label())
+            .show_ui(ui, |ui| {
+                for choice in A260Choice::ALL {
+                    ui.selectable_value(&mut self.choice, choice, choice.label());
+                }
+            });
+        let mut changed = self.choice != before;
+        changed |= number_input(ui, "Blank-corrected A260", &mut self.absorbance);
+        changed |= ui
+            .checkbox(&mut self.normalized_to_one_cm, "Reading already normalized to 1 cm")
+            .on_hover_text("Check the instrument report. Do not divide a normalized reading by the physical path again.")
+            .changed();
+        if !self.normalized_to_one_cm {
+            changed |= number_input(ui, "Optical path length (cm)", &mut self.path_length_cm);
+        }
+        changed |= number_input(
+            ui,
+            "Dilution fold (1 if undiluted)",
+            &mut self.dilution_fold,
+        );
+        if self.choice == A260Choice::SuppliedCoefficient {
+            changed |= number_input(
+                ui,
+                "Coefficient at 260 nm (L/mol/cm)",
+                &mut self.coefficient,
+            );
+        }
+        ui.small("A260 alone does not distinguish contaminants or verify sample purity.");
+        changed
+    }
 }
 
 fn unit_picker<U: Copy + PartialEq>(
@@ -111,6 +235,7 @@ pub(super) struct BenchCalculatorUi {
     mass_unit: MassUnit,
     amount_unit: AmountUnit,
     volume_unit: VolumeUnit,
+    a260: A260Inputs,
     result: Option<Result<Value, String>>,
 }
 
@@ -129,6 +254,7 @@ impl Default for BenchCalculatorUi {
             mass_unit: MassUnit::Ng,
             amount_unit: AmountUnit::Pmol,
             volume_unit: VolumeUnit::Ul,
+            a260: A260Inputs::default(),
             result: None,
         }
     }
@@ -161,6 +287,7 @@ impl BenchCalculatorUi {
                 final_volume: volume()?,
                 output_unit: self.volume_unit,
             },
+            Mode::A260 => return self.a260.request(),
         })
     }
 
@@ -176,7 +303,7 @@ impl BenchCalculatorUi {
         );
         let mut open = true;
         show_hosted_window(ctx, &spec, &mut open, |ui| {
-            ui.small("Unit conversions only. Nothing is written to the project.");
+            ui.small("Read-only calculations. Nothing is written to the project.");
             let before = self.mode;
             egui::ComboBox::from_id_salt("bench_calculator_mode")
                 .selected_text(self.mode.label())
@@ -186,7 +313,10 @@ impl BenchCalculatorUi {
                     }
                 });
             let mut changed = before != self.mode;
-            if self.mode != Mode::Dilution {
+            if matches!(
+                self.mode,
+                Mode::MassToAmount | Mode::AmountToMass | Mode::MassFromMolarity
+            ) {
                 changed |= ui.horizontal_wrapped(|ui| {
                     ui.label("Molar mass (g/mol)");
                     ui.add(egui::TextEdit::singleline(&mut self.mw).desired_width(100.0))
@@ -228,6 +358,7 @@ impl BenchCalculatorUi {
                         MolarityUnit::symbol,
                     ) || stock_changed
                 }
+                Mode::A260 => self.a260.render(ui),
             };
             if matches!(self.mode, Mode::MassFromMolarity | Mode::Dilution) {
                 changed |= field(
@@ -238,34 +369,37 @@ impl BenchCalculatorUi {
                     VolumeUnit::symbol,
                 );
             }
-            changed |= ui
-                .horizontal_wrapped(|ui| {
-                    ui.label("Result unit");
-                    match self.mode {
-                        Mode::MassToAmount => unit_picker(
-                            ui,
-                            "result_unit",
-                            &mut self.amount_unit,
-                            AmountUnit::ALL,
-                            AmountUnit::symbol,
-                        ),
-                        Mode::AmountToMass | Mode::MassFromMolarity => unit_picker(
-                            ui,
-                            "result_unit",
-                            &mut self.mass_unit,
-                            MassUnit::ALL,
-                            MassUnit::symbol,
-                        ),
-                        Mode::Dilution => unit_picker(
-                            ui,
-                            "result_unit",
-                            &mut self.volume_unit,
-                            VolumeUnit::ALL,
-                            VolumeUnit::symbol,
-                        ),
-                    }
-                })
-                .inner;
+            if self.mode != Mode::A260 {
+                changed |= ui
+                    .horizontal_wrapped(|ui| {
+                        ui.label("Result unit");
+                        match self.mode {
+                            Mode::MassToAmount => unit_picker(
+                                ui,
+                                "result_unit",
+                                &mut self.amount_unit,
+                                AmountUnit::ALL,
+                                AmountUnit::symbol,
+                            ),
+                            Mode::AmountToMass | Mode::MassFromMolarity => unit_picker(
+                                ui,
+                                "result_unit",
+                                &mut self.mass_unit,
+                                MassUnit::ALL,
+                                MassUnit::symbol,
+                            ),
+                            Mode::Dilution => unit_picker(
+                                ui,
+                                "result_unit",
+                                &mut self.volume_unit,
+                                VolumeUnit::ALL,
+                                VolumeUnit::symbol,
+                            ),
+                            Mode::A260 => false,
+                        }
+                    })
+                    .inner;
+            }
             if changed {
                 self.result = None;
             }
@@ -294,6 +428,29 @@ impl BenchCalculatorUi {
                         diluent_volume.value,
                         diluent_volume.unit.symbol(),
                     );
+                }
+                Some(Ok(Value::A260BulkMassConcentration {
+                    concentration_ng_per_ul,
+                    factor_ng_cm_per_ul,
+                })) => {
+                    present(
+                        ui,
+                        "Original sample (bulk estimate)",
+                        *concentration_ng_per_ul,
+                        "ng/uL",
+                    );
+                    ui.small(format!(
+                        "NanoDrop Lite guide bulk factor: {factor_ng_cm_per_ul} ng*cm/uL"
+                    ));
+                }
+                Some(Ok(Value::A260MolarConcentration { concentration })) => {
+                    present(
+                        ui,
+                        "Original sample",
+                        concentration.value,
+                        concentration.unit.symbol(),
+                    );
+                    ui.small("Uses your supplied molar extinction coefficient at 260 nm.");
                 }
                 Some(Err(message)) => {
                     ui.label(message);
