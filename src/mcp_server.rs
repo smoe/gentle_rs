@@ -5655,6 +5655,23 @@ mod tests {
         assert_eq!(report["schema"], "gentle.bench_calculation.v1");
         assert_eq!(report["result"]["amount"]["unit"], "pmol");
         assert!((report["result"]["amount"]["value"].as_f64().unwrap() - 2.0).abs() < 1e-10);
+
+        let response = op_tool_result(project_path.to_str().unwrap(), &json!({
+            "confirm":true, "operation":{"ComputeBenchCalculation":{"request":{
+                "kind":"nucleic_acid_conversion",
+                "nucleic_acid":{
+                    "molecule":"single_stranded_rna", "ends":"hydroxyl",
+                    "counts":{"a":1,"u":1}
+                },
+                "conversion":{"kind":"amount_to_mass","amount":{"value":1,"unit":"pmol"},"output_unit":"ng"}
+            }}}
+        }));
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["bench_calculation"];
+        assert_eq!(report["nucleic_acid_molar_mass"]["input_strand_bases"], 2);
+        assert_eq!(report["nucleic_acid_molar_mass"]["strand_count"], 1);
+        assert_eq!(report["result"]["mass"]["unit"], "ng");
+        assert!((report["result"]["mass"]["value"].as_f64().unwrap() - 0.5734166).abs() < 1e-10);
         assert!(!project_path.exists());
     }
 

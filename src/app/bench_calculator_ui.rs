@@ -6,9 +6,29 @@ use crate::{
 };
 use eframe::egui;
 use gentle_protocol::bench_calculator::{
-    A260BulkMolecule, A260Model, A260Reading, AmountUnit, BenchCalculationRequest as Request,
-    BenchCalculationValue as Value, MassUnit, MolarityUnit, Quantity, VolumeUnit,
+    A260BulkMolecule, A260Model, A260OligoPolymer, A260Reading, AmountUnit, BenchCalculationReport,
+    BenchCalculationRequest as Request, BenchCalculationValue as Value, MassUnit, MolarityUnit,
+    NucleicAcidConversion, NucleicAcidEnds, NucleicAcidMassInput, NucleicAcidMolecule, Quantity,
+    VolumeUnit,
 };
+
+fn open_request_id() -> egui::Id {
+    egui::Id::unique("gentle.bench_calculator.open_request")
+}
+
+/// Open the root-owned calculator from a sequence viewport.
+pub(crate) fn request_bench_calculator_open(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.insert_temp(open_request_id(), true));
+    if ctx.viewport_id() != egui::ViewportId::ROOT {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+    }
+    ctx.request_repaint_of(egui::ViewportId::ROOT);
+}
+
+pub(super) fn take_open_request(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|data| data.remove_temp::<bool>(open_request_id()))
+        .unwrap_or(false)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -16,15 +36,17 @@ enum Mode {
     AmountToMass,
     MassFromMolarity,
     Dilution,
+    DilutionFromVolumes,
     A260,
 }
 
 impl Mode {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::MassToAmount,
         Self::AmountToMass,
         Self::MassFromMolarity,
         Self::Dilution,
+        Self::DilutionFromVolumes,
         Self::A260,
     ];
 
@@ -33,7 +55,8 @@ impl Mode {
             Self::MassToAmount => "Mass to amount",
             Self::AmountToMass => "Amount to mass",
             Self::MassFromMolarity => "Mass from molarity",
-            Self::Dilution => "Dilution",
+            Self::Dilution => "Dilution to a target concentration",
+            Self::DilutionFromVolumes => "Dilution from known volumes",
             Self::A260 => "Concentration from A260",
         }
     }
@@ -79,14 +102,17 @@ fn number_input(ui: &mut egui::Ui, label: &str, text: &mut String) -> bool {
 enum A260Choice {
     Bulk(A260BulkMolecule),
     SuppliedCoefficient,
+    Oligo(A260OligoPolymer),
 }
 
 impl A260Choice {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 6] = [
         Self::Bulk(A260BulkMolecule::DoubleStrandedDna),
         Self::Bulk(A260BulkMolecule::SingleStrandedDna),
         Self::Bulk(A260BulkMolecule::Rna),
         Self::SuppliedCoefficient,
+        Self::Oligo(A260OligoPolymer::Dna),
+        Self::Oligo(A260OligoPolymer::Rna),
     ];
 
     fn label(self) -> &'static str {
@@ -99,6 +125,8 @@ impl A260Choice {
             }
             Self::Bulk(A260BulkMolecule::Rna) => "RNA (bulk estimate)",
             Self::SuppliedCoefficient => "Known molar extinction coefficient",
+            Self::Oligo(A260OligoPolymer::Dna) => "Single DNA oligo (sequence estimate)",
+            Self::Oligo(A260OligoPolymer::Rna) => "Single RNA oligo (sequence estimate)",
         }
     }
 }
@@ -110,6 +138,7 @@ struct A260Inputs {
     dilution_fold: String,
     choice: A260Choice,
     coefficient: String,
+    oligo_sequence: String,
 }
 
 impl Default for A260Inputs {
@@ -121,6 +150,7 @@ impl Default for A260Inputs {
             dilution_fold: "1".into(),
             choice: A260Choice::Bulk(A260BulkMolecule::DoubleStrandedDna),
             coefficient: String::new(),
+            oligo_sequence: String::new(),
         }
     }
 }
@@ -143,6 +173,10 @@ impl A260Inputs {
                     &self.coefficient,
                     "molar extinction coefficient",
                 )?,
+            },
+            A260Choice::Oligo(polymer) => A260Model::OligoNearestNeighbor {
+                polymer,
+                sequence: self.oligo_sequence.clone(),
             },
         };
         Ok(Request::A260Concentration {
@@ -182,7 +216,100 @@ impl A260Inputs {
                 &mut self.coefficient,
             );
         }
+        if matches!(self.choice, A260Choice::Oligo(_)) {
+            changed |= ui
+                .add(
+                    egui::TextEdit::multiline(&mut self.oligo_sequence)
+                        .desired_rows(2)
+                        .code_editor()
+                        .hint_text("Paste 1 to 100 bases of one linear, unmodified strand"),
+                )
+                .changed();
+            ui.small("Estimate only. Assumes an unpaired strand, not a duplex or folded RNA.");
+        }
         ui.small("A260 alone does not distinguish contaminants or verify sample purity.");
+        changed
+    }
+}
+
+struct SequenceMassInputs {
+    enabled: bool,
+    molecule: NucleicAcidMolecule,
+    ends: NucleicAcidEnds,
+    sequence: String,
+}
+
+impl Default for SequenceMassInputs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            molecule: NucleicAcidMolecule::SingleStrandedDna,
+            ends: NucleicAcidEnds::Hydroxyl,
+            sequence: String::new(),
+        }
+    }
+}
+
+impl SequenceMassInputs {
+    fn request(&self, conversion: NucleicAcidConversion) -> Result<Request, String> {
+        let counts = GentleEngine::count_bench_nucleic_acid_bases(&self.sequence, self.molecule)
+            .map_err(|error| error.message)?;
+        Ok(Request::NucleicAcidConversion {
+            nucleic_acid: NucleicAcidMassInput {
+                molecule: self.molecule,
+                ends: self.ends,
+                counts,
+            },
+            conversion,
+        })
+    }
+
+    fn render(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut changed = ui
+            .horizontal_wrapped(|ui| {
+                let molecule = unit_picker(
+                    ui,
+                    "molar_mass_molecule",
+                    &mut self.molecule,
+                    &[
+                        NucleicAcidMolecule::SingleStrandedDna,
+                        NucleicAcidMolecule::DoubleStrandedDna,
+                        NucleicAcidMolecule::SingleStrandedRna,
+                    ],
+                    |molecule| match molecule {
+                        NucleicAcidMolecule::SingleStrandedDna => "Single-stranded DNA",
+                        NucleicAcidMolecule::DoubleStrandedDna => "Double-stranded DNA",
+                        NucleicAcidMolecule::SingleStrandedRna => "Single-stranded RNA",
+                    },
+                );
+                unit_picker(
+                    ui,
+                    "molar_mass_ends",
+                    &mut self.ends,
+                    &[
+                        NucleicAcidEnds::Hydroxyl,
+                        NucleicAcidEnds::FivePrimeMonophosphate,
+                        NucleicAcidEnds::CovalentlyClosed,
+                    ],
+                    |ends| match ends {
+                        NucleicAcidEnds::Hydroxyl => "5' OH / 3' OH",
+                        NucleicAcidEnds::FivePrimeMonophosphate => "5' phosphate / 3' OH",
+                        NucleicAcidEnds::CovalentlyClosed => "Covalently closed",
+                    },
+                ) || molecule
+            })
+            .inner;
+        changed |= ui
+            .add(
+                egui::TextEdit::multiline(&mut self.sequence)
+                    .desired_rows(2)
+                    .code_editor()
+                    .hint_text("Paste one strand, without FASTA header"),
+            )
+            .changed();
+        if self.molecule == NucleicAcidMolecule::DoubleStrandedDna {
+            ui.small("Assumes a fully complementary duplex with identical end chemistry on both strands.");
+        }
         changed
     }
 }
@@ -232,11 +359,14 @@ pub(super) struct BenchCalculatorUi {
     stock: Field<MolarityUnit>,
     target: Field<MolarityUnit>,
     volume: Field<VolumeUnit>,
+    stock_volume: Field<VolumeUnit>,
+    diluent_volume: Field<VolumeUnit>,
     mass_unit: MassUnit,
     amount_unit: AmountUnit,
     volume_unit: VolumeUnit,
     a260: A260Inputs,
-    result: Option<Result<Value, String>>,
+    sequence_mass: SequenceMassInputs,
+    result: Option<Result<BenchCalculationReport, String>>,
 }
 
 impl Default for BenchCalculatorUi {
@@ -251,43 +381,89 @@ impl Default for BenchCalculatorUi {
             stock: Field::new(MolarityUnit::Um),
             target: Field::new(MolarityUnit::Nm),
             volume: Field::new(VolumeUnit::Ul),
+            stock_volume: Field::new(VolumeUnit::Ul),
+            diluent_volume: Field::new(VolumeUnit::Ul),
             mass_unit: MassUnit::Ng,
             amount_unit: AmountUnit::Pmol,
             volume_unit: VolumeUnit::Ul,
             a260: A260Inputs::default(),
+            sequence_mass: SequenceMassInputs::default(),
             result: None,
         }
     }
 }
 
 impl BenchCalculatorUi {
+    pub(super) fn close(&mut self) -> bool {
+        let was_open = self.open;
+        if was_open {
+            *self = Self::default();
+        }
+        was_open
+    }
+
     fn request(&self) -> Result<Request, String> {
-        let mw = || parse_number(&self.mw, "molar mass");
         let volume = || self.volume.parse("final volume");
-        Ok(match self.mode {
-            Mode::MassToAmount => Request::MassToAmount {
+        let conversion = match self.mode {
+            Mode::MassToAmount => NucleicAcidConversion::MassToAmount {
                 mass: self.mass.parse("mass")?,
-                molar_mass_g_per_mol: mw()?,
                 output_unit: self.amount_unit,
             },
-            Mode::AmountToMass => Request::AmountToMass {
+            Mode::AmountToMass => NucleicAcidConversion::AmountToMass {
                 amount: self.amount.parse("amount")?,
-                molar_mass_g_per_mol: mw()?,
                 output_unit: self.mass_unit,
             },
-            Mode::MassFromMolarity => Request::MassFromMolarity {
+            Mode::MassFromMolarity => NucleicAcidConversion::MassFromMolarity {
                 molarity: self.molarity.parse("molarity")?,
                 final_volume: volume()?,
-                molar_mass_g_per_mol: mw()?,
                 output_unit: self.mass_unit,
             },
-            Mode::Dilution => Request::Dilution {
-                stock: self.stock.parse("stock molarity")?,
-                target: self.target.parse("target molarity")?,
-                final_volume: volume()?,
-                output_unit: self.volume_unit,
-            },
+            Mode::Dilution => {
+                return Ok(Request::Dilution {
+                    stock: self.stock.parse("stock molarity")?,
+                    target: self.target.parse("target molarity")?,
+                    final_volume: volume()?,
+                    output_unit: self.volume_unit,
+                });
+            }
+            Mode::DilutionFromVolumes => {
+                return Ok(Request::DilutionFromVolumes {
+                    stock: self.stock.parse("stock molarity")?,
+                    stock_volume: self.stock_volume.parse("stock volume")?,
+                    diluent_volume: self.diluent_volume.parse("diluent volume")?,
+                    output_unit: self.volume_unit,
+                });
+            }
             Mode::A260 => return self.a260.request(),
+        };
+        if self.sequence_mass.enabled {
+            return self.sequence_mass.request(conversion);
+        }
+        let molar_mass_g_per_mol = parse_number(&self.mw, "molar mass")?;
+        Ok(match conversion {
+            NucleicAcidConversion::MassToAmount { mass, output_unit } => Request::MassToAmount {
+                mass,
+                output_unit,
+                molar_mass_g_per_mol,
+            },
+            NucleicAcidConversion::AmountToMass {
+                amount,
+                output_unit,
+            } => Request::AmountToMass {
+                amount,
+                output_unit,
+                molar_mass_g_per_mol,
+            },
+            NucleicAcidConversion::MassFromMolarity {
+                molarity,
+                final_volume,
+                output_unit,
+            } => Request::MassFromMolarity {
+                molarity,
+                final_volume,
+                output_unit,
+                molar_mass_g_per_mol,
+            },
         })
     }
 
@@ -298,7 +474,7 @@ impl BenchCalculatorUi {
         let spec = HostedWindowSpec::new(
             "Bench calculator",
             egui::Id::unique("bench_calculator"),
-            egui::vec2(440.0, 330.0),
+            egui::vec2(460.0, 390.0),
             egui::vec2(320.0, 245.0),
         );
         let mut open = true;
@@ -317,12 +493,15 @@ impl BenchCalculatorUi {
                 self.mode,
                 Mode::MassToAmount | Mode::AmountToMass | Mode::MassFromMolarity
             ) {
-                changed |= ui.horizontal_wrapped(|ui| {
-                    ui.label("Molar mass (g/mol)");
-                    ui.add(egui::TextEdit::singleline(&mut self.mw).desired_width(100.0))
-                        .on_hover_text("Use the documented molar mass of the substance. GENtle does not estimate it here.")
-                        .changed()
-                }).inner;
+                changed |= ui
+                    .checkbox(&mut self.sequence_mass.enabled, "Estimate molar mass from sequence")
+                    .on_hover_text("For unmodified DNA or RNA only. Use a documented molar mass for modified molecules.")
+                    .changed();
+                if self.sequence_mass.enabled {
+                    changed |= self.sequence_mass.render(ui);
+                } else {
+                    changed |= number_input(ui, "Molar mass (g/mol)", &mut self.mw);
+                }
             }
             changed |= match self.mode {
                 Mode::MassToAmount => {
@@ -358,6 +537,30 @@ impl BenchCalculatorUi {
                         MolarityUnit::symbol,
                     ) || stock_changed
                 }
+                Mode::DilutionFromVolumes => {
+                    let mut changed = field(
+                        ui,
+                        "Stock molarity",
+                        &mut self.stock,
+                        MolarityUnit::ALL,
+                        MolarityUnit::symbol,
+                    );
+                    changed |= field(
+                        ui,
+                        "Stock volume",
+                        &mut self.stock_volume,
+                        VolumeUnit::ALL,
+                        VolumeUnit::symbol,
+                    );
+                    changed |= field(
+                        ui,
+                        "Diluent volume",
+                        &mut self.diluent_volume,
+                        VolumeUnit::ALL,
+                        VolumeUnit::symbol,
+                    );
+                    changed
+                }
                 Mode::A260 => self.a260.render(ui),
             };
             if matches!(self.mode, Mode::MassFromMolarity | Mode::Dilution) {
@@ -372,7 +575,11 @@ impl BenchCalculatorUi {
             if self.mode != Mode::A260 {
                 changed |= ui
                     .horizontal_wrapped(|ui| {
-                        ui.label("Result unit");
+                        ui.label(if self.mode == Mode::DilutionFromVolumes {
+                            "Result volume unit"
+                        } else {
+                            "Result unit"
+                        });
                         match self.mode {
                             Mode::MassToAmount => unit_picker(
                                 ui,
@@ -388,7 +595,7 @@ impl BenchCalculatorUi {
                                 MassUnit::ALL,
                                 MassUnit::symbol,
                             ),
-                            Mode::Dilution => unit_picker(
+                            Mode::Dilution | Mode::DilutionFromVolumes => unit_picker(
                                 ui,
                                 "result_unit",
                                 &mut self.volume_unit,
@@ -405,12 +612,14 @@ impl BenchCalculatorUi {
             }
             if ui.button("Calculate").clicked() {
                 self.result = Some(self.request().and_then(|request| {
-                    GentleEngine::compute_bench_calculation(request)
-                        .map(|report| report.result)
-                        .map_err(|error| error.message)
+                    GentleEngine::compute_bench_calculation(request).map_err(|error| error.message)
                 }));
             }
-            match &self.result {
+            match self
+                .result
+                .as_ref()
+                .map(|result| result.as_ref().map(|report| &report.result))
+            {
                 Some(Ok(Value::Mass { mass })) => {
                     present(ui, "Mass", mass.value, mass.unit.symbol())
                 }
@@ -428,6 +637,24 @@ impl BenchCalculatorUi {
                         diluent_volume.value,
                         diluent_volume.unit.symbol(),
                     );
+                }
+                Some(Ok(Value::DilutionFromVolumes {
+                    final_volume,
+                    concentration,
+                })) => {
+                    present(
+                        ui,
+                        "Final volume",
+                        final_volume.value,
+                        final_volume.unit.symbol(),
+                    );
+                    present(
+                        ui,
+                        "Final concentration",
+                        concentration.value,
+                        concentration.unit.symbol(),
+                    );
+                    ui.small("Assumes additive volumes and no solute in the diluent.");
                 }
                 Some(Ok(Value::A260BulkMassConcentration {
                     concentration_ng_per_ul,
@@ -452,14 +679,35 @@ impl BenchCalculatorUi {
                     );
                     ui.small("Uses your supplied molar extinction coefficient at 260 nm.");
                 }
+                Some(Ok(Value::A260OligoConcentration {
+                    concentration,
+                    coefficient_l_per_mol_cm,
+                    ..
+                })) => {
+                    present(
+                        ui,
+                        "Original sample (oligo estimate)",
+                        concentration.value,
+                        concentration.unit.symbol(),
+                    );
+                    ui.small(format!(
+                        "Estimated coefficient: {coefficient_l_per_mol_cm} L/mol/cm (Eurofins nearest-neighbor table)"
+                    ));
+                }
                 Some(Err(message)) => {
                     ui.label(message);
                 }
                 None => {}
             }
+            if let Some(Ok(report)) = &self.result
+                && let Some(estimate) = &report.nucleic_acid_molar_mass
+            {
+                present(ui, "Estimated molar mass", estimate.g_per_mol, "g/mol");
+                ui.small("Covalent mass of unmodified bases and backbone; excludes salts and modifications.");
+            }
         });
         if !open {
-            *self = Self::default();
+            self.close();
         }
     }
 }

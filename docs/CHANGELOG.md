@@ -6,6 +6,32 @@
   window's gel preview. Display the shared read-only calculation per
   predicted fragment and discard the displayed preview when inputs change.
 
+## 2026-12-09 - Open The Bench Calculator From The DNA Toolbar
+
+- Add a toolbar entry that opens the existing independent calculator without
+  copying the selected bases. Route the Services menu and command palette
+  through the same option-free `ui open bench-calculator` intent.
+
+## 2026-12-09 - Estimate Oligo Concentration From A260
+
+- Add a sequence-based extinction estimate for a single unmodified DNA or
+  RNA oligo. Report the estimated coefficient and table provenance separately
+  from the bulk and known-coefficient models.
+
+## 2026-12-09 - Check A Dilution From Known Volumes
+
+- Given stock molarity and the stock and diluent volumes, report final
+  volume and molarity. Keep the existing target-based dilution planner.
+  Both directions use explicit units and the shared read-only calculator.
+
+## 2026-12-09 - Estimate Molar Mass From DNA Or RNA Composition
+
+- Use pasted sequence with explicit molecule type and end chemistry for
+  read-only mass/amount conversions and mass from molarity. Report the
+  estimated covalent molar mass without storing the pasted sequence.
+- Accept the equivalent base counts in the shared calculator operation.
+  Keep the existing supplied-mass path for modifications and other models.
+
 ## 2026-12-09 - Adopt Reviewed Catalog Annotations In One Batch
 
 - Review proposed additions separately from existing exact matches. Adopt

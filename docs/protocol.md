@@ -16213,23 +16213,30 @@ normal host rules. GUI navigation does not persist the chosen position.
 
 `ComputeBenchCalculation` takes a `request` with a `kind`. It returns
 `result.bench_calculation` (`gentle.bench_calculation.v1`) with that request
-and a unit-bearing result. No sequences, paths or project settings are read
-by the calculator; no project write, network call or undo step is needed.
+and a unit-bearing result. The calculator uses only inputs supplied in the
+request; it does not read or write the project, access files or use the network.
 Generic MCP `op` retains its existing `confirm: true` gate.
+
+The GUI's calculator is also available as `ui open bench-calculator`
+(also `focus` and `close`). The intent takes no options or subject.
+Headless hosts return the unapplied UI intent; use `ComputeBenchCalculation`
+for a numeric result.
 
 | Request kind | Fields | Calculation |
 |---|---|---|
 | `mass_to_amount` | `mass`, `molar_mass_g_per_mol`, `output_unit` (amount) | Amount = mass / molar mass |
 | `amount_to_mass` | `amount`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = amount times molar mass |
 | `mass_from_molarity` | `molarity`, `final_volume`, `molar_mass_g_per_mol`, `output_unit` (mass) | Mass = molarity times final volume times molar mass |
+| `nucleic_acid_conversion` | `nucleic_acid`, `conversion` | The same three conversions with molar mass estimated from base counts |
 | `dilution` | `stock`, `target`, `final_volume`, `output_unit` (volume) | Stock volume = final volume times target / stock; diluent makes up the rest |
+| `dilution_from_volumes` | `stock`, `stock_volume`, `diluent_volume`, `output_unit` (volume) | Final volume = stock plus diluent; concentration = stock molarity times stock fraction |
 | `a260_concentration` | `reading`, `dilution_fold`, `model` | Estimated original-sample concentration from blank-corrected absorbance at 260 nm |
 
 Quantities are `{ value, unit }`. Mass units: `pg`, `ng`, `ug`, `mg`, `g`.
 Amount: `fmol`, `pmol`, `nmol`, `umol`, `mmol`, `mol`.
 Volume: `nL`, `uL`, `mL`, `L`. Molarity: `pM`, `nM`, `uM`, `mM`, `M`.
-Unit symbols are case-sensitive. Molar mass is a positive, explicitly
-supplied number in g/mol, not estimated from sequence. Values must be finite
+Unit symbols are case-sensitive. A supplied molar mass is a positive
+number in g/mol. Values must be finite
 and nonnegative; stock molarity and final volume must be positive. Above-stock
 targets are refused, except for numerical equality within four relative
 floating-point epsilons after converting units. A zero target requires only
@@ -16237,7 +16244,37 @@ diluent. Nonrepresentable inputs and results return an error.
 
 The result has `kind: amount` with `amount`, `kind: mass` with `mass`, or
 `kind: dilution` with `stock_volume` and `diluent_volume` for the unit
-conversions. This is ideal solution arithmetic, not pipette-volume guidance.
+conversions. The inverse input mode `dilution_from_volumes` returns the
+same result kind as its request, with `final_volume` in the requested
+volume unit and `concentration` in the stock's molarity unit. The input
+volumes can use different units; both must be nonnegative and at least one
+must be positive. The diluent contains none of the measured solute, and
+the volumes are assumed additive. These are ideal solution calculations,
+not pipette-volume guidance.
+
+For `nucleic_acid_conversion`, pass `nucleic_acid: { molecule, ends, counts }`
+and a `conversion` object with one of the first three kinds and its fields
+except `molar_mass_g_per_mol`.
+
+- `molecule`: `single_stranded_dna`, `double_stranded_dna`, or
+  `single_stranded_rna`. Counts describe one strand. Duplex DNA assumes a
+  fully complementary partner without overhangs or mismatches.
+- `ends`: `hydroxyl` (5' OH and 3' OH), `five_prime_monophosphate`
+  (5' monophosphate and 3' OH), or `covalently_closed` (no ends, no nicks).
+  For dsDNA both strands use the same end chemistry.
+- `counts`: `{ a, c, g, t, u }` as nonnegative integers (omitted counts
+  are zero). Total: 1 to 1,000,000,000 bases. T is DNA-only and U is
+  RNA-only. The GUI counts plain pasted sequence locally, ignoring
+  case and ASCII whitespace; no raw sequence is required by the operation.
+
+The report includes `nucleic_acid_molar_mass` with `g_per_mol`,
+`input_strand_bases`, `strand_count` and the model ID
+`unmodified_nucleic_acid_residue_sum_v1`. The model sums the canonical
+residue weights in the [Applied Biosystems Expedite 8900 guide, Table 6-3](https://documents.thermofisher.com/TFS-Assets/LSG/manuals/cms_041565.pdf#page=159)
+and applies a correction per strand: -61.9646 g/mol for hydroxyl ends,
++18.0153 g/mol (water) for 5' monophosphate and 3' OH, and zero for a
+covalently closed strand. Use a documented molar mass for modified bases,
+labels, other end chemistry or when including counterions or hydration.
 
 For A260, supply `reading: { kind: "raw", absorbance, path_length_cm }` for
 an unnormalized reading at a positive physical path length, or
@@ -16259,6 +16296,21 @@ of original sample in it (at least 1, use 1 if undiluted).
   times dilution fold divided by path length and coefficient, converted from
   mol/L. Use this model for an oligo with a documented coefficient rather
   than applying the bulk ssDNA factor. See the [oligonucleotide quantification note](https://documents.thermofisher.com/TFS-Assets/CAD/Application-Notes/TN52607-E-0914M-Oligonucleotides-Mweb.pdf#page=3).
+- `model: { kind: "oligo_nearest_neighbor", polymer, sequence }` accepts
+  `dna` or `rna` and 1 to 100 canonical bases in plain text, ignoring
+  ASCII whitespace and case. It returns `kind: a260_oligo_concentration`
+  with `concentration` in `uM`, the estimated `coefficient_l_per_mol_cm`
+  and `model_id: eurofins_nearest_neighbor_v1`. The
+  [Eurofins Genomics table at 260 nm](https://eurofinsgenomics.com/en/products/dnarna-synthesis/calculations.aspx)
+  supplies coefficients for ordered adjacent pairs and single bases.
+  Sum the pair coefficients and subtract the single-base coefficient of
+  each internal base to avoid counting it twice. A one-base input uses
+  its single-base coefficient. The chosen limit is a calculator input
+  bound, not a validation range. This model assumes one unpaired, linear,
+  unmodified strand; it does not model folding, duplexes, modifications
+  or solution-dependent spectra. Prefer a documented coefficient when one
+  is available for the sample. The report echoes the supplied sequence;
+  use the coefficient-only model if that should not appear in the report.
 
 A260 does not establish purity, distinguish nucleic acids in mixtures, or
 calibrate an instrument. There is no OD600-to-cell-count estimate.

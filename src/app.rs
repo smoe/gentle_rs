@@ -71,6 +71,7 @@ pub(crate) mod tss_collection_ui;
 mod history_ui;
 mod project_search_ui;
 mod bench_calculator_ui;
+pub(crate) use bench_calculator_ui::request_bench_calculator_open;
 
 #[path = "app/root_ui.rs"]
 mod root_ui;
@@ -5985,6 +5986,15 @@ Error: `{err}`"
         self.execute_command_palette_action_bound(ctx, action);
         self.command_palette_dispatching = previous;
         true
+    }
+
+    fn consume_bench_calculator_open_request(&mut self, ctx: &egui::Context) {
+        if bench_calculator_ui::take_open_request(ctx) {
+            self.execute_command_palette_action(
+                ctx,
+                CommandPaletteAction::UiIntent(UiIntentTarget::BenchCalculator),
+            );
+        }
     }
 
     fn execute_command_palette_action_bound(
@@ -17537,7 +17547,10 @@ Error: `{err}`"
             });
             ui.menu_button(self.tr("menu.services"), |ui| {
                 if ui.button("Bench calculator...").clicked() {
-                    self.bench_calculator.open = true;
+                    self.execute_command_palette_action(
+                        ui.ctx(),
+                        CommandPaletteAction::UiIntent(UiIntentTarget::BenchCalculator),
+                    );
                     ui.close();
                 }
                 if ui.button(self.tr("menu.services.protein_expression_handoff")).clicked() {
@@ -25990,6 +26003,7 @@ impl GENtleApp {
             }
             self.consume_native_help_request();
             self.consume_manual_help_request(ctx);
+            self.consume_bench_calculator_open_request(ctx);
             self.consume_native_about_request();
             self.consume_native_settings_request();
             self.consume_native_pcr_design_request();

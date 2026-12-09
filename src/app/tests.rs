@@ -7689,6 +7689,7 @@ fn assert_command_palette_ui_intent_side_effect(app: &GENtleApp, target: UiInten
         app.app_status
     );
     match target {
+        UiIntentTarget::BenchCalculator => assert!(app.bench_calculator.open),
         UiIntentTarget::ProteinExpressionHandoff => assert!(app.protein_expression_ui.open),
         UiIntentTarget::RnaReadPanel => assert!(app.rna_panel_ui.open),
         UiIntentTarget::GelImageEditor => assert!(app.gel_image_editor.open),
@@ -7760,6 +7761,25 @@ fn assert_command_palette_ui_intent_side_effect(app: &GENtleApp, target: UiInten
             );
         }
     }
+}
+
+#[test]
+fn bench_calculation_sequence_toolbar_request_opens_the_shared_window_once() {
+    let mut app = GENtleApp::default();
+    let ctx = egui::Context::default();
+    assert!(!app.bench_calculator.open);
+
+    super::request_bench_calculator_open(&ctx);
+    app.consume_bench_calculator_open_request(&ctx);
+    assert_command_palette_ui_intent_side_effect(&app, UiIntentTarget::BenchCalculator);
+
+    let close = parse_shell_line("ui close bench-calculator").unwrap();
+    assert_eq!(
+        app.try_apply_shell_ui_intent(&close).as_deref(),
+        Some("ui intent close 'bench-calculator'")
+    );
+    app.consume_bench_calculator_open_request(&ctx);
+    assert!(!app.bench_calculator.open);
 }
 
 #[test]

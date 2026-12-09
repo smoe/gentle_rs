@@ -4043,6 +4043,7 @@ impl GENtleApp {
             self.app_status = summary.clone();
         }
         match target {
+            UiIntentTarget::BenchCalculator => self.bench_calculator.open = true,
             UiIntentTarget::ProteinExpressionHandoff => self.open_protein_expression_dialog(),
             UiIntentTarget::RnaReadPanel => self.open_rna_panel_dialog(),
             UiIntentTarget::SplicingExpert => return Some("Splicing Expert requires explicit SEQ_ID FEATURE_ID; use ui open splicing-expert SEQ_ID FEATURE_ID".into()),
@@ -4376,6 +4377,7 @@ impl GENtleApp {
 
     fn apply_close_ui_intent_target(&mut self, target: UiIntentTarget) -> String {
         let was_open = match target {
+            UiIntentTarget::BenchCalculator => self.bench_calculator.close(),
             UiIntentTarget::ProteinExpressionHandoff => self.close_protein_expression_dialog(),
             UiIntentTarget::RnaReadPanel => self.close_rna_panel_dialog(),
             UiIntentTarget::SplicingExpert => {

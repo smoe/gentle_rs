@@ -145,6 +145,7 @@ pub enum UiIntentTarget {
     SplicingExpert,
     ProteinExpressionHandoff,
     RnaReadPanel,
+    BenchCalculator,
 }
 
 const UI_INTENT_TARGETS: [UiIntentTarget; UiIntentTarget::COUNT] = [
@@ -172,6 +173,7 @@ const UI_INTENT_TARGETS: [UiIntentTarget; UiIntentTarget::COUNT] = [
     UiIntentTarget::SplicingExpert,
     UiIntentTarget::ProteinExpressionHandoff,
     UiIntentTarget::RnaReadPanel,
+    UiIntentTarget::BenchCalculator,
 ];
 
 const UI_INTENT_ACTION_NAMES: [&str; 3] = ["open", "focus", "close"];
@@ -311,7 +313,7 @@ pub struct UiIntentTargetCatalogRow {
 
 impl UiIntentTarget {
     /// Number of stable UI-intent destinations.
-    pub const COUNT: usize = 24;
+    pub const COUNT: usize = 25;
 
     /// Stable catalog order used by shell, MCP, and GUI discoverability.
     pub fn all() -> &'static [Self] {
@@ -321,6 +323,7 @@ impl UiIntentTarget {
     /// Parse stable shell spellings and common aliases.
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
+            "bench-calculator" | "bench_calculator" => Some(Self::BenchCalculator),
             "rna-read-panel" | "rna_read_panel" => Some(Self::RnaReadPanel),
             "protein-expression-handoff" | "protein_expression_handoff" => {
                 Some(Self::ProteinExpressionHandoff)
@@ -393,6 +396,7 @@ impl UiIntentTarget {
     /// Stable machine-readable spelling used in shell output payloads.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::BenchCalculator => "bench-calculator",
             Self::ProteinExpressionHandoff => "protein-expression-handoff",
             Self::RnaReadPanel => "rna-read-panel",
             Self::GelImageEditor => "gel-image-editor",
@@ -423,6 +427,7 @@ impl UiIntentTarget {
     /// Stable human-facing title reused by UI-intent discovery surfaces.
     pub fn discoverability_title(self) -> &'static str {
         match self {
+            Self::BenchCalculator => "Bench calculator",
             Self::ProteinExpressionHandoff => "Protein Expression Handoff",
             Self::RnaReadPanel => "RNA Read Panel",
             Self::GelImageEditor => "Gel Image Analysis",
@@ -458,6 +463,9 @@ impl UiIntentTarget {
     /// Short discoverability copy for command palettes, agent helpers, and MCP.
     pub fn discoverability_detail(self) -> &'static str {
         match self {
+            Self::BenchCalculator => {
+                "Open the project-independent calculator for mass, molarity, dilution and A260."
+            }
             Self::ProteinExpressionHandoff => {
                 "Inspect the shared read-only protein-expression report, unanswered requirements, CDS/tag evidence and explicit provider binding. Suggested commands are copy-only; no provider is selected automatically."
             }
@@ -519,6 +527,9 @@ impl UiIntentTarget {
     /// Search keywords shared across UI-intent discoverability surfaces.
     pub fn discoverability_keywords(self) -> &'static str {
         match self {
+            Self::BenchCalculator => {
+                "bench calculator mass amount molecules molarity dilution absorbance A260"
+            }
             Self::ProteinExpressionHandoff => {
                 "synthetic biology protein expression handoff yield chassis vector tag provider readiness"
             }
@@ -570,7 +581,7 @@ impl UiIntentTarget {
     /// Primary GUI location: application menu or a named, context-only viewer.
     pub fn menu_path(self) -> &'static str {
         match self {
-            Self::ProteinExpressionHandoff => "Services",
+            Self::BenchCalculator | Self::ProteinExpressionHandoff => "Services",
             Self::RnaReadPanel => "Genome",
             Self::OpenSequence
             | Self::SequencePreview
@@ -606,6 +617,7 @@ impl UiIntentTarget {
             | Self::GelImageEditor
             | Self::TssView
             | Self::SplicingExpert
+            | Self::BenchCalculator
             | Self::ProteinExpressionHandoff
             | Self::RnaReadPanel => &UI_INTENT_ACTION_NAMES,
             Self::PreparedReferences
@@ -627,7 +639,7 @@ impl UiIntentTarget {
     /// Stable optional arguments accepted by the target's discoverability contract.
     pub fn optional_arguments(self) -> &'static [&'static str] {
         match self {
-            Self::ProteinExpressionHandoff | Self::RnaReadPanel => {
+            Self::BenchCalculator | Self::ProteinExpressionHandoff | Self::RnaReadPanel => {
                 &UI_INTENT_OPTIONAL_ARGUMENTS_NONE
             }
             Self::SplicingExpert => &UI_INTENT_OPTIONAL_ARGUMENTS_NONE,
@@ -649,9 +661,10 @@ impl UiIntentTarget {
     /// Structured argument contract accepted by this target.
     pub fn arguments(self) -> &'static [UiIntentArgument] {
         match self {
-            Self::ProteinExpressionHandoff | Self::RnaReadPanel | Self::SequencePreview => {
-                &UI_INTENT_ARGUMENTS_NONE
-            }
+            Self::BenchCalculator
+            | Self::ProteinExpressionHandoff
+            | Self::RnaReadPanel
+            | Self::SequencePreview => &UI_INTENT_ARGUMENTS_NONE,
             Self::SplicingExpert => &UI_INTENT_ARGUMENTS_SPLICING,
             Self::TssView => &UI_INTENT_ARGUMENTS_TSS,
             Self::PreparedReferences => &UI_INTENT_ARGUMENTS_PREPARED_REFERENCES,
@@ -707,6 +720,8 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     const TARGET_ALIAS_CASES: &[(&str, UiIntentTarget)] = &[
+        ("bench-calculator", UiIntentTarget::BenchCalculator),
+        ("bench_calculator", UiIntentTarget::BenchCalculator),
         ("rna-read-panel", UiIntentTarget::RnaReadPanel),
         ("rna_read_panel", UiIntentTarget::RnaReadPanel),
         (
@@ -842,7 +857,8 @@ mod tests {
 
     fn assert_exhaustive_target_match(target: UiIntentTarget) {
         match target {
-            UiIntentTarget::ProteinExpressionHandoff
+            UiIntentTarget::BenchCalculator
+            | UiIntentTarget::ProteinExpressionHandoff
             | UiIntentTarget::RnaReadPanel
             | UiIntentTarget::GelImageEditor
             | UiIntentTarget::TssView
@@ -911,6 +927,7 @@ mod tests {
             UiIntentTarget::SplicingExpert,
             UiIntentTarget::ProteinExpressionHandoff,
             UiIntentTarget::RnaReadPanel,
+            UiIntentTarget::BenchCalculator,
         ];
         assert_eq!(UiIntentTarget::COUNT, expected.len());
         assert_eq!(UiIntentTarget::all(), expected.as_slice());

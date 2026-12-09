@@ -43991,6 +43991,24 @@ fn sequence_preview_ui_intent_is_path_free_and_headless() {
 }
 
 #[test]
+fn bench_calculation_ui_intent_is_project_independent_and_takes_no_options() {
+    let mut engine = GentleEngine::new();
+    let revision = engine.mutation_revision();
+    let journal_len = engine.operation_log().len();
+    for action in ["open", "focus", "close"] {
+        let command = parse_shell_line(&format!("ui {action} bench-calculator")).unwrap();
+        let out = execute_shell_command(&mut engine, &command).unwrap();
+        assert!(!out.state_changed);
+        assert_eq!(out.output["applied"], false);
+        assert_eq!(out.output["ui_intent"]["target"], "bench-calculator");
+        assert_eq!(out.output["ui_intent"]["action"], action);
+    }
+    assert!(parse_shell_line("ui open bench-calculator --genome-id pretend").is_err());
+    assert_eq!(engine.mutation_revision(), revision);
+    assert_eq!(engine.operation_log().len(), journal_len);
+}
+
+#[test]
 fn execute_ui_sequence_window_records_non_mutating_intent() {
     let mut engine = GentleEngine::new();
     let out = execute_shell_command(

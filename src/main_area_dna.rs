@@ -6993,6 +6993,13 @@ impl MainAreaDna {
                     self.show_shell = true;
                     self.save_engine_ops_state();
                 }
+                if ui
+                    .button("Bench calculator...")
+                    .on_hover_text("Open the read-only calculator without copying the sequence")
+                    .clicked()
+                {
+                    crate::app::request_bench_calculator_open(ui.ctx());
+                }
             }
             let regions = ui
                 .button("Regions...")

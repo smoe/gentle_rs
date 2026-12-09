@@ -72,16 +72,98 @@ pub enum A260BulkMolecule {
     Rna,
 }
 
-/// Select a bulk mass approximation or a supplied molar extinction coefficient.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum A260Model {
-    Bulk { molecule: A260BulkMolecule },
-    SuppliedMolarExtinction { coefficient_l_per_mol_cm: f64 },
+/// Canonical single-stranded oligo chemistry; no hybrids or duplexes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum A260OligoPolymer {
+    Dna,
+    Rna,
 }
 
-/// Mass conversions require a caller-supplied molar mass.
+/// Choose a bulk factor, a supplied coefficient, or a single-oligo estimate.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum A260Model {
+    Bulk {
+        molecule: A260BulkMolecule,
+    },
+    SuppliedMolarExtinction {
+        coefficient_l_per_mol_cm: f64,
+    },
+    OligoNearestNeighbor {
+        polymer: A260OligoPolymer,
+        sequence: String,
+    },
+}
+
+/// The molecule represented by the counts. Duplex counts describe one strand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NucleicAcidMolecule {
+    SingleStrandedDna,
+    DoubleStrandedDna,
+    SingleStrandedRna,
+}
+
+/// End chemistry per strand, or a covalently closed molecule with no ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NucleicAcidEnds {
+    Hydroxyl,
+    FivePrimeMonophosphate,
+    CovalentlyClosed,
+}
+
+/// Counts of canonical bases on a single input strand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NucleicAcidBaseCounts {
+    pub a: u64,
+    pub c: u64,
+    pub g: u64,
+    pub t: u64,
+    pub u: u64,
+}
+
+/// Inputs for estimating the covalent molar mass of an unmodified molecule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NucleicAcidMassInput {
+    pub molecule: NucleicAcidMolecule,
+    pub ends: NucleicAcidEnds,
+    pub counts: NucleicAcidBaseCounts,
+}
+
+/// Unit conversions that can use the estimated molar mass.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NucleicAcidConversion {
+    MassToAmount {
+        mass: Quantity<MassUnit>,
+        output_unit: AmountUnit,
+    },
+    AmountToMass {
+        amount: Quantity<AmountUnit>,
+        output_unit: MassUnit,
+    },
+    MassFromMolarity {
+        molarity: Quantity<MolarityUnit>,
+        final_volume: Quantity<VolumeUnit>,
+        output_unit: MassUnit,
+    },
+}
+
+/// A versioned estimate, without counterion, hydration or modification masses.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NucleicAcidMolarMass {
+    pub model: String,
+    pub input_strand_bases: u64,
+    pub strand_count: u8,
+    pub g_per_mol: f64,
+}
+
+/// Unit-bearing inputs for the shared read-only calculator.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum BenchCalculationRequest {
     MassToAmount {
@@ -100,10 +182,20 @@ pub enum BenchCalculationRequest {
         molar_mass_g_per_mol: f64,
         output_unit: MassUnit,
     },
+    NucleicAcidConversion {
+        nucleic_acid: NucleicAcidMassInput,
+        conversion: NucleicAcidConversion,
+    },
     Dilution {
         stock: Quantity<MolarityUnit>,
         target: Quantity<MolarityUnit>,
         final_volume: Quantity<VolumeUnit>,
+        output_unit: VolumeUnit,
+    },
+    DilutionFromVolumes {
+        stock: Quantity<MolarityUnit>,
+        stock_volume: Quantity<VolumeUnit>,
+        diluent_volume: Quantity<VolumeUnit>,
         output_unit: VolumeUnit,
     },
     A260Concentration {
@@ -126,6 +218,10 @@ pub enum BenchCalculationValue {
         stock_volume: Quantity<VolumeUnit>,
         diluent_volume: Quantity<VolumeUnit>,
     },
+    DilutionFromVolumes {
+        final_volume: Quantity<VolumeUnit>,
+        concentration: Quantity<MolarityUnit>,
+    },
     A260BulkMassConcentration {
         concentration_ng_per_ul: f64,
         factor_ng_cm_per_ul: f64,
@@ -133,6 +229,18 @@ pub enum BenchCalculationValue {
     A260MolarConcentration {
         concentration: Quantity<MolarityUnit>,
     },
+    A260OligoConcentration {
+        concentration: Quantity<MolarityUnit>,
+        coefficient_l_per_mol_cm: u32,
+        model_id: A260OligoModelId,
+    },
+}
+
+/// Citation ID for the tabulated coefficients in a predicted oligo result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum A260OligoModelId {
+    EurofinsNearestNeighborV1,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -140,4 +248,6 @@ pub struct BenchCalculationReport {
     pub schema: String,
     pub request: BenchCalculationRequest,
     pub result: BenchCalculationValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nucleic_acid_molar_mass: Option<NucleicAcidMolarMass>,
 }

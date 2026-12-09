@@ -475,6 +475,12 @@ later calculator and catalog follow-ups. Record the full SHA, lockfile,
 platform, profile, nonempty counts and exit status; a build from only the
 previous main does not cover the new work. No new downloads or live calls.
 
+- **Calculator:** run the `bench_calculation` filter with
+  `cargo test --locked --offline --lib`. In the desktop app, open it from
+  Services and the DNA toolbar; verify the same dialog appears without copied
+  bases. Use the [documented examples](cli/operation-examples.md#bench-calculator)
+  for mass/amount, both dilution directions and raw versus normalized A260,
+  including the oligo estimate. The project and History must stay unchanged.
 - **Digest gel:** run the `restriction_digest_gel_preview` filter with the same
   command. On synthetic linear and circular inputs with a unique cut, check
   that **Preview Digest Gel** shows the resolved enzyme and predicted band
@@ -482,6 +488,11 @@ previous main does not cover the new work. No new downloads or live calls.
   quantity fields, show no concentration; with both entered, show only the
   theoretical value per fragment. Changing either input invalidates the old
   preview. No project fragment, container or history entry is created.
+
+Also run `cargo test --locked --offline -p gentle-shell ui_intent_target` and
+`cargo check --locked --offline` with default desktop features on the same
+revision. Report native cases individually as passed, failed or not run.
+This checklist is not an acceptance receipt.
 
 ## Two-Fragment Cloning Workspace
 

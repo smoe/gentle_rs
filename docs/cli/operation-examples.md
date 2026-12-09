@@ -16,11 +16,25 @@ With the same numeric molar mass you would use at the bench (g/mol), convert
 gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"mass_to_amount","mass":{"value":100,"unit":"ng"},"molar_mass_g_per_mol":50000,"output_unit":"pmol"}}}'
 ```
 
+For the synthetic single-stranded RNA `AU` with hydroxyl ends, 1 pmol
+has approximately 0.5734 ng of covalent mass:
+
+```bash
+gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"nucleic_acid_conversion","nucleic_acid":{"molecule":"single_stranded_rna","ends":"hydroxyl","counts":{"a":1,"u":1}},"conversion":{"kind":"amount_to_mass","amount":{"value":1,"unit":"pmol"},"output_unit":"ng"}}}}'
+```
+
 For a dilution from 1 mM to 100 uM in 100 uL, the result is 10 uL stock and
 90 uL diluent:
 
 ```bash
 gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"dilution","stock":{"value":1,"unit":"mM"},"target":{"value":100,"unit":"uM"},"final_volume":{"value":100,"unit":"uL"},"output_unit":"uL"}}}'
+```
+
+Given those actual volumes, the same mixture has a final volume of 100 uL
+and a concentration of 0.1 mM (reported in the stock's unit):
+
+```bash
+gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"dilution_from_volumes","stock":{"value":1,"unit":"mM"},"stock_volume":{"value":10,"unit":"uL"},"diluent_volume":{"value":0.09,"unit":"mL"},"output_unit":"uL"}}}'
 ```
 
 For a blank-corrected dsDNA reading of 0.02 at a raw optical path of 0.1 cm
@@ -29,6 +43,14 @@ after a five-fold dilution, the bulk estimate for the original sample is
 
 ```bash
 gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"a260_concentration","reading":{"kind":"raw","absorbance":0.02,"path_length_cm":0.1},"dilution_fold":5,"model":{"kind":"bulk","molecule":"double_stranded_dna"}}}}'
+```
+
+For the synthetic RNA oligo `AUC`, the model estimates a coefficient of
+30,900 L/mol/cm. A blank-corrected reading of 0.00309 at 0.1 cm with a
+ten-fold dilution gives an original-sample estimate of 10 uM:
+
+```bash
+gentle_cli shell 'op {"ComputeBenchCalculation":{"request":{"kind":"a260_concentration","reading":{"kind":"raw","absorbance":0.00309,"path_length_cm":0.1},"dilution_fold":10,"model":{"kind":"oligo_nearest_neighbor","polymer":"rna","sequence":"AUC"}}}}'
 ```
 
 Read `result.bench_calculation`. The same operation payload works in the
