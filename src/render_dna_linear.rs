@@ -247,6 +247,7 @@ struct FeaturePosition {
     is_reverse: bool,
     rect: Rect,
     exon_rects: Vec<Rect>,
+    exon_ranges: Vec<(usize, usize)>,
     exon_length_mod3_cues: Vec<Option<u8>>,
     intron_connectors: Vec<IntronConnectorPosition>,
 }
@@ -454,6 +455,12 @@ struct RestrictionSitePresentation {
 impl FeaturePosition {
     fn contains(&self, pos: Pos2) -> bool {
         self.exon_rects.iter().any(|rect| rect.contains(pos))
+    }
+
+    fn contains_base(&self, bp: usize) -> bool {
+        self.exon_ranges
+            .iter()
+            .any(|&(from, to)| from <= bp && bp < to)
     }
 
     fn exon_frame_cue_at(&self, pos: Pos2) -> Option<HoveredExonFrameCue> {
@@ -1761,6 +1768,7 @@ impl RenderDnaLinear {
             from: usize,
             to: usize,
             exon_segments: Vec<(f32, f32)>,
+            exon_ranges: Vec<(usize, usize)>,
             exon_length_mod3_cues: Vec<Option<u8>>,
             connector_segments: Vec<IntronConnectorSeed>,
             x1: f32,
@@ -2052,6 +2060,7 @@ impl RenderDnaLinear {
                     from: visual_from,
                     to: visual_to,
                     exon_segments,
+                    exon_ranges,
                     exon_length_mod3_cues,
                     connector_segments,
                     x1,
@@ -2381,6 +2390,7 @@ impl RenderDnaLinear {
                 is_reverse: seed.is_reverse,
                 rect,
                 exon_rects,
+                exon_ranges: seed.exon_ranges,
                 exon_length_mod3_cues,
                 intron_connectors,
             });
@@ -3480,9 +3490,14 @@ impl RenderDnaLinear {
         }
     }
 
-    fn draw_features(&self, painter: &egui::Painter, detail: LinearDetailLevel) {
+    fn draw_features(
+        &self,
+        painter: &egui::Painter,
+        detail: LinearDetailLevel,
+        viewport: LinearViewport,
+    ) {
         crate::gentle_gui_profile_scope!("RenderDnaLinear::draw_features");
-        let (show_features, external_font_size, external_bg_opacity) = self
+        let (show_features, external_font_size, external_bg_opacity, linked_base) = self
             .display
             .read()
             .map(|display| {
@@ -3490,9 +3505,10 @@ impl RenderDnaLinear {
                     display.show_features(),
                     display.linear_external_feature_label_font_size(),
                     display.linear_external_feature_label_background_opacity(),
+                    display.sequence_text_selected_base(),
                 )
             })
-            .unwrap_or((false, FEATURE_EXTERNAL_LABEL_FONT_SIZE, 0.9));
+            .unwrap_or((false, FEATURE_EXTERNAL_LABEL_FONT_SIZE, 0.9, None));
         if !show_features {
             return;
         }
@@ -3503,10 +3519,12 @@ impl RenderDnaLinear {
 
         let mut top_label_lanes: Vec<f32> = vec![];
         let mut bottom_label_lanes: Vec<f32> = vec![];
+        let linked_base = linked_base.filter(|bp| (viewport.start..viewport.end).contains(bp));
 
         for feature in &self.features {
             let selected = self.selected_feature_number == Some(feature.feature_number);
             let hovered = self.hovered_feature_number == Some(feature.feature_number);
+            let linked = linked_base.is_some_and(|bp| feature.contains_base(bp));
 
             for exon_rect in &feature.exon_rects {
                 painter.rect_filled(*exon_rect, 1.5, feature.color);
@@ -3612,8 +3630,8 @@ impl RenderDnaLinear {
                 }
             }
 
-            if selected || hovered {
-                let stroke = if selected {
+            if selected || linked || hovered {
+                let stroke = if selected || linked {
                     Stroke::new(2.0_f32, Color32::YELLOW)
                 } else {
                     Stroke::new(1.5_f32, Color32::WHITE)
@@ -4170,7 +4188,7 @@ impl RenderDnaLinear {
         self.draw_sequence_bases(&painter, viewport);
         self.draw_open_reading_frames(&painter, viewport, detail);
         self.draw_construct_reasoning_overlay(&painter, viewport);
-        self.draw_features(&painter, detail);
+        self.draw_features(&painter, detail, viewport);
         self.draw_restriction_enzyme_sites(&painter, viewport, detail);
     }
 }
@@ -5348,6 +5366,9 @@ mod tests {
         assert_eq!(fp.intron_connectors.len(), 2);
         assert!(fp.exon_rects[0].width() > 0.0);
         assert!(fp.exon_rects[1].left() > fp.exon_rects[0].right());
+        for (bp, inside) in [(99, false), (100, true), (159, true), (160, false), (220, true)] {
+            assert_eq!(fp.contains_base(bp), inside, "base {bp}");
+        }
     }
 
     #[test]

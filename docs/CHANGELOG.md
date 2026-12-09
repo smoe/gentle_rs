@@ -32,6 +32,15 @@
 - Accept the equivalent base counts in the shared calculator operation.
   Keep the existing supplied-mass path for modifications and other models.
 
+## 2026-12-09 - Split Map And Sequence Text
+
+- Dock map and sequence text side by side when there is room, with a stacked
+  fallback in narrow windows. Keep navigation independent while sharing the
+  selected bases, and allow the text to stop following map selections.
+- Add window-local circular map zoom without changing coordinates or exports.
+- Outline the visible map features that contain a clicked text base, without
+  selecting a feature record or moving the map.
+
 ## 2026-12-09 - Adopt Reviewed Catalog Annotations In One Batch
 
 - Review proposed additions separately from existing exact matches. Adopt

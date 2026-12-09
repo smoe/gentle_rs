@@ -204,6 +204,22 @@ impl RenderDna {
             .is_ok_and(|mut renderer| renderer.set_rotation(rotation))
     }
 
+    pub(crate) fn circular_zoom_percent(&self) -> Option<u16> {
+        let Self::Circular(renderer) = self else {
+            return None;
+        };
+        Some(renderer.read().ok()?.zoom_percent())
+    }
+
+    pub(crate) fn set_circular_zoom_percent(&self, zoom: u16) -> bool {
+        let Self::Circular(renderer) = self else {
+            return false;
+        };
+        renderer
+            .write()
+            .is_ok_and(|mut renderer| renderer.set_zoom_percent(zoom))
+    }
+
     pub(crate) fn paint_gibson_origin_bands(
         &self,
         ui: &Ui,

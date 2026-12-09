@@ -19,6 +19,31 @@ The **Start (1)** marker still marks the first base, wherever it is drawn.
 Rotation affects only the open map view. It does not change the sequence,
 its coordinates, the saved project or exports.
 
+Use **Map zoom** to enlarge or shrink the ring independently of the sequence
+text. **Fit circle** restores the original scale. Features, selections and
+hit targets follow the same geometry; zoom does not change base coordinates.
+
+### Split the map and sequence text
+
+Turn on **Split map and text** in the DNA toolbar to see both in the same
+window. On a wide window the text docks to the right of the map; on a narrow
+window it stays below the map. Resize the divider as needed.
+
+Scroll the text or pan and zoom the map independently. Both panes show one
+shared base selection. Clicking a feature on the map highlights its bases
+in the text; click a base in the forward text row to select it in both panes
+without moving the map viewport. The map outlines visible features containing
+that base, without choosing one of them for editing. A gap between joined
+segments is not part of the feature highlight. Use **Go to selection** if
+the base is outside the visible linear map. **Follow map selection** is on by default:
+turn it off to keep the current text scroll position even when the map
+selection changes.
+
+The split setting, follow option and navigation changes made in split mode
+belong to the open window, not the project. Exiting split mode restores the
+normal map and text display settings. Very long sequences still respect the
+configured sequence-text length limit.
+
 ### Select Between Restriction Cuts
 
 Drag from one visible restriction-enzyme label to another. GENtle highlights

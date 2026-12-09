@@ -271,7 +271,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, RwLock,
-        atomic::{AtomicBool, Ordering as AtomicOrdering},
+        atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering},
         mpsc::{self, Receiver, TryRecvError},
     },
     time::{Duration, Instant},
@@ -1313,6 +1313,13 @@ struct RestrictionDigestGelPreview {
     output: Result<(RestrictionDigestGelReport, crate::pool_gel::PoolGelLayout), String>,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct SplitSequenceView {
+    panel_scope: u64,
+    previous_linear_viewport: (usize, usize, f32),
+    follow_selection: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct WindowTitleCacheKey {
     display_name: String,
@@ -1491,6 +1498,7 @@ pub struct MainAreaDna {
     map_sequence: RenderSequence,
     show_sequence: bool, // TODO move to DnaDisplay
     show_map: bool,      // TODO move to DnaDisplay
+    split_sequence_view: Option<SplitSequenceView>,
     compact_lane_layout: bool,
     primary_map_mode: PrimaryMapMode,
     plasmid_presentation: plasmid_presentation_ui::PresentationExportUi,
@@ -2338,6 +2346,42 @@ impl MainAreaDna {
         panel
     }
 
+    fn sequence_view_docks_right(&self, width: f32) -> bool {
+        self.split_sequence_view.is_some() && width >= 820.0
+    }
+
+    fn sequence_right_panel(id: egui::Id, width: f32) -> egui::Panel {
+        egui::Panel::right(id)
+            .frame(Frame::NONE)
+            .resizable(true)
+            .default_size(width * 0.39)
+            .min_size(240.0)
+            .max_size(width * 0.55)
+    }
+
+    fn sequence_dock_panel(
+        &self,
+        dock: &str,
+        window_scope: &str,
+        width: f32,
+        height: f32,
+    ) -> (egui::Id, egui::Panel, bool) {
+        let visible = self.split_sequence_view.is_some()
+            || (self.show_sequence && !self.should_auto_hide_sequence_panel());
+        let dock_right = self.sequence_view_docks_right(width);
+        let id = if let Some(view) = self.split_sequence_view {
+            egui::Id::unique((dock, window_scope, "split", view.panel_scope, dock_right))
+        } else {
+            egui::Id::unique((dock, window_scope))
+        };
+        let panel = if dock_right {
+            Self::sequence_right_panel(id, width)
+        } else {
+            Self::sequence_bottom_panel(id, height, visible)
+        };
+        (id, panel, visible)
+    }
+
     fn extended_top_panel_visible(&self) -> bool {
         self.dna_presentation_mode.allows_engine_shell_panels()
             && (self.show_engine_ops || self.show_shell)
@@ -2401,6 +2445,7 @@ impl MainAreaDna {
             map_sequence: RenderSequence::new_single_sequence(dna, dna_display),
             show_sequence: initial_is_circular,
             show_map: true,
+            split_sequence_view: None,
             compact_lane_layout: false,
             primary_map_mode: PrimaryMapMode::Standard,
             plasmid_presentation: plasmid_presentation_ui::PresentationExportUi::default(),
@@ -4555,9 +4600,7 @@ impl MainAreaDna {
         }
         let panel_scope = self.panel_scope_key();
         let top_panel_id = egui::Id::unique(("dna_top_buttons", panel_scope.clone()));
-        let auto_hidden_sequence_panel = self.should_auto_hide_sequence_panel();
         let full_height = ctx.content_rect().height().max(240.0);
-        let sequence_panel_visible = self.show_sequence && !auto_hidden_sequence_panel;
         let (top_panel_default, top_panel_min, top_panel_max) =
             Self::top_panel_height_range(full_height);
         let top_panel = egui::Panel::top(top_panel_id)
@@ -4572,20 +4615,20 @@ impl MainAreaDna {
             self.render_top_panel(ui);
         });
 
-        if self.show_map {
-            let bottom_panel_id = egui::Id::unique(("dna_sequence", panel_scope.clone()));
-            crate::egui_compat::show_bottom_panel(
-                ctx,
-                bottom_panel_id,
-                Self::sequence_bottom_panel(bottom_panel_id, full_height, sequence_panel_visible),
-                |ui| {
-                    crate::gentle_gui_profile_scope!("MainAreaDna::render.sequence_panel");
-                    if sequence_panel_visible {
-                        paint_window_backdrop(ui, backdrop_kind, &backdrop_settings);
-                        self.render_sequence(ui);
-                    }
-                },
+        if self.show_map || self.split_sequence_view.is_some() {
+            let (sequence_id, panel, visible) = self.sequence_dock_panel(
+                "dna_sequence",
+                &panel_scope,
+                ctx.content_rect().width(),
+                full_height,
             );
+            crate::egui_compat::show_bottom_panel(ctx, sequence_id, panel, |ui| {
+                crate::gentle_gui_profile_scope!("MainAreaDna::render.sequence_panel");
+                if visible {
+                    paint_window_backdrop(ui, backdrop_kind, &backdrop_settings);
+                    self.render_sequence(ui);
+                }
+            });
             crate::egui_compat::show_central_panel(
                 ctx,
                 egui::CentralPanel::default().frame(Frame::NONE),
@@ -4658,9 +4701,7 @@ impl MainAreaDna {
         }
         let panel_scope = self.panel_scope_key();
         let top_panel_id = egui::Id::unique(("dna_top_buttons_embedded", panel_scope.clone()));
-        let auto_hidden_sequence_panel = self.should_auto_hide_sequence_panel();
         let full_height = ui.available_height().max(240.0);
-        let sequence_panel_visible = self.show_sequence && !auto_hidden_sequence_panel;
         let (top_panel_default, top_panel_min, top_panel_max) =
             Self::top_panel_height_range(full_height);
         let top_panel = egui::Panel::top(top_panel_id)
@@ -4675,19 +4716,20 @@ impl MainAreaDna {
             self.render_top_panel(ui);
         });
 
-        if self.show_map {
-            let bottom_panel_id = egui::Id::unique(("dna_sequence_embedded", panel_scope.clone()));
-            crate::egui_compat::show_bottom_panel_inside(
-                ui,
-                Self::sequence_bottom_panel(bottom_panel_id, full_height, sequence_panel_visible),
-                |ui| {
-                    crate::gentle_gui_profile_scope!("MainAreaDna::render_inside.sequence_panel");
-                    if sequence_panel_visible {
-                        paint_window_backdrop(ui, backdrop_kind, &backdrop_settings);
-                        self.render_sequence(ui);
-                    }
-                },
+        if self.show_map || self.split_sequence_view.is_some() {
+            let (_, panel, visible) = self.sequence_dock_panel(
+                "dna_sequence_embedded",
+                &panel_scope,
+                ui.available_width(),
+                full_height,
             );
+            crate::egui_compat::show_bottom_panel_inside(ui, panel, |ui| {
+                crate::gentle_gui_profile_scope!("MainAreaDna::render_inside.sequence_panel");
+                if visible {
+                    paint_window_backdrop(ui, backdrop_kind, &backdrop_settings);
+                    self.render_sequence(ui);
+                }
+            });
             crate::egui_compat::show_central_panel_inside(
                 ui,
                 egui::CentralPanel::default().frame(Frame::NONE),
@@ -4975,7 +5017,7 @@ impl MainAreaDna {
             )
             .selected(self.show_sequence);
             let response = ui
-                .add(button)
+                .add_enabled(self.split_sequence_view.is_none(), button)
                 .on_hover_text("Show or hide the sequence text panel");
             if response.clicked() {
                 self.compact_lane_layout = false;
@@ -4991,13 +5033,21 @@ impl MainAreaDna {
             )
             .selected(self.show_map);
             let response = ui
-                .add(button)
+                .add_enabled(self.split_sequence_view.is_none(), button)
                 .on_hover_text("Show or hide the DNA map panel");
             if response.clicked() {
                 self.compact_lane_layout = false;
                 self.show_map = !self.show_map;
                 self.set_display_visibility(DisplayTarget::MapPanel, self.show_map);
             };
+            let mut split = self.split_sequence_view.is_some();
+            if ui.checkbox(&mut split, "Split map and text")
+                .on_hover_text("Show both views without changing project settings. Wide windows place them side by side.")
+                .changed()
+            {
+                self.set_split_sequence_view(split);
+                ui.ctx().request_repaint();
+            }
 
             ui.separator();
             ui.label(Self::tr("sequence.mode"));
@@ -11398,8 +11448,10 @@ impl MainAreaDna {
         display.set_regulatory_tracks_near_baseline(settings.regulatory_tracks_near_baseline);
         display
             .set_regulatory_feature_max_view_span_bp(settings.regulatory_feature_max_view_span_bp);
-        display.set_linear_viewport(settings.linear_view_start_bp, settings.linear_view_span_bp);
-        display.set_linear_view_vertical_offset_px(settings.linear_view_vertical_offset_px);
+        if self.split_sequence_view.is_none() {
+            display.set_linear_viewport(settings.linear_view_start_bp, settings.linear_view_span_bp);
+            display.set_linear_view_vertical_offset_px(settings.linear_view_vertical_offset_px);
+        }
         display.set_linear_sequence_base_text_max_view_span_bp(
             settings.linear_sequence_base_text_max_view_span_bp,
         );
@@ -14953,7 +15005,11 @@ impl MainAreaDna {
             .write()
             .expect("DNA display lock poisoned")
             .set_linear_viewport(start, span);
-        let Some(engine) = self.engine.as_ref().filter(|_| persist) else {
+        let Some(engine) = self
+            .engine
+            .as_ref()
+            .filter(|_| persist && self.split_sequence_view.is_none())
+        else {
             return;
         };
         let mut guard = engine.write().expect("Engine lock poisoned");
@@ -15046,7 +15102,11 @@ impl MainAreaDna {
             display.set_linear_view_vertical_offset_px(offset_px);
             display.linear_view_vertical_offset_px()
         };
-        let Some(engine) = &self.engine else {
+        let Some(engine) = self
+            .engine
+            .as_ref()
+            .filter(|_| self.split_sequence_view.is_none())
+        else {
             return;
         };
         let mut guard = engine.write().expect("Engine lock poisoned");
@@ -26574,6 +26634,46 @@ impl MainAreaDna {
         }
     }
 
+    fn set_split_sequence_view(&mut self, enabled: bool) {
+        if enabled && self.split_sequence_view.is_none() {
+            static NEXT_PANE_SCOPE: AtomicU64 = AtomicU64::new(1);
+            let display = self.dna_display.read().expect("DNA display lock poisoned");
+            self.split_sequence_view = Some(SplitSequenceView {
+                panel_scope: NEXT_PANE_SCOPE.fetch_add(1, AtomicOrdering::Relaxed),
+                previous_linear_viewport: (
+                    display.linear_view_start_bp(),
+                    display.linear_view_span_bp(),
+                    display.linear_view_vertical_offset_px(),
+                ),
+                follow_selection: true,
+            });
+        } else if !enabled && let Some(view) = self.split_sequence_view.take() {
+            let (start, span, vertical_offset) = view.previous_linear_viewport;
+            {
+                let mut display = self.dna_display.write().expect("DNA display lock poisoned");
+                display.set_linear_viewport(start, span);
+                display.set_linear_view_vertical_offset_px(vertical_offset);
+                display.clear_sequence_text_selection_link();
+            }
+            self.invalidate_engine_display_sync();
+            self.sync_from_engine_display();
+            self.sync_linear_view_input_fields_to_viewport();
+        }
+    }
+
+    fn select_base_from_sequence_text(&mut self, bp: usize) {
+        let length = self.dna.read().expect("DNA lock poisoned").len();
+        if bp >= length {
+            return;
+        }
+        self.clear_feature_focus();
+        self.dna_display
+            .write()
+            .expect("DNA display lock poisoned")
+            .select_base_from_sequence_text(bp, length);
+        self.sync_selection_formula_text_to_range(bp, bp + 1);
+    }
+
     pub fn render_sequence(&mut self, ui: &mut egui::Ui) {
         crate::gentle_gui_profile_scope!("MainAreaDna::render_sequence");
         let sequence_length_bp = self.dna.read().map(|dna| dna.len()).unwrap_or(0);
@@ -26595,12 +26695,25 @@ impl MainAreaDna {
             });
             return;
         }
+        let (follow_selection, select_bases) = if let Some(view) = &mut self.split_sequence_view {
+            ui.checkbox(&mut view.follow_selection, "Follow map selection")
+                .on_hover_text("Scroll the text to a new map selection. Turning this off keeps both scroll positions independent.");
+            (view.follow_selection, true)
+        } else {
+            (true, false)
+        };
         ui.add_space(6.0);
-        egui::Frame::NONE
+        let clicked = egui::Frame::NONE
             .inner_margin(egui::Margin::symmetric(8, 0))
             .show(ui, |ui| {
-                self.map_sequence.render(ui);
-            });
+                self.map_sequence
+                    .render_pane(ui, follow_selection, select_bases)
+            })
+            .inner;
+        if let Some(bp) = clicked {
+            self.select_base_from_sequence_text(bp);
+            ui.ctx().request_repaint();
+        }
     }
 
     fn get_selected_feature_id(&self) -> Option<usize> {
@@ -27579,8 +27692,8 @@ impl MainAreaDna {
         true
     }
 
-    fn render_circular_map_rotation(&mut self, ui: &mut egui::Ui) {
-        use crate::render_dna_circular::CircularMapRotation;
+    fn render_circular_map_controls(&mut self, ui: &mut egui::Ui) {
+        use crate::render_dna_circular::{CircularMapRotation, RenderDnaCircular};
 
         let Some(rotation) = self.map_dna.circular_rotation() else {
             return;
@@ -27599,6 +27712,22 @@ impl MainAreaDna {
         if degrees != rotation.degrees()
             && self.set_circular_map_rotation(CircularMapRotation::new(degrees))
         {
+            ui.ctx().request_repaint();
+        }
+        let Some(mut zoom) = self.map_dna.circular_zoom_percent() else {
+            return;
+        };
+        let original_zoom = zoom;
+        ui.horizontal_wrapped(|ui| {
+            ui.add(egui::Slider::new(&mut zoom, RenderDnaCircular::MIN_ZOOM_PERCENT..=RenderDnaCircular::MAX_ZOOM_PERCENT)
+                .text("Map zoom").suffix("%"))
+                .on_hover_text("Scale the circular map around its centre without changing the text panel, coordinates, or exports.");
+            if ui.add_enabled(zoom != 100, egui::Button::new("Fit circle")).clicked() {
+                zoom = 100;
+            }
+        });
+        if zoom != original_zoom && self.map_dna.set_circular_zoom_percent(zoom) {
+            self.clear_restriction_range_drag();
             ui.ctx().request_repaint();
         }
     }
@@ -27972,7 +28101,7 @@ impl MainAreaDna {
                     .show(ui, |ui| {
                         crate::gentle_gui_profile_scope!("MainAreaDna::dna_map_canvas");
                         ui.vertical(|ui| {
-                        self.render_circular_map_rotation(ui);
+                        self.render_circular_map_controls(ui);
                         self.render_gibson_origins_legend(ui);
                         if !self.is_circular() {
                             self.render_source_annotation_comparison(ui, "dna_map", self.get_selected_feature_id());

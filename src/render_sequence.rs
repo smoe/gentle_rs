@@ -217,6 +217,12 @@ impl RenderSequence {
             .and_then(|pos| self.block_for_position(pos));
     }
 
+    fn take_scroll_target(&mut self, follow_selection: bool) -> Option<usize> {
+        self.update_scroll_target_from_selection();
+        let block = self.pending_scroll_block.take();
+        if follow_selection { block } else { None }
+    }
+
     pub fn font() -> FontId {
         FontId {
             size: 12.0,
@@ -267,6 +273,16 @@ impl RenderSequence {
     }
 
     pub fn render(&mut self, ui: &mut egui::Ui) {
+        let _ = self.render_pane(ui, true, false);
+    }
+
+    /// Render text independently of the map and return an explicitly clicked forward base.
+    pub(crate) fn render_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        follow_selection: bool,
+        select_bases: bool,
+    ) -> Option<usize> {
         crate::gentle_gui_profile_scope!("RenderSequence::render");
         if self.layout_needs_recomputing(ui) {
             crate::gentle_gui_profile_scope!("RenderSequence::layout");
@@ -274,28 +290,83 @@ impl RenderSequence {
             self.layout_was_updated();
         }
         if !Self::is_rect_usable(self.area) || self.max_blocks == 0 || self.block_height <= 0.0 {
-            return;
+            return None;
         }
 
-        self.update_scroll_target_from_selection();
         let mut scroll_area = egui::ScrollArea::vertical();
-        if let Some(target_block) = self.pending_scroll_block.take() {
+        if let Some(target_block) = self.take_scroll_target(follow_selection) {
             let target_offset = (target_block as f32 * self.block_height).max(0.0);
             scroll_area = scroll_area.vertical_scroll_offset(target_offset);
         }
 
+        let mut clicked_bp = None;
+        let sense = if select_bases {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
         scroll_area.show_rows(ui, self.block_height, self.max_blocks, |ui, row_range| {
             for block_num in row_range {
                 let size = Vec2::new(
                     self.area.width().clamp(1.0, 100_000.0),
                     self.block_height.clamp(1.0, 100_000.0),
                 );
-                let (response, painter) = ui.allocate_painter(size, Sense::hover());
+                let (response, painter) = ui.allocate_painter(size, sense);
                 let rect = response.rect;
+                if response.clicked()
+                    && let Some(point) = response.interact_pointer_pos()
+                {
+                    clicked_bp = self.rows.iter().find_map(|row| match row {
+                        SequenceRow::Dna(row) => row.base_at_pointer(block_num, rect, point),
+                        _ => None,
+                    });
+                }
                 for (row_num, row) in self.rows.iter_mut().enumerate() {
                     row.render(row_num, block_num, &painter, &rect);
                 }
             }
         });
+        if let Some(bp) = clicked_bp {
+            // Clicking a visible letter should not make its row jump to the top.
+            self.last_selection_anchor = Some(bp);
+        }
+        clicked_bp
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dna_display::Selection;
+
+    #[test]
+    fn split_sequence_text_only_scrolls_to_new_selection_when_following() {
+        let dna = Arc::new(RwLock::new(
+            DNAsequence::from_sequence(&"A".repeat(500)).unwrap(),
+        ));
+        let display = Arc::new(RwLock::new(DnaDisplay::default()));
+        let mut renderer = RenderSequence::new_single_sequence(dna, display.clone());
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| renderer.layout(ui));
+        output.textures_delta.clear();
+
+        display
+            .write()
+            .unwrap()
+            .select(Selection::new(380, 382, 500));
+        assert_eq!(renderer.take_scroll_target(false), None);
+        assert_eq!(renderer.take_scroll_target(true), None);
+
+        display
+            .write()
+            .unwrap()
+            .select(Selection::new(460, 462, 500));
+        assert_eq!(
+            renderer
+                .take_scroll_target(true)
+                .expect("new selection queued"),
+            renderer.block_for_position(460).unwrap(),
+        );
+        assert_eq!(renderer.take_scroll_target(true), None);
     }
 }

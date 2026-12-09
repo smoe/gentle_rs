@@ -278,6 +278,39 @@ impl RowDna {
         Some((position - window_start) / self.bases_per_line)
     }
 
+    /// Hit-test a base in the forward row. Counters, block gaps and padding are not bases.
+    pub(crate) fn base_at_pointer(
+        &self,
+        block_num: usize,
+        rect: Rect,
+        point: Pos2,
+    ) -> Option<usize> {
+        let y = point.y - (rect.top() + self.block_offset);
+        if self.show_reverse_complement
+            || block_num >= self.blocks
+            || self.char_width <= 0.0
+            || !(0.0..self.line_height).contains(&y)
+            || !rect.contains(point)
+        {
+            return None;
+        }
+        let x = point.x - (rect.left() + self.number_offset + self.char_width);
+        if x < 0.0 {
+            return None;
+        }
+        let cell = (x / self.char_width).floor() as usize;
+        let batch_stride = self.batch_bases + 1;
+        let offset_in_batch = cell % batch_stride;
+        if offset_in_batch == self.batch_bases {
+            return None;
+        }
+        let offset = (cell / batch_stride) * self.batch_bases + offset_in_batch;
+        let (window_start, window_span) = self.window();
+        let row_offset = block_num * self.bases_per_line + offset;
+        (offset < self.bases_per_line && row_offset < window_span)
+            .then_some(window_start + row_offset)
+    }
+
     pub fn compute_line_height(&mut self, size: &Vec2) {
         self.char_width = size.x;
         self.line_height = size.y;
@@ -292,6 +325,35 @@ impl RowDna {
 mod tests {
     use super::*;
     use crate::sequence_rows::SequenceRow;
+
+    #[test]
+    fn split_sequence_text_hit_test_excludes_gaps_counters_and_padding() {
+        let dna = Arc::new(RwLock::new(
+            DNAsequence::from_sequence(&"A".repeat(23)).unwrap(),
+        ));
+        let display = Arc::new(RwLock::new(DnaDisplay::default()));
+        let mut row = RowDna::new(dna, display);
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(260.0, 40.0));
+        row.compute_line_height(&Vec2::new(10.0, 10.0));
+        row.layout(0.0, 40.0, &rect);
+        for (block, x, y, expected) in [
+            (0, 25.0, 5.0, None),
+            (0, 35.0, 5.0, Some(0)),
+            (0, 125.0, 5.0, Some(9)),
+            (0, 135.0, 5.0, None),
+            (0, 145.0, 5.0, Some(10)),
+            (0, 35.0, 12.0, None),
+            (1, 55.0, 5.0, Some(22)),
+            (1, 65.0, 5.0, None),
+        ] {
+            assert_eq!(row.base_at_pointer(block, rect, Pos2::new(x, y)), expected);
+        }
+        assert!(
+            row.reverse_complement()
+                .base_at_pointer(0, rect, Pos2::new(35.0, 5.0))
+                .is_none()
+        );
+    }
 
     #[test]
     fn test_row_dna() {

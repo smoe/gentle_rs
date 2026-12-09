@@ -488,6 +488,13 @@ previous main does not cover the new work. No new downloads or live calls.
   quantity fields, show no concentration; with both entered, show only the
   theoretical value per fragment. Changing either input invalidates the old
   preview. No project fragment, container or history entry is created.
+- **Split view:** run the `split_sequence`, `circular_zoom`,
+  `circular_text_link` and `multipart_join_creates_exon_rects_and_intron_connectors`
+  library filters. In wide and narrow DNA windows, verify the respective
+  side-by-side and stacked layouts. Pan the map and scroll text independently,
+  verify normal and disabled follow behavior, and click a shared base and a
+  gap between two joined segments. Rotate and zoom a circular map, then click
+  the moved feature. Closing and reopening must reset the split and map zoom.
 
 Also run `cargo test --locked --offline -p gentle-shell ui_intent_target` and
 `cargo check --locked --offline` with default desktop features on the same

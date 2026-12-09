@@ -187,6 +187,14 @@ impl FeaturePosition {
             (bp - segment.from as f64).rem_euclid(length) < (segment.to_90 - segment.from) as f64
         })
     }
+
+    fn contains_base(&self, bp: i64, length: i64) -> bool {
+        (0..length).contains(&bp)
+            && self
+                .segments
+                .iter()
+                .any(|segment| (bp - segment.from).rem_euclid(length) < segment.to - segment.from)
+    }
 }
 
 /// Window-local rotation, measured clockwise from the normal top orientation.
@@ -223,6 +231,7 @@ pub struct RenderDnaCircular {
     display: Arc<RwLock<DnaDisplay>>,
     sequence_length: i64,
     rotation: CircularMapRotation,
+    zoom_percent: u16,
     area: Rect,
     center: Pos2,
     radius: f32,
@@ -248,6 +257,7 @@ impl RenderDnaCircular {
             dna,
             sequence_length: 0,
             rotation: CircularMapRotation::default(),
+            zoom_percent: 100,
             display,
             area: Rect::NOTHING,
             center: Pos2::ZERO,
@@ -277,11 +287,32 @@ impl RenderDnaCircular {
             return false;
         }
         self.rotation = rotation;
+        self.clear_hover_geometry();
+        true
+    }
+
+    pub(crate) const MIN_ZOOM_PERCENT: u16 = 50;
+    pub(crate) const MAX_ZOOM_PERCENT: u16 = 125;
+
+    pub(crate) fn zoom_percent(&self) -> u16 {
+        self.zoom_percent
+    }
+
+    pub(crate) fn set_zoom_percent(&mut self, zoom: u16) -> bool {
+        let zoom = zoom.clamp(Self::MIN_ZOOM_PERCENT, Self::MAX_ZOOM_PERCENT);
+        if self.zoom_percent == zoom {
+            return false;
+        }
+        self.zoom_percent = zoom;
+        self.clear_hover_geometry();
+        true
+    }
+
+    fn clear_hover_geometry(&mut self) {
         self.hovered_feature_number = None;
         self.hovered_reasoning_evidence_id = None;
         self.hover_enzyme = None;
         self.restriction_enzyme_sites.clear();
-        true
     }
 
     pub fn invalidate_sequence_derived_caches(&mut self) {
@@ -543,9 +574,11 @@ impl RenderDnaCircular {
     }
 
     pub fn render(&mut self, ui: &mut egui::Ui, area: Rect) {
-        let area_changed = self.area != area;
+        let radius =
+            area.width().min(area.height()) * 0.35 * (f32::from(self.zoom_percent) / 100.0);
+        let geometry_changed = self.area != area || self.radius != radius;
         self.area = area;
-        self.radius = self.area.width().min(self.area.height()) * 0.35;
+        self.radius = radius;
         self.center = self.area.center();
         self.sequence_length = self.dna.read().expect("DNA lock poisoned").len() as i64;
         if !Self::is_rect_usable(self.area) {
@@ -559,7 +592,7 @@ impl RenderDnaCircular {
             return;
         }
 
-        if (area_changed || self.layout_needs_recomputing()) && Self::is_rect_usable(self.area) {
+        if geometry_changed || self.layout_needs_recomputing() {
             self.layout_features();
             self.layout_was_updated();
         }
@@ -1328,12 +1361,14 @@ impl RenderDnaCircular {
     }
 
     fn draw_features(&mut self, painter: &egui::Painter) {
-        if !self
-            .display
-            .read()
-            .expect("Display lock poisoned")
-            .show_features()
-        {
+        let (show_features, linked_base) = {
+            let display = self.display.read().expect("Display lock poisoned");
+            (
+                display.show_features(),
+                display.sequence_text_selected_base(),
+            )
+        };
+        if !show_features {
             return;
         }
         let mut occupied_label_rects: Vec<Rect> = self
@@ -1342,7 +1377,9 @@ impl RenderDnaCircular {
             .map(|site| site.area)
             .collect();
         for feature in &self.features {
-            self.draw_feature_from_range(painter, feature, &mut occupied_label_rects);
+            let linked = linked_base
+                .is_some_and(|bp| feature.contains_base(bp as i64, self.sequence_length));
+            self.draw_feature_from_range(painter, feature, &mut occupied_label_rects, linked);
         }
     }
 
@@ -1352,10 +1389,11 @@ impl RenderDnaCircular {
         painter: &egui::Painter,
         ret: &FeaturePosition,
         occupied_label_rects: &mut Vec<Rect>,
+        linked: bool,
     ) {
         let selected = self.selected_feature_number == Some(ret.feature_number);
         let hovered = self.hovered_feature_number == Some(ret.feature_number);
-        let feature_stroke_width = if selected {
+        let feature_stroke_width = if selected || linked {
             1.7
         } else if hovered {
             1.3
@@ -1383,7 +1421,7 @@ impl RenderDnaCircular {
 
             let stroke = Stroke {
                 width: feature_stroke_width,
-                color: ret.color,
+                color: if linked { Color32::YELLOW } else { ret.color },
             };
             let line = Shape::closed_line(feature_points, stroke);
             painter.add(line);
@@ -1882,6 +1920,65 @@ mod tests {
         renderer.radius = 220.0;
         renderer.sequence_length = sequence_len as i64;
         renderer
+    }
+
+    #[test]
+    fn circular_zoom_rebuilds_hit_geometry_at_unchanged_panel_size() {
+        let feature = make_test_feature(Location::simple_range(220, 280));
+        let mut renderer = test_renderer_with_feature(feature, 1000);
+        let ctx = egui::Context::default();
+        let area = renderer.area;
+        let mut first = ctx.run_ui(egui::RawInput::default(), |ui| renderer.render(ui, area));
+        first.textures_delta.clear();
+        let before_radius = renderer.radius;
+        let lane = &renderer.features[0];
+        let old_position = renderer.pos2xy(250, (lane.inner + lane.outer) * 0.5);
+        assert_eq!(
+            renderer
+                .get_clicked_feature(old_position)
+                .unwrap()
+                .feature_number,
+            0
+        );
+
+        assert!(renderer.set_zoom_percent(50));
+        let mut second = ctx.run_ui(egui::RawInput::default(), |ui| renderer.render(ui, area));
+        second.textures_delta.clear();
+        assert_eq!(renderer.radius, before_radius * 0.5);
+        assert!(renderer.get_clicked_feature(old_position).is_none());
+        let lane = &renderer.features[0];
+        let new_position = renderer.pos2xy(250, (lane.inner + lane.outer) * 0.5);
+        assert_eq!(
+            renderer
+                .get_clicked_feature(new_position)
+                .unwrap()
+                .feature_number,
+            0
+        );
+        assert!(!renderer.set_zoom_percent(0));
+        assert_eq!(renderer.zoom_percent(), RenderDnaCircular::MIN_ZOOM_PERCENT);
+    }
+
+    #[test]
+    fn circular_text_link_uses_feature_segments_across_the_origin() {
+        let feature = make_test_feature(Location::Join(vec![
+            Location::simple_range(900, 1000),
+            Location::simple_range(0, 40),
+        ]));
+        let mut renderer = test_renderer_with_feature(feature, 1000);
+        renderer.layout_features();
+        let feature = &renderer.features[0];
+        for (bp, inside) in [
+            (0, true),
+            (39, true),
+            (40, false),
+            (899, false),
+            (900, true),
+            (999, true),
+            (1000, false),
+        ] {
+            assert_eq!(feature.contains_base(bp, 1000), inside, "base {bp}");
+        }
     }
 
     #[test]

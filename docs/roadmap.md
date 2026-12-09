@@ -192,8 +192,8 @@ In priority order, informed by the [9.0 release notes](https://www.snapgene.com/
    Keep recursive folder indexing deferred.
 3. Verify [circular map rotation](gui/map-interactions.md#rotate-a-circular-map)
    on a native host with a selected feature and restriction-cut interval.
-   Split views and [8.2 metadata, tooltip and trace polish](https://www.snapgene.com/updates/snapgene-version-8-2-0)
-   follow demonstrated need.
+   Include [split map/text views](gui/map-interactions.md#split-the-map-and-sequence-text)
+   and circular zoom. Metadata, tooltip and trace polish follow demonstrated need.
 
 Cloud CRISPR scoring is not an adoption candidate.
 

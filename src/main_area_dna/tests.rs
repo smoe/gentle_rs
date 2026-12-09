@@ -90,6 +90,59 @@ fn restriction_digest_gel_preview_forwards_optional_quantity_without_project_cha
 }
 
 #[test]
+fn split_sequence_view_reuses_selection_without_persisting_navigation() {
+    let mut dna = DNAsequence::from_sequence(&"A".repeat(1000)).unwrap();
+    dna.set_circular(false);
+    let mut state = ProjectState::default();
+    state.sequences.insert("split".to_string(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("split".to_string()), Some(engine.clone()));
+    area.set_linear_viewport(80, 200);
+    area.refresh_from_engine_settings();
+    let before = serde_json::to_value(engine.read().unwrap().state()).unwrap();
+
+    assert!(!area.sequence_view_docks_right(1200.0));
+    area.set_split_sequence_view(true);
+    assert!(area.sequence_view_docks_right(1200.0));
+    assert!(!area.sequence_view_docks_right(600.0));
+    assert!(area.split_sequence_view.unwrap().follow_selection);
+    let wide_dock = area.sequence_dock_panel("text", "window", 1200.0, 800.0).0;
+    let narrow_dock = area.sequence_dock_panel("text", "window", 600.0, 800.0).0;
+    assert_ne!(wide_dock, narrow_dock);
+    area.set_linear_viewport(550, 100);
+    area.set_linear_vertical_offset_px(35.0);
+    area.select_base_from_sequence_text(200);
+    area.refresh_from_engine_settings();
+    assert_eq!(area.current_linear_viewport(), (550, 100, 1000));
+    assert_eq!(area.current_linear_vertical_offset_px(), 35.0);
+    assert_eq!(area.current_selection_range_0based(), Some((200, 201)));
+    assert_eq!(area.dna_display.read().unwrap().sequence_text_selected_base(), Some(200));
+    assert_eq!(area.get_selected_feature_id(), None);
+
+    area.set_split_sequence_view(false);
+    assert_eq!(area.current_linear_viewport(), (80, 200, 1000));
+    assert_eq!(area.current_selection_range_0based(), Some((200, 201)));
+    assert_eq!(area.dna_display.read().unwrap().sequence_text_selected_base(), None);
+    assert_eq!(serde_json::to_value(engine.read().unwrap().state()).unwrap(), before);
+    area.set_split_sequence_view(true);
+    assert_ne!(wide_dock, area.sequence_dock_panel("text", "window", 1200.0, 800.0).0);
+}
+
+#[test]
+fn split_sequence_text_link_yields_to_a_map_selection() {
+    let mut display = crate::dna_display::DnaDisplay::default();
+    display.select_base_from_sequence_text(200, 1000);
+    let drag_preview = Selection::new(380, 420, 1000);
+    assert!(display.set_map_selection_preview(Some(drag_preview.clone())));
+    assert_eq!(display.sequence_text_selected_base(), None);
+    assert_eq!(display.map_selection(), Some(drag_preview.clone()));
+    assert!(display.set_map_selection_preview(None));
+    assert_eq!(display.sequence_text_selected_base(), Some(200));
+    display.select(drag_preview);
+    assert_eq!(display.sequence_text_selected_base(), None);
+}
+
+#[test]
 fn annotated_format_parity_gui_export_extension_selection() {
     use crate::engine::ExportFormat;
     for path in ["sequence.embl", "sequence.emb", "sequence.EMBL"] {

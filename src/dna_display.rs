@@ -408,6 +408,7 @@ pub struct DnaDisplay {
     aa_letters: AminoAcidLetters,
     aa_frame: AminoAcidFrame,
     selection: Option<Selection>,
+    selection_from_sequence_text: bool,
     map_selection_preview: Option<Selection>,
     linear_view_start_bp: usize,
     linear_view_span_bp: usize,
@@ -1015,10 +1016,30 @@ impl DnaDisplay {
 
     pub fn select(&mut self, selection: Selection) {
         self.selection = Some(selection);
+        self.clear_sequence_text_selection_link();
     }
 
     pub fn deselect(&mut self) {
         self.selection = None;
+        self.clear_sequence_text_selection_link();
+    }
+
+    pub(crate) fn select_base_from_sequence_text(&mut self, bp: usize, length: usize) {
+        if bp < length {
+            self.selection = Some(Selection::new(bp, bp + 1, length));
+            self.selection_from_sequence_text = true;
+        }
+    }
+
+    pub(crate) fn sequence_text_selected_base(&self) -> Option<usize> {
+        self.selection.as_ref().and_then(|selection| {
+            (self.selection_from_sequence_text && self.map_selection_preview.is_none())
+                .then(|| selection.from())
+        })
+    }
+
+    pub(crate) fn clear_sequence_text_selection_link(&mut self) {
+        self.selection_from_sequence_text = false;
     }
 
     pub fn restriction_enzyme_group_color(cuts: usize) -> Color32 {
@@ -1295,6 +1316,7 @@ impl Default for DnaDisplay {
             aa_letters: AminoAcidLetters::Single,
             aa_frame: AminoAcidFrame::None,
             selection: None,
+            selection_from_sequence_text: false,
             map_selection_preview: None,
             linear_view_start_bp: 0,
             linear_view_span_bp: 0,
