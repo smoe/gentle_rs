@@ -66,6 +66,8 @@ list. **Already present: leave unchanged** shows matching project annotations
 separately. **Add selected annotations** adds the batch in one undoable step;
 no existing records are replaced. Adopted records retain the source feature
 type (which drives GENtle's map color), label and hash provenance.
+After a successful apply, the dialog lists the rows added in that batch
+separately from the matching project annotations it left unchanged.
 
 Headless clients use `op` with `ApplyVendorPlasmidAnnotations` and a
 `request`: `seq_id`, `snapshot_path`, `expected_snapshot_sha256`,

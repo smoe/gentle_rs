@@ -47,6 +47,63 @@ struct ApplyBatch {
     results: Mutex<mpsc::Receiver<Result<(DetachedEngineExecution, OpResult), String>>>,
 }
 
+struct AppliedAnnotationRows {
+    added: Vec<String>,
+    existing: Vec<String>,
+}
+
+impl AppliedAnnotationRows {
+    fn from_result(result: &OpResult) -> Option<Self> {
+        fn rows<S>(
+            proposals: &[CatalogAnnotationProposal<S>],
+            added_indices: &[usize],
+            existing: &[CatalogAnnotationProposal<S>],
+        ) -> AppliedAnnotationRows {
+            AppliedAnnotationRows {
+                added: added_indices
+                    .iter()
+                    .filter_map(|&index| proposals.get(index))
+                    .map(row_title)
+                    .collect(),
+                existing: existing.iter().map(row_title).collect(),
+            }
+        }
+
+        if let Some(report) = &result.vendor_annotation_review {
+            Some(rows(
+                &report.proposals,
+                &report.added_proposal_indices,
+                &report.existing_matches,
+            ))
+        } else {
+            result.local_annotation_review.as_ref().map(|report| {
+                rows(
+                    &report.proposals,
+                    &report.added_proposal_indices,
+                    &report.existing_matches,
+                )
+            })
+        }
+    }
+
+    fn render(&self, ui: &mut egui::Ui) {
+        if !self.added.is_empty() {
+            ui.collapsing("Added in last batch", |ui| {
+                for row in &self.added {
+                    ui.label(row);
+                }
+            });
+        }
+        if !self.existing.is_empty() {
+            ui.collapsing("Already present when the batch was added", |ui| {
+                for row in &self.existing {
+                    ui.label(row);
+                }
+            });
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct VendorAnnotationUi {
     open: bool,
@@ -57,6 +114,7 @@ pub(super) struct VendorAnnotationUi {
     running: Option<Scan>,
     applying: Option<ApplyBatch>,
     review: Option<(Weak<RwLock<GentleEngine>>, AnnotationReview)>,
+    applied_rows: Option<AppliedAnnotationRows>,
     proposal_colors: Vec<Option<egui::Color32>>,
     selected: BTreeSet<usize>,
     status: String,
@@ -92,6 +150,7 @@ impl VendorAnnotationUi {
 
     fn clear_review(&mut self) {
         self.review = None;
+        self.applied_rows = None;
         self.proposal_colors.clear();
         self.selected.clear();
         self.status.clear();
@@ -201,6 +260,7 @@ impl VendorAnnotationUi {
                 Some(Ok(old)) => {
                     std::thread::spawn(move || drop(old));
                     self.clear_review();
+                    self.applied_rows = AppliedAnnotationRows::from_result(&result);
                     self.status = result.messages.first().cloned().unwrap_or_default();
                     area.handle_operation_success(result, applying.started);
                     ctx.request_repaint_of(egui::ViewportId::ROOT);
@@ -476,6 +536,9 @@ impl MainAreaDna {
                     apply = ui.add_enabled(ready && current_target && !state.selected.is_empty(), egui::Button::new("Add selected annotations")).clicked();
                 }
                 if !state.status.is_empty() { ui.label(&state.status); }
+                if let Some(rows) = &state.applied_rows {
+                    rows.render(ui);
+                }
             });
         });
         if !open {
@@ -624,7 +687,11 @@ mod tests {
         let mut reference = Seq::empty();
         reference.name = Some("SYNTHETIC".into());
         reference.seq = BASES.as_bytes().to_vec();
-        for (start, end, label) in [(0, 14, "First marker"), (14, 28, "Second marker")] {
+        for (start, end, label) in [
+            (0, 14, "First marker"),
+            (14, 28, "Second marker"),
+            (5, 20, "Reference marker"),
+        ] {
             reference.features.push(Feature {
                 kind: "misc_feature".into(),
                 location: Location::simple_range(start, end),
@@ -633,7 +700,10 @@ mod tests {
         }
         std::fs::write(&path, crate::annotated_sequence_io::genbank_bytes(&reference).unwrap())
             .unwrap();
-        let dna = DNAsequence::from_sequence(BASES).unwrap();
+        let mut dna = DNAsequence::from_sequence(BASES).unwrap();
+        let mut existing = reference.features[2].clone();
+        existing.qualifiers = vec![("label".into(), Some("Existing project marker".into()))];
+        dna.features_mut().push(existing);
         let source_path = path.to_str().unwrap().to_owned();
         let request = LocalAnnotationReferenceRequest {
             path: source_path.clone(),
@@ -642,6 +712,7 @@ mod tests {
         };
         let review = review_local_annotations("target", &dna, &request).unwrap();
         assert_eq!(review.proposals.len(), 2);
+        assert_eq!(review.existing_matches.len(), 1);
 
         let mut project = ProjectState::default();
         project.sequences.insert("target".into(), dna.clone());
@@ -656,6 +727,7 @@ mod tests {
         let ctx = egui::Context::default();
         area.launch_vendor_annotation_batch(&mut state, &ctx);
         assert!(state.applying.is_some(), "{}", state.status);
+        assert!(state.applied_rows.is_none());
         assert_eq!(engine.read().unwrap().undo_available(), 0);
 
         let deadline = Instant::now() + Duration::from_secs(30);
@@ -667,12 +739,18 @@ mod tests {
         }
         assert!(state.applying.is_none(), "catalog worker did not finish");
         assert!(state.review.is_none(), "batch not adopted: {}", state.status);
+        let applied = state.applied_rows.as_ref().expect("committed batch receipt");
+        assert_eq!(applied.added.len(), 2);
+        assert!(applied.added[0].starts_with("First marker "));
+        assert!(applied.added[1].starts_with("Second marker "));
+        assert_eq!(applied.existing.len(), 1);
+        assert!(applied.existing[0].starts_with("Existing project marker "));
         let mut engine = engine.write().unwrap();
         assert_eq!(engine.undo_available(), 1);
-        assert_eq!(engine.state().sequences["target"].features().len(), 2);
-        assert_eq!(area.dna.read().unwrap().features().len(), 2);
+        assert_eq!(engine.state().sequences["target"].features().len(), 3);
+        assert_eq!(area.dna.read().unwrap().features().len(), 3);
         engine.undo_last_operation().unwrap();
-        assert!(engine.state().sequences["target"].features().is_empty());
+        assert_eq!(engine.state().sequences["target"].features().len(), 1);
         assert_eq!(engine.undo_available(), 0);
     }
 }

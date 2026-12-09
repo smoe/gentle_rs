@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-09 - Show Which Catalog Annotations Were Added
+
+- After committing an annotation batch, show its added rows separately from
+  existing matches that were left unchanged. This works for cache snapshots
+  and local GenBank/EMBL references.
+
 ## 2026-12-09 - Copy A Predicted Digest Gel As SVG
 
 - Copy a current read-only digest preview directly from the DNA window,
