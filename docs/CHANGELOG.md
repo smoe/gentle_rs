@@ -1,5 +1,10 @@
 # GENtle Changelog
 
+## 2026-12-09 - Correct GUI Parity For Raw Engine Operations
+
+- List the bench calculator, digest preview and annotation operations as
+  shell-reachable without changing their existing desktop controls.
+
 ## 2026-12-09 - Prevent A Crash When Adopting Catalog Annotations
 
 - Give the background annotation apply worker an explicit stack for engine

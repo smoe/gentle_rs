@@ -7922,15 +7922,7 @@ mod catalog_surfacing_tests {
 
 fn engine_operation_surfacing(op_name: &str) -> CapabilitySurfacingSet {
     let mut surfacing = CapabilitySurfacingSet {
-        gui: if matches!(
-            op_name,
-            "ComputeBenchCalculation" | "PreviewRestrictionDigestGel" | "ApplyVendorPlasmidAnnotations"
-                | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations"
-        ) {
-            AdapterSurfacing::Prominent
-        } else {
-            AdapterSurfacing::ShellPassthrough
-        },
+        gui: AdapterSurfacing::ShellPassthrough,
         cli: AdapterSurfacing::ShellPassthrough,
         mcp: AdapterSurfacing::ShellPassthrough,
         js: AdapterSurfacing::ShellPassthrough,
