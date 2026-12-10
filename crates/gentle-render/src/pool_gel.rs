@@ -1031,20 +1031,23 @@ pub fn export_pool_gel_svg(layout: &PoolGelLayout) -> String {
 
 /// Render predicted digest band sizes without rounding them to kilobases.
 pub fn export_restriction_digest_gel_svg(layout: &PoolGelLayout) -> String {
-    render_pool_gel_svg(layout, &PoolGelRenderOptions::default(), |bp| format!("{bp} bp"))
+    render_pool_gel_svg(
+        layout, &PoolGelRenderOptions::default(), |bp| format!("{bp} bp"), "#f1f5f9",
+    )
 }
 
 pub fn export_pool_gel_svg_with_options(
     layout: &PoolGelLayout,
     render_options: &PoolGelRenderOptions,
 ) -> String {
-    render_pool_gel_svg(layout, render_options, format_bp_label)
+    render_pool_gel_svg(layout, render_options, format_bp_label, "#111827")
 }
 
 fn render_pool_gel_svg(
     layout: &PoolGelLayout,
     render_options: &PoolGelRenderOptions,
     format_sample_bp: impl Fn(usize) -> String,
+    inline_label_color: &str,
 ) -> String {
     let lane_count = layout.lanes.len().max(1);
     let lane_gap = (GEL_RIGHT - GEL_LEFT) / (lane_count as f32 + 1.0);
@@ -1355,7 +1358,7 @@ fn render_pool_gel_svg(
                             .set("y", y + 4.0)
                             .set("font-family", "monospace")
                             .set("font-size", 11)
-                            .set("fill", "#111827"),
+                            .set("fill", inline_label_color),
                     );
                 }
             }
@@ -1903,6 +1906,21 @@ mod tests {
         );
         assert!(!horizontal_inline.contains("data-label-layout=\"wrapped\""));
         assert_eq!(horizontal_inline.matches("413 bp | linear").count(), 2);
+    }
+
+    #[test]
+    fn digest_gel_svg_keeps_exact_inline_sizes_readable_on_dark_gel() {
+        let layout = build_serial_gel_layout(&[GelSampleInput {
+            name: "Predicted digest (HinfI)".into(),
+            role_label: None,
+            members: vec![GelSampleMember {
+                seq_id: "Fragment 6".into(), bp: 1419, topology_form: GelTopologyForm::Linear,
+            }],
+        }], &[], None).unwrap();
+        let svg = export_restriction_digest_gel_svg(&layout);
+        let inline = svg.split('<').find(|node| node.contains("\n1419 bp | linear\n")).unwrap();
+        assert!(inline.contains("fill=\"#f1f5f9\""));
+        assert!(svg.contains("1419 bp | 1419 bp | linear"));
     }
 
     #[test]
