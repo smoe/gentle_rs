@@ -12625,6 +12625,7 @@ Error: `{err}`"
                 rna_read_panel_summary: None,
                 rna_read_panel_verification: None,
                 dna_sequence_design: None,
+                synonymous_restriction: None,
                 ncbi_taxonomy: None,
                 codon_optimization_preparation: None,
                 codon_usage_assessment: None,
