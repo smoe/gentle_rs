@@ -221,10 +221,23 @@ fn circular_map_uses_available_canvas_with_and_without_split() {
             _ => None,
         });
         let (circle, clip) = backbone.expect("circular map backbone");
-        assert!(circle.radius > 35.0, "radius {} at width {width}, split {split}", circle.radius);
-        assert!(clip.contains_rect(egui::Rect::from_center_size(
-            circle.center, egui::Vec2::splat(circle.radius * 2.0),
-        )));
+        let canvas_side = clip.width().min(clip.height());
+        let row_height = context.global_style().spacing.interact_size.y;
+        assert!(
+            canvas_side.is_finite() && canvas_side > 2.0 * row_height,
+            "map canvas collapsed to controls at width {width}, split {split}: {clip:?}"
+        );
+        // Fit uses 70% of the shorter canvas side as the backbone diameter.
+        let diameter_fraction = 2.0 * circle.radius / canvas_side;
+        assert!(
+            (diameter_fraction - 0.70).abs() <= 0.01,
+            "map used {:.1}% of the canvas at width {width}, split {split}",
+            100.0 * diameter_fraction
+        );
+        assert!(
+            clip.contains_rect(circle.visual_bounding_rect()),
+            "map backbone was clipped at width {width}, split {split}: {clip:?}"
+        );
     }
 }
 
