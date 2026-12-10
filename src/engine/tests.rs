@@ -70396,87 +70396,21 @@ fn primer3_version_sort_key_orders_components_numerically() {
 // Synonymous restriction-site introduction tests
 // ============================================================================
 
+/// Destroy: ATG GAA TTC CCA (M E F P) already contains EcoRI (GAATTC) at
+/// positions 3–8. Synonymous changes TTC→TTT or GAA→GAG destroy the site.
 #[test]
 fn synonymous_restriction_destroy_site_reports_unverified_candidates() {
     let engine = GentleEngine::default();
 
-    // Build a short CDS: ATG GAA TTT AAA CCC GGG TAA
-    // Protein: M E F K P G *
-    // We want to introduce an EcoRI site (GAATTC) by changing GAA→GAA (no change)
-    // or TTT→TTC (still F) ... actually let's think about this differently.
-    //
-    // CDS: ATG GCT AAA TTT GGT CCA TAA  (M A K F G P *)
-    // EcoRI = GAATTC
-    // If we change AAA→AAC (K), TTT→TTC (F), we don't get GAATTC.
-    //
-    // Let's use a CDS where a single synonymous change creates GAATTC:
-    // CDS: ATG GTT TTT AAA TTT CCA TAA  (M V F K F P *)
-    // Change GTT→GCT (V→A? No, GTT=V, GCT=A — not synonymous)
-    //
-    // Actually: CDS: ATG AGA TTT CCA TAA  (M R F P *)
-    // AGA = R. Synonymous: AGG, CGT, CGC, CGA, CGG
-    // If we change AGA→AGA... no.
-    //
-    // Let me think: EcoRI = G^AATTC
-    // We need GAATTC in the CDS.
-    // ATG AAA TTC CCA TAA  — M K P *  — wait, AAA TTC = K F
-    // That already has AATTC but not GAATTC.
-    //
-    // Let's try: CDS = ATG CTT TTC GGT CCA TAA  (M L F G P *)
-    // TTC = F. Synonyms: TTT, TTA, TTG... no TTA/TTG are not F (they're L).
-    // TTC synonyms: TTT only (both are F).
-    //
-    // This is getting complicated. Let me use a well-known example.
-    // EcoRI: G AATTC
-    // CDS: ATG GCT GAA TTC CCA TAA  (M A E F P *)
-    // GAA = E, TTC = F. GAATTC spans codons 2-3. Already present!
-    //
-    // For testing, let's use a sequence where the site is NOT present
-    // and a single change creates it.
-    //
-    // CDS: ATG GAA TTC CCA TAA  (M E F P *)
-    // This already has GAATTC at positions 3-8! Good for testing Create
-    // when site already exists... but we want to test introducing it.
-    //
-    // Let's use BamHI: G^GATCC
-    // CDS: ATG GCT CCA TAA  (M A P *)
-    // We need GGATCC. GCT = A, CCA = P.
-    // Change GCT→GGT? GGT = G, not A. Not synonymous.
-    // Change CCA→? No change gives GGATCC.
-    //
-    // Let me just test with a sequence that already has the site
-    // for the Destroy case, and one that doesn't for Create.
-    //
-    // For a simple test: use a CDS where EcoRI (GAATTC) is already present,
-    // and ask to Destroy it.
-    // Or: use a CDS where EcoRI is not present, and ask to Create it.
-
-    // Test: EcoRI site already present, ask to destroy it
-    // CDS: ATG GAA TTC CCA TAA  (M E F P *)
-    // GAATTC at positions 3-8. GAA=E (codon 1), TTC=F (codon 2).
-    // To destroy: change TTC→TTT (still F) gives GAA TTT — no GAATTC.
-    // Or change GAA→GAC (E→D? GAC=D, not E). GAA synonyms: GAA only.
-    // GAA is E. Only GAA codes for E? Let me check: E = GAA, GAG.
-    // So GAA→GAG gives GAG TTC — no GAATTC.
-    // Actually wait: GAG TTC — the last 3 bases are TTC, so GAATTC would need
-    // positions 3-8 = G A A T T C. If we change GAA→GAG, we get GAG TTC = G A G T T C.
-    // That's not GAATTC. Good.
-    // TTC→TTT gives GAA TTT = G A A T T T. Not GAATTC. Good.
-    // But we need to check both strands. The reverse complement of GAATTC is GAATTC (palindrome).
-    // So only forward strand matters.
-
-    // Actually, let me just run a simpler test: verify the operation doesn't crash
-    // and produces a report.
-
     let request = SynonymousRestrictionRequest {
         schema: REQUEST_SCHEMA.to_string(),
-        source_sequence: "ATGGAA TTCCCA TAA".replace(' ', ""),
+        source_sequence: "ATGGAATTCCCATAA".to_string(),
         inline_source: true,
         cds: CdsInterval {
             start_0based: 0,
-            end_0based_exclusive: 12, // ATG GAA TTC CCA = 12 bp (4 codons, no stop needed for protein check)
+            end_0based_exclusive: 12,
         },
-        protein: "MEFP".to_string(), // ATG GAA TTC CCA = M E F P (no stop codon in protein)
+        protein: "MEFP".to_string(),
         genetic_code: 1,
         enzyme_name: "EcoRI".to_string(),
         change: SiteChange::Destroy,
@@ -70552,99 +70486,20 @@ fn synonymous_restriction_rejects_invalid_inputs() {
     assert!(engine.plan_synonymous_restriction(request).is_err());
 }
 
+/// Create: ATG GAG TTC CCA (M E F P) does not contain GAATTC.
+/// One synonymous edit GAG→GAA (both encode E) at position 5 creates
+/// GAA TTC → GAATTC. The test verifies the specific 1-edit solution.
 #[test]
 fn synonymous_restriction_create_site() {
     let engine = GentleEngine::default();
 
-    // CDS: ATG CTT TTC GGT CCA TAA  (M L F G P *)
-    // We want to create EcoRI (GAATTC).
-    // Current: ...CTT TTC... = L F
-    // If we change CTT→CTT (no change, still L)...
-    // Actually we need GAATTC somewhere.
-    // Let's try: ATG AAA TTC CCA TAA  (M K F P *)
-    // AAA TTC = K F. If we change AAA→AAC (K), we get AAC TTC = A A C T T C — no.
-    // If we change TTC→TTC (no change)...
-    //
-    // Let me think differently. GAATTC needs to appear.
-    // ATG GAA TTC ... = M E F ... — site already present at 3-8.
-    //
-    // For creating: we need a CDS where GAATTC is not present but can be
-    // created by one synonymous change.
-    //
-    // CDS: ATG GCT TTC CCA TAA  (M A F P *)
-    // GCT TTC = A F. GCT = A, TTC = F.
-    // Change GCT→GAT? GAT = D, not A. Not synonymous.
-    // Change TTC→TTC? No change.
-    //
-    // CDS: ATG CTT TTC CCA TAA  (M L F P *)
-    // CTT TTC = L F.
-    // Change CTT→CTA? CTA = L (yes! CTT and CTA both = L).
-    // CTA TTC = C T A T T C — not GAATTC.
-    //
-    // Hmm, this is hard to construct by hand. Let me use a test where
-    // the site already exists and verify Create finds it with 0 additional edits
-    // (but that's not really "creating").
-    //
-    // Actually, for the test let me just verify the operation works correctly
-    // with a known case. Let me use a CDS where I can manually verify.
-    //
-    // CDS: ATG GGT AAA TTC CCA TAA  (M G K F P *)
-    // GGT AAA TTC — if I change GGT→GGT (no change), AAA→AAA (no change)...
-    // I need GAATTC.
-    //
-    // Let me try: CDS = ATG AGA TTC CCA TAA  (M R F P *)
-    // AGA TTC = R F.
-    // AGA = R. Synonyms of R: AGA, AGG, CGT, CGC, CGA, CGG.
-    // If I change AGA→CGA: CGA TTC = C G A T T C — not GAATTC.
-    // If I change AGA→AGG: AGG TTC = A G G T T C — not GAATTC.
-    //
-    // I need the last base of codon N and first 5 of codon N+1 to form GAATTC.
-    // So codon N ends with G, codon N+1 starts with AATTC... but codons are 3 bases.
-    // GAATTC spans 6 bases = 2 codons. So codon N = GAA (E) and codon N+1 = TTC (F).
-    // Or the site could be on the other strand.
-    //
-    // For EcoRI (palindrome), both strands give the same site.
-    // So I need two consecutive codons: GAA (E) followed by TTC (F).
-    // Or I need to create GAA...TTC by changes.
-    //
-    // CDS: ATG GAA TTC CCA TAA — already has GAATTC at 3-8!
-    // For testing Create with an existing site, the operation should find
-    // candidates with 0 edits... but our minimum is 1 edit.
-    //
-    // Let me just test with a valid case and verify the report structure.
-    // The key test is: does the operation find valid candidates and does
-    // the digest verification work?
-
-    // Use a CDS where EcoRI is NOT present, and see if any 1-edit solution exists.
-    // CDS: ATG GCT AAA TTT GGT CCA TAA  (M A K F G P *)
-    // Looking for GAATTC... not present. Can we create it?
-    // GCT AAA = A K. CHANGE GCT→GAT? No (D≠A). CHANGE AAA→AAC? AAC=TTC? No.
-    // AAA TTT = K F. CHANGE AAA→AAC (K)? AAC TTT = not GAATTC.
-    // CHANGE TTT→TTC (F)? AAA TTC = not GAATTC.
-    // CHANGE AAA→AAG (K)? AAG TTT = not GAATTC.
-    //
-    // It seems hard to create GAATTC with 1 edit from this CDS.
-    // Let me try a CDS designed for this:
-    // CDS: ATG GAA CCA TAA  (M E P *)
-    // GAA CCA = E P. CHANGE CCA→? We need TTC after GAA.
-    // CCA = P. Synonyms: CCT, CCA, CCG, CCG...
-    // To get TTC we'd need to change CCA→TTC which is 2 changes (C→T, C→T, A→C? No).
-    // CCA→TTC requires changing all 3 bases. Not 1 edit.
-    //
-    // CDS: ATG GAG TTC CCA TAA  (M E F P *)
-    // GAG TTC = E F. Site GAATTC would need GAA TTC.
-    // CHANGE GAG→GAA? GAG=E, GAA=E. Both code for E!
-    // So changing position 5 (G→A) gives GAA TTC = GAATTC!
-    // That's a 1-edit solution!
-
-    // Fix: use 12 bp CDS for MEFP
     let request = SynonymousRestrictionRequest {
         schema: REQUEST_SCHEMA.to_string(),
         source_sequence: "ATGGAGTTCCCATAA".to_string(),
         inline_source: true,
         cds: CdsInterval {
             start_0based: 0,
-            end_0based_exclusive: 12, // ATG GAG TTC CCA = 12 bp (4 codons)
+            end_0based_exclusive: 12,
         },
         protein: "MEFP".to_string(),
         genetic_code: 1,
@@ -70665,7 +70520,7 @@ fn synonymous_restriction_create_site() {
     if let Some(first) = report.candidates.first() {
         assert_eq!(first.edit_count, 1);
         assert!(first.site_present);
-        // The edit should change GAG→GAA (position 5 in CDS, 0-based)
+        assert!(!first.original_codon_is_rare);
         assert_eq!(first.edits.len(), 1);
         let edit = &first.edits[0];
         assert_eq!(edit.before, 'G');
@@ -70681,7 +70536,6 @@ fn synonymous_restriction_operation_through_op_route() {
     let mut engine = GentleEngine::default();
     let before = serde_json::to_value(engine.state()).unwrap();
 
-    // Reuse the prototype's inline synthetic fixture through the real op handler.
     let request_json = r#"{
         "PlanSynonymousRestriction": {
             "request": {
@@ -70724,7 +70578,6 @@ fn synonymous_restriction_operation_through_op_route() {
 #[test]
 fn synonymous_restriction_operation_distinguishes_limited_no_result() {
     let mut engine = GentleEngine::default();
-    // Hand-authored repeat with no target motif, used only to exercise the limit receipt.
     let make_request = |repeats| {
         serde_json::json!({
             "PlanSynonymousRestriction": {
@@ -70781,6 +70634,10 @@ fn synonymous_restriction_report_has_nonclaims() {
 
     let report = engine.plan_synonymous_restriction(request).unwrap();
     assert!(!report.nonclaims.is_empty());
-    assert!(report.nonclaims.iter().any(|n| n.contains("protein")));
-    assert!(report.nonclaims.iter().any(|n| n.contains("expression")));
+    assert!(report.nonclaims.iter().any(|n| {
+        n.contains("protein sequence is not independently verified")
+    }));
+    assert!(report.nonclaims.iter().any(|n| n.contains("Expression")));
+    assert!(report.nonclaims.iter().any(|n| n.contains("forward-strand")));
+    assert!(report.nonclaims.iter().any(|n| n.contains("rarity is not assessed")));
 }

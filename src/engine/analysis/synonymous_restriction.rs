@@ -1,7 +1,6 @@
 //! Synonymous restriction-site introduction and removal.
 //!
-//! Searches for codon substitutions that create or destroy a target enzyme's
-//! recognition site while preserving the encoded protein. Reports motif checks,
+//! Combines individually synonymous alternatives and reports motif checks,
 //! not virtual digests.
 
 use super::*;
@@ -115,8 +114,7 @@ impl GentleEngine {
             })?;
 
         let recognition = enzyme.sequence.clone();
-        let recognition_len = recognition.len();
-        if recognition_len == 0 {
+        if recognition.is_empty() {
             return Err(EngineError::invalid_input(
                 "Enzyme has an empty recognition sequence",
             ));
@@ -148,21 +146,8 @@ impl GentleEngine {
             }
         }
 
-        // --- Scan for recognition sites ---
-        // Build reverse complement of recognition sequence (for palindromic check)
-        let _recognition_rc: String = recognition
-            .chars()
-            .rev()
-            .map(|c| {
-                crate::iupac_code::IupacCode::from_letter(c as u8)
-                    .complement()
-                    .to_letter() as char
-            })
-            .collect();
-
-        // Check if the recognition site already exists in the original CDS
+        // This prototype scans literal forward-strand motif matches only.
         let original_sites = find_motif_positions(&original_cds, &recognition);
-        let _original_has_site = !original_sites.is_empty();
 
         // --- Search for candidates ---
         let mut candidates: Vec<RestrictionSiteCandidate> = Vec::new();
@@ -220,7 +205,6 @@ impl GentleEngine {
                 let mut modified_cds = original_cds.clone();
                 let mut edits = Vec::new();
                 for &(codon_idx, pos_in_codon, old_base, new_base) in &combination {
-                    let _abs_pos = request.cds.start_0based + codon_idx * 3 + pos_in_codon;
                     let codon_start = codon_idx * 3;
                     let original_codon = &original_cds[codon_start..codon_start + 3];
                     let mut modified_codon = original_codon.to_string();
@@ -262,15 +246,6 @@ impl GentleEngine {
                 }
                 seen_modified.insert(modified_cds.clone());
 
-                // Check codon rarity (simplified: just check if original codon is the
-                // most common for this amino acid in E. coli table 1)
-                let aa = request.protein.chars().nth(combination[0].0).unwrap();
-                let all_codons = amino_acids.aa2codons(aa, Some(1));
-                let original_codon_str = &original_cds[combination[0].0 * 3..combination[0].0 * 3 + 3];
-                let original_codon_is_rare = !all_codons.iter().any(|c| {
-                    c.iter().map(|&b| b as char).collect::<String>() == *original_codon_str
-                });
-
                 // Find site position in original for Create, or in modified for Destroy
                 let site_position = match request.change {
                     SiteChange::Create => modified_sites.first().copied(),
@@ -283,7 +258,7 @@ impl GentleEngine {
                     modified_cds,
                     site_position_0based: site_position.map(|p| p + request.cds.start_0based),
                     site_present,
-                    original_codon_is_rare,
+                    original_codon_is_rare: false,
                 });
             }
         }
@@ -312,8 +287,6 @@ impl GentleEngine {
             candidates,
         })
     }
-
-
 }
 
 /// Find all positions where a motif occurs in a sequence (forward strand only).

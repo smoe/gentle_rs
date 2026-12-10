@@ -1444,10 +1444,12 @@ Healthy absent/empty stores keep existing persistence/cleanup behavior. See
 
 ## Synonymous restriction report prototype
 
-The local `PlanSynonymousRestriction` prototype returns a motif-only report.
-`digest_verification` is always `null`: the prototype does not run a virtual
-digest or produce an experimental validation. GUI and dedicated CLI
-integration are deferred.
+The `PlanSynonymousRestriction` prototype checks only literal forward-strand
+motif matches within the CDS. It does not independently verify the final
+candidate's protein sequence. `digest_verification` is always `null`: no
+virtual digest or experimental validation was performed. Codon-usage rarity
+is not assessed; the reserved `original_codon_is_rare` flag remains `false`.
+GUI and dedicated CLI integration are deferred.
 
 `search_limits` records existing limits reached during the search:
 `combination_limit` records the affected `edit_count` and the per-count

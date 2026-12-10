@@ -2,7 +2,7 @@
 //!
 //! The caller supplies an explicit CDS, its protein, a genetic code, and a
 //! target restriction enzyme. The engine searches for codon substitutions that
-//! create or destroy the enzyme's recognition site while preserving the protein.
+//! meet the requested motif condition using individually synonymous alternatives.
 //! The prototype reports motif checks and search limits, not digest evidence.
 
 use serde::{Deserialize, Serialize};
@@ -61,8 +61,7 @@ pub struct RestrictionSiteCandidate {
     /// Whether the modified sequence contains (Create) or lacks (Destroy)
     /// the recognition site.
     pub site_present: bool,
-    /// Codon-usage impact: how frequently the original codon appears in the
-    /// reference table (0 = not observed, not meaningful without a reference).
+    /// Reserved; always false in this prototype because rarity is not assessed.
     pub original_codon_is_rare: bool,
 }
 
@@ -172,14 +171,13 @@ impl SynonymousRestrictionReport {
             search_limits: vec![],
             digest_verification: None,
             nonclaims: vec![
-                "Synonymous changes preserve the specified protein only; they do not guarantee \
-                 expression, folding, stability or function."
+                "The final candidate's protein sequence is not independently verified. \
+                 Expression, folding, stability and function are not assessed."
                     .to_string(),
-                "Codon-usage rarity is based on the supplied reference table only and is not a \
-                 prediction of translation efficiency."
+                "Codon-usage rarity is not assessed."
                     .to_string(),
-                "The candidate check is a forward motif scan only, not a virtual digest \
-                 or experimental confirmation."
+                "The candidate check scans only literal forward-strand motif matches within \
+                 the CDS; it is not a virtual digest or experimental confirmation."
                     .to_string(),
             ],
         }
