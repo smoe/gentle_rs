@@ -741,13 +741,88 @@ pub enum RenderSvgMode {
     Circular,
 }
 
-/// Presentation settings for one plasmid SVG; they never edit the project.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Shared restriction display policy for sequence views and figure exports.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RestrictionEnzymeDisplayMode {
+    PreferredOnly,
+    #[default]
+    PreferredAndUnique,
+    UniqueOnly,
+    AllInView,
+}
+
+impl RestrictionEnzymeDisplayMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::PreferredOnly => "Preferred only",
+            Self::PreferredAndUnique => "Preferred + unique",
+            Self::UniqueOnly => "Unique only",
+            Self::AllInView => "All in view",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::PreferredOnly => "Pref",
+            Self::PreferredAndUnique => "Pref+uniq",
+            Self::UniqueOnly => "Unique",
+            Self::AllInView => "All",
+        }
+    }
+
+    pub fn count_label(self) -> &'static str {
+        match self {
+            Self::PreferredOnly => "preferred cutters",
+            Self::PreferredAndUnique => "preferred/unique cutters",
+            Self::UniqueOnly => "unique cutters",
+            Self::AllInView => "cut sites",
+        }
+    }
+
+    pub fn empty_state_label(self) -> &'static str {
+        match self {
+            Self::PreferredOnly => "No preferred cutters in view.",
+            Self::PreferredAndUnique => "No preferred or unique cutters in view.",
+            Self::UniqueOnly => "No unique cutters in view.",
+            Self::AllInView => "No restriction cut sites in view.",
+        }
+    }
+}
+
+/// Select sites using a display policy, or all sites of the named enzymes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum PlasmidRestrictionSelection {
+    Mode(RestrictionEnzymeDisplayMode),
+    Explicit { enzymes: Vec<String> },
+}
+
+/// Export-only restriction overlay and its independent label size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlasmidRestrictionStyle {
+    pub selection: PlasmidRestrictionSelection,
+    #[serde(default = "PlasmidRestrictionStyle::default_label_font_px")]
+    pub label_font_px: u16,
+}
+
+impl PlasmidRestrictionStyle {
+    /// Default presentation size for restriction-site labels.
+    pub const fn default_label_font_px() -> u16 {
+        26
+    }
+}
+
+/// Presentation settings for one plasmid figure; they never edit the project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PlasmidFigureStyle {
     pub label_font_px: u16,
     pub transparent_background: bool,
     pub show_position_one: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restriction_sites: Option<PlasmidRestrictionStyle>,
 }
 
 impl Default for PlasmidFigureStyle {
@@ -756,6 +831,7 @@ impl Default for PlasmidFigureStyle {
             label_font_px: 30,
             transparent_background: false,
             show_position_one: true,
+            restriction_sites: None,
         }
     }
 }

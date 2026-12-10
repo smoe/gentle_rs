@@ -5,18 +5,24 @@ use crate::{
     app::native_file_picker::{FileSelection, native_file_sheet_available, poll_file_selection},
     dna_display::Selection,
     dna_sequence::DNAsequence,
-    render_export::{circular_title_text, presentation_annotation},
+    engine::DisplaySettings,
+    render_export::{circular_title_text, presentation_annotation, presentation_restriction_sites},
+    restriction_enzyme::{RestrictionEnzyme, restriction_enzyme_catalog},
 };
 use eframe::egui;
+use gentle_protocol::{
+    PlasmidRestrictionSelection, PlasmidRestrictionStyle, RestrictionEnzymeDisplayMode,
+};
 use gentle_render::plasmid_presentation::{
     self, Background, Comparison, LABEL_FONT_PX, MAX_COMPARISON_MAPS, MAX_LABEL_CHARS, MAX_REGIONS,
-    Map, REGION_PALETTE, Region,
+    Map, REGION_PALETTE, Region, RestrictionLayer,
 };
 use std::{
+    collections::HashMap,
     fmt,
     io::Write,
     path::{Path, PathBuf},
-    sync::{Mutex, mpsc},
+    sync::{Arc, Mutex, mpsc},
     task::Poll,
 };
 
@@ -32,7 +38,14 @@ struct MapDraft {
     seq_id: Option<String>,
     title: String,
     len: usize,
+    dna: Arc<DNAsequence>,
     show_position_one: bool,
+    show_restrictions: bool,
+    restriction_mode: RestrictionEnzymeDisplayMode,
+    use_named_enzymes: bool,
+    enzyme_names: String,
+    restriction_font_px: u16,
+    preferred_enzymes: Vec<String>,
     choices: Vec<Choice>,
 }
 
@@ -70,7 +83,7 @@ impl Format {
 }
 
 enum ExportContent {
-    Single(String),
+    Single { svg: String, has_cuts: bool },
     Comparison(Comparison, Vec<String>),
 }
 
@@ -139,13 +152,14 @@ fn export_bytes(
     format: Format,
     scale: f32,
     crop: Option<Background>,
+    allow_native_scale: bool,
 ) -> Result<Vec<u8>, String> {
     use crate::svg_png::{crop_presentation_card, render_presentation_png};
 
     if matches!(format, Format::Svg) {
         return Ok(svg.into_bytes());
     }
-    let png = render_presentation_png(&svg, scale)?;
+    let png = render_presentation_png(&svg, scale, allow_native_scale)?;
     match crop {
         Some(background) => crop_presentation_card(&png.bytes, 24, background),
         None => Ok(png.bytes),
@@ -168,7 +182,7 @@ fn write_comparison(
         .map_err(|error| error.to_string())?;
     let extension = format.extension();
     for (index, (svg, name)) in comparison.cards.into_iter().zip(names).enumerate() {
-        let card = export_bytes(svg, format, 2.0, Some(background))?;
+        let card = export_bytes(svg, format, 2.0, Some(background), false)?;
         std::fs::write(
             output
                 .path()
@@ -177,7 +191,7 @@ fn write_comparison(
         )
         .map_err(|error| error.to_string())?;
     }
-    let slide = export_bytes(comparison.slide, format, 1.0, None)?;
+    let slide = export_bytes(comparison.slide, format, 1.0, None, false)?;
     std::fs::write(
         output.path().join(format!("comparison-16x9.{extension}")),
         slide,
@@ -189,8 +203,8 @@ fn write_comparison(
 impl Export {
     fn write_to(self, path: PathBuf) -> Result<PathBuf, String> {
         match self.content {
-            ExportContent::Single(svg) => {
-                let bytes = export_bytes(svg, self.format, 2.0, None)?;
+            ExportContent::Single { svg, has_cuts } => {
+                let bytes = export_bytes(svg, self.format, 2.0, None, has_cuts)?;
                 write_new_file(&path, &bytes).map_err(|error| {
                     if error.kind() == std::io::ErrorKind::AlreadyExists {
                         "That file already exists. Choose a new filename; nothing was overwritten."
@@ -267,10 +281,59 @@ impl MapDraft {
             seq_id,
             title: circular_title_text(dna),
             len: dna.len(),
+            dna: Arc::new(dna.clone()),
             show_position_one: false,
+            show_restrictions: false,
+            restriction_mode: RestrictionEnzymeDisplayMode::default(),
+            use_named_enzymes: false,
+            enzyme_names: String::new(),
+            restriction_font_px: PlasmidRestrictionStyle::default_label_font_px(),
+            preferred_enzymes: DisplaySettings::default_preferred_restriction_enzymes(),
             choices,
         }
     }
+
+    fn restriction_selection(&self) -> PlasmidRestrictionSelection {
+        if self.use_named_enzymes {
+            PlasmidRestrictionSelection::Explicit {
+                enzymes: self.enzyme_names
+                    .split(|c: char| c == ',' || c.is_whitespace())
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+            }
+        } else {
+            PlasmidRestrictionSelection::Mode(self.restriction_mode)
+        }
+    }
+}
+
+fn render_restriction_options(ui: &mut egui::Ui, map: &mut MapDraft) {
+    ui.checkbox(&mut map.show_restrictions, "Show restriction sites")
+        .on_hover_text("Include cut positions for this whole map without changing the project's display");
+    if !map.show_restrictions {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut map.use_named_enzymes, "Choose enzymes by name");
+        if map.use_named_enzymes {
+            ui.add(egui::TextEdit::singleline(&mut map.enzyme_names)
+                .hint_text("HinfI, EcoRI, HindIII"))
+                .on_hover_text("Separate enzyme names with commas or spaces. All cuts of each enzyme are shown.");
+        } else {
+            egui::ComboBox::from_id_salt(("presentation_restriction_mode", &map.seq_id))
+                .selected_text(map.restriction_mode.label())
+                .show_ui(ui, |ui| {
+                    use RestrictionEnzymeDisplayMode::*;
+                    for mode in [PreferredOnly, PreferredAndUnique, UniqueOnly, AllInView] {
+                        ui.selectable_value(&mut map.restriction_mode, mode, mode.label());
+                    }
+                });
+        }
+        ui.label("Cut label size");
+        ui.add(egui::DragValue::new(&mut map.restriction_font_px).range(LABEL_FONT_PX).suffix(" px"));
+    });
+    ui.small("Positions count bases on the reference strand before the cut. Dense maps use a legend.");
 }
 
 fn render_region_choices(ui: &mut egui::Ui, map: &mut MapDraft) {
@@ -333,9 +396,13 @@ impl MainAreaDna {
         if !can_present(&dna) {
             return;
         }
-        let base = MapDraft::new(&dna, self.seq_id.clone(), selection, |index| {
+        let mut base = MapDraft::new(&dna, self.seq_id.clone(), selection, |index| {
             selected == Some(index) || self.multi_selected_feature_ids.contains(&index)
         });
+        if let Ok(display) = self.dna_display.read() {
+            base.restriction_mode = display.restriction_enzyme_display_mode();
+            base.preferred_enzymes = display.preferred_restriction_enzymes().to_vec();
+        }
         let mut available_maps = self
             .engine
             .as_ref()
@@ -430,6 +497,7 @@ impl MainAreaDna {
                 });
                 ui.checkbox(&mut map.show_position_one, "Mark position 1")
                     .on_hover_text("Show the stored sequence's first coordinate at 12 o'clock, not the replication origin");
+                render_restriction_options(ui, map);
                 ui.separator();
                 render_region_choices(ui, map);
                 if let Some(error) = &draft.error { ui.label(error); }
@@ -467,7 +535,10 @@ impl MainAreaDna {
                         .sequences
                         .get(&seq_id)
                         .filter(|dna| can_present(dna))?;
-                    Some(MapDraft::new(dna, Some(seq_id), None, |_| false))
+                    let mut map = MapDraft::new(dna, Some(seq_id), None, |_| false);
+                    map.restriction_mode = engine.state().display.restriction_enzyme_display_mode;
+                    map.preferred_enzymes = engine.state().display.preferred_restriction_enzymes.clone();
+                    Some(map)
                 });
             if let Some(map) = added {
                 draft.active_map = draft.maps.len();
@@ -479,7 +550,21 @@ impl MainAreaDna {
                 );
             }
         } else if let Some(format) = export {
-            match Self::render_plasmid_export(draft, format) {
+            let catalog = if draft.maps.iter().any(|map| map.show_restrictions) {
+                let sequences = draft.maps.iter().map(|map| map.dna.as_ref());
+                if let Some(engine) = &self.engine {
+                    let Ok(engine) = engine.try_read() else {
+                        draft.error = Some("The project is busy. Try exporting again.".into());
+                        return;
+                    };
+                    restriction_enzyme_catalog(engine.state().sequences.values().chain(sequences))
+                } else {
+                    restriction_enzyme_catalog(sequences)
+                }
+            } else {
+                HashMap::new()
+            };
+            match Self::render_plasmid_export(draft, format, &catalog) {
                 Ok(export) => {
                     let filename = format!("{}.{}", draft.file_stem, format.extension());
                     let comparison = matches!(&export.content, ExportContent::Comparison(..));
@@ -511,7 +596,11 @@ impl MainAreaDna {
         }
     }
 
-    fn render_plasmid_export(draft: &Draft, format: Format) -> Result<Export, String> {
+    fn render_plasmid_export(
+        draft: &Draft,
+        format: Format,
+        catalog: &HashMap<String, RestrictionEnzyme>,
+    ) -> Result<Export, String> {
         let regions: Vec<Vec<_>> = draft
             .maps
             .iter()
@@ -539,15 +628,25 @@ impl MainAreaDna {
         } else {
             Background::White
         };
+        let sites = draft.maps.iter().map(|map| {
+            map.show_restrictions.then(|| presentation_restriction_sites(
+                &map.dna, catalog, &map.preferred_enzymes, &map.restriction_selection(),
+            ).map_err(|error| format!("{}: {error}", map.title))).transpose()
+        }).collect::<Result<Vec<_>, _>>()?;
+        let layers = sites.iter().zip(&draft.maps).map(|(sites, map)| {
+            sites.as_deref().map(|sites| RestrictionLayer { sites, label_font_px: map.restriction_font_px })
+        }).collect::<Vec<_>>();
         let content = if requests.len() == 1 {
-            ExportContent::Single(plasmid_presentation::render_single(
-                &requests[0],
-                draft.font_px,
-                background,
-            )?)
+            ExportContent::Single {
+                svg: plasmid_presentation::render_single_with_restrictions(
+                    &requests[0], draft.font_px, background, layers[0],
+                )?,
+                has_cuts: layers[0].is_some_and(|layer| !layer.sites.is_empty()),
+            }
         } else {
-            let comparison =
-                plasmid_presentation::render_comparison(&requests, draft.font_px, background)?;
+            let comparison = plasmid_presentation::render_comparison_with_restrictions(
+                &requests, draft.font_px, background, &layers,
+            )?;
             let names = requests
                 .iter()
                 .map(|map| Self::sanitize_export_name_component(map.title, "plasmid"))
@@ -674,6 +773,43 @@ mod tests {
             area.dna.read().unwrap().features().as_slice(),
             &annotations[..]
         );
+    }
+
+    #[test]
+    fn plasmid_presentation_dialog_shows_named_sites_only_when_enabled() {
+        let mut dna = DNAsequence::from_sequence("GAATTCAACCCGGGGAATTCTTGCG").unwrap();
+        dna.set_circular(true);
+        dna.set_name("Toy circle");
+        dna.features_mut().push(Feature {
+            kind: "misc_feature".into(),
+            location: Location::simple_range(7, 13),
+            qualifiers: vec![("label".into(), Some("Toy region".into()))],
+        });
+        let mut draft = Draft {
+            file_stem: "toy".into(),
+            font_px: 30,
+            transparent_background: true,
+            maps: vec![MapDraft::new(&dna, Some("toy".into()), None, |_| true)],
+            active_map: 0,
+            available_maps: vec![],
+            error: None,
+        };
+        let catalog = restriction_enzyme_catalog([&dna]);
+        let render = |draft: &Draft| {
+            let export = MainAreaDna::render_plasmid_export(draft, Format::Svg, &catalog).unwrap();
+            let ExportContent::Single { svg, .. } = export.content else { panic!("expected one map") };
+            svg
+        };
+        draft.maps[0].use_named_enzymes = true;
+        draft.maps[0].enzyme_names = " EcoRI, ecori ".into();
+        assert!(!render(&draft).contains("data-cut-after-base"));
+        draft.maps[0].show_restrictions = true;
+        draft.maps[0].restriction_font_px = 40;
+        let svg = render(&draft);
+        assert_eq!(svg.matches("data-cut-after-base").count(), 2);
+        assert!(svg.contains("font-size=\"40\""));
+        assert!(svg.contains("Toy region"));
+        assert!(!svg.contains("fill=\"#ffffff\""));
     }
 
     #[test]

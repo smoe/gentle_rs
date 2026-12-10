@@ -477,20 +477,29 @@ Controls:
        background show through; the region colors, labels and leader lines
        are unchanged. The default background is white. These settings never
        edit project annotations, and exports do not overwrite existing files.
-       For the configurable single-page SVG export in CLI or MCP, see
+       For the configurable single-page SVG or PNG export in CLI or MCP, see
        [single-page plasmid figure](../protocol.md#single-page-plasmid-figure).
        Enable **Mark position 1** for a gray tick at twelve o'clock marking
        the start of the stored coordinate system. It does not mark or replace
        the annotated replication origin.
+       Enable **Show restriction sites** to add cut ticks with separate
+       presentation-sized labels. Choose a display mode or enter enzyme
+       names (for example, `HinfI, EcoRI`) to show every cut of those enzymes.
+       A label such as `HinfI 427` means the cut is after base 427 of the
+       reference strand. Dense maps place the labels in a legend.
        To compare plasmids, use **Add comparison map** for up to two more
        circular project sequences, then select features on each map's tab.
        Save the comparison as SVGs or PNGs to a new folder. Both contain
        same-scale cards and a 1920 × 1080 slide, all sharing the same background
-       option, ring diameter, label size and stroke widths. The PNG cards are
+       option, ring diameter, region label size and stroke widths. Cut
+       visibility and label size can be set on each map. If dense cut labels
+       cannot fit the comparison slide, export the maps individually or
+       select fewer enzymes. The PNG cards are
        cropped to the visible content plus a margin, including with transparency.
        Keep the same resizing factor for all cards on a different slide.
-       For a canvas exceeding 32 million raster pixels, save as SVG or shorten
-       the labels.
+       Single PNG maps with cuts fall back from 2x to 1x resolution if needed.
+       If the canvas still exceeds 32 million raster pixels, save as SVG,
+       shorten the labels, or select fewer enzymes.
      - `wide-context`: larger canvas + expanded base-span context around the
        current linear viewport.
      - `print-a3`: print-oriented A3 landscape SVG with expanded context and

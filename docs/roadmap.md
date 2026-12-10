@@ -157,8 +157,8 @@ Use it for available views and interchange; locked features are documentation-on
 Review existing workflows first; this is not a parity target or release gate.
 
 - Check the [circular presentation export](gui/toolbar-buttons.md) selection,
-  position-1 tick and comparison PNG save flow on native hosts; compare the
-  [shared SVG preset](protocol.md#single-page-plasmid-figure).
+  position-1 tick, restriction options and comparison PNG save flow on native
+  hosts; compare the [shared SVG/PNG preset](protocol.md#single-page-plasmid-figure).
 - Check [cut-to-cut label dragging](gui/map-interactions.md#select-between-restriction-cuts)
   on native linear and ring maps, including both arcs and cancellation.
 - Check the opt-in [Kozak context marker](gui/dna-window-panels.md) on native

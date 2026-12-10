@@ -1508,17 +1508,7 @@ impl GentleEngine {
             });
         }
 
-        let mut by_name: HashMap<String, RestrictionEnzyme> = HashMap::new();
-        for enzyme in active_restriction_enzymes() {
-            by_name.entry(enzyme.name.clone()).or_insert(enzyme);
-        }
-        for dna in self.state.sequences.values() {
-            for enzyme in dna.restriction_enzymes() {
-                by_name
-                    .entry(enzyme.name.clone())
-                    .or_insert_with(|| enzyme.clone());
-            }
-        }
+        let by_name = crate::restriction_enzyme::restriction_enzyme_catalog(self.state.sequences.values());
 
         let mut found = Vec::new();
         let mut missing = Vec::new();

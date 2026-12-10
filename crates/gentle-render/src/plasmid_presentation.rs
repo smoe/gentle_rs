@@ -8,6 +8,7 @@ pub const MAX_REGIONS: usize = 8;
 pub const MAX_LABEL_CHARS: usize = 96;
 pub const LABEL_FONT_PX: std::ops::RangeInclusive<u16> = 16..=48;
 pub const MAX_COMPARISON_MAPS: usize = 3;
+pub const MAX_RESTRICTION_SITES: usize = 512;
 
 /// Default colors for presentation regions, in selection order.
 pub const REGION_PALETTE: [[u8; 3]; MAX_REGIONS] = [
@@ -27,6 +28,7 @@ const TRACK_GAP: f64 = 20.0;
 const BAND_WIDTH: f64 = 14.0;
 const COMPARISON_RADIUS: f64 = 190.0;
 const COMPARISON_LEADER_WIDTH: f64 = 4.0;
+const CUT_INK: &str = "#ab0046";
 
 /// One selected annotation or user-selected span, in 0-based half-open coordinates.
 #[derive(Clone, Debug)]
@@ -42,6 +44,21 @@ pub struct Map<'a> {
     pub len: usize,
     pub regions: &'a [Region],
     pub show_position_one: bool,
+}
+
+/// Coincident cuts on the reference strand share one tick and list each enzyme.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestrictionSite {
+    /// Boundary after this one-based base; the circular origin is `map.len`.
+    pub after_base: usize,
+    pub enzymes: Vec<String>,
+}
+
+/// Optional export-only overlay, in stored reference-strand coordinates.
+#[derive(Clone, Copy)]
+pub struct RestrictionLayer<'a> {
+    pub sites: &'a [RestrictionSite],
+    pub label_font_px: u16,
 }
 
 /// Paint only the canvas; map geometry and styles are independent of this choice.
@@ -104,6 +121,70 @@ struct Scene {
     bottom: f64,
 }
 
+fn text_width(label: &str, font: f64) -> f64 {
+    label.chars().count() as f64 * font * 1.15
+}
+
+fn leader_points(
+    (x0, y0): (f64, f64), (x1, y1): (f64, f64), sign: f64,
+    outer: f64, x: f64, y: f64, fan: bool,
+) -> String {
+    use std::fmt::Write as _;
+
+    let mut points = format!("{x0:.3},{y0:.3} {x1:.3},{y1:.3}");
+    let elbow = x.abs() - 21.0;
+    if fan {
+        let shoulder = outer + 24.0;
+        // Move ordered rows outwards from a semicircle to a common column.
+        // At fixed y, each intermediate boundary is farther out than the last.
+        // This spreads nearby leaders immediately, even near either pole.
+        for i in 1..16 {
+            let t = (f64::from(i) / 16.0).powi(2);
+            let row = y1 + (y - y1) * t;
+            let edge = (shoulder * shoulder - row * row).max(0.0).sqrt();
+            let column = sign * (edge + (elbow - edge) * t);
+            write!(points, " {column:.3},{row:.3}").unwrap();
+        }
+    }
+    write!(points, " {:.3},{y:.3} {:.3},{y:.3}", sign * elbow, x - sign * 8.0).unwrap();
+    points
+}
+
+fn restriction_legend(sites: &[RestrictionSite], font: f64, top: f64) -> (Group, f64, f64) {
+    let mut entries = Vec::new();
+    for site in sites {
+        let mut row = format!("{}: ", site.after_base);
+        for (index, enzyme) in site.enzymes.iter().enumerate() {
+            if index > 0 {
+                if row.chars().count() + enzyme.chars().count() + 2 > 32 {
+                    entries.push(row);
+                    row = format!("{}: ", site.after_base);
+                } else {
+                    row.push_str(", ");
+                }
+            }
+            row.push_str(enzyme);
+        }
+        entries.push(row);
+    }
+    let columns = entries.len().div_ceil(16).clamp(1, 4);
+    let rows = entries.len().div_ceil(columns);
+    let cell_width = entries.iter().map(|line| text_width(line, font)).fold(0.0, f64::max) + 32.0;
+    let caption = "Restriction cuts | after reference base, clockwise from position 1";
+    let caption_font = font.min(20.0);
+    let width = (cell_width * columns as f64).max(text_width(caption, caption_font)) + 36.0;
+    let left = -cell_width * columns as f64 / 2.0 + 8.0;
+    let gap = font * 1.4;
+    let mut legend = Group::new().set("data-gentle-role", "restriction-legend")
+        .add(text(caption, 0.0, top + font, caption_font, "middle").set("font-weight", 600));
+    for (index, row) in entries.iter().enumerate() {
+        legend = legend.add(text(row, left + cell_width * (index / rows) as f64,
+            top + font + gap * (1 + index % rows) as f64, font, "start")
+            .set("fill", CUT_INK).set("data-gentle-role", "restriction-legend-row"));
+    }
+    (legend, width, top + font + gap * (rows + 1) as f64)
+}
+
 fn document(
     title: &str,
     width: f64,
@@ -152,7 +233,17 @@ pub fn render_single(
     label_font_px: u16,
     background: Background,
 ) -> Result<String, String> {
-    let scene = layout(map, label_font_px, false)?;
+    render_single_with_restrictions(map, label_font_px, background, None)
+}
+
+/// Render one map with optional restriction cuts, preserving the original layout when off.
+pub fn render_single_with_restrictions(
+    map: &Map<'_>,
+    label_font_px: u16,
+    background: Background,
+    restriction: Option<RestrictionLayer<'_>>,
+) -> Result<String, String> {
+    let scene = layout(map, label_font_px, false, restriction)?;
     Ok(scene_document(map, scene, background))
 }
 
@@ -175,14 +266,28 @@ pub fn render_comparison(
     label_font_px: u16,
     background: Background,
 ) -> Result<Comparison, String> {
+    render_comparison_with_restrictions(maps, label_font_px, background, &[])
+}
+
+/// Apply the same overlay to comparison cards and their common-scale slide.
+pub fn render_comparison_with_restrictions(
+    maps: &[Map<'_>],
+    label_font_px: u16,
+    background: Background,
+    restrictions: &[Option<RestrictionLayer<'_>>],
+) -> Result<Comparison, String> {
     if !(2..=MAX_COMPARISON_MAPS).contains(&maps.len()) {
         return Err(format!(
             "Select 2-{MAX_COMPARISON_MAPS} maps for comparison"
         ));
     }
+    if !restrictions.is_empty() && restrictions.len() != maps.len() {
+        return Err("Supply one restriction setting per map".into());
+    }
     let scenes = maps
         .iter()
-        .map(|map| layout(map, label_font_px, true))
+        .enumerate()
+        .map(|(i, map)| layout(map, label_font_px, true, restrictions.get(i).copied().flatten()))
         .collect::<Result<Vec<_>, _>>()?;
     let width = 1920.0;
     let height = 1080.0;
@@ -221,7 +326,12 @@ pub fn render_comparison(
     })
 }
 
-fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, String> {
+fn layout(
+    map: &Map<'_>,
+    label_font_px: u16,
+    comparison: bool,
+    restriction: Option<RestrictionLayer<'_>>,
+) -> Result<Scene, String> {
     let Map {
         title,
         len,
@@ -258,6 +368,34 @@ fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, 
         }
     }
 
+    let (sites, cut_font) = if let Some(layer) = restriction {
+        if !LABEL_FONT_PX.contains(&layer.label_font_px) {
+            return Err("Use a restriction label size of 16-48 px".into());
+        }
+        if layer.sites.len() > MAX_RESTRICTION_SITES
+            || layer.sites.iter().any(|site| !(1..=len).contains(&site.after_base)
+                || site.enzymes.is_empty() || site.enzymes.iter().any(|name| !valid_label(name)))
+        {
+            return Err(format!("Use at most {MAX_RESTRICTION_SITES} valid restriction sites"));
+        }
+        (layer.sites, f64::from(layer.label_font_px))
+    } else {
+        (&[][..], 0.0)
+    };
+    let cut_labels = sites.iter().map(|site| {
+        format!("{} {}", site.enzymes.join(" / "), site.after_base)
+    }).collect::<Vec<_>>();
+    let inline_cuts = !sites.is_empty() && sites.len() <= 24
+        && cut_labels.iter().all(|label| label.chars().count() <= 36);
+    let mut cut_placements = if inline_cuts {
+        sites.iter().map(|site| {
+            let anchor_bp = (site.after_base % len) as f64;
+            let (x, y) = point(anchor_bp, len, 1.0);
+            Placement { lane: 0, anchor_bp, right: x >= 0.0, label_y: y }
+        }).collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     let font = f64::from(label_font_px);
     let (title_size, ring, title_lines) = if comparison {
         let letters: Vec<_> = title.chars().collect();
@@ -273,7 +411,10 @@ fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, 
         let size = (font + 14.0).clamp(34.0, 52.0);
         (
             size,
-            (title.chars().count() as f64 * size * 0.58 + 36.0).max(190.0),
+            // With an overlay, fit the title within the diameter rather than
+            // shrinking the cut labels relative to an oversized backbone.
+            (title.chars().count() as f64 * size * if sites.is_empty() { 0.58 } else { 0.34 }
+                + 36.0).max(190.0),
             vec![title.to_string()],
         )
     };
@@ -302,18 +443,29 @@ fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, 
     }
 
     let outer = ring + TRACK_GAP * placements.iter().map(|p| p.lane).max().unwrap_or(0) as f64;
-    let label_x = outer + if comparison { 40.0 } else { 64.0 };
-    let label_width = regions
+    let label_x = outer + if inline_cuts { 112.0 } else if comparison { 40.0 } else { 64.0 };
+    let mut label_width = regions
         .iter()
         .map(|region| region.label.chars().count())
         .max()
         .unwrap_or(0) as f64
         * font
         * 1.15;
+    if inline_cuts {
+        label_width = label_width.max(cut_labels.iter().map(|label| text_width(label, cut_font)).fold(0.0, f64::max));
+    }
     let half_width = (label_x + label_width + 40.0).ceil().max(480.0);
-    let row_gap = font * 1.55;
+    let row_font = if inline_cuts { font.max(cut_font) } else { font };
+    let row_gap = row_font * 1.55;
+    let rows = if inline_cuts {
+        let all = placements.iter().chain(&cut_placements);
+        let right = all.clone().filter(|placement| placement.right).count();
+        right.max(all.count() - right)
+    } else {
+        regions.len()
+    };
     let half_height = (outer + 70.0)
-        .max(row_gap * regions.len() as f64 * 0.5 + font + 28.0)
+        .max(row_gap * rows as f64 * 0.5 + row_font + 28.0)
         .ceil()
         .max(280.0);
 
@@ -321,15 +473,16 @@ fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, 
     for right in [false, true] {
         let mut side: Vec<_> = placements
             .iter_mut()
+            .chain(&mut cut_placements)
             .filter(|placement| placement.right == right)
             .collect();
         side.sort_by(|a, b| a.label_y.total_cmp(&b.label_y));
-        let mut next = -half_height + font + 24.0;
+        let mut next = -half_height + row_font + 24.0;
         for placement in &mut side {
             placement.label_y = (placement.label_y * (outer + 24.0)).max(next);
             next = placement.label_y + row_gap;
         }
-        let mut next = half_height - font - 24.0;
+        let mut next = half_height - row_font - 24.0;
         for placement in side.into_iter().rev() {
             placement.label_y = placement.label_y.min(next);
             next = placement.label_y - row_gap;
@@ -423,14 +576,7 @@ fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, 
         glyph = glyph
             .add(
                 Polyline::new()
-                    .set(
-                        "points",
-                        format!(
-                            "{x0:.3},{y0:.3} {x1:.3},{y1:.3} {:.3},{y:.3} {:.3},{y:.3}",
-                            x - sign * 21.0,
-                            x - sign * 8.0
-                        ),
-                    )
+                    .set("points", leader_points((x0, y0), (x1, y1), sign, outer, x, y, inline_cuts))
                     .set("fill", "none")
                     .set("stroke", "#536775")
                     .set(
@@ -463,8 +609,44 @@ fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, 
             );
         map = map.add(glyph);
     }
+    let mut legend = None;
+    for (index, site) in sites.iter().enumerate() {
+        let bp = (site.after_base % len) as f64;
+        let (x0, y0) = point(bp, len, ring - 10.0);
+        let (x1, y1) = point(bp, len, ring + 13.0);
+        let mut tick = Group::new()
+            .set("data-gentle-role", "restriction-site")
+            .set("data-cut-after-base", site.after_base)
+            .add(Title::new(cut_labels[index].as_str()))
+            .add(Line::new().set("x1", x0).set("y1", y0).set("x2", x1).set("y2", y1)
+                .set("stroke", CUT_INK).set("stroke-width", 4));
+        if let Some(placement) = cut_placements.get(index) {
+            let sign = if placement.right { 1.0 } else { -1.0 };
+            let x = sign * label_x;
+            let y = placement.label_y;
+            let extent = label_x + text_width(&cut_labels[index], cut_font);
+            if placement.right { right = right.max(extent); } else { left = left.max(extent); }
+            top = top.max(-y + cut_font * 0.75);
+            bottom = bottom.max(y + cut_font * 0.75);
+            tick = tick.add(Polyline::new()
+                    .set("points", leader_points((x1, y1), point(bp, len, outer + 24.0), sign, outer, x, y, true))
+                    .set("data-gentle-role", "restriction-leader")
+                    .set("fill", "none").set("stroke", CUT_INK)
+                    .set("stroke-width", if comparison { 3.2 } else { 1.7 }))
+                .add(text(&cut_labels[index], x, y + cut_font * 0.34, cut_font,
+                    if placement.right { "start" } else { "end" })
+                    .set("data-gentle-role", "restriction-label")
+                    .set("fill", CUT_INK).set("font-weight", 600));
+        }
+        map = map.add(tick);
+    }
+    if !sites.is_empty() && !inline_cuts {
+        legend = Some(restriction_legend(sites, cut_font, if comparison { bottom + 30.0 } else { half_height }));
+    }
     if show_position_one {
-        let y = -outer - BAND_WIDTH / 2.0 - 3.0;
+        let shift = if sites.iter().any(|site| site.after_base == len) { 22.0 } else { 0.0 };
+        let y = -outer - BAND_WIDTH / 2.0 - 3.0 - shift;
+        top = top.max(-y + 32.0);
         map = map.add(
             Group::new()
                 .set("data-gentle-role", "coordinate-start")
@@ -482,22 +664,26 @@ fn layout(map: &Map<'_>, label_font_px: u16, comparison: bool) -> Result<Scene, 
                 .add(text("1", 0.0, y - 16.0, 16.0, "middle").set("fill", "#6e7680")),
         );
     }
+    let (extra_width, extra_bottom) = if let Some((group, width, end)) = legend {
+        map = map.add(group);
+        (width / 2.0, end)
+    } else { (0.0, 0.0) };
     if comparison {
         let padded = |extent: f64| (extent + 18.0).ceil();
         Ok(Scene {
             map,
-            left: padded(left),
-            right: padded(right),
+            left: padded(left.max(extra_width)),
+            right: padded(right.max(extra_width)),
             top: padded(top),
-            bottom: padded(bottom),
+            bottom: padded(bottom.max(extra_bottom)),
         })
     } else {
         Ok(Scene {
             map,
-            left: half_width,
-            right: half_width,
+            left: half_width.max(extra_width.ceil()),
+            right: half_width.max(extra_width.ceil()),
             top: half_height,
-            bottom: half_height,
+            bottom: half_height.max(extra_bottom.ceil()),
         })
     }
 }
@@ -736,6 +922,89 @@ mod tests {
             .collect();
         ys.sort_by(f64::total_cmp);
         assert!(ys.windows(2).all(|pair| pair[1] - pair[0] > 48.0));
+    }
+
+    #[test]
+    fn plasmid_presentation_fans_clustered_cuts_and_region_labels_in_order() {
+        let regions = [fixture("MCS", [52, 94, 171], &[(395, 452)])];
+        let map = Map { title: "Test", len: 2686, regions: &regions, show_position_one: true };
+        let sites = (400..410).map(|after_base| RestrictionSite {
+            after_base,
+            enzymes: vec!["ToyCut".into()],
+        }).collect::<Vec<_>>();
+        let scene = layout(&map, 32, false, Some(RestrictionLayer { sites: &sites, label_font_px: 28 })).unwrap();
+        let (right, top, bottom) = (scene.right, scene.top, scene.bottom);
+        let svg = scene_document(&map, scene, Background::Transparent);
+        assert_eq!(elements(&svg, "restriction-site").len(), 10);
+        assert!(elements(&svg, "restriction-legend").is_empty());
+        let mut rows = elements(&svg, "restriction-label");
+        rows.extend(elements(&svg, "region-label"));
+        let number = |attr: &Attributes, key: &str| attr[key].parse::<f64>().unwrap();
+        let mut ys = Vec::new();
+        for row in &rows {
+            let (x, y, font) = (number(row, "x"), number(row, "y"), number(row, "font-size"));
+            let label = if &*row["data-gentle-role"] == "region-label" { "MCS" } else { "ToyCut 409" };
+            assert!(x > 0.0 && x + text_width(label, font) < right);
+            assert!(y - font > -top && y < bottom);
+            ys.push(y);
+        }
+        ys.sort_by(f64::total_cmp);
+        assert!(ys.windows(2).all(|pair| pair[1] - pair[0] > 32.0));
+
+        let mut leaders = elements(&svg, "restriction-leader");
+        leaders.extend(elements(&svg, "region-leader"));
+        let mut fan: Vec<_> = leaders.iter().map(|leader| {
+            let ys: Vec<_> = leader["points"].split_whitespace().map(|point| {
+                point.split_once(',').unwrap().1.parse::<f64>().unwrap()
+            }).collect();
+            (ys[1], *ys.last().unwrap())
+        }).collect();
+        fan.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(fan.windows(2).all(|pair| pair[0].0 < pair[1].0 && pair[0].1 < pair[1].1));
+    }
+
+    #[test]
+    fn plasmid_presentation_fans_near_origin_without_a_shared_horizontal_rail() {
+        let regions = [fixture("MCS", [52, 94, 171], &[(0, 58)])];
+        let map = Map { title: "Test", len: 4818, regions: &regions, show_position_one: true };
+        let sites = [5, 11, 28, 32, 36, 53].map(|after_base| RestrictionSite {
+            after_base,
+            enzymes: vec!["ToyCut".into()],
+        });
+        let svg = render_single_with_restrictions(
+            &map, 32, Background::White,
+            Some(RestrictionLayer { sites: &sites, label_font_px: 28 }),
+        ).unwrap();
+        let mut ys: Vec<_> = elements(&svg, "restriction-leader").iter().map(|leader| {
+            leader["points"].split_whitespace().nth(9).unwrap()
+                .split_once(',').unwrap().1.parse::<f64>().unwrap()
+        }).collect();
+        ys.sort_by(f64::total_cmp);
+        assert_eq!(ys.len(), 6);
+        assert!(ys.windows(2).all(|pair| pair[1] - pair[0] > 4.0));
+    }
+
+    #[test]
+    fn plasmid_presentation_legend_keeps_all_ticks_and_the_origin() {
+        let regions = [fixture("MCS", [52, 94, 171], &[(0, 40)])];
+        let map = Map { title: "Test", len: 100, regions: &regions, show_position_one: true };
+        let sites = (75..=100).map(|after_base| RestrictionSite {
+            after_base,
+            enzymes: vec!["ToyCut".into()],
+        }).collect::<Vec<_>>();
+        let layer = Some(RestrictionLayer { sites: &sites, label_font_px: 26 });
+        let svg = render_single_with_restrictions(&map, 30, Background::Transparent, layer).unwrap();
+        assert_eq!(elements(&svg, "restriction-site").len(), sites.len());
+        assert_eq!(elements(&svg, "restriction-legend-row").len(), sites.len());
+        assert_eq!(elements(&svg, "coordinate-start").len(), 1);
+        assert!(svg.contains("data-cut-after-base=\"100\""));
+        assert!(svg.contains("100: ToyCut"));
+        assert!(elements(&svg, "restriction-leader").is_empty());
+        assert_eq!(
+            render_single_with_restrictions(&map, 30, Background::Transparent,
+                Some(RestrictionLayer { sites: &[], label_font_px: 48 })).unwrap(),
+            render_single(&map, 30, Background::Transparent).unwrap(),
+        );
     }
 
     #[test]

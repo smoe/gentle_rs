@@ -16480,12 +16480,12 @@ the preview preserves project contents and does not create an undo step.
 ## Single-page plasmid figure
 
 `RenderPlasmidFigureSvg { seq_id, feature_indices, title?, style?, path }` publishes
-one self-contained SVG from a nonempty, loaded circular DNA sequence. Pass
+one self-contained SVG or PNG from a nonempty, loaded circular DNA sequence. Pass
 1-8 distinct zero-based feature IDs in color order, using the current rows of
 `features query SEQ_ID`. These IDs are positions in the stored annotation
 list, not persistent references across annotation edits.
 
-The presentation renderer draws only the requested annotations, including
+The presentation renderer draws the requested annotations, including
 exact joined spans across position 1. Whole-record `source` annotations,
 fuzzy or nonlocal spans, and invalid IDs are rejected, not silently omitted.
 Omit `title` to use the sequence's display title. The optional `style` object
@@ -16494,7 +16494,27 @@ accepts `label_font_px` (16-48, default 30), `transparent_background`
 Omitted fields use those defaults. The position-1 tick does not signify an
 annotated replication origin. These choices do not change feature coordinates.
 
-`path` must name a new `.svg` file in an existing directory. Publication does
+Restriction sites are off unless `style.restriction_sites` is set. Its
+`selection` is one of `"preferred_only"`, `"preferred_and_unique"`,
+`"unique_only"`, `"all_in_view"`, or an explicit object such as
+`{"enzymes":["HinfI","EcoRI"]}`. Preferred modes use the project's preferred
+enzyme list, and a unique cutter has one cleavable site on the whole plasmid.
+An explicit list includes all cleavable sites for each named enzyme.
+`restriction_sites.label_font_px` is independent of the region label size
+(16-48, default 26).
+
+`HinfI 427` marks the cut **after base 427 of the displayed reference strand**,
+using the same cut geometry as the virtual digest. A cut at the circular join
+is labeled with the last base number. Staggered cuts get one marker at the
+reference-strand boundary; enzymes cutting at the same reference boundary
+share a tick. Dense maps list enzyme names and coordinates in a legend.
+If the selection exceeds 512 distinct reference cut positions or the scan
+budget, choose fewer enzymes; no markers are silently dropped.
+
+`path` must name a new `.svg` or `.png` file in an existing directory. PNG is
+limited to 32 million pixels. It is rasterized at 2x, or at 1x for a map
+with restriction sites that would otherwise exceed the limit. Use SVG or
+narrow the enzyme selection if the figure is still too large. Publication does
 not replace an existing destination. The external write requires confirmation
 through generic MCP `op`; no project sequence, annotation, display setting or
 undo step is changed.

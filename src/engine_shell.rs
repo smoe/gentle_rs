@@ -26442,8 +26442,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 {"name": "SEQ_ID", "required": true, "subject_kind": "sequence", "detail": "loaded nonempty circular DNA sequence"},
                 {"name": "FEATURE_INDICES", "required": true, "detail": "1-8 distinct zero-based feature ids from the current sequence, in requested color order"},
                 {"name": "TITLE", "required": false, "detail": "optional figure title instead of the current sequence title"},
-                {"name": "STYLE", "required": false, "detail": "optional object: label_font_px (16-48), transparent_background and show_position_one"},
-                {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "new .svg file; existing files are not replaced"}
+                {"name": "STYLE", "required": false, "detail": "optional object: label_font_px (16-48), transparent_background, show_position_one and restriction_sites { selection, label_font_px }; selection is a display mode or an object with an enzymes list"},
+                {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "new .svg or .png file; existing files are not replaced"}
             ],
             "reads": capability_precondition_atoms("RenderPlasmidFigureSvg"),
             "effects": [{
@@ -26451,7 +26451,7 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 "effect_kind": "external_handoff"
             }],
             "precondition_expr": {"all": capability_precondition_atoms("RenderPlasmidFigureSvg")},
-            "description": "Publish a single-page vector figure of one circular DNA sequence and its selected annotations without changing the project.",
+            "description": "Publish a single-page figure of circular DNA with selected annotations and optional restriction sites without changing the project.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("RenderPlasmidFigureSvg")
         }),

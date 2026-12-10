@@ -325,10 +325,10 @@ pub fn render_svg_to_png_bytes(
 }
 
 /// Bound the actual scaled canvas before allocating a presentation bitmap.
-#[cfg(feature = "desktop-gui")]
 pub(crate) fn render_presentation_png(
     svg_text: &str,
     scale: f32,
+    allow_native_scale: bool,
 ) -> Result<SvgPngRenderBytes, String> {
     render_svg_text_to_png_bytes(
         svg_text,
@@ -339,7 +339,7 @@ pub(crate) fn render_presentation_png(
         },
         "plasmid presentation SVG",
         false,
-        Some(32_000_000),
+        Some(RasterBudget { max_pixels: 32_000_000, allow_native_scale }),
     )
     .map(|(rendered, _)| rendered)
 }
@@ -367,13 +367,19 @@ fn render_svg_to_png_bytes_impl(
     render_svg_text_to_png_bytes(&svg_text, None, options, "input SVG", audit_fonts, None)
 }
 
+#[derive(Clone, Copy)]
+struct RasterBudget {
+    max_pixels: u64,
+    allow_native_scale: bool,
+}
+
 fn render_svg_text_to_png_bytes(
     svg_text: &str,
     resources_dir: Option<PathBuf>,
     options: SvgPngRenderOptions,
     input_label: &str,
     audit_fonts: bool,
-    pixel_limit: Option<u64>,
+    budget: Option<RasterBudget>,
 ) -> Result<(SvgPngRenderBytes, Vec<SvgUsedFontIdentity>), String> {
     if !(options.scale.is_finite() && options.scale > 0.0) {
         return Err(format!(
@@ -398,7 +404,7 @@ fn render_svg_text_to_png_bytes(
         input_label,
         &opt,
         audit_fonts,
-        pixel_limit,
+        budget,
     )
 }
 
@@ -408,7 +414,7 @@ fn render_svg_with_usvg_options(
     input_label: &str,
     opt: &usvg::Options<'_>,
     audit_fonts: bool,
-    pixel_limit: Option<u64>,
+    budget: Option<RasterBudget>,
 ) -> Result<(SvgPngRenderBytes, Vec<SvgUsedFontIdentity>), String> {
     let font_face_count = opt.fontdb.len();
     ensure_svg_text_fonts_available(svg_text, font_face_count)?;
@@ -420,19 +426,23 @@ fn render_svg_with_usvg_options(
     } else {
         Vec::new()
     };
-    let pixmap_size = tree
-        .size()
-        .to_int_size()
-        .scale_by(options.scale)
-        .ok_or_else(|| format!("Could not scale SVG size by {}", options.scale))?;
-    if let Some(limit) = pixel_limit
-        && u64::from(pixmap_size.width()) * u64::from(pixmap_size.height()) > limit
-    {
-        return Err(format!(
-            "PNG canvas {}x{} exceeds the {limit}-pixel limit; save as SVG or shorten the title or labels",
-            pixmap_size.width(),
-            pixmap_size.height(),
-        ));
+    let native_size = tree.size().to_int_size();
+    let mut scale = options.scale;
+    let mut pixmap_size = native_size.scale_by(scale)
+        .ok_or_else(|| format!("Could not scale SVG size by {scale}"))?;
+    if let Some(RasterBudget { max_pixels, allow_native_scale }) = budget {
+        let pixels = |size: tiny_skia::IntSize| u64::from(size.width()) * u64::from(size.height());
+        if allow_native_scale && scale > 1.0 && pixels(pixmap_size) > max_pixels {
+            scale = 1.0;
+            pixmap_size = native_size;
+        }
+        if pixels(pixmap_size) > max_pixels {
+            return Err(format!(
+                "PNG canvas {}x{} exceeds the {max_pixels}-pixel limit; save as SVG, shorten labels or select fewer enzymes",
+                pixmap_size.width(),
+                pixmap_size.height(),
+            ));
+        }
     }
     let mut pixmap =
         tiny_skia::Pixmap::new(pixmap_size.width(), pixmap_size.height()).ok_or_else(|| {
@@ -443,10 +453,10 @@ fn render_svg_with_usvg_options(
             )
         })?;
 
-    let transform = if (options.scale - 1.0).abs() <= f32::EPSILON {
+    let transform = if (scale - 1.0).abs() <= f32::EPSILON {
         tiny_skia::Transform::default()
     } else {
-        tiny_skia::Transform::from_scale(options.scale, options.scale)
+        tiny_skia::Transform::from_scale(scale, scale)
     };
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let bytes = pixmap
@@ -805,13 +815,31 @@ mod tests {
             "presentation fixture",
             &resvg::usvg::Options::default(),
             false,
-            Some(32_000_000),
+            Some(super::RasterBudget { max_pixels: 32_000_000, allow_native_scale: false }),
         )
         .unwrap_err();
         assert!(
             error.contains("8192x8192 exceeds the 32000000-pixel limit"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn plasmid_presentation_png_can_fall_back_to_native_size_without_exceeding_limit() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>"#;
+        let render = |max_pixels| {
+            super::render_svg_with_usvg_options(
+                svg,
+                SvgPngRenderOptions { scale: 2.0, ..Default::default() },
+                "presentation fixture",
+                &resvg::usvg::Options::default(),
+                false,
+                Some(super::RasterBudget { max_pixels, allow_native_scale: true }),
+            )
+        };
+        let (png, _) = render(10_000).unwrap();
+        assert_eq!((png.width, png.height), (100, 100));
+        assert!(render(9_999).unwrap_err().contains("100x100 exceeds"));
     }
 
     #[test]

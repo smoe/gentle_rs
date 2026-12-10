@@ -4,7 +4,23 @@ use crate::{
     dna_sequence::DNAsequence, engine::RestrictionEnzymeDisplayMode, iupac_code::IupacCode,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, fmt};
+use std::{collections::{BTreeSet, HashMap}, fmt};
+
+/// Resolve the same active catalog and imported definitions for maps and digests.
+pub(crate) fn restriction_enzyme_catalog<'a>(
+    sequences: impl IntoIterator<Item = &'a DNAsequence>,
+) -> HashMap<String, RestrictionEnzyme> {
+    let mut by_name = HashMap::new();
+    for enzyme in crate::enzymes::active_restriction_enzymes() {
+        by_name.entry(enzyme.name.clone()).or_insert(enzyme);
+    }
+    for dna in sequences {
+        for enzyme in dna.restriction_enzymes() {
+            by_name.entry(enzyme.name.clone()).or_insert_with(|| enzyme.clone());
+        }
+    }
+    by_name
+}
 
 pub fn normalize_restriction_enzyme_name(name: &str) -> String {
     name.chars()
@@ -44,7 +60,14 @@ pub fn restriction_group_matches_display_mode(
         let normalized = normalize_restriction_enzyme_name(name);
         !normalized.is_empty() && preferred.contains(&normalized)
     });
-    let is_unique = key.number_of_cuts() == 1;
+    restriction_display_mode_includes(mode, is_preferred, key.number_of_cuts() == 1)
+}
+
+pub(crate) fn restriction_display_mode_includes(
+    mode: RestrictionEnzymeDisplayMode,
+    is_preferred: bool,
+    is_unique: bool,
+) -> bool {
     match mode {
         RestrictionEnzymeDisplayMode::PreferredOnly => is_preferred,
         RestrictionEnzymeDisplayMode::PreferredAndUnique => is_preferred || is_unique,

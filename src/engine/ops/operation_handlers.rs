@@ -41445,29 +41445,46 @@ impl GentleEngine {
                         ));
                     }
                     let destination = Path::new(&path);
-                    if !destination.extension().and_then(|ext| ext.to_str())
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
-                    {
-                        return Err(EngineError::invalid_input(
-                            "A plasmid figure needs a .svg destination",
-                        ));
-                    }
+                    let format = match destination.extension().and_then(|ext| ext.to_str()) {
+                        Some(ext) if ext.eq_ignore_ascii_case("svg") => "SVG",
+                        Some(ext) if ext.eq_ignore_ascii_case("png") => "PNG",
+                        _ => return Err(EngineError::invalid_input(
+                            "A plasmid figure needs a .svg or .png destination",
+                        )),
+                    };
+                    let style = style.unwrap_or_default();
+                    let sites = match &style.restriction_sites {
+                        Some(layer) => crate::render_export::presentation_restriction_sites(
+                            dna,
+                            &crate::restriction_enzyme::restriction_enzyme_catalog(self.state.sequences.values()),
+                            &self.state.display.preferred_restriction_enzymes,
+                            &layer.selection,
+                        ).map_err(EngineError::invalid_input)?,
+                        None => Vec::new(),
+                    };
+                    let has_cuts = !sites.is_empty();
                     let svg = crate::render_export::render_plasmid_figure_svg(
-                        dna, &feature_indices, title.as_deref(), style.unwrap_or_default(),
+                        dna, &feature_indices, title.as_deref(), style, &sites,
                     ).map_err(EngineError::invalid_input)?;
+                    let bytes = if format == "PNG" {
+                        crate::svg_png::render_presentation_png(&svg, 2.0, has_cuts)
+                            .map_err(EngineError::invalid_input)?.bytes
+                    } else {
+                        svg.into_bytes()
+                    };
                     let parent = destination.parent().filter(|dir| !dir.as_os_str().is_empty())
                         .unwrap_or(Path::new("."));
                     let publish = || -> std::io::Result<()> {
                         let mut staged = tempfile::NamedTempFile::new_in(parent)?;
-                        std::io::Write::write_all(&mut staged, svg.as_bytes())?;
+                        std::io::Write::write_all(&mut staged, &bytes)?;
                         staged.persist_noclobber(destination).map_err(|error| error.error)?;
                         Ok(())
                     };
                     publish().map_err(|error| EngineError::new(
                         ErrorCode::Io,
-                        format!("Could not publish plasmid SVG '{path}' without overwriting: {error}"),
+                        format!("Could not publish plasmid {format} '{path}' without overwriting: {error}"),
                     ))?;
-                    result.messages.push(format!("Wrote single-page plasmid SVG for '{seq_id}' to '{path}'"));
+                    result.messages.push(format!("Wrote single-page plasmid {format} for '{seq_id}' to '{path}'"));
                 }
                 Operation::RenderDotplotSvg {
                     seq_id,

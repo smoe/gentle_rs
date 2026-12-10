@@ -33525,6 +33525,93 @@ fn test_render_plasmid_figure_svg_export() {
 }
 
 #[test]
+fn plasmid_figure_restrictions_match_puc19c_digest_in_svg_and_png() {
+    use gb_io::seq::{Feature, Location};
+
+    let (_, bases) = include_str!("../../test_files/fixtures/puc19c-l09137-2.fa")
+        .split_once('\n')
+        .unwrap();
+    let mut plasmid = seq(&bases.lines().collect::<String>());
+    plasmid.set_name("pUC19c");
+    plasmid.set_circular(true);
+    for (name, start, end) in [("ori", 866, 1455), ("bla", 1625, 2486), ("MCS", 396, 454)] {
+        plasmid.features_mut().push(Feature {
+            kind: "misc_feature".into(),
+            location: Location::simple_range(start, end),
+            qualifiers: vec![("label".into(), Some(name.into()))],
+        });
+    }
+    let mut state = ProjectState::default();
+    state.sequences.insert("pUC19c".into(), plasmid);
+    let mut engine = GentleEngine::from_state(state);
+    let initial_revision = engine.mutation_revision();
+    let root = tempdir().unwrap();
+    let request = |path: &std::path::Path, selection: serde_json::Value| {
+        serde_json::from_value::<Operation>(serde_json::json!({
+            "RenderPlasmidFigureSvg": {
+                "seq_id": "pUC19c",
+                "feature_indices": [0, 1, 2],
+                "style": {
+                    "transparent_background": true,
+                    "restriction_sites": { "selection": selection, "label_font_px": 28 }
+                },
+                "path": path.to_str().unwrap()
+            }
+        })).unwrap()
+    };
+    let enzymes = serde_json::json!({"enzymes": ["hinfi", "HinfI"]});
+    let svg_path = root.path().join("pUC19c HinfI.svg");
+    let png_path = root.path().join("pUC19c HinfI.png");
+    engine.apply(request(&svg_path, enzymes.clone())).unwrap();
+    engine.apply(request(&png_path, enzymes.clone())).unwrap();
+    let svg = std::fs::read_to_string(svg_path).unwrap();
+    let cuts = svg.split("data-cut-after-base=\"").skip(1)
+        .map(|part| part.split('"').next().unwrap().parse::<usize>().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(cuts, [427, 641, 706, 781, 1177, 1694]);
+    for cut in &cuts {
+        assert!(svg.lines().any(|line| line.trim() == format!("HinfI {cut}")));
+    }
+    for name in ["ori", "bla", "MCS", "2686 bp"] {
+        assert!(svg.lines().any(|line| line.trim() == name));
+    }
+    assert_eq!(svg.matches("data-gentle-role=\"region-span\"").count(), 3);
+    assert!(!svg.contains("fill=\"#ffffff\""));
+    let png = image::load_from_memory(&std::fs::read(&png_path).unwrap())
+        .unwrap().into_rgba8();
+    assert_eq!(png.get_pixel(0, 0).0[3], 0);
+    assert!(png.pixels().any(|pixel| pixel.0 == [171, 0, 70, 255]));
+    let error = engine.apply(request(&png_path, enzymes)).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Io);
+    let unknown = root.path().join("unknown.svg");
+    let error = engine.apply(request(&unknown, serde_json::json!({"enzymes": ["NoSuchEnzyme"]}))).unwrap_err();
+    assert!(error.message.contains("Unknown restriction enzyme"));
+    assert!(!unknown.exists());
+
+    let report = engine.apply(Operation::PreviewRestrictionDigestGel {
+        request: gentle_protocol::restriction_digest_gel::RestrictionDigestGelRequest {
+            seq_id: "pUC19c".into(),
+            enzymes: vec!["HinfI".into()],
+            ladders: vec![],
+            conditions: Default::default(),
+            quantity: None,
+            include_svg: false,
+            map_fragment_1based: None,
+        },
+    }).unwrap().restriction_digest_gel.unwrap();
+    let lengths: Vec<_> = report.fragments.iter().zip(&cuts).map(|(fragment, cut)| {
+        let boundary = fragment.origin.as_ref().unwrap()
+            .left_cut.as_ref().unwrap().forward_boundary_0based;
+        assert_eq!(boundary, *cut);
+        fragment.length_bp
+    }).collect();
+    assert_eq!(lengths, [214, 65, 75, 396, 517, 1419]);
+    assert_eq!(lengths.iter().sum::<usize>(), 2686);
+    assert_eq!(engine.mutation_revision(), initial_revision);
+    assert_eq!(engine.undo_available(), 0);
+}
+
+#[test]
 fn test_visual_benchmark_dense_plasmid_sequence_svg_operation() {
     let state = crate::test_support::dense_plasmid_visual_benchmark_state();
     let mut engine = GentleEngine::from_state(state);

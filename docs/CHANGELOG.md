@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-10 - Show Restriction Sites On Plasmid Presentation Maps
+
+- Add optional restriction ticks with presentation-sized labels or a legend
+  to SVG and PNG exports. Use the existing enzyme filters or name enzymes
+  explicitly, with positions from the same cut geometry as the virtual digest.
+- Keep selected annotations, transparency, and the central name and length.
+  CLI and MCP can now publish PNG as well as SVG without editing the project.
+
 ## 2026-12-10 - Correct Predicted Restriction Gel Sizes
 
 - Size predicted bands from the reference-strand cut boundaries, including

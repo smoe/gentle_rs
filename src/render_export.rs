@@ -644,15 +644,128 @@ pub(crate) fn presentation_annotation(
     Some((label, spans))
 }
 
+/// Collect cleavable reference-strand boundaries, independently of live view caches.
+pub(crate) fn presentation_restriction_sites(
+    dna: &DNAsequence,
+    catalog: &HashMap<String, crate::restriction_enzyme::RestrictionEnzyme>,
+    preferred: &[String],
+    selection: &gentle_protocol::PlasmidRestrictionSelection,
+) -> Result<Vec<gentle_render::plasmid_presentation::RestrictionSite>, String> {
+    use crate::restriction_enzyme::{normalize_restriction_enzyme_name, restriction_display_mode_includes};
+    use gentle_protocol::{PlasmidRestrictionSelection, RestrictionEnzymeDisplayMode};
+    use gentle_render::plasmid_presentation::{MAX_RESTRICTION_SITES, RestrictionSite};
+    use std::collections::BTreeSet;
+
+    if dna.is_empty() || !dna.is_circular() {
+        return Err("Restriction overlays require a nonempty circular sequence".into());
+    }
+    let preferred: HashSet<_> = preferred.iter().map(|name| normalize_restriction_enzyme_name(name)).collect();
+    let (mut enzymes, mode) = match selection {
+        PlasmidRestrictionSelection::Mode(mode) => (catalog.values().filter(|enzyme| {
+            *mode != RestrictionEnzymeDisplayMode::PreferredOnly
+                || preferred.contains(&normalize_restriction_enzyme_name(&enzyme.name))
+        }).collect::<Vec<_>>(), *mode),
+        PlasmidRestrictionSelection::Explicit { enzymes } => {
+            if enzymes.is_empty() {
+                return Err("Select at least one restriction enzyme".into());
+            }
+            let mut selected = Vec::new();
+            for name in enzymes {
+                let name = name.trim();
+                let enzyme = if let Some(exact) = catalog.get(name) {
+                    exact
+                } else {
+                    let mut matches = catalog.values().filter(|enzyme| enzyme.name.eq_ignore_ascii_case(name));
+                    let enzyme = matches.next().ok_or_else(|| format!("Unknown restriction enzyme '{name}'"))?;
+                    if matches.next().is_some() {
+                        return Err(format!("Ambiguous restriction enzyme '{name}'; use its exact name"));
+                    }
+                    enzyme
+                };
+                selected.push(enzyme);
+            }
+            (selected, RestrictionEnzymeDisplayMode::AllInView)
+        }
+    };
+    enzymes.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    enzymes.dedup_by(|a, b| a.name == b.name);
+    if dna.len().saturating_mul(enzymes.len()) > 25_000_000 {
+        return Err("Too many sequence positions to scan; select fewer enzymes for the figure".into());
+    }
+    let len = dna.len();
+    let normalize = |boundary: isize| boundary.rem_euclid(len as isize) as usize;
+    let mut groups = BTreeMap::<usize, Vec<String>>::new();
+    for enzyme in enzymes {
+        let boundaries: BTreeSet<_> = enzyme.get_sites(dna, None).into_iter()
+            .filter(|site| site.can_cleave(len, true))
+            .filter_map(|site| site.strand_cut_positions_unwrapped())
+            .map(|(forward, reverse)| (normalize(forward), normalize(reverse)))
+            .collect();
+        if !restriction_display_mode_includes(mode,
+            preferred.contains(&normalize_restriction_enzyme_name(&enzyme.name)), boundaries.len() == 1)
+        {
+            continue;
+        }
+        for (forward, _) in boundaries {
+            let names = groups.entry(if forward == 0 { len } else { forward }).or_default();
+            if names.last() != Some(&enzyme.name) {
+                names.push(enzyme.name.clone());
+            }
+            if groups.len() > MAX_RESTRICTION_SITES {
+                return Err(format!("More than {MAX_RESTRICTION_SITES} cut positions; select fewer enzymes for the figure"));
+            }
+        }
+    }
+    Ok(groups.into_iter().map(|(after_base, enzymes)| RestrictionSite { after_base, enzymes }).collect())
+}
+
+#[cfg(test)]
+#[test]
+fn plasmid_figure_filters_cleavable_sites_and_coalesces_the_origin() {
+    use gentle_protocol::{PlasmidRestrictionSelection as Select, RestrictionEnzymeDisplayMode::*};
+
+    // Invented circle: two staggered EcoRI motifs; the first crosses position 1.
+    let mut dna = DNAsequence::from_sequence("AATTCAACCCGGGGAATTCTTGCGG").unwrap();
+    dna.set_circular(true);
+    let mut catalog = crate::restriction_enzyme::restriction_enzyme_catalog([&dna]);
+    catalog.retain(|name, _| name == "EcoRI" || name == "SmaI");
+    let preferred = vec!["ecori".into()];
+    let get = |mode| presentation_restriction_sites(&dna, &catalog, &preferred, &Select::Mode(mode)).unwrap();
+    let preferred_sites = get(PreferredOnly);
+    assert_eq!(preferred_sites.len(), 2);
+    assert_eq!(preferred_sites.last().unwrap().after_base, dna.len());
+    assert!(preferred_sites.iter().all(|site| site.enzymes == ["EcoRI"]));
+    let unique = get(UniqueOnly);
+    assert_eq!(unique.len(), 1);
+    assert_eq!(unique[0].enzymes, ["SmaI"]);
+    assert_eq!(get(PreferredAndUnique), get(AllInView));
+    assert_eq!(get(AllInView).len(), 3);
+
+    let mut twin = catalog["EcoRI"].clone();
+    twin.name = "ToyTwin".into();
+    catalog.insert(twin.name.clone(), twin);
+    let selected = presentation_restriction_sites(
+        &dna, &catalog, &preferred,
+        &Select::Explicit { enzymes: vec!["ToyTwin".into(), "EcoRI".into()] },
+    ).unwrap();
+    assert_eq!(selected.len(), 2);
+    for (site, previous) in selected.iter().zip(preferred_sites) {
+        assert_eq!(site.after_base, previous.after_base);
+        assert_eq!(site.enzymes, ["EcoRI", "ToyTwin"]);
+    }
+}
+
 /// Render selected stored annotations through the existing presentation renderer.
 pub(crate) fn render_plasmid_figure_svg(
     dna: &DNAsequence,
     feature_indices: &[usize],
     title: Option<&str>,
     style: gentle_protocol::PlasmidFigureStyle,
+    sites: &[gentle_render::plasmid_presentation::RestrictionSite],
 ) -> Result<String, String> {
     use gentle_render::plasmid_presentation::{
-        Background, MAX_REGIONS, Map, REGION_PALETTE, Region, render_single,
+        Background, MAX_REGIONS, Map, REGION_PALETTE, Region, RestrictionLayer,
+        render_single_with_restrictions,
     };
 
     if !(1..=MAX_REGIONS).contains(&feature_indices.len()) {
@@ -685,7 +798,7 @@ pub(crate) fn render_plasmid_figure_svg(
             &default_title
         }
     };
-    render_single(
+    render_single_with_restrictions(
         &Map {
             title,
             len,
@@ -698,6 +811,7 @@ pub(crate) fn render_plasmid_figure_svg(
         } else {
             Background::White
         },
+        style.restriction_sites.map(|layer| RestrictionLayer { sites, label_font_px: layer.label_font_px }),
     )
 }
 

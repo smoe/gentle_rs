@@ -5293,53 +5293,7 @@ pub enum LinearSequenceLetterLayoutMode {
     Condensed10Row,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum RestrictionEnzymeDisplayMode {
-    PreferredOnly,
-    #[default]
-    PreferredAndUnique,
-    UniqueOnly,
-    AllInView,
-}
-
-impl RestrictionEnzymeDisplayMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::PreferredOnly => "Preferred only",
-            Self::PreferredAndUnique => "Preferred + unique",
-            Self::UniqueOnly => "Unique only",
-            Self::AllInView => "All in view",
-        }
-    }
-
-    pub fn short_label(self) -> &'static str {
-        match self {
-            Self::PreferredOnly => "Pref",
-            Self::PreferredAndUnique => "Pref+uniq",
-            Self::UniqueOnly => "Unique",
-            Self::AllInView => "All",
-        }
-    }
-
-    pub fn count_label(self) -> &'static str {
-        match self {
-            Self::PreferredOnly => "preferred cutters",
-            Self::PreferredAndUnique => "preferred/unique cutters",
-            Self::UniqueOnly => "unique cutters",
-            Self::AllInView => "cut sites",
-        }
-    }
-
-    pub fn empty_state_label(self) -> &'static str {
-        match self {
-            Self::PreferredOnly => "No preferred cutters in view.",
-            Self::PreferredAndUnique => "No preferred or unique cutters in view.",
-            Self::UniqueOnly => "No unique cutters in view.",
-            Self::AllInView => "No restriction cut sites in view.",
-        }
-    }
-}
+pub use gentle_protocol::RestrictionEnzymeDisplayMode;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
