@@ -70637,23 +70637,6 @@ fn synonymous_restriction_create_site() {
     // So changing position 5 (G→A) gives GAA TTC = GAATTC!
     // That's a 1-edit solution!
 
-    let request = SynonymousRestrictionRequest {
-        schema: REQUEST_SCHEMA.to_string(),
-        source_sequence: "ATGGAGTTCCCATAA".to_string(),
-        inline_source: true,
-        cds: CdsInterval {
-            start_0based: 0,
-            end_0based_exclusive: 15, // ATG GAG TTC CCA = 15 bp (5 codons)
-        },
-        protein: "MEFP".to_string(), // M (ATG) E (GAG) F (TTC) P (CCA) — 4 amino acids, 12 bp CDS
-        // Wait, 15 bp = 5 codons, but protein has only 4 chars. Let me fix.
-        genetic_code: 1,
-        enzyme_name: "EcoRI".to_string(),
-        change: SiteChange::Create,
-        max_edits: 2,
-        max_candidates: 10,
-    };
-
     // Fix: use 12 bp CDS for MEFP
     let request = SynonymousRestrictionRequest {
         schema: REQUEST_SCHEMA.to_string(),
