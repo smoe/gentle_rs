@@ -3587,6 +3587,8 @@ pub enum Operation {
         feature_indices: Vec<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<gentle_protocol::PlasmidFigureStyle>,
         path: String,
     },
     RenderDotplotSvg {

@@ -649,6 +649,7 @@ pub(crate) fn render_plasmid_figure_svg(
     dna: &DNAsequence,
     feature_indices: &[usize],
     title: Option<&str>,
+    style: gentle_protocol::PlasmidFigureStyle,
 ) -> Result<String, String> {
     use gentle_render::plasmid_presentation::{
         Background, MAX_REGIONS, Map, REGION_PALETTE, Region, render_single,
@@ -689,10 +690,14 @@ pub(crate) fn render_plasmid_figure_svg(
             title,
             len,
             regions: &regions,
-            show_position_one: true,
+            show_position_one: style.show_position_one,
         },
-        30,
-        Background::White,
+        style.label_font_px,
+        if style.transparent_background {
+            Background::Transparent
+        } else {
+            Background::White
+        },
     )
 }
 

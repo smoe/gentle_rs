@@ -33390,6 +33390,7 @@ fn test_render_plasmid_figure_svg_export() {
             seq_id: seq_id.into(),
             feature_indices,
             title: Some("Toy & vector".into()),
+            style: None,
             path: path.to_str().unwrap().into(),
         }
     };
@@ -33412,6 +33413,33 @@ fn test_render_plasmid_figure_svg_export() {
     assert!(!svg.contains("Excluded part"));
     assert_eq!(svg.matches("data-gentle-role=\"region-span\"").count(), 2);
     assert!(svg.contains("data-position-1based=\"1\""));
+    assert!(svg.contains("fill=\"#ffffff\""));
+
+    let styled = root.path().join("styled.svg");
+    let style_request = |path: &std::path::Path, label_font_px| {
+        serde_json::from_value::<Operation>(serde_json::json!({
+            "RenderPlasmidFigureSvg": {
+                "seq_id": "toy",
+                "feature_indices": [1],
+                "style": {
+                    "label_font_px": label_font_px,
+                    "transparent_background": true,
+                    "show_position_one": false
+                },
+                "path": path.to_str().unwrap()
+            }
+        })).unwrap()
+    };
+    engine.apply(style_request(&styled, 42)).unwrap();
+    let styled_svg = std::fs::read_to_string(&styled).unwrap();
+    assert!(styled_svg.contains("font-size=\"42\""));
+    assert!(!styled_svg.contains("fill=\"#ffffff\""));
+    assert!(!styled_svg.contains("data-position-1based"));
+    assert_eq!(styled_svg.matches("data-gentle-role=\"region-span\"").count(), 2);
+    let invalid_style = root.path().join("invalid style.svg");
+    let error = engine.apply(style_request(&invalid_style, 49)).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert!(!invalid_style.exists());
 
     let error = engine.apply(op).unwrap_err();
     assert_eq!(error.code, ErrorCode::Io);

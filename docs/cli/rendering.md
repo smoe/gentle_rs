@@ -120,7 +120,7 @@ Rendering export commands:
   the order in which you want to assign colors. For example:
 
   ```bash
-  gentle_cli --state PROJECT.json op '{"RenderPlasmidFigureSvg":{"seq_id":"plasmid","feature_indices":[0,3],"path":"plasmid-figure.svg"}}'
+  gentle_cli --state PROJECT.json op '{"RenderPlasmidFigureSvg":{"seq_id":"plasmid","feature_indices":[0,3],"style":{"label_font_px":36,"transparent_background":true,"show_position_one":false},"path":"plasmid-figure.svg"}}'
   ```
 
   The result is one self-contained presentation SVG. Existing files are not

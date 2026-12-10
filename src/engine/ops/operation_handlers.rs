@@ -41433,7 +41433,7 @@ impl GentleEngine {
                         mode, seq_id, path
                     ));
                 }
-                Operation::RenderPlasmidFigureSvg { seq_id, feature_indices, title, path } => {
+                Operation::RenderPlasmidFigureSvg { seq_id, feature_indices, title, style, path } => {
                     let dna = self.state.sequences.get(&seq_id).ok_or_else(|| {
                         EngineError::new(ErrorCode::NotFound, format!("Sequence '{seq_id}' not found"))
                     })?;
@@ -41453,7 +41453,7 @@ impl GentleEngine {
                         ));
                     }
                     let svg = crate::render_export::render_plasmid_figure_svg(
-                        dna, &feature_indices, title.as_deref(),
+                        dna, &feature_indices, title.as_deref(), style.unwrap_or_default(),
                     ).map_err(EngineError::invalid_input)?;
                     let parent = destination.parent().filter(|dir| !dir.as_os_str().is_empty())
                         .unwrap_or(Path::new("."));

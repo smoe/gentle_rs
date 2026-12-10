@@ -16476,7 +16476,7 @@ the preview preserves project contents and does not create an undo step.
 
 ## Single-page plasmid figure
 
-`RenderPlasmidFigureSvg { seq_id, feature_indices, title?, path }` publishes
+`RenderPlasmidFigureSvg { seq_id, feature_indices, title?, style?, path }` publishes
 one self-contained SVG from a nonempty, loaded circular DNA sequence. Pass
 1-8 distinct zero-based feature IDs in color order, using the current rows of
 `features query SEQ_ID`. These IDs are positions in the stored annotation
@@ -16485,9 +16485,11 @@ list, not persistent references across annotation edits.
 The presentation renderer draws only the requested annotations, including
 exact joined spans across position 1. Whole-record `source` annotations,
 fuzzy or nonlocal spans, and invalid IDs are rejected, not silently omitted.
-Omit `title` to use the sequence's display title. This preset has a white
-background, 30 px labels and a position-1 tick; the tick does not signify an
-annotated replication origin.
+Omit `title` to use the sequence's display title. The optional `style` object
+accepts `label_font_px` (16-48, default 30), `transparent_background`
+(default `false`, white background) and `show_position_one` (default `true`).
+Omitted fields use those defaults. The position-1 tick does not signify an
+annotated replication origin. These choices do not change feature coordinates.
 
 `path` must name a new `.svg` file in an existing directory. Publication does
 not replace an existing destination. The external write requires confirmation

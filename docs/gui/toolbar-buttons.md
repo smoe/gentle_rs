@@ -477,7 +477,7 @@ Controls:
        background show through; the region colors, labels and leader lines
        are unchanged. The default background is white. These settings never
        edit project annotations, and exports do not overwrite existing files.
-       For the fixed single-page SVG preset in CLI or MCP, see
+       For the configurable single-page SVG export in CLI or MCP, see
        [single-page plasmid figure](../protocol.md#single-page-plasmid-figure).
        Enable **Mark position 1** for a gray tick at twelve o'clock marking
        the start of the stored coordinate system. It does not mark or replace
