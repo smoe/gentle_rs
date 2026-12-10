@@ -12633,6 +12633,7 @@ Error: `{err}`"
                 bench_calculation: None,
                 restriction_digest_gel: None,
                 product_primer_pair: None,
+                sequence_map_comparison: None,
                 dna_sequence_design_receipt: None,
                 primer_group_target_design: None,
                 cryptic_splicing_screen: None,

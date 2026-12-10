@@ -31,6 +31,7 @@ pub mod genomic_regions;
 pub mod isoform_evidence;
 pub mod primer_inventory;
 pub mod primer_library;
+pub mod sequence_map_comparison;
 pub mod bench_calculator;
 pub mod project_search;
 pub mod sequence_file_records;
@@ -6202,6 +6203,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectPrimerInventory",
     "PreviewPrimerLibrary",
     "InspectProductPrimerPair",
+    "InspectSequenceMapComparison",
     "SearchProject",
     "ApplyPrimerInventoryChange",
     "SuggestVendorPlasmidAnnotations",

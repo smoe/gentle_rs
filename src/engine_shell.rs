@@ -22604,6 +22604,25 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("InspectProductPrimerPair")
         }),
+        json!({
+            "id": "InspectSequenceMapComparison", "kind": "operation",
+            "mutating": "false", "requires_confirmation": false,
+            "args": [{
+                "name": "LEFT_SEQ_ID", "required": true, "subject_kind": "sequence",
+                "detail": "loaded DNA in request.left.seq_id with an explicit span and orientation"
+            }, {
+                "name": "RIGHT_SEQ_ID", "required": true, "subject_kind": "sequence",
+                "detail": "loaded DNA in request.right.seq_id with an explicit span and orientation"
+            }, {
+                "name": "MODE", "required": false, "detail": "global (default) or local alignment"
+            }],
+            "reads": capability_precondition_atoms("InspectSequenceMapComparison"),
+            "effects": [],
+            "precondition_expr": {"all": capability_precondition_atoms("InspectSequenceMapComparison")},
+            "description": "Compare two explicit DNA map spans in the selected orientations without searching for placements or changing the project.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("InspectSequenceMapComparison")
+        }),
         no_project_inspection_operation_descriptor(
             "SearchProject",
             "Search or inspect loaded sequences, annotations, primers and saved reports. Does not read external files or change the project.",
@@ -32882,6 +32901,12 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
             json!({"fact": "sequence.kind", "subject": {"arg": "SEQ_ID"}, "equals": "dna"}),
         ]),
+        "InspectSequenceMapComparison" => Some(
+            ["LEFT_SEQ_ID", "RIGHT_SEQ_ID"].into_iter().flat_map(|arg| [
+                json!({"fact": "sequence.exists", "subject": {"arg": arg}}),
+                json!({"fact": "sequence.kind", "subject": {"arg": arg}, "equals": "dna"}),
+            ]).collect()
+        ),
         "sequence create" => Some(vec![]),
         "regions create"
         | "CreateGenomicRegion"
@@ -67723,6 +67748,7 @@ fn execute_op_command(
             | Operation::ReviewLocalAnnotationReference { .. }
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::InspectProductPrimerPair { .. }
+            | Operation::InspectSequenceMapComparison { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }

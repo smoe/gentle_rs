@@ -160,6 +160,23 @@ In `Main window -> Graph` view:
   - in both `Table` and `Graph` view, drag the lower edge of the lineage pane
     to resize it against the containers pane
 
+### Compare spans on two DNA maps
+
+Select a range on the first DNA map, then right-click and choose
+**Compare DNA map spans...**. Choose the second loaded DNA sequence and
+review the two ranges. Positions count from 1, including both endpoints.
+On a circular map, an end before the start selects a span across position 1.
+The **Reverse complement** checkbox changes the comparison direction, not
+the coordinates or sequence in the project.
+
+Use **Global** to compare both complete selected spans or **Local** to look
+for their best matching subspans. The two overview bars mark the selected
+locations on their own full-length maps. The alignment below shows stored
+coordinates, matching letters, differences and gaps; coverage is relative
+to the selected spans. A short local match does not establish a match
+between the whole sequences. The check is read-only and does not infer a
+cloning origin or validate sequencing evidence.
+
 <!-- manual-page-nav:start -->
 
 ---

@@ -14,6 +14,13 @@
   counts. Return transcript inventory, shared-footprint summaries and
   optional SVGs through the read-only shared operation.
 
+## 2026-12-10 - Compare Selected Spans On Two DNA Maps
+
+- Compare loaded DNA spans with independent ranges and directions, including
+  circular wraps, in the map window or through a shared read-only operation.
+  Show selected locations, stored coordinates, alignment coverage and gaps
+  without changing the sequences or implying assembly provenance.
+
 ## 2026-12-10 - Show Restriction Sites On Plasmid Presentation Maps
 
 - Add optional restriction ticks with presentation-sized labels or a legend

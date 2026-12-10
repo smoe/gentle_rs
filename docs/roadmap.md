@@ -171,7 +171,8 @@ Review existing workflows first; this is not a parity target or release gate.
   SnapGene 9.0.1 in Viewer mode using one synthetic record. Keep 7.1.1 as a
   fallback and older-version receipts separate.
 - [Gibson comparison: macOS 5/5 at `0ea5ddf3`](glen_next_verification_handoff.md#native-macos-gibson-fragment-comparison-at-0ea5ddf3).
-  Native Windows remains unverified.
+  Native Windows remains unverified. Check the [two-map comparison](gui/map-interactions.md#compare-spans-on-two-dna-maps)
+  independently on native hosts.
 - Verify [two-fragment cloning](gui/gibson-workspace.md) on a native host:
   direct ligation, Gibson preview/apply, read-only In-Fusion preflight and
   the [primer-pair check on the product](gui/gibson-workspace.md#check-an-existing-primer-pair-on-the-product).

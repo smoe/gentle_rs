@@ -1386,6 +1386,8 @@ mod taxonomy;
 mod genomic_codon_profile;
 #[path = "engine/analysis/primer_library.rs"]
 mod primer_library;
+#[path = "engine/analysis/sequence_map_comparison.rs"]
+mod sequence_map_comparison;
 #[path = "engine/analysis/bench_calculator.rs"]
 mod bench_calculator;
 #[path = "engine/state/project_search.rs"]
@@ -4941,6 +4943,9 @@ pub enum Operation {
     },
     InspectProductPrimerPair {
         request: gentle_protocol::primer_library::ProductPrimerPairRequest,
+    },
+    InspectSequenceMapComparison {
+        request: gentle_protocol::sequence_map_comparison::SequenceMapComparisonRequest,
     },
     SearchProject {
         request: gentle_protocol::project_search::ProjectSearchRequest,
@@ -10774,6 +10779,7 @@ impl GentleEngine {
                 | Operation::InspectPrimerInventory { .. }
                 | Operation::PreviewPrimerLibrary { .. }
                 | Operation::InspectProductPrimerPair { .. }
+                | Operation::InspectSequenceMapComparison { .. }
                 | Operation::PreviewSequenceFileRecords { .. }
                 | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }

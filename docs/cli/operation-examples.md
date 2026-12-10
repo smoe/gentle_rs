@@ -6,6 +6,19 @@ No direct GUI counterpart: This chapter documents an automation interface, examp
 
 ### Example operations
 
+## Compare two loaded DNA map spans
+
+Choose the two stored, zero-based half-open ranges explicitly. This example
+uses synthetic sequence IDs and compares the second span in reverse-complement
+orientation. Omit `mode` to align the full spans globally.
+
+```bash
+gentle_cli --state PROJECT.json op '{"InspectSequenceMapComparison":{"request":{"left":{"seq_id":"toy_a","start_0based":0,"end_0based_exclusive":12},"right":{"seq_id":"toy_b","start_0based":3,"end_0based_exclusive":15,"reverse":true},"mode":"global"}}}'
+```
+
+See the [comparison contract](../protocol.md#compare-dna-map-spans) for
+circular bounds, alignment offsets and limits.
+
 ## Check an existing primer pair on one product
 
 Check two existing oligos on the loaded DNA sequence with ID `product`.

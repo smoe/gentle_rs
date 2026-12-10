@@ -16593,6 +16593,30 @@ oligo or 256 possible amplicons is an error, not a truncated report.
 This is a read-only, exact sequence check: no annealing model, nonbinding
 tails, global specificity claim, network request, new sequences or undo step.
 
+## Compare DNA map spans
+
+`InspectSequenceMapComparison` takes `request: { left, right, mode? }`.
+Each side names a loaded DNA `seq_id`, a zero-based half-open
+`start_0based` / `end_0based_exclusive`, and an optional `reverse` flag
+(default false). A circular end may extend past the sequence length,
+provided the span covers at most one revolution. Coordinates still name the
+stored strand when the selected bases are reverse-complemented for alignment.
+The mode is `global` (default) or `local`.
+
+The read-only result is `OpResult.sequence_map_comparison`
+(`gentle.sequence_map_comparison.v1`). It records the map length, topology,
+and SHA-256 of each selected span before orientation, and reuses the DNA
+pairwise alignment scoring and count contract. The two aligned strings
+contain `-` for gaps, which consume no source base. The embedded alignment
+offsets are relative to the oriented inputs, including for a local match;
+the outer span coordinates identify the stored map positions. Identical
+ambiguous IUPAC letters are textual matches, not proof of resolved bases.
+
+Inputs are limited to 4096 bases per side and a product of at most 4 million
+alignment cells. Invalid ranges, unsupported letters and over-budget
+requests are refused rather than truncated. The operation has no network
+access, project changes, files or undo step.
+
 ## Primer inventory
 
 `InspectPrimerInventory` is read-only. Without `source` it lists tracked
