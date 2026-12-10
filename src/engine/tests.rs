@@ -33348,6 +33348,94 @@ fn test_render_sequence_svg_operation() {
 }
 
 #[test]
+fn test_render_plasmid_figure_svg_export() {
+    use crate::engine_shell::{ShellCommand, execute_shell_command};
+    use gb_io::seq::{Feature, Location};
+
+    // Invented vector and labels. The join deliberately crosses the stored origin.
+    let mut plasmid = seq(&"ATGC".repeat(30));
+    plasmid.set_circular(true);
+    plasmid.features_mut().extend([
+        Feature {
+            kind: "misc_feature".into(),
+            location: Location::simple_range(22, 38),
+            qualifiers: vec![("label".into(), Some("Excluded part".into()))],
+        },
+        Feature {
+            kind: "rep_origin".into(),
+            location: Location::Join(vec![
+                Location::simple_range(104, 120),
+                Location::simple_range(0, 7),
+            ]),
+            qualifiers: vec![("label".into(), Some("Toy origin".into()))],
+        },
+        Feature {
+            kind: "source".into(),
+            location: Location::simple_range(0, 120),
+            qualifiers: vec![],
+        },
+    ]);
+    let mut linear = plasmid.clone();
+    linear.set_circular(false);
+    let mut state = ProjectState::default();
+    state.sequences.insert("toy".into(), plasmid);
+    state.sequences.insert("linear".into(), linear);
+    let mut engine = GentleEngine::from_state(state);
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let history = engine.history_summary();
+    let root = tempdir().unwrap();
+    let path = root.path().join("toy's figure.SVG");
+    let request = |seq_id: &str, feature_indices, path: &std::path::Path| {
+        Operation::RenderPlasmidFigureSvg {
+            seq_id: seq_id.into(),
+            feature_indices,
+            title: Some("Toy & vector".into()),
+            path: path.to_str().unwrap().into(),
+        }
+    };
+    let op = request("toy", vec![1], &path);
+    assert!(LifecycleRequest::Operation(&op).preserves_project_content());
+    assert!(GentleEngine::operation_checkpoint_kind(&op).is_none());
+    assert_eq!(
+        GentleEngine::collect_run_bundle_export_paths(&op),
+        vec![path.to_str().unwrap().to_string()],
+    );
+    let command = ShellCommand::Op { payload: serde_json::to_string(&op).unwrap() };
+    assert!(command.is_state_mutating(), "artifact writing still needs approval");
+    let result = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!result.state_changed);
+    let svg = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(svg.matches("<svg").count(), 1);
+    assert!(svg.contains("Toy &amp; vector"));
+    assert!(svg.contains("120 bp"));
+    assert!(svg.contains("Toy origin"));
+    assert!(!svg.contains("Excluded part"));
+    assert_eq!(svg.matches("data-gentle-role=\"region-span\"").count(), 2);
+    assert!(svg.contains("data-position-1based=\"1\""));
+
+    let error = engine.apply(op).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Io);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), svg);
+
+    let invalid = root.path().join("invalid.svg");
+    for (id, features, expected) in [
+        ("linear", vec![1], "nonempty circular DNA"),
+        ("toy", vec![], "1-8 distinct"),
+        ("toy", vec![1, 1], "Duplicate feature index"),
+        ("toy", vec![3], "not in this sequence"),
+        ("toy", vec![2], "no eligible exact local spans"),
+    ] {
+        let error = engine.apply(request(id, features, &invalid)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidInput);
+        assert!(error.message.contains(expected), "{}", error.message);
+        assert!(!invalid.exists());
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.history_summary().undo_count, history.undo_count);
+    assert_eq!(engine.history_summary().redo_count, history.redo_count);
+}
+
+#[test]
 fn test_visual_benchmark_dense_plasmid_sequence_svg_operation() {
     let state = crate::test_support::dense_plasmid_visual_benchmark_state();
     let mut engine = GentleEngine::from_state(state);

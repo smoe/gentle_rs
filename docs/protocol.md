@@ -16474,6 +16474,26 @@ is implied. File access and the qPrimerDB lookup are confirmation-gated
 through generic MCP `op`;
 the preview preserves project contents and does not create an undo step.
 
+## Single-page plasmid figure
+
+`RenderPlasmidFigureSvg { seq_id, feature_indices, title?, path }` publishes
+one self-contained SVG from a nonempty, loaded circular DNA sequence. Pass
+1-8 distinct zero-based feature IDs in color order, using the current rows of
+`features query SEQ_ID`. These IDs are positions in the stored annotation
+list, not persistent references across annotation edits.
+
+The presentation renderer draws only the requested annotations, including
+exact joined spans across position 1. Whole-record `source` annotations,
+fuzzy or nonlocal spans, and invalid IDs are rejected, not silently omitted.
+Omit `title` to use the sequence's display title. This preset has a white
+background, 30 px labels and a position-1 tick; the tick does not signify an
+annotated replication origin.
+
+`path` must name a new `.svg` file in an existing directory. Publication does
+not replace an existing destination. The external write requires confirmation
+through generic MCP `op`; no project sequence, annotation, display setting or
+undo step is changed.
+
 ## Existing primer pair on one product
 
 `InspectProductPrimerPair` takes `request: { seq_id, forward_sequence_5_to_3,

@@ -605,7 +605,6 @@ pub(crate) fn circular_title_text(dna: &DNAsequence) -> String {
     }
 }
 
-#[cfg(feature = "desktop-gui")]
 pub(crate) fn presentation_annotation(
     feature: &Feature,
     len: usize,
@@ -643,6 +642,58 @@ pub(crate) fn presentation_annotation(
         label
     };
     Some((label, spans))
+}
+
+/// Render selected stored annotations through the existing presentation renderer.
+pub(crate) fn render_plasmid_figure_svg(
+    dna: &DNAsequence,
+    feature_indices: &[usize],
+    title: Option<&str>,
+) -> Result<String, String> {
+    use gentle_render::plasmid_presentation::{
+        Background, MAX_REGIONS, Map, REGION_PALETTE, Region, render_single,
+    };
+
+    if !(1..=MAX_REGIONS).contains(&feature_indices.len()) {
+        return Err(format!("Select 1-{MAX_REGIONS} distinct feature indices"));
+    }
+    let len = dna.len();
+    let mut seen = HashSet::new();
+    let mut regions = Vec::with_capacity(feature_indices.len());
+    for (order, &index) in feature_indices.iter().enumerate() {
+        if !seen.insert(index) {
+            return Err(format!("Duplicate feature index {index}"));
+        }
+        let feature = dna
+            .features()
+            .get(index)
+            .ok_or_else(|| format!("Feature index {index} is not in this sequence"))?;
+        let (label, spans) = presentation_annotation(feature, len)
+            .ok_or_else(|| format!("Feature index {index} has no eligible exact local spans"))?;
+        regions.push(Region {
+            label,
+            rgb: REGION_PALETTE[order],
+            spans,
+        });
+    }
+    let default_title;
+    let title = match title {
+        Some(title) => title.trim(),
+        None => {
+            default_title = circular_title_text(dna);
+            &default_title
+        }
+    };
+    render_single(
+        &Map {
+            title,
+            len,
+            regions: &regions,
+            show_position_one: true,
+        },
+        30,
+        Background::White,
+    )
 }
 
 fn feature_color(feature: &Feature) -> String {

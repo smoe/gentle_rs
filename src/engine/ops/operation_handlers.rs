@@ -41433,6 +41433,42 @@ impl GentleEngine {
                         mode, seq_id, path
                     ));
                 }
+                Operation::RenderPlasmidFigureSvg { seq_id, feature_indices, title, path } => {
+                    let dna = self.state.sequences.get(&seq_id).ok_or_else(|| {
+                        EngineError::new(ErrorCode::NotFound, format!("Sequence '{seq_id}' not found"))
+                    })?;
+                    if !dna.is_circular() || dna.is_empty()
+                        || super::sequence_ops::project_sequence_kind(dna) != "dna"
+                    {
+                        return Err(EngineError::invalid_input(
+                            "A plasmid figure requires a nonempty circular DNA sequence",
+                        ));
+                    }
+                    let destination = Path::new(&path);
+                    if !destination.extension().and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+                    {
+                        return Err(EngineError::invalid_input(
+                            "A plasmid figure needs a .svg destination",
+                        ));
+                    }
+                    let svg = crate::render_export::render_plasmid_figure_svg(
+                        dna, &feature_indices, title.as_deref(),
+                    ).map_err(EngineError::invalid_input)?;
+                    let parent = destination.parent().filter(|dir| !dir.as_os_str().is_empty())
+                        .unwrap_or(Path::new("."));
+                    let publish = || -> std::io::Result<()> {
+                        let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+                        std::io::Write::write_all(&mut staged, svg.as_bytes())?;
+                        staged.persist_noclobber(destination).map_err(|error| error.error)?;
+                        Ok(())
+                    };
+                    publish().map_err(|error| EngineError::new(
+                        ErrorCode::Io,
+                        format!("Could not publish plasmid SVG '{path}' without overwriting: {error}"),
+                    ))?;
+                    result.messages.push(format!("Wrote single-page plasmid SVG for '{seq_id}' to '{path}'"));
+                }
                 Operation::RenderDotplotSvg {
                     seq_id,
                     dotplot_id,

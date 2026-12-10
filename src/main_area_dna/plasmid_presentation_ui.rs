@@ -10,7 +10,7 @@ use crate::{
 use eframe::egui;
 use gentle_render::plasmid_presentation::{
     self, Background, Comparison, LABEL_FONT_PX, MAX_COMPARISON_MAPS, MAX_LABEL_CHARS, MAX_REGIONS,
-    Map, Region,
+    Map, REGION_PALETTE, Region,
 };
 use std::{
     fmt,
@@ -19,17 +19,6 @@ use std::{
     sync::{Mutex, mpsc},
     task::Poll,
 };
-
-const PALETTE: [[u8; 3]; MAX_REGIONS] = [
-    [0, 121, 112],
-    [179, 72, 43],
-    [52, 94, 171],
-    [130, 77, 146],
-    [157, 101, 9],
-    [63, 117, 56],
-    [160, 62, 103],
-    [73, 99, 123],
-];
 
 #[derive(Clone, Debug)]
 struct Choice {
@@ -247,7 +236,7 @@ impl MapDraft {
                     selected: false,
                     region: Region {
                         label: "Selection".into(),
-                        rgb: PALETTE[0],
+                        rgb: REGION_PALETTE[0],
                         spans,
                     },
                 });
@@ -269,7 +258,7 @@ impl MapDraft {
                 source: format!("{label} ({}, {description})", feature.kind),
                 region: Region {
                     label,
-                    rgb: PALETTE[choices.len() % MAX_REGIONS],
+                    rgb: REGION_PALETTE[choices.len() % MAX_REGIONS],
                     spans,
                 },
             });

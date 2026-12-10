@@ -3582,6 +3582,13 @@ pub enum Operation {
         mode: RenderSvgMode,
         path: String,
     },
+    RenderPlasmidFigureSvg {
+        seq_id: SeqId,
+        feature_indices: Vec<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        path: String,
+    },
     RenderDotplotSvg {
         seq_id: SeqId,
         dotplot_id: String,
@@ -10621,6 +10628,7 @@ impl GentleEngine {
                 | Operation::PreviewFeatureRecordCuration { .. }
                 | Operation::PreviewGenomicRegionFeature { .. }
                 | Operation::RenderSequenceSvg { .. }
+                | Operation::RenderPlasmidFigureSvg { .. }
                 | Operation::RenderDotplotSvg { .. }
                 | Operation::RenderTfbsScoreTracksSvg { .. }
                 | Operation::RenderTfbsScoreTrackCorrelationSvg { .. }

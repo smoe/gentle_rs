@@ -5813,6 +5813,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "ImportSequenceFileRecords",
     "SaveFile",
     "RenderSequenceSvg",
+    "RenderPlasmidFigureSvg",
     "RenderDotplotSvg",
     "RenderTfbsScoreTracksSvg",
     "RenderTfbsScoreTrackCorrelationSvg",
@@ -8096,6 +8097,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
     if matches!(
         operation,
         "ExportRackEquipmentJson"
+            | "RenderPlasmidFigureSvg"
             | "SuggestVendorPlasmidAnnotations"
             | "ApplyVendorPlasmidAnnotations"
             | "ReviewLocalAnnotationReference"

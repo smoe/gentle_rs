@@ -26436,6 +26436,25 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "registry": registry_metadata_for_introspection("RenderSequenceSvg")
         }),
         json!({
+            "id": "RenderPlasmidFigureSvg", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [
+                {"name": "SEQ_ID", "required": true, "subject_kind": "sequence", "detail": "loaded nonempty circular DNA sequence"},
+                {"name": "FEATURE_INDICES", "required": true, "detail": "1-8 distinct zero-based feature ids from the current sequence, in requested color order"},
+                {"name": "TITLE", "required": false, "detail": "optional figure title instead of the current sequence title"},
+                {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "new .svg file; existing files are not replaced"}
+            ],
+            "reads": capability_precondition_atoms("RenderPlasmidFigureSvg"),
+            "effects": [{
+                "fact": "artifact.written", "subject": {"arg": "OUTPUT_PATH"},
+                "effect_kind": "external_handoff"
+            }],
+            "precondition_expr": {"all": capability_precondition_atoms("RenderPlasmidFigureSvg")},
+            "description": "Publish a single-page vector figure of one circular DNA sequence and its selected annotations without changing the project.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("RenderPlasmidFigureSvg")
+        }),
+        json!({
             "id": "RenderFeatureExpertSvg",
             "kind": "operation",
             "mutating": "false",
@@ -33084,6 +33103,11 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         ]),
         "RenderSequenceSvg" | "RenderFeatureExpertSvg" | "RenderRnaStructureSvg" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
+        ]),
+        "RenderPlasmidFigureSvg" => Some(vec![
+            json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
+            json!({"fact": "sequence.kind", "subject": {"arg": "SEQ_ID"}, "equals": "dna"}),
+            json!({"fact": "sequence.circular", "subject": {"arg": "SEQ_ID"}, "equals": true}),
         ]),
         "panels import-isoform" | "ImportIsoformPanel" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
@@ -67657,6 +67681,7 @@ fn execute_op_command(
             | Operation::ReviewLocalAnnotationReference { .. }
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::InspectProductPrimerPair { .. }
+            | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }

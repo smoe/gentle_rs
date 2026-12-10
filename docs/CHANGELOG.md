@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-10 - Export One Plasmid Presentation Figure
+
+- Export a single-page SVG through the shared CLI and MCP operation from
+  selected circular DNA annotations. Reuse the GUI presentation renderer,
+  preserve origin-crossing regions, and refuse existing destinations without
+  rewriting the project.
+
 ## 2026-12-09 - Check An Existing Primer Pair On A Cloning Product
 
 - Inspect both oligos' exact binding sites and expected amplicon sizes from

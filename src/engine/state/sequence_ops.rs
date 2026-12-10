@@ -2641,6 +2641,7 @@ impl GentleEngine {
             }
             Operation::SaveFile { seq_id, .. }
             | Operation::RenderSequenceSvg { seq_id, .. }
+            | Operation::RenderPlasmidFigureSvg { seq_id, .. }
             | Operation::ExportSequenceContextBundle { seq_id, .. }
             | Operation::RenderDotplotSvg { seq_id, .. }
             | Operation::RenderFeatureExpertSvg { seq_id, .. }
@@ -3397,6 +3398,7 @@ impl GentleEngine {
             | Operation::ExportTssTfbsProfiles { request, .. } => push(&request.output_dir),
             Operation::SaveFile { path, .. }
             | Operation::RenderSequenceSvg { path, .. }
+            | Operation::RenderPlasmidFigureSvg { path, .. }
             | Operation::RenderDotplotSvg { path, .. }
             | Operation::RenderTfbsScoreTracksSvg { path, .. }
             | Operation::RenderFeatureExpertSvg { path, .. }

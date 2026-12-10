@@ -9,6 +9,18 @@ pub const MAX_LABEL_CHARS: usize = 96;
 pub const LABEL_FONT_PX: std::ops::RangeInclusive<u16> = 16..=48;
 pub const MAX_COMPARISON_MAPS: usize = 3;
 
+/// Default colors for presentation regions, in selection order.
+pub const REGION_PALETTE: [[u8; 3]; MAX_REGIONS] = [
+    [0, 121, 112],
+    [179, 72, 43],
+    [52, 94, 171],
+    [130, 77, 146],
+    [157, 101, 9],
+    [63, 117, 56],
+    [160, 62, 103],
+    [73, 99, 123],
+];
+
 const INK: &str = "#152836";
 const FONT: &str = "Aptos, Helvetica Neue, DejaVu Sans, sans-serif";
 const TRACK_GAP: f64 = 20.0;

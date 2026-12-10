@@ -18,6 +18,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::InspectPrimerInventory { .. }
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::InspectProductPrimerPair { .. }
+            | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }
             | Operation::SuggestVendorPlasmidAnnotations { .. }
@@ -105,6 +106,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)
         }
         Operation::AssessObservedSpliceJunctions { .. }
+        | Operation::RenderPlasmidFigureSvg { .. }
         | Operation::ExportRackEquipmentJson { .. }
         | Operation::CancelObservedSpliceJunctions { .. }
         | Operation::SummarizeObservedTranscriptStructures { .. }

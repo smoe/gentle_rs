@@ -114,6 +114,17 @@ Rendering export commands:
     transcription-start arrow shafts/arrowheads for strand-bearing
     `gene`/`mRNA`/`CDS`/`promoter` features. Circular figure exports also use
     a slightly larger ring and larger label fonts for readability.
+- **Single-page plasmid figure**: use `RenderPlasmidFigureSvg` to export
+  selected annotations rather than the whole circular map. Find the current
+  zero-based feature IDs with `features query SEQ_ID`, then list the IDs in
+  the order in which you want to assign colors. For example:
+
+  ```bash
+  gentle_cli --state PROJECT.json op '{"RenderPlasmidFigureSvg":{"seq_id":"plasmid","feature_indices":[0,3],"path":"plasmid-figure.svg"}}'
+  ```
+
+  The result is one self-contained presentation SVG. Existing files are not
+  replaced. The project is not edited. See the [request contract](../protocol.md#single-page-plasmid-figure).
 - `render-dotplot-svg SEQ_ID DOTPLOT_ID OUTPUT.svg [--flex-track ID] [--display-threshold N] [--intensity-gain N] [--overlay-x-axis percent_length|left_aligned_bp|right_aligned_bp|shared_exon_anchor] [--overlay-anchor-exon START..END]`
   - Calls engine operation `RenderDotplotSvg`.
   - `DOTPLOT_ID` must exist in stored dotplot payloads (`dotplot compute ...` / GUI compute).
