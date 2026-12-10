@@ -242,6 +242,36 @@ This is native macOS evidence, not a clean-lockfile, Windows or release pass.
 Do not repeat these native cases unless affected paths change. No extra Rust
 build or push was performed.
 
+### Native macOS Gibson Fragment Comparison At 0ea5ddf3
+
+On 2026-12-10, build `1796853782269` of exact source
+`0ea5ddf37d3a79d5c24d434415f286684dd75e2f` passed all five native checks
+on macOS 27.2.1 (26B131). The saved synthetic project contained a linear
+and a circular product, each 138 bp. A separate copy omitted only the
+reverse insert source from the loaded sequences.
+
+- **Linear map:** In the origin list, **Compare source** aligned source
+  `1..48` forward to product `13..60`, with 48 exact matches.
+- **Circular map:** Right-clicking the origin band and selecting
+  **Compare source with product** opened the result for `61..108`.
+- **Reverse orientation:** The source was labeled reverse complement;
+  the alignment showed source coordinates `48` to `1` against `61` to
+  `108`, with 48 exact matches.
+- **Missing source:** The same origin was gray on the linear map. The
+  legend said `source sequence not loaded` and the context-menu comparison
+  was disabled.
+- **Reopen:** After switching to the missing-source copy, reopening the
+  original through **Open Project** restored the circular comparison
+  with the same coordinates and 48 exact matches.
+
+Both fixture files were byte-identical after the checks. The earlier
+direct-launch abort was in macOS AppKit registration before project
+loading. Normal macOS app launch and the GUI project picker both loaded
+the original file; the earlier disabled **Open** button did not recur.
+
+Do not repeat these five checks unless an affected path changes. Native
+Windows was not run. The separate History and catalog checks were not repeated.
+
 ### Remaining External Checks
 
 The requested `a8273e14` precedes `91a0d6c5ba62ba6fef30960a0a71110c22444c31`;
