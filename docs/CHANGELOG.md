@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-10 - Set Plasmid Figure Style In Automation
+
+- Choose label size, canvas transparency and the position-1 marker when
+  exporting a single-page plasmid SVG through CLI or MCP. Older requests
+  retain the same defaults and do not write display settings to the project.
+
 ## 2026-12-10 - Export One Plasmid Presentation Figure
 
 - Export a single-page SVG through the shared CLI and MCP operation from

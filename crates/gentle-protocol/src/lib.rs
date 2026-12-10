@@ -741,6 +741,25 @@ pub enum RenderSvgMode {
     Circular,
 }
 
+/// Presentation settings for one plasmid SVG; they never edit the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlasmidFigureStyle {
+    pub label_font_px: u16,
+    pub transparent_background: bool,
+    pub show_position_one: bool,
+}
+
+impl Default for PlasmidFigureStyle {
+    fn default() -> Self {
+        Self {
+            label_font_px: 30,
+            transparent_background: false,
+            show_position_one: true,
+        }
+    }
+}
+
 /// Stable protocol-cartoon identifiers exposed through engine operations.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum ProtocolCartoonKind {

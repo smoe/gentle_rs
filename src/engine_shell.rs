@@ -26442,6 +26442,7 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 {"name": "SEQ_ID", "required": true, "subject_kind": "sequence", "detail": "loaded nonempty circular DNA sequence"},
                 {"name": "FEATURE_INDICES", "required": true, "detail": "1-8 distinct zero-based feature ids from the current sequence, in requested color order"},
                 {"name": "TITLE", "required": false, "detail": "optional figure title instead of the current sequence title"},
+                {"name": "STYLE", "required": false, "detail": "optional object: label_font_px (16-48), transparent_background and show_position_one"},
                 {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "new .svg file; existing files are not replaced"}
             ],
             "reads": capability_precondition_atoms("RenderPlasmidFigureSvg"),

@@ -357,7 +357,7 @@ impl MainAreaDna {
         );
         self.plasmid_presentation.draft = Some(Draft {
             file_stem,
-            font_px: 30,
+            font_px: gentle_protocol::PlasmidFigureStyle::default().label_font_px,
             transparent_background: false,
             maps: vec![base],
             active_map: 0,
