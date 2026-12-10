@@ -1442,6 +1442,21 @@ discarded at invocation end; separately written files are not rolled back.
 Healthy absent/empty stores keep existing persistence/cleanup behavior. See
 [Slice 6](operation_lifecycle_slice6_plan.md) and its pending external checks.
 
+## Synonymous restriction report prototype
+
+The local `PlanSynonymousRestriction` prototype returns a motif-only report.
+`digest_verification` is always `null`: the prototype does not run a virtual
+digest or produce an experimental validation. GUI and dedicated CLI
+integration are deferred.
+
+`search_limits` records existing limits reached during the search:
+`combination_limit` records the affected `edit_count` and the per-count
+`limit` (10,000); `candidate_limit` records the requested `limit` when the
+candidate cap stops evaluation. Reaching the combination cap is reported
+conservatively, even if it is unclear whether there were further combinations.
+An empty candidate list with any such entry is not an exhaustive no-result
+finding. The limits and candidate search have not been expanded.
+
 ## Synthetic Sequence Design
 
 `PlanDnaSequenceDesign { request, path? }` is a read-only bounded synonymous

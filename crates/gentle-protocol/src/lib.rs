@@ -45,6 +45,7 @@ pub mod reporter;
 pub mod restriction_digest_gel;
 /// Synthetic CDS motif-removal previews and separately approved exact outputs.
 pub mod sequence_design;
+pub mod synonymous_restriction;
 /// Display-only splicing groups and row geometry; never changes engine payload order.
 pub mod splicing_presentation;
 pub mod tata_boxes;

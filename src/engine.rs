@@ -1378,6 +1378,8 @@ mod reporter_panel;
 mod rna_reads;
 #[path = "engine/analysis/sequence_design.rs"]
 mod sequence_design;
+#[path = "engine/analysis/synonymous_restriction.rs"]
+mod synonymous_restriction;
 #[path = "engine/analysis/taxonomy.rs"]
 mod taxonomy;
 #[path = "engine/analysis/primer_library.rs"]
@@ -3523,6 +3525,9 @@ pub enum Operation {
     ApplyDnaSequenceDesign {
         proposal: Box<gentle_protocol::sequence_design::DnaSequenceDesignReport>,
         approval_digest: String,
+    },
+    PlanSynonymousRestriction {
+        request: Box<gentle_protocol::synonymous_restriction::SynonymousRestrictionRequest>,
     },
     ComputeTssTfbsProfiles {
         request: Box<gentle_protocol::tss_profiles::ComputeTssProfilesRequest>,

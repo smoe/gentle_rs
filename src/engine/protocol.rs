@@ -5570,6 +5570,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dna_sequence_design: Option<Box<gentle_protocol::sequence_design::DnaSequenceDesignReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synonymous_restriction: Option<Box<gentle_protocol::synonymous_restriction::SynonymousRestrictionReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ncbi_taxonomy: Option<Box<gentle_protocol::taxonomy::TaxonomyReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codon_optimization_preparation: Option<Box<gentle_protocol::taxonomy::CodonOptimizationPreparation>>,

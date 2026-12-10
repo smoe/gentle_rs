@@ -40790,6 +40790,7 @@ impl GentleEngine {
             rack_equipment: None,
             rack_equipment_validation: None,
             dna_sequence_design: None,
+            synonymous_restriction: None,
             ncbi_taxonomy: None,
             codon_optimization_preparation: None,
             codon_usage_assessment: None,
@@ -52480,6 +52481,22 @@ impl GentleEngine {
                     }
                     result.messages.push(format!("Synthetic motif-removal preview: {:?}; {} candidate(s) evaluated; source unchanged", report.status, report.evaluated_candidates));
                     result.dna_sequence_design = Some(Box::new(report));
+                }
+                Operation::PlanSynonymousRestriction { request } => {
+                    let enzyme_name = request.enzyme_name.clone();
+                    let change = request.change;
+                    let report = self.plan_synonymous_restriction(*request)?;
+                    let candidate_count = report.candidates.len();
+                    result.messages.push(format!(
+                        "Synonymous restriction-site motif search for {enzyme_name}: {change:?}; {candidate_count} candidate(s) found; {} codons scanned; no virtual digest performed; source unchanged",
+                        report.codons_scanned,
+                    ));
+                    if !report.search_limits.is_empty() {
+                        result.messages.push(
+                            "Search limit reached; results may be incomplete. See search_limits.".into(),
+                        );
+                    }
+                    result.synonymous_restriction = Some(Box::new(report));
                 }
                 Operation::RedesignRtPrimers { request } => {
                     result.rt_primer_redesign = Some(Box::new(

@@ -290,7 +290,8 @@ Existing implementations retain their own verification ledgers.
   [processing plan](rna_panel_gui_processing_plan.md).
 - Observed-structure/J1 affected-source verification; J2/J3 stay owner-gated:
   [junction plan](observed_junction_consequences_plan.md).
-- Synonymous restriction-site introduction with verification-digest proof.
+- Synonymous restriction-site prototype: [motif-only report and limits](protocol.md#synonymous-restriction-report-prototype).
+  No digest verification; GUI and dedicated CLI remain deferred.
 - Catalog annotations: [macOS cache batch/Undo at `c7a8c84a`](glen_next_verification_handoff.md#native-macos-catalog-batch-and-undo-at-c7a8c84a)
   needs no rerun. Native Windows, adopted class/color, the added/unchanged
   row display and explicit multi-record GenBank/EMBL selection remain open.
