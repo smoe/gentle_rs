@@ -823,24 +823,24 @@ fn band_label_fits_inline(label: &str, lane_idx: usize, lane_count: usize, lane_
     estimated_monospace_width(label, 11.0) <= (right_boundary - text_left).max(0.0)
 }
 
-fn merged_band_note_lines(layout: &PoolGelLayout) -> Vec<String> {
+fn merged_band_note_lines(layout: &PoolGelLayout, format_sample_bp: impl Fn(usize) -> String) -> Vec<String> {
     let mut lines = vec![];
     for lane in layout.lanes.iter().filter(|lane| !lane.is_ladder) {
         for band in lane.bands.iter().filter(|band| band.count > 1) {
             let actual_label = if band.min_bp == band.bp {
-                format_bp_label(band.bp)
+                format_sample_bp(band.bp)
             } else {
                 format!(
                     "{}..{}",
-                    format_bp_label(band.min_bp),
-                    format_bp_label(band.bp)
+                    format_sample_bp(band.min_bp),
+                    format_sample_bp(band.bp)
                 )
             };
             lines.push(format!(
                 "{}: {} fragments -> one observed {} band from {}",
                 lane.name,
                 band.count,
-                format_bp_label(band.apparent_bp),
+                format_sample_bp(band.apparent_bp),
                 actual_label
             ));
         }
@@ -1029,9 +1029,22 @@ pub fn export_pool_gel_svg(layout: &PoolGelLayout) -> String {
     export_pool_gel_svg_with_options(layout, &PoolGelRenderOptions::default())
 }
 
+/// Render predicted digest band sizes without rounding them to kilobases.
+pub fn export_restriction_digest_gel_svg(layout: &PoolGelLayout) -> String {
+    render_pool_gel_svg(layout, &PoolGelRenderOptions::default(), |bp| format!("{bp} bp"))
+}
+
 pub fn export_pool_gel_svg_with_options(
     layout: &PoolGelLayout,
     render_options: &PoolGelRenderOptions,
+) -> String {
+    render_pool_gel_svg(layout, render_options, format_bp_label)
+}
+
+fn render_pool_gel_svg(
+    layout: &PoolGelLayout,
+    render_options: &PoolGelRenderOptions,
+    format_sample_bp: impl Fn(usize) -> String,
 ) -> String {
     let lane_count = layout.lanes.len().max(1);
     let lane_gap = (GEL_RIGHT - GEL_LEFT) / (lane_count as f32 + 1.0);
@@ -1311,16 +1324,16 @@ pub fn export_pool_gel_svg_with_options(
 
             if !lane.is_ladder && band.count > 0 {
                 let mut label = if band.min_bp == band.bp {
-                    format_bp_label(band.bp)
+                    format_sample_bp(band.bp)
                 } else {
                     format!(
                         "{}..{}",
-                        format_bp_label(band.min_bp),
-                        format_bp_label(band.bp)
+                        format_sample_bp(band.min_bp),
+                        format_sample_bp(band.bp)
                     )
                 };
                 if band.apparent_bp != band.bp {
-                    label.push_str(&format!(" -> {}", format_bp_label(band.apparent_bp)));
+                    label.push_str(&format!(" -> {}", format_sample_bp(band.apparent_bp)));
                 }
                 if band.count > 1 {
                     label.push_str(&format!(" | merged x{}", band.count));
@@ -1397,7 +1410,7 @@ pub fn export_pool_gel_svg_with_options(
     }
 
     let comparison_hints = comparison_hint_lines(layout);
-    let merged_notes = merged_band_note_lines(layout);
+    let merged_notes = merged_band_note_lines(layout, &format_sample_bp);
     let mut header_y = DETAIL_PANEL_TOP + 24.0;
     if !isoform_identities.is_empty() {
         doc = doc
@@ -1639,17 +1652,17 @@ pub fn export_pool_gel_svg_with_options(
         detail_y += 16.0;
         for band in &lane.bands {
             let actual_label = if band.min_bp == band.bp {
-                format_bp_label(band.bp)
+                format_sample_bp(band.bp)
             } else {
                 format!(
                     "{}..{}",
-                    format_bp_label(band.min_bp),
-                    format_bp_label(band.bp)
+                    format_sample_bp(band.min_bp),
+                    format_sample_bp(band.bp)
                 )
             };
             let mut row = format!(
                 "{} | {} | {} | {:.0} au",
-                format_bp_label(band.apparent_bp),
+                format_sample_bp(band.apparent_bp),
                 actual_label,
                 band.topology_label,
                 band.estimated_mass_units

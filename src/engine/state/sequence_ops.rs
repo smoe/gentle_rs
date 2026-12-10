@@ -882,9 +882,24 @@ impl GentleEngine {
             }).eq(product.dna.forward_bytes()) {
                 return Err(EngineError::internal("Digest fragment does not match its template trace"));
             }
+            let left = product.left_cut.as_ref().map_or(0, |cut| cut.forward_boundary_0based);
+            let right = product.right_cut.as_ref()
+                .map_or(template.len(), |cut| cut.forward_boundary_0based);
+            // A single circular cut opens one full turn. Linear ends instead
+            // use the existing template boundaries, regardless of overhangs.
+            let length_bp = if template.is_circular() && right <= left {
+                template.len() - left + right
+            } else {
+                right.checked_sub(left).ok_or_else(|| {
+                    EngineError::internal("Digest forward cut boundaries are out of order")
+                })?
+            };
+            if length_bp < len || length_bp > template.len() {
+                return Err(EngineError::internal("Digest forward cut span does not contain its core"));
+            }
             fragments.push(RestrictionDigestGelFragment {
                 label: format!("Fragment {}", index + 1),
-                length_bp: len,
+                length_bp,
                 topology: Self::infer_gel_topology_form_from_dna(&product.dna),
                 origin: Some(RestrictionDigestFragmentOrigin {
                     forward_spans,
@@ -1021,7 +1036,12 @@ impl GentleEngine {
                         ))
                     })?;
                 let product = &mut product.dna;
-                product.set_name(format!("Predicted digest: Fragment {number}"));
+                let suffix = if product.len() != fragments[number - 1].length_bp {
+                    " (duplex core)"
+                } else {
+                    ""
+                };
+                product.set_name(format!("Predicted digest: Fragment {number}{suffix}"));
                 let display = DisplaySettings {
                     linear_view_start_bp: 0,
                     linear_view_span_bp: 0,
@@ -1037,7 +1057,7 @@ impl GentleEngine {
         };
         let svg = request
             .include_svg
-            .then(|| crate::pool_gel::export_pool_gel_svg(&layout));
+            .then(|| crate::pool_gel::export_restriction_digest_gel_svg(&layout));
         let report = RestrictionDigestGelReport {
             schema: RESTRICTION_DIGEST_GEL_SCHEMA.into(),
             request,

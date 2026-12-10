@@ -16338,10 +16338,12 @@ gel-migration model, not a restriction reaction buffer or activity model.
 
 `result.restriction_digest_gel` (`gentle.restriction_digest_gel.v1`) echoes
 the request, the resolved enzyme list, effective conditions and selected
-ladders. It lists actual predicted fragment lengths and topologies separately
-from sample bands with apparent sizes, length ranges and preview-local
-fragment labels. A band can represent several fragments. The labels are not
-project sequence IDs.
+ladders. Each fragment's `length_bp` is the reference-strand distance between
+its forward cut boundaries (or linear template ends). A single cut on a
+circle gives one full turn; an origin-crossing fragment wraps. The gel model
+uses these sizes for sample bands and labels. It reports apparent sizes,
+length ranges and preview-local fragment labels separately. A band can
+represent several fragments. The labels are not project sequence IDs.
 
 New previews add each fragment's `origin.forward_spans` in template
 traversal order, in zero-based half-open coordinates. These are the retained
@@ -16378,8 +16380,9 @@ keeps its existing `confirm: true` gate.
 
 Set `map_fragment_1based` to a position in `fragments` to include one
 `fragment_map_svg`, independently of `include_svg`. The standard linear
-or circular renderer shows the entire predicted fragment in its own
-coordinates. The label matches the key in the predicted bands; the map does
+or circular renderer shows the retained fragment in its own coordinates and
+labels the duplex core when its length differs from the gel size. The label
+matches the key in the predicted bands; the map does
 not imply a single interval on the input sequence. An out-of-range index
 is rejected. If not requested, the map field is omitted.
 

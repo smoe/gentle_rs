@@ -3886,6 +3886,39 @@ impl RestrictionSiteExpertView {
         }
     }
 
+    /// Describe the boundaries without changing the existing right-base coordinates.
+    pub fn strand_cut_boundary_labels(&self) -> [String; 2] {
+        [
+            ("Top", self.cut_pos_1based),
+            ("Bottom", self.paired_cut_pos_1based_effective()),
+        ]
+        .map(|(strand, base)| format!("{strand}: between {} and {base}", base.saturating_sub(1)))
+    }
+
+    /// The overhang columns, if the full stagger is visible within the site.
+    pub fn site_overhang_columns(&self) -> Option<std::ops::Range<usize>> {
+        let top = self.cut_index_0based;
+        let bottom = self.paired_cut_index_0based_effective();
+        let range = top.min(bottom)..top.max(bottom);
+        let overlap = self.overlap_bp?.unsigned_abs();
+        (overlap > 0 && range.len() == overlap && self.site_sequence.get(range.clone()).is_some())
+            .then_some(range)
+    }
+
+    /// Label the overhang in reference-strand orientation when its bases are visible.
+    pub fn site_overhang_label(&self) -> String {
+        let Some(range) = self.site_overhang_columns() else {
+            return self.geometry_display_label();
+        };
+        let prime = if self.cut_index_0based < self.paired_cut_index_0based_effective() {
+            5
+        } else {
+            3
+        };
+        let bases = &self.site_sequence[range];
+        format!("{prime}' overhang ({} nt): {bases}", bases.len())
+    }
+
     pub fn site_count_label(&self) -> String {
         match self.number_of_cuts_for_enzyme {
             1 => "1 site".to_string(),

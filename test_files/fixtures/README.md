@@ -3,6 +3,14 @@
 Structured, committed fixtures used by parser/runtime tests and catalog smoke
 checks.
 
+`puc19c-l09137-2.fa` contains the forward bases of the public
+[GenBank L09137.2 pUC19c record](https://www.ncbi.nlm.nih.gov/nuccore/L09137.2).
+To recreate it, take the `ORIGIN` bases (without numbering or whitespace),
+uppercase them, and wrap at 60 bases with LF endings and header
+`>L09137.2 pUC19c circular`. FASTA does not encode topology; the focused
+`restriction_digest_gel_puc19c_hinfi` engine tests explicitly set this
+record circular to verify shared digest lengths and restriction-site SVG.
+
 ## Layout
 
 - `genomes/`

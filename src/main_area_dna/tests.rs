@@ -120,7 +120,9 @@ fn restriction_digest_fragment_map_tracks_the_requested_fragment() {
         .as_ref()
         .unwrap();
     assert_eq!(report.request.map_fragment_1based, Some(2));
-    assert!(map.contains(&format!("{} bp", report.fragments[1].length_bp)));
+    assert_eq!(report.fragments[1].length_bp, 9);
+    assert!(map.contains("duplex core"));
+    assert!(map.contains("5 bp"));
 
     area.restriction_digest_map_fragment = 3;
     assert!(area.current_restriction_digest_fragment_map_svg().is_none());

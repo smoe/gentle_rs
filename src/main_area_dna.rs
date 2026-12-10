@@ -17806,20 +17806,8 @@ impl MainAreaDna {
         ui: &mut egui::Ui,
         view: &RestrictionSiteExpertView,
     ) {
-        let geometry_label =
-            Self::restriction_end_geometry_display_label(&view.end_geometry, view.overlap_bp);
         let cut_color = Self::restriction_end_geometry_color(&view.end_geometry, view.overlap_bp);
-        let paired_cut_pos_1based = if view.paired_cut_pos_1based == 0 {
-            view.cut_pos_1based
-        } else {
-            view.paired_cut_pos_1based
-        };
-        let paired_cut_index_0based =
-            if view.paired_cut_pos_1based == 0 && view.paired_cut_index_0based == 0 {
-                view.cut_index_0based
-            } else {
-                view.paired_cut_index_0based
-            };
+        let overhang_columns = view.site_overhang_columns();
         let font_size = self.feature_details_font_size();
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -17853,12 +17841,10 @@ impl MainAreaDna {
         });
         ui.label(
             egui::RichText::new(format!(
-                "{} | cuts={}|{} | {}:{}..{}",
+                "{} | {}:{}..{}",
                 view.selected_enzyme
                     .clone()
                     .unwrap_or_else(|| view.enzyme_names.join(",")),
-                view.cut_pos_1based,
-                paired_cut_pos_1based,
                 view.seq_id,
                 view.recognition_start_1based,
                 view.recognition_end_1based
@@ -17866,8 +17852,11 @@ impl MainAreaDna {
             .monospace()
             .size(font_size),
         );
+        for label in view.strand_cut_boundary_labels() {
+            ui.label(egui::RichText::new(label).monospace().size(font_size));
+        }
         ui.label(
-            egui::RichText::new(format!("geometry={geometry_label}"))
+            egui::RichText::new(view.site_overhang_label())
                 .monospace()
                 .size(font_size)
                 .color(cut_color),
@@ -17938,23 +17927,33 @@ impl MainAreaDna {
             let start_x = rect.left() + (rect.width() - total) * 0.5;
             let top_y = rect.top() + 38.0;
             let bottom_y = rect.top() + 78.0;
+            let spacer_y = (top_y + bottom_y) / 2.0;
             let rail_left = start_x - 10.0;
             let rail_right = start_x + total + 10.0;
 
             painter.line_segment(
                 [
-                    egui::pos2(rail_left, top_y - 8.0),
-                    egui::pos2(rail_right, top_y - 8.0),
+                    egui::pos2(rail_left, top_y - 16.0),
+                    egui::pos2(rail_right, top_y - 16.0),
                 ],
                 egui::Stroke::new(1.4_f32, egui::Color32::BLACK),
             );
             painter.line_segment(
                 [
-                    egui::pos2(rail_left, bottom_y + 8.0),
-                    egui::pos2(rail_right, bottom_y + 8.0),
+                    egui::pos2(rail_left, bottom_y + 16.0),
+                    egui::pos2(rail_right, bottom_y + 16.0),
                 ],
                 egui::Stroke::new(1.4_f32, egui::Color32::BLACK),
             );
+
+            for (y, left, right) in [(top_y, "5'", "3'"), (bottom_y, "3'", "5'")] {
+                for (x, label) in [(rail_left - 14.0, left), (rail_right + 14.0, right)] {
+                    painter.text(
+                        egui::pos2(x, y), egui::Align2::CENTER_CENTER, label,
+                        egui::FontId::monospace(12.0), ui.visuals().text_color(),
+                    );
+                }
+            }
 
             for (idx, ch) in top.chars().enumerate() {
                 let x = start_x + step * (idx as f32 + 0.5);
@@ -17963,7 +17962,11 @@ impl MainAreaDna {
                     egui::Align2::CENTER_CENTER,
                     ch,
                     egui::FontId::monospace(18.0),
-                    egui::Color32::from_rgb(17, 24, 39),
+                    if overhang_columns.as_ref().is_some_and(|range| range.contains(&idx)) {
+                        cut_color
+                    } else {
+                        ui.visuals().text_color()
+                    },
                 );
             }
             for (idx, ch) in bottom.chars().enumerate() {
@@ -17973,77 +17976,22 @@ impl MainAreaDna {
                     egui::Align2::CENTER_CENTER,
                     ch,
                     egui::FontId::monospace(18.0),
-                    egui::Color32::from_rgb(51, 65, 85),
+                    ui.visuals().text_color(),
                 );
             }
             let top_cut_x = start_x + step * view.cut_index_0based as f32;
-            let bottom_cut_x = start_x + step * paired_cut_index_0based as f32;
-            if (top_cut_x - bottom_cut_x).abs() < 0.5 {
+            let bottom_cut_x = start_x + step * view.paired_cut_index_0based_effective() as f32;
+            for [(x1, y1), (x2, y2)] in [
+                [(top_cut_x, top_y - 24.0), (top_cut_x, spacer_y)],
+                [(top_cut_x, spacer_y), (bottom_cut_x, spacer_y)],
+                [(bottom_cut_x, spacer_y), (bottom_cut_x, bottom_y + 24.0)],
+            ] {
                 painter.line_segment(
-                    [
-                        egui::pos2(top_cut_x, top_y - 28.0),
-                        egui::pos2(top_cut_x, bottom_y + 24.0),
-                    ],
-                    egui::Stroke::new(2.0_f32, cut_color),
-                );
-            } else {
-                painter.line_segment(
-                    [
-                        egui::pos2(top_cut_x, top_y - 28.0),
-                        egui::pos2(top_cut_x, top_y - 4.0),
-                    ],
-                    egui::Stroke::new(2.0_f32, cut_color),
-                );
-                painter.line_segment(
-                    [
-                        egui::pos2(top_cut_x, top_y - 4.0),
-                        egui::pos2(bottom_cut_x, bottom_y + 4.0),
-                    ],
-                    egui::Stroke::new(2.0_f32, cut_color),
-                );
-                painter.line_segment(
-                    [
-                        egui::pos2(bottom_cut_x, bottom_y + 4.0),
-                        egui::pos2(bottom_cut_x, bottom_y + 24.0),
-                    ],
+                    [egui::pos2(x1, y1), egui::pos2(x2, y2)],
                     egui::Stroke::new(2.0_f32, cut_color),
                 );
             }
-            painter.text(
-                egui::pos2(top_cut_x.max(bottom_cut_x) + 4.0, top_y - 30.0),
-                egui::Align2::LEFT_BOTTOM,
-                geometry_label,
-                egui::FontId::monospace(9.0),
-                cut_color,
-            );
         });
-    }
-
-    fn restriction_end_geometry_display_label(
-        end_geometry: &str,
-        overlap_bp: Option<isize>,
-    ) -> String {
-        match end_geometry {
-            "5prime_overhang" => {
-                format!(
-                    "5' overhang ({} bp)",
-                    overlap_bp.unwrap_or(0).unsigned_abs()
-                )
-            }
-            "3prime_overhang" => {
-                format!(
-                    "3' overhang ({} bp)",
-                    overlap_bp.unwrap_or(0).unsigned_abs()
-                )
-            }
-            _ => match overlap_bp {
-                Some(value) if value > 0 => format!("5' overhang ({} bp)", value as usize),
-                Some(value) if value < 0 => {
-                    format!("3' overhang ({} bp)", value.unsigned_abs())
-                }
-                _ => "blunt".to_string(),
-            },
-        }
     }
 
     fn restriction_end_geometry_color(
@@ -26494,7 +26442,7 @@ impl MainAreaDna {
             .output
             .as_ref()
             .ok()?;
-        Some(crate::pool_gel::export_pool_gel_svg(layout))
+        Some(crate::pool_gel::export_restriction_digest_gel_svg(layout))
     }
 
     fn current_restriction_digest_fragment_map_svg(&self) -> Option<&str> {
@@ -26555,11 +26503,11 @@ impl MainAreaDna {
                     }
                 });
                 ui.collapsing("Predicted fragments", |ui| {
-                    ui.small("Template spans: 1-based inclusive, forward strand. Cuts: 0-based boundaries, forward/reverse.");
+                    ui.small("Gel size: reference-strand distance between cuts or template ends. Duplex core spans: 1-based inclusive. Cuts: 0-based boundaries, forward/reverse.");
                     egui::ScrollArea::both().id_salt("digest_fragment_table").max_height(215.0)
                         .show(ui, |ui| {
                             egui::Grid::new("digest_fragment_rows").striped(true).show(ui, |ui| {
-                                for header in ["Keep", "Fragment", "bp", "Topology", "Template spans (+)", "Left cut", "Right cut"] {
+                                for header in ["Keep", "Fragment", "Gel size (bp)", "Topology", "Duplex core spans (+)", "Left cut", "Right cut"] {
                                     ui.strong(header);
                                 }
                                 ui.end_row();

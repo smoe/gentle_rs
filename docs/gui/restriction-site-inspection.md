@@ -14,6 +14,10 @@ These topic links do not imply identical feature coverage across interfaces.
   `Copy Detail JSON` actions so the SnapGene-style tooltip summary or full
   shared expert record can be pasted into protocols, bug reports, or external
   agent/MCP handoffs.
+- In the pinned graphic and exported SVG, cut marks sit between the bases.
+  The top and bottom labels name the bases on either side of each cut. When
+  the stagger fits inside the shown site, the reference-strand overhang bases
+  are highlighted and shown next to the 5' or 3' overhang label.
 - Right-clicking a hovered or selected restriction-site label/tick on the map
   exposes the same actions directly: `Pin Restriction Site Details`,
   `Copy Restriction Summary`, and `Copy Detail JSON`. This only changes the

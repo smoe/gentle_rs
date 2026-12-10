@@ -22854,7 +22854,7 @@ fn test_set_parameter_restriction_display_controls() {
 }
 
 #[test]
-fn restriction_digest_gel_preview_matches_materialized_products_without_writes() {
+fn restriction_digest_gel_preview_preserves_core_trace_without_writes() {
     use gentle_protocol::restriction_digest_gel::RestrictionDigestGelRequest;
 
     let mut state = ProjectState::default();
@@ -22869,28 +22869,10 @@ fn restriction_digest_gel_preview_matches_materialized_products_without_writes()
     }
     let mut engine = GentleEngine::from_state(state);
     let enzymes = vec!["EcoRI".to_string()];
-    let bands = |layout: &crate::pool_gel::PoolGelLayout| {
-        layout
-            .lanes
-            .iter()
-            .filter(|lane| !lane.is_ladder)
-            .flat_map(|lane| &lane.bands)
-            .map(|band| {
-                (
-                    band.bp,
-                    band.min_bp,
-                    band.apparent_bp,
-                    band.count,
-                    band.topology_label.clone(),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-
-    for (id, expected_count) in [
-        ("linear", 2),
-        ("circular_one_cut", 1),
-        ("circular_uncut", 1),
+    for (id, expected_sizes, core_sizes) in [
+        ("linear", &[3, 9][..], &[3, 5][..]),
+        ("circular_one_cut", &[12][..], &[8][..]),
+        ("circular_uncut", &[12][..], &[12][..]),
     ] {
         let state_before = serde_json::to_value(engine.state()).unwrap();
         let revision = engine.mutation_revision();
@@ -22906,8 +22888,8 @@ fn restriction_digest_gel_preview_matches_materialized_products_without_writes()
                 map_fragment_1based: None,
             })
             .unwrap();
-        assert_eq!(preview.pool_member_count, expected_count);
-        assert_eq!(report.fragments.len(), expected_count);
+        assert_eq!(preview.pool_member_count, expected_sizes.len());
+        assert_eq!(report.fragments.iter().map(|f| f.length_bp).collect::<Vec<_>>(), expected_sizes);
         let mut band_labels = report
             .bands
             .iter()
@@ -22933,21 +22915,100 @@ fn restriction_digest_gel_preview_matches_materialized_products_without_writes()
                 selection: None,
             })
             .unwrap();
-        let applied = engine
-            .build_serial_gel_layout_for_render(&result.created_seq_ids, None, None, None, None)
-            .unwrap();
-        assert_eq!(preview.selected_ladders, applied.selected_ladders);
-        assert_eq!(bands(&preview), bands(&applied));
-        assert!(
-            report.fragments.iter().zip(&result.created_seq_ids).all(|(fragment, id)|
-                fragment.length_bp == engine.state().sequences[id].len()
-            )
-        );
+        let materialized_sizes = result.created_seq_ids.iter()
+            .map(|id| engine.state().sequences[id].len()).collect::<Vec<_>>();
+        assert_eq!(materialized_sizes, core_sizes);
+        for (fragment, core_size) in report.fragments.iter().zip(core_sizes) {
+            let traced_size: usize = fragment.origin.as_ref().unwrap().forward_spans.iter()
+                .map(|span| span.end_0based_exclusive - span.start_0based).sum();
+            assert_eq!(traced_size, *core_size);
+        }
         if id.starts_with("circular") {
             let product = &engine.state().sequences[&result.created_seq_ids[0]];
             assert_eq!(product.is_circular(), id == "circular_uncut");
         }
     }
+}
+
+#[test]
+fn restriction_digest_gel_puc19c_hinfi() {
+    let (_, bases) = include_str!("../../test_files/fixtures/puc19c-l09137-2.fa")
+        .split_once('\n').unwrap();
+    let mut dna = seq(&bases.lines().collect::<String>());
+    dna.set_circular(true);
+    *dna.restriction_enzymes_mut() = active_restriction_enzymes();
+    dna.update_computed_features();
+    assert_eq!(dna.len(), 2686);
+    let mut state = ProjectState::default();
+    state.sequences.insert("pUC19c".into(), dna);
+    let mut engine = GentleEngine::from_state(state);
+    let before = engine.mutation_revision();
+    let report = engine.apply(Operation::PreviewRestrictionDigestGel {
+        request: gentle_protocol::restriction_digest_gel::RestrictionDigestGelRequest {
+            seq_id: "pUC19c".into(), enzymes: vec!["HinfI".into()], ladders: vec![],
+            conditions: Default::default(), quantity: None, include_svg: true,
+            map_fragment_1based: Some(6),
+        },
+    }).unwrap().restriction_digest_gel.unwrap();
+
+    let lengths = [214, 65, 75, 396, 517, 1419];
+    let cuts = [427, 641, 706, 781, 1177, 1694];
+    assert_eq!(report.fragments.iter().map(|f| f.length_bp).collect::<Vec<_>>(), lengths);
+    assert_eq!(report.fragments.iter().map(|f| f.length_bp).sum::<usize>(), 2686);
+    assert_eq!(report.bands.len(), lengths.len());
+    let gel = report.svg.as_deref().unwrap();
+    for (i, (fragment, length)) in report.fragments.iter().zip(lengths).enumerate() {
+        let origin = fragment.origin.as_ref().unwrap();
+        let left = origin.left_cut.as_ref().unwrap();
+        let right = origin.right_cut.as_ref().unwrap();
+        let next = cuts[(i + 1) % cuts.len()];
+        assert_eq!((left.forward_boundary_0based, left.reverse_boundary_0based), (cuts[i], cuts[i] + 3));
+        assert_eq!((right.forward_boundary_0based, right.reverse_boundary_0based), (next, next + 3));
+        assert_eq!(origin.forward_spans.iter().map(|s| s.end_0based_exclusive - s.start_0based).sum::<usize>(), length - 3);
+        let band = report.bands.iter().find(|band| band.fragment_labels.contains(&fragment.label)).unwrap();
+        assert_eq!(band.fragment_labels.as_slice(), std::slice::from_ref(&fragment.label));
+        assert_eq!((band.min_bp, band.max_bp, band.apparent_bp), (length, length, length));
+        assert!(gel.contains(&format!("{} ({length} bp)", fragment.label)));
+    }
+    assert!(gel.contains("1419 bp | 1419 bp | linear"));
+    assert_eq!(report.fragments[5].origin.as_ref().unwrap().forward_spans.len(), 2);
+    let fragment_map = report.fragment_map_svg.as_deref().unwrap();
+    assert!(fragment_map.contains("duplex core"));
+    assert!(fragment_map.contains("1416 bp"));
+
+    let view = engine.inspect_feature_expert("pUC19c", &FeatureExpertTarget::RestrictionSite {
+        cut_pos_1based: 428,
+        enzyme: Some("HinfI".into()),
+        recognition_start_1based: Some(427),
+        recognition_end_1based: Some(431),
+    }).unwrap();
+    let FeatureExpertView::RestrictionSite(site) = &view else { panic!("expected a restriction site"); };
+    assert_eq!(site.site_sequence, "GAGTC");
+    assert_eq!(site.site_sequence_complement, "CTCAG");
+    assert_eq!(site.cut_index_0based, 1);
+    assert_eq!(site.paired_cut_index_0based, 4);
+    assert_eq!(site.site_overhang_label(), "5' overhang (3 nt): AGT");
+    let svg = render_feature_expert_svg(&view);
+    for label in ["Top: between 427 and 428", "Bottom: between 430 and 431", "overhang (3 nt): AGT"] {
+        assert!(svg.contains(label), "missing {label}");
+    }
+    let coordinates = |role: &str, attribute: &str| {
+        svg.split('<').filter_map(|node| {
+            node.split('>').next().filter(|tag| tag.contains(&format!("data-gentle-role=\"{role}\"")))
+                .map(|tag| tag.split_once(&format!(" {attribute}=\"")).unwrap().1
+                    .split('"').next().unwrap().parse::<f32>().unwrap())
+        }).collect::<Vec<_>>()
+    };
+    let top = coordinates("top-strand-base", "x");
+    let bottom = coordinates("bottom-strand-base", "x");
+    assert_eq!(coordinates("top-strand-cut", "x1"), [(top[0] + top[1]) / 2.0]);
+    assert_eq!(coordinates("bottom-strand-cut", "x1"), [(bottom[3] + bottom[4]) / 2.0]);
+    assert!(coordinates("top-strand-rail", "y1")[0] < coordinates("top-strand-base", "y")[0] - 22.0);
+    let connector_y = coordinates("cut-connector", "y1")[0];
+    assert!(coordinates("top-strand-base", "y")[0] < connector_y);
+    assert!(connector_y < coordinates("bottom-strand-base", "y")[0] - 22.0);
+    assert_eq!(engine.mutation_revision(), before);
+    assert_eq!(engine.undo_available(), 0);
 }
 
 #[test]

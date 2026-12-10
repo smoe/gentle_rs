@@ -37,6 +37,8 @@ pub struct RestrictionDigestGelRequest {
 pub struct RestrictionDigestGelFragment {
     /// Preview-local key, never a project sequence ID.
     pub label: String,
+    /// Reference-strand length between cuts (or template ends) for the gel.
+    /// The retained duplex core can be shorter; see `origin.forward_spans`.
     pub length_bp: usize,
     pub topology: GelTopologyForm,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-10 - Correct Predicted Restriction Gel Sizes
+
+- Size predicted bands from the reference-strand cut boundaries, including
+  circular wraps, while preserving the separately stored duplex cores and
+  overhangs. The pUC19c HinfI digest now accounts for all 2,686 bases.
+- Separate the strand lines from the bases in restriction-site inspection and
+  SVG export. Label inter-base cut positions and the visible overhang bases.
+
 ## 2026-12-10 - Set Plasmid Figure Style In Automation
 
 - Choose label size, canvas transparency and the position-1 marker when

@@ -1519,24 +1519,6 @@ fn render_tfbs(view: &TfbsExpertView) -> String {
     doc.to_string()
 }
 
-fn restriction_end_geometry_display_label(end_geometry: &str, overlap_bp: Option<isize>) -> String {
-    match end_geometry {
-        "5prime_overhang" => format!(
-            "5' overhang ({} bp)",
-            overlap_bp.unwrap_or(0).unsigned_abs()
-        ),
-        "3prime_overhang" => format!(
-            "3' overhang ({} bp)",
-            overlap_bp.unwrap_or(0).unsigned_abs()
-        ),
-        _ => match overlap_bp {
-            Some(value) if value > 0 => format!("5' overhang ({} bp)", value as usize),
-            Some(value) if value < 0 => format!("3' overhang ({} bp)", value.unsigned_abs()),
-            _ => "blunt".to_string(),
-        },
-    }
-}
-
 fn restriction_end_geometry_color(end_geometry: &str, overlap_bp: Option<isize>) -> &'static str {
     match end_geometry {
         "5prime_overhang" => "#2563eb",
@@ -1580,26 +1562,12 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
             .set("font-size", 18)
             .set("fill", "#111111"),
     );
-    let geometry_label =
-        restriction_end_geometry_display_label(&view.end_geometry, view.overlap_bp);
     let cut_color = restriction_end_geometry_color(&view.end_geometry, view.overlap_bp);
-    let paired_cut_pos_1based = if view.paired_cut_pos_1based == 0 {
-        view.cut_pos_1based
-    } else {
-        view.paired_cut_pos_1based
-    };
-    let paired_cut_index_0based =
-        if view.paired_cut_pos_1based == 0 && view.paired_cut_index_0based == 0 {
-            view.cut_index_0based
-        } else {
-            view.paired_cut_index_0based
-        };
+    let [top_label, bottom_label] = view.strand_cut_boundary_labels();
+    let overhang_columns = view.site_overhang_columns();
     doc = doc.add(
         Text::new(format!(
-            "cuts={}|{} | geometry={} | cuts_for_enzyme={} | recognition_iupac={}",
-            view.cut_pos_1based,
-            paired_cut_pos_1based,
-            geometry_label,
+            "cuts_for_enzyme={} | recognition_iupac={}",
             view.number_of_cuts_for_enzyme,
             view.recognition_iupac
                 .clone()
@@ -1673,15 +1641,17 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
     let start_x = (W - total) * 0.5;
     let top_y = 260.0;
     let bottom_y = 320.0;
+    let spacer_y = (top_y + bottom_y) / 2.0;
     let rail_left = start_x - 18.0;
     let rail_right = start_x + total + 18.0;
 
     doc = doc.add(
         Line::new()
+            .set("data-gentle-role", "top-strand-rail")
             .set("x1", rail_left)
-            .set("y1", top_y - 10.0)
+            .set("y1", top_y - 26.0)
             .set("x2", rail_right)
-            .set("y2", top_y - 10.0)
+            .set("y2", top_y - 26.0)
             .set("stroke", "#111111")
             .set("stroke-width", 2),
     );
@@ -1697,7 +1667,7 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
     doc = doc.add(
         Text::new("5'")
             .set("x", rail_left - 32.0)
-            .set("y", top_y - 6.0)
+            .set("y", top_y)
             .set("font-family", "monospace")
             .set("font-size", 14)
             .set("fill", "#111111"),
@@ -1705,7 +1675,7 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
     doc = doc.add(
         Text::new("3'")
             .set("x", rail_right + 10.0)
-            .set("y", top_y - 6.0)
+            .set("y", top_y)
             .set("font-family", "monospace")
             .set("font-size", 14)
             .set("fill", "#111111"),
@@ -1713,7 +1683,7 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
     doc = doc.add(
         Text::new("3'")
             .set("x", rail_left - 32.0)
-            .set("y", bottom_y + 14.0)
+            .set("y", bottom_y)
             .set("font-family", "monospace")
             .set("font-size", 14)
             .set("fill", "#111111"),
@@ -1721,7 +1691,7 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
     doc = doc.add(
         Text::new("5'")
             .set("x", rail_right + 10.0)
-            .set("y", bottom_y + 14.0)
+            .set("y", bottom_y)
             .set("font-family", "monospace")
             .set("font-size", 14)
             .set("fill", "#111111"),
@@ -1731,18 +1701,24 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
         let x = start_x + step * (idx as f32 + 0.5);
         doc = doc.add(
             Text::new(ch.to_string())
+                .set("data-gentle-role", "top-strand-base")
                 .set("x", x)
                 .set("y", top_y)
                 .set("text-anchor", "middle")
                 .set("font-family", "monospace")
                 .set("font-size", 22)
-                .set("fill", "#0f172a"),
+                .set("fill", if overhang_columns.as_ref().is_some_and(|range| range.contains(&idx)) {
+                    cut_color
+                } else {
+                    "#0f172a"
+                }),
         );
     }
     for (idx, ch) in bottom.chars().enumerate() {
         let x = start_x + step * (idx as f32 + 0.5);
         doc = doc.add(
             Text::new(ch.to_string())
+                .set("data-gentle-role", "bottom-strand-base")
                 .set("x", x)
                 .set("y", bottom_y)
                 .set("text-anchor", "middle")
@@ -1753,54 +1729,34 @@ fn render_restriction(view: &RestrictionSiteExpertView) -> String {
     }
 
     let top_cut_x = start_x + step * view.cut_index_0based as f32;
-    let bottom_cut_x = start_x + step * paired_cut_index_0based as f32;
-    if (top_cut_x - bottom_cut_x).abs() < f32::EPSILON {
+    let bottom_cut_x = start_x + step * view.paired_cut_index_0based_effective() as f32;
+    for (role, x1, y1, x2, y2) in [
+        ("top-strand-cut", top_cut_x, top_y - 36.0, top_cut_x, spacer_y),
+        ("cut-connector", top_cut_x, spacer_y, bottom_cut_x, spacer_y),
+        ("bottom-strand-cut", bottom_cut_x, spacer_y, bottom_cut_x, bottom_y + 22.0),
+    ] {
         doc = doc.add(
             Line::new()
-                .set("x1", top_cut_x)
-                .set("y1", top_y - 42.0)
-                .set("x2", top_cut_x)
-                .set("y2", bottom_y + 32.0)
-                .set("stroke", cut_color)
-                .set("stroke-width", 2.5),
-        );
-    } else {
-        doc = doc.add(
-            Line::new()
-                .set("x1", top_cut_x)
-                .set("y1", top_y - 42.0)
-                .set("x2", top_cut_x)
-                .set("y2", top_y - 6.0)
-                .set("stroke", cut_color)
-                .set("stroke-width", 2.5),
-        );
-        doc = doc.add(
-            Line::new()
-                .set("x1", top_cut_x)
-                .set("y1", top_y - 6.0)
-                .set("x2", bottom_cut_x)
-                .set("y2", bottom_y + 6.0)
-                .set("stroke", cut_color)
-                .set("stroke-width", 2.5),
-        );
-        doc = doc.add(
-            Line::new()
-                .set("x1", bottom_cut_x)
-                .set("y1", bottom_y + 6.0)
-                .set("x2", bottom_cut_x)
-                .set("y2", bottom_y + 32.0)
+                .set("data-gentle-role", role)
+                .set("x1", x1)
+                .set("y1", y1)
+                .set("x2", x2)
+                .set("y2", y2)
                 .set("stroke", cut_color)
                 .set("stroke-width", 2.5),
         );
     }
-    doc = doc.add(
-        Text::new(geometry_label)
-            .set("x", top_cut_x.max(bottom_cut_x) + 4.0)
-            .set("y", top_y - 46.0)
-            .set("font-family", "monospace")
-            .set("font-size", 12)
-            .set("fill", cut_color),
-    );
+    for (text, y) in [(top_label, 200.0), (bottom_label, 368.0), (view.site_overhang_label(), 398.0)] {
+        doc = doc.add(
+            Text::new(text)
+                .set("x", W / 2.0)
+                .set("y", y)
+                .set("text-anchor", "middle")
+                .set("font-family", "monospace")
+                .set("font-size", 16)
+                .set("fill", cut_color),
+        );
+    }
 
     for (line_idx, line) in wrap_text(&view.instruction, 125).into_iter().enumerate() {
         doc = doc.add(
