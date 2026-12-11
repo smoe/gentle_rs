@@ -1,14 +1,18 @@
-//! Real-binary adapter boundary tests with deterministic synthetic requests and
-//! an inline BamHI sequence saved only in a temporary project. No network or
+//! Real-binary adapter boundary tests with deterministic inline synthetic
+//! sequences and temporary project files. No network or
 //! external fixtures are required; requests exercise stdout framing, errors,
 //! state persistence and CLI/MCP startup independently of Cargo's stack
 //! environment.
 
-use gentle::{dna_sequence::DNAsequence, engine::ProjectState};
+use gentle::{
+    dna_sequence::DNAsequence,
+    engine::{GentleEngine, ProjectState},
+};
 use gentle_protocol::{CapabilityAdapter, CapabilitySource, EngineError};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
+    fs,
     io::Write,
     process::{Command, Output, Stdio},
 };
@@ -114,6 +118,134 @@ fn mcp_digest_keeps_stdout_protocol_framed() {
             persisted
                 .sequences
                 .contains_key(seq_id.as_str().expect("fragment id"))
+        );
+    }
+}
+
+#[test]
+fn read_only_clone_review_reports_match_between_cli_and_mcp_processes() {
+    let temp = tempfile::tempdir().expect("temporary project directory");
+    let path = temp.path().join("synthetic clone review.gentle.json");
+
+    // Reuse the inline toy circle from the digest drill-down test. Record one
+    // exact historical source span for it and use the 9-base synthetic product
+    // from the existing primer handoff test. No external records are loaded.
+    let circular_bases = "AAAGAATTCTCCAAAGAATTCTCC";
+    let source = DNAsequence::from_sequence(circular_bases).unwrap();
+    let mut circle = source.clone();
+    circle.set_circular(true);
+    let mut state = ProjectState::default();
+    state.sequences.insert("ring".into(), circle);
+    state.sequences.insert("source".into(), source);
+    state.sequences.insert(
+        "primer_product".into(),
+        DNAsequence::from_sequence("ACGAAATTA").unwrap(),
+    );
+    let mut engine = GentleEngine::from_state(state);
+    let ring = engine.state().lineage.seq_to_node["ring"].clone();
+    let source = engine.state().lineage.seq_to_node["source"].clone();
+    // SHA-256 of circular_bases as ASCII with no trailing newline.
+    let hash = "sha256:a3ce74f2351135a662c432cc9c054ef285fbd6d08372f7768911cee865e82a91";
+    let length = circular_bases.len();
+    engine
+        .state_mut()
+        .lineage
+        .nodes
+        .get_mut(&ring)
+        .unwrap()
+        .created_by_op = Some("synthetic-assembly".into());
+    engine.state_mut().metadata.insert(
+        "gibson_product_origins".into(),
+        json!({
+            (ring.clone()): {
+                "schema": "gentle.gibson_product_origins.v1",
+                "plan_id": "synthetic-plan",
+                "op_id": "synthetic-assembly",
+                "product_node_id": ring,
+                "product_length_bp": length,
+                "product_circular": true,
+                "product_sequence_sha256": hash,
+                "sources": {"source": {"node_id": source, "sequence_sha256": hash}},
+                "spans": [{
+                    "kind": "insert",
+                    "fragment_id": "source-fragment",
+                    "product_start_0based": 0,
+                    "product_end_0based_exclusive": length,
+                    "source": {
+                        "seq_id": "source", "start_0based": 0,
+                        "end_0based_exclusive": length, "reverse": false
+                    }
+                }]
+            }
+        }),
+    );
+    engine.state().save_to_path(path.to_str().unwrap()).unwrap();
+    let before = fs::read(&path).unwrap();
+
+    for (field, operation, witness, expected) in [
+        (
+            "sequence_map_comparison",
+            json!({"InspectSequenceMapComparison": {"request": {
+                "left": {"seq_id": "ring", "start_0based": 20, "end_0based_exclusive": 28, "reverse": true},
+                "right": {"seq_id": "source", "start_0based": 0, "end_0based_exclusive": 8}
+            }}}),
+            "/left/selection/end_0based_exclusive",
+            json!(28),
+        ),
+        (
+            "product_primer_pair",
+            json!({"InspectProductPrimerPair": {"request": {
+                "seq_id": "primer_product", "forward_sequence_5_to_3": "ACG",
+                "reverse_sequence_5_to_3": "TAA"
+            }}}),
+            "/amplicons/0/length_bp",
+            json!(9),
+        ),
+        (
+            "restriction_digest_gel",
+            json!({"PreviewRestrictionDigestGel": {"request": {
+                "seq_id": "ring", "enzymes": ["EcoRI"], "include_svg": true
+            }}}),
+            "/assembly_origins/fragments/Fragment 1/0/fragment_id",
+            json!("source-fragment"),
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_gentle_cli"))
+            .env_remove("RUST_MIN_STACK")
+            .arg("--state")
+            .arg(&path)
+            .arg("op")
+            .arg(operation.to_string())
+            .output()
+            .expect("run gentle_cli");
+        assert!(
+            output.status.success(),
+            "CLI {field}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let cli: Value = serde_json::from_slice(&output.stdout).expect("CLI JSON report");
+        assert_eq!(cli[field].pointer(witness), Some(&expected), "CLI {field}");
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            before,
+            "CLI {field} rewrote the state"
+        );
+
+        let mcp = run_mcp_once(json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "op", "arguments": {
+                "state_path": path.to_str().unwrap(), "confirm": true, "operation": operation
+            }}
+        }));
+        assert_eq!(mcp["result"]["isError"], false, "MCP {field}: {mcp}");
+        assert_eq!(
+            mcp["result"]["structuredContent"]["result"][field], cli[field],
+            "{field}"
+        );
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            before,
+            "MCP {field} rewrote the state"
         );
     }
 }
