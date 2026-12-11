@@ -679,6 +679,9 @@ pub enum ShellCommand {
         mode: RenderSvgMode,
         output: String,
     },
+    RenderPlasmidComparison {
+        request: Box<gentle_protocol::PlasmidComparisonExportRequest>,
+    },
     RenderDotplotSvg {
         seq_id: String,
         dotplot_id: String,
@@ -7414,6 +7417,10 @@ impl ShellCommand {
                 mode,
                 output,
             } => format!("render {mode:?} SVG for '{seq_id}' to '{output}'"),
+            Self::RenderPlasmidComparison { request } => format!(
+                "render {} plasmid comparison maps to '{}'",
+                request.maps.len(), request.output_dir
+            ),
             Self::RenderDotplotSvg {
                 seq_id,
                 dotplot_id,
@@ -14406,6 +14413,7 @@ impl ShellCommand {
                 | Self::RacksSetCustomProfile { .. }
                 | Self::RacksSetBlocked { .. }
                 | Self::AgentsExecutePlan { .. }
+                | Self::RenderPlasmidComparison { .. }
                 | Self::Op { .. }
                 | Self::Workflow { .. }
         )
@@ -26460,6 +26468,22 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "description": "Publish a single-page figure of circular DNA with selected annotations and optional restriction sites without changing the project.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("RenderPlasmidFigureSvg")
+        }),
+        json!({
+            "id": "RenderPlasmidComparisonFigures", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [
+                {"name": "REQUEST", "required": true, "detail": "typed request with 2-3 loaded circular DNA maps, 1-8 regions per map, export-only labels/colors, format and a new output directory"}
+            ],
+            "reads": [],
+            "effects": [{
+                "fact": "artifact.written", "subject": {"literal": "request.output_dir"},
+                "effect_kind": "external_handoff"
+            }],
+            "precondition_expr": {"all": []},
+            "description": "Atomically publish same-scale plasmid cards, a 16:9 comparison slide and a checksum receipt without changing the project.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("RenderPlasmidComparisonFigures")
         }),
         json!({
             "id": "RenderFeatureExpertSvg",
@@ -46486,6 +46510,16 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
                 seq_id: tokens[1].clone(),
                 mode: parse_mode(&tokens[2])?,
                 output: tokens[3].clone(),
+            })
+        }
+        "render-plasmid-comparison" => {
+            if tokens.len() != 2 {
+                return Err("render-plasmid-comparison requires REQUEST_JSON_OR_@FILE".to_string());
+            }
+            Ok(ShellCommand::RenderPlasmidComparison {
+                request: Box::new(parse_required_json_payload(
+                    &tokens[1], "plasmid comparison export request",
+                )?),
             })
         }
         "render-dotplot-svg" => {
@@ -67690,6 +67724,7 @@ fn execute_op_command(
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::InspectProductPrimerPair { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
+            | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }
@@ -70629,6 +70664,17 @@ fn execute_shell_command_with_options_inner(
                     seq_id: seq_id.clone(),
                     mode: mode.clone(),
                     path: output.clone(),
+                })
+                .map_err(|e| e.to_string())?;
+            ShellRunResult {
+                state_changed: false,
+                output: json!({ "result": op_result }),
+            }
+        }
+        ShellCommand::RenderPlasmidComparison { request } => {
+            let op_result = engine
+                .apply(Operation::RenderPlasmidComparisonFigures {
+                    request: request.as_ref().clone(),
                 })
                 .map_err(|e| e.to_string())?;
             ShellRunResult {

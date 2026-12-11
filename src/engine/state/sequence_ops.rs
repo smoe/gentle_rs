@@ -2649,6 +2649,12 @@ impl GentleEngine {
                     Self::push_unique_token(&mut summary.sequence_ids, output_id);
                 }
             }
+            Operation::RenderPlasmidComparisonFigures { request } => {
+                for map in &request.maps {
+                    Self::push_unique_token(&mut summary.sequence_ids, &map.seq_id);
+                }
+                Self::push_unique_token(&mut summary.file_paths, &request.output_dir);
+            }
             Operation::SaveFile { seq_id, .. }
             | Operation::RenderSequenceSvg { seq_id, .. }
             | Operation::RenderPlasmidFigureSvg { seq_id, .. }
@@ -3406,6 +3412,7 @@ impl GentleEngine {
                 ..
             }
             | Operation::ExportTssTfbsProfiles { request, .. } => push(&request.output_dir),
+            Operation::RenderPlasmidComparisonFigures { request } => push(&request.output_dir),
             Operation::SaveFile { path, .. }
             | Operation::RenderSequenceSvg { path, .. }
             | Operation::RenderPlasmidFigureSvg { path, .. }

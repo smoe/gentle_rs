@@ -491,8 +491,11 @@ Controls:
        circular project sequences, then select features on each map's tab.
        Save the comparison as SVGs or PNGs to a new folder. Both contain
        same-scale cards and a 1920 × 1080 slide, all sharing the same background
-       option, ring diameter, region label size and stroke widths. Cut
-       visibility and label size can be set on each map. If dense cut labels
+       option, ring diameter, region label size and stroke widths.
+       The headless `render-plasmid-comparison REQUEST_JSON_OR_@FILE` command
+       uses the same renderer through `RenderPlasmidComparisonFigures` and
+       adds a checksum receipt. Cut visibility and label size can be set on
+       each map. If dense cut labels
        cannot fit the comparison slide, export the maps individually or
        select fewer enzymes. The PNG cards are
        cropped to the visible content plus a margin, including with transparency.

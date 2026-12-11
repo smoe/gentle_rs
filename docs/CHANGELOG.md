@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-11 - Expose Same-Scale Plasmid Comparisons To Automation
+
+- Add one shared typed operation and direct CLI/MCP route for two or three
+  plasmid presentation maps with export-only labels and colors.
+- Atomically publish same-scale cards, a 16:9 slide, and a checksum receipt as
+  SVG or PNG without changing project annotations or display settings.
+
 ## 2026-12-11 - Profile Native Genomic Codons
 
 - Project complete, declared transcript ORFs through native exon chains and

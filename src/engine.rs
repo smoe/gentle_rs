@@ -3602,6 +3602,9 @@ pub enum Operation {
         style: Option<gentle_protocol::PlasmidFigureStyle>,
         path: String,
     },
+    RenderPlasmidComparisonFigures {
+        request: gentle_protocol::PlasmidComparisonExportRequest,
+    },
     RenderDotplotSvg {
         seq_id: SeqId,
         dotplot_id: String,
@@ -10643,6 +10646,7 @@ impl GentleEngine {
                 | Operation::PreviewGenomicRegionFeature { .. }
                 | Operation::RenderSequenceSvg { .. }
                 | Operation::RenderPlasmidFigureSvg { .. }
+                | Operation::RenderPlasmidComparisonFigures { .. }
                 | Operation::RenderDotplotSvg { .. }
                 | Operation::RenderTfbsScoreTracksSvg { .. }
                 | Operation::RenderTfbsScoreTrackCorrelationSvg { .. }

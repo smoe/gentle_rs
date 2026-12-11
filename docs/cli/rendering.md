@@ -134,6 +134,17 @@ Rendering export commands:
   omit `restriction_sites` for the annotation-only map. Existing files are
   not replaced and the project is not edited. See the
   [request contract](../protocol.md#single-page-plasmid-figure).
+- **Same-scale plasmid comparison**: use the typed direct route with inline
+  JSON or `@request.json`. It publishes two or three cards, a 1920 × 1080
+  slide, and a checksum receipt as one new directory:
+
+  ```bash
+  gentle_cli --state PROJECT.json shell 'render-plasmid-comparison @comparison.json'
+  ```
+
+  The request names each circular `seq_id`, its current zero-based feature
+  indices, optional export-only labels/RGB colors, and `output_dir`. See the
+  [comparison contract](../protocol.md#same-scale-plasmid-comparison-bundle).
 - `render-dotplot-svg SEQ_ID DOTPLOT_ID OUTPUT.svg [--flex-track ID] [--display-threshold N] [--intensity-gain N] [--overlay-x-axis percent_length|left_aligned_bp|right_aligned_bp|shared_exon_anchor] [--overlay-anchor-exon START..END]`
   - Calls engine operation `RenderDotplotSvg`.
   - `DOTPLOT_ID` must exist in stored dotplot payloads (`dotplot compute ...` / GUI compute).

@@ -838,6 +838,81 @@ impl Default for PlasmidFigureStyle {
     }
 }
 
+/// File encoding used for a plasmid comparison export bundle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PlasmidComparisonExportFormat {
+    #[default]
+    Svg,
+    Png,
+}
+
+/// One annotation selected for a presentation-only comparison map.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlasmidComparisonRegion {
+    pub feature_index: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rgb: Option<[u8; 3]>,
+}
+
+/// One circular DNA map in a same-scale comparison export.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlasmidComparisonMap {
+    pub seq_id: String,
+    pub regions: Vec<PlasmidComparisonRegion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default = "default_true")]
+    pub show_position_one: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restriction_sites: Option<PlasmidRestrictionStyle>,
+}
+
+/// Shared engine request for two or three same-scale plasmid figures and a 16:9 slide.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlasmidComparisonExportRequest {
+    pub maps: Vec<PlasmidComparisonMap>,
+    #[serde(default = "PlasmidComparisonExportRequest::default_label_font_px")]
+    pub label_font_px: u16,
+    #[serde(default)]
+    pub transparent_background: bool,
+    #[serde(default)]
+    pub format: PlasmidComparisonExportFormat,
+    pub output_dir: String,
+}
+
+impl PlasmidComparisonExportRequest {
+    pub const fn default_label_font_px() -> u16 {
+        30
+    }
+}
+
+/// One immutable artifact published in a plasmid comparison bundle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlasmidComparisonArtifactReceipt {
+    pub relative_path: String,
+    pub kind: String,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+/// Machine-readable receipt written alongside every plasmid comparison bundle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlasmidComparisonExportReceipt {
+    pub schema: String,
+    pub output_dir: String,
+    pub format: PlasmidComparisonExportFormat,
+    pub sequence_ids: Vec<String>,
+    pub artifacts: Vec<PlasmidComparisonArtifactReceipt>,
+}
+
 /// Stable protocol-cartoon identifiers exposed through engine operations.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum ProtocolCartoonKind {
@@ -5945,6 +6020,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "SaveFile",
     "RenderSequenceSvg",
     "RenderPlasmidFigureSvg",
+    "RenderPlasmidComparisonFigures",
     "RenderDotplotSvg",
     "RenderTfbsScoreTracksSvg",
     "RenderTfbsScoreTrackCorrelationSvg",
@@ -8229,6 +8305,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         operation,
         "ExportRackEquipmentJson"
             | "RenderPlasmidFigureSvg"
+            | "RenderPlasmidComparisonFigures"
             | "SuggestVendorPlasmidAnnotations"
             | "ApplyVendorPlasmidAnnotations"
             | "ReviewLocalAnnotationReference"

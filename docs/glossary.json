@@ -868,6 +868,21 @@
       {
          "aliases": [],
          "engine_operations": [
+            "RenderPlasmidComparisonFigures"
+         ],
+         "interfaces": [
+            "cli-shell",
+            "gui-shell",
+            "cli-direct",
+            "mcp"
+         ],
+         "path": "render-plasmid-comparison",
+         "summary": "Export 2-3 same-scale plasmid cards, a 16:9 comparison slide, and a checksum receipt.",
+         "usage": "render-plasmid-comparison REQUEST_JSON_OR_@FILE"
+      },
+      {
+         "aliases": [],
+         "engine_operations": [
             "RenderDotplotSvg"
          ],
          "interfaces": [

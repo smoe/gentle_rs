@@ -33528,6 +33528,102 @@ fn test_render_plasmid_figure_svg_export() {
 }
 
 #[test]
+fn plasmid_comparison_export_is_typed_atomic_and_headless() {
+    use crate::engine_shell::{ShellCommand, execute_shell_command, parse_shell_tokens};
+    use gb_io::seq::{Feature, Location};
+    use gentle_protocol::{
+        PlasmidComparisonExportFormat, PlasmidComparisonExportRequest, PlasmidComparisonMap,
+        PlasmidComparisonRegion,
+    };
+
+    let mut state = ProjectState::default();
+    for (id, label) in [("left", "Stored left"), ("right", "Stored right")] {
+        let mut plasmid = seq(&"ATGC".repeat(40));
+        plasmid.set_name(id);
+        plasmid.set_circular(true);
+        plasmid.features_mut().push(Feature {
+            kind: "misc_feature".into(),
+            location: Location::simple_range(12, 72),
+            qualifiers: vec![("label".into(), Some(label.into()))],
+        });
+        state.sequences.insert(id.into(), plasmid);
+    }
+    let mut engine = GentleEngine::from_state(state);
+    let root = tempdir().unwrap();
+    let output = root.path().join("comparison bundle");
+    let request = PlasmidComparisonExportRequest {
+        maps: ["left", "right"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, id)| PlasmidComparisonMap {
+                seq_id: id.into(),
+                regions: vec![PlasmidComparisonRegion {
+                    feature_index: 0,
+                    label: Some(format!("Export {id}")),
+                    rgb: Some(if index == 0 { [1, 2, 3] } else { [4, 5, 6] }),
+                }],
+                title: Some(format!("{id} map")),
+                show_position_one: index == 0,
+                restriction_sites: None,
+            })
+            .collect(),
+        label_font_px: 30,
+        transparent_background: false,
+        format: PlasmidComparisonExportFormat::Svg,
+        output_dir: output.display().to_string(),
+    };
+    let command = ShellCommand::RenderPlasmidComparison {
+        request: Box::new(request.clone()),
+    };
+    assert!(command.is_state_mutating(), "external bundle write requires confirmation");
+    let parsed = parse_shell_tokens(&[
+        "render-plasmid-comparison".into(),
+        serde_json::to_string(&request).unwrap(),
+    ])
+    .unwrap();
+    assert!(matches!(
+        parsed,
+        ShellCommand::RenderPlasmidComparison { .. }
+    ));
+    let op = Operation::RenderPlasmidComparisonFigures {
+        request: request.clone(),
+    };
+    assert!(LifecycleRequest::Operation(&op).preserves_project_content());
+    assert!(GentleEngine::operation_checkpoint_kind(&op).is_none());
+    assert_eq!(
+        GentleEngine::collect_run_bundle_export_paths(&op),
+        vec![output.display().to_string()]
+    );
+    let result = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!result.state_changed);
+    for file in [
+        "map-01.svg",
+        "map-02.svg",
+        "comparison-16x9.svg",
+        "receipt.json",
+    ] {
+        assert!(output.join(file).is_file(), "missing {file}");
+    }
+    let first = std::fs::read_to_string(output.join("map-01.svg")).unwrap();
+    assert!(first.contains("Export left"));
+    assert!(first.contains("#010203"));
+    assert!(!first.contains("Stored left"));
+    let receipt: gentle_protocol::PlasmidComparisonExportReceipt =
+        serde_json::from_slice(&std::fs::read(output.join("receipt.json")).unwrap()).unwrap();
+    assert_eq!(receipt.schema, "gentle.plasmid_comparison_export.v1");
+    assert_eq!(receipt.artifacts.len(), 3);
+    assert!(
+        receipt
+            .artifacts
+            .iter()
+            .all(|artifact| artifact.sha256.starts_with("sha256:"))
+    );
+    let error = engine.apply(op).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert!(error.message.contains("already exists"));
+}
+
+#[test]
 fn plasmid_figure_restrictions_match_puc19c_digest_in_svg_and_png() {
     use gb_io::seq::{Feature, Location};
 

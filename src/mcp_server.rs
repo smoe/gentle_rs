@@ -1442,6 +1442,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "rna-reads transcript-annotation-cancel",
             "rna-reads primer-trace-show",
             "op",
+            "render-plasmid-comparison",
             "sequence-design plan",
             "taxonomy resolve",
             "taxonomy fetch",

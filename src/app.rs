@@ -12786,6 +12786,7 @@ Error: `{err}`"
                 tss_collection: None,
                 tss_collection_list: None,
                 tss_view_svg_export: None,
+                plasmid_comparison_export: None,
                 tss_tfbs_profiles: None,
                 tss_tfbs_profile_receipt: None,
                 gel_image: None,

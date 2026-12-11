@@ -5599,6 +5599,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tss_view_svg_export: Option<Box<gentle_protocol::tss_workspace::TssViewSvgExportReceipt>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plasmid_comparison_export: Option<Box<gentle_protocol::PlasmidComparisonExportReceipt>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tss_tfbs_profiles: Option<Box<gentle_protocol::tss_profiles::TssProfileReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tss_tfbs_profile_receipt: Option<Box<gentle_protocol::tss_profiles::TssProfileReceipt>>,
