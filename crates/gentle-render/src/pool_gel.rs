@@ -1032,7 +1032,11 @@ pub fn export_pool_gel_svg(layout: &PoolGelLayout) -> String {
 /// Render predicted digest band sizes without rounding them to kilobases.
 pub fn export_restriction_digest_gel_svg(layout: &PoolGelLayout) -> String {
     render_pool_gel_svg(
-        layout, &PoolGelRenderOptions::default(), |bp| format!("{bp} bp"), "#f1f5f9",
+        layout,
+        &PoolGelRenderOptions::default(),
+        |bp| format!("{bp} bp"),
+        "#f1f5f9",
+        true,
     )
 }
 
@@ -1040,7 +1044,7 @@ pub fn export_pool_gel_svg_with_options(
     layout: &PoolGelLayout,
     render_options: &PoolGelRenderOptions,
 ) -> String {
-    render_pool_gel_svg(layout, render_options, format_bp_label, "#111827")
+    render_pool_gel_svg(layout, render_options, format_bp_label, "#111827", false)
 }
 
 fn render_pool_gel_svg(
@@ -1048,6 +1052,7 @@ fn render_pool_gel_svg(
     render_options: &PoolGelRenderOptions,
     format_sample_bp: impl Fn(usize) -> String,
     inline_label_color: &str,
+    compact_digest_labels: bool,
 ) -> String {
     let lane_count = layout.lanes.len().max(1);
     let lane_gap = (GEL_RIGHT - GEL_LEFT) / (lane_count as f32 + 1.0);
@@ -1686,9 +1691,19 @@ fn render_pool_gel_svg(
                 let identity = isoform_identity_from_product_id(label)
                     .and_then(|id| isoform_identity_indices.get(&id).copied())
                     .map(|idx| &isoform_identities[idx]);
-                let display_label = identity
+                let mut display_label = identity
                     .map(|identity| format!("[{}] {label}", identity.binary_code))
                     .unwrap_or_else(|| label.clone());
+                let label_room = DETAIL_PANEL_WIDTH - 18.0;
+                let truncated = compact_digest_labels
+                    && estimated_monospace_width(&display_label, 10.0) > label_room;
+                if truncated {
+                    let visible_chars = (label_room / 6.2) as usize;
+                    display_label = display_label
+                        .chars()
+                        .take(visible_chars.saturating_sub(3))
+                        .collect::<String>() + "...";
+                }
                 let mut label_text = Text::new(display_label)
                     .set("x", DETAIL_PANEL_LEFT + 14.0)
                     .set("y", detail_y)
@@ -1699,6 +1714,9 @@ fn render_pool_gel_svg(
                     label_text = label_text
                         .set("data-isoform-id", identity.id.clone())
                         .set("data-isoform-code", identity.binary_code.clone());
+                }
+                if truncated {
+                    label_text = label_text.set("data-full-label", label.clone());
                 }
                 doc = doc.add(label_text);
                 detail_y += 12.0;
@@ -1921,6 +1939,27 @@ mod tests {
         let inline = svg.split('<').find(|node| node.contains("\n1419 bp | linear\n")).unwrap();
         assert!(inline.contains("fill=\"#f1f5f9\""));
         assert!(svg.contains("1419 bp | 1419 bp | linear"));
+    }
+
+    #[test]
+    fn digest_gel_svg_compacts_long_origin_labels_without_losing_their_identity() {
+        let mut layout = build_serial_gel_layout(&[GelSampleInput {
+            name: "Predicted digest".into(),
+            role_label: None,
+            members: vec![GelSampleMember {
+                seq_id: "Fragment 1".into(), bp: 1200, topology_form: GelTopologyForm::Linear,
+            }],
+        }], &[], None).unwrap();
+        let band = &mut layout.lanes.iter_mut().find(|lane| !lane.is_ladder).unwrap().bands[0];
+        let full = format!("Fragment 1: {}", "recorded-source-".repeat(16));
+        band.labels = vec![full.clone()];
+        let svg = export_restriction_digest_gel_svg(&layout);
+        let (attributes, text) = svg.split('<').find(|node| node.contains("data-full-label=")).unwrap().split_once('>').unwrap();
+        assert!(attributes.contains(&format!("data-full-label=\"{full}\"")));
+        let text = text.trim();
+        assert!(text.starts_with("Fragment 1: recorded-source-"));
+        assert!(text.ends_with("..."));
+        assert!(estimated_monospace_width(text, 10.0) <= DETAIL_PANEL_WIDTH - 18.0);
     }
 
     #[test]

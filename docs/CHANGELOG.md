@@ -14,6 +14,14 @@
   counts. Return transcript inventory, shared-footprint summaries and
   optional SVGs through the read-only shared operation.
 
+## 2026-12-11 - Trace Predicted Digest Bands To Recorded Assembly Origins
+
+- Show which recorded Gibson source fragments contribute to each predicted
+  band member's retained duplex core in the GUI, read-only report and SVG.
+  Keep merged members distinct; label junctions without inventing a source.
+  Withhold missing or stale attribution. Gel sizes and the digest review
+  lock are unchanged, and the preview does not validate an experimental gel.
+
 ## 2026-12-11 - Check A Saved Primer Pair On A Chosen Product
 
 - Open the existing exact product check from a selected primer-report row.

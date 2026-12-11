@@ -6,7 +6,14 @@ use crate::{
     dna_sequence::DNAsequence,
     engine::{EngineError, GentleEngine, Operation},
 };
-use gentle_protocol::SequenceAlignmentReport;
+use gentle_protocol::{
+    SequenceAlignmentReport,
+    restriction_digest_gel::{
+        RestrictionDigestAssemblyContribution, RestrictionDigestAssemblyOrigins,
+        RestrictionDigestAssemblySource, RestrictionDigestAssemblySpanKind,
+        RestrictionDigestGelFragment, RestrictionDigestOriginSpan,
+    },
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -184,6 +191,64 @@ impl GibsonProductOrigins {
         }
         cursor != 0 && cursor == self.product_length_bp
     }
+
+    fn digest_contributions(
+        &self,
+        core: &RestrictionDigestOriginSpan,
+    ) -> impl Iterator<Item = RestrictionDigestAssemblyContribution> + '_ {
+        let start = core.start_0based;
+        let end = core.end_0based_exclusive;
+        let first = self
+            .spans
+            .partition_point(|span| span.product_end_0based_exclusive <= start);
+        self.spans[first..]
+            .iter()
+            .take_while(move |span| span.product_start_0based < end)
+            .map(move |span| {
+                let left = start.max(span.product_start_0based);
+                let right = end.min(span.product_end_0based_exclusive);
+                let source = span.source.as_ref().map(|source| {
+                    let offset_start = left - span.product_start_0based;
+                    let offset_end = right - span.product_start_0based;
+                    let (start_0based, end_0based_exclusive) = if source.reverse {
+                        (
+                            source.end_0based_exclusive - offset_end,
+                            source.end_0based_exclusive - offset_start,
+                        )
+                    } else {
+                        (
+                            source.start_0based + offset_start,
+                            source.start_0based + offset_end,
+                        )
+                    };
+                    RestrictionDigestAssemblySource {
+                        seq_id: source.seq_id.clone(),
+                        span: RestrictionDigestOriginSpan {
+                            start_0based,
+                            end_0based_exclusive,
+                        },
+                        reverse: source.reverse,
+                    }
+                });
+                RestrictionDigestAssemblyContribution {
+                    kind: match span.kind {
+                        GibsonSpanKind::Destination => {
+                            RestrictionDigestAssemblySpanKind::Destination
+                        }
+                        GibsonSpanKind::Insert => RestrictionDigestAssemblySpanKind::Insert,
+                        GibsonSpanKind::EngineeredOverlap => {
+                            RestrictionDigestAssemblySpanKind::EngineeredOverlap
+                        }
+                    },
+                    product_span: RestrictionDigestOriginSpan {
+                        start_0based: left,
+                        end_0based_exclusive: right,
+                    },
+                    fragment_id: span.fragment_id.clone(),
+                    source,
+                }
+            })
+    }
 }
 
 impl GentleEngine {
@@ -299,6 +364,41 @@ impl GentleEngine {
         Ok(record)
     }
 
+    pub(crate) fn restriction_digest_assembly_origins(
+        &self,
+        seq_id: &str,
+        fragments: &[RestrictionDigestGelFragment],
+    ) -> Option<RestrictionDigestAssemblyOrigins> {
+        use RestrictionDigestAssemblyOrigins as Attribution;
+        let record = match self.gibson_product_origins(seq_id) {
+            Ok(record) => record,
+            Err(GibsonOriginUnavailable::NotRecorded) => return None,
+            Err(GibsonOriginUnavailable::LegacyProduct) => return Some(Attribution::LegacyGibson),
+            Err(GibsonOriginUnavailable::Unreadable) => return Some(Attribution::Unreadable),
+            Err(GibsonOriginUnavailable::ProductChanged) => {
+                return Some(Attribution::ProductChanged);
+            }
+        };
+        let fragments = fragments
+            .iter()
+            .filter_map(|fragment| {
+                let core = fragment.origin.as_ref()?;
+                let rows = core
+                    .forward_spans
+                    .iter()
+                    .flat_map(|span| record.digest_contributions(span))
+                    .collect();
+                Some((fragment.label.clone(), rows))
+            })
+            .collect();
+        Some(Attribution::RecordedGibson {
+            plan_id: record.plan_id,
+            op_id: record.op_id,
+            product_sequence_sha256: record.product_sequence_sha256,
+            fragments,
+        })
+    }
+
     pub fn gibson_source_status(
         &self,
         source: &GibsonSourceSpan,
@@ -385,5 +485,81 @@ impl GentleEngine {
             product: text(product)?,
             alignment,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restriction_digest_origin_projection_clips_wrapped_cores_and_reverse_sources() {
+        let record = GibsonProductOrigins {
+            schema: SCHEMA.into(),
+            plan_id: "toy".into(),
+            op_id: "toy-op".into(),
+            product_node_id: "toy-node".into(),
+            product_length_bp: 12,
+            product_circular: true,
+            product_sequence_sha256: String::new(),
+            sources: BTreeMap::new(),
+            spans: vec![
+                GibsonProductSpan {
+                    kind: GibsonSpanKind::Destination,
+                    fragment_id: None,
+                    product_start_0based: 0,
+                    product_end_0based_exclusive: 4,
+                    source: Some(GibsonSourceSpan {
+                        seq_id: "vector".into(),
+                        start_0based: 10,
+                        end_0based_exclusive: 14,
+                        reverse: false,
+                    }),
+                },
+                GibsonProductSpan {
+                    kind: GibsonSpanKind::EngineeredOverlap,
+                    fragment_id: None,
+                    product_start_0based: 4,
+                    product_end_0based_exclusive: 6,
+                    source: None,
+                },
+                GibsonProductSpan {
+                    kind: GibsonSpanKind::Insert,
+                    fragment_id: Some("insert-a".into()),
+                    product_start_0based: 6,
+                    product_end_0based_exclusive: 12,
+                    source: Some(GibsonSourceSpan {
+                        seq_id: "source-a".into(),
+                        start_0based: 30,
+                        end_0based_exclusive: 36,
+                        reverse: true,
+                    }),
+                },
+            ],
+        };
+        let core = |start_0based, end_0based_exclusive| RestrictionDigestOriginSpan {
+            start_0based,
+            end_0based_exclusive,
+        };
+        assert!(record.has_valid_spans());
+        let parts = [core(8, 12), core(0, 2)];
+        let rows: Vec<_> = parts
+            .iter()
+            .flat_map(|part| record.digest_contributions(part))
+            .collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].product_span, core(8, 12));
+        assert_eq!(rows[0].fragment_id.as_deref(), Some("insert-a"));
+        assert_eq!(rows[0].source.as_ref().unwrap().span, core(30, 34));
+        assert!(rows[0].source.as_ref().unwrap().reverse);
+        assert_eq!(rows[1].product_span, core(0, 2));
+        assert_eq!(rows[1].source.as_ref().unwrap().span, core(10, 12));
+        let junction: Vec<_> = record.digest_contributions(&core(4, 6)).collect();
+        assert_eq!(junction.len(), 1);
+        assert_eq!(
+            junction[0].kind,
+            RestrictionDigestAssemblySpanKind::EngineeredOverlap
+        );
+        assert!(junction[0].source.is_none());
     }
 }

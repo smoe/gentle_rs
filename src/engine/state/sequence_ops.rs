@@ -1095,7 +1095,7 @@ impl GentleEngine {
                 topology_form: fragment.topology,
             })
             .collect::<Vec<_>>();
-        let layout = crate::pool_gel::build_serial_gel_layout(
+        let mut layout = crate::pool_gel::build_serial_gel_layout(
             &[crate::pool_gel::GelSampleInput {
                 name: format!("Predicted digest ({})", effective_enzymes.join(", ")),
                 role_label: None,
@@ -1117,6 +1117,21 @@ impl GentleEngine {
                 fragment_labels: band.member_ids.clone(),
             })
             .collect();
+        let assembly_origins = self.restriction_digest_assembly_origins(&request.seq_id, &fragments);
+        if let Some(origins) = &assembly_origins {
+            for band in layout
+                .lanes
+                .iter_mut()
+                .filter(|lane| !lane.is_ladder)
+                .flat_map(|lane| &mut lane.bands)
+            {
+                band.labels = band.member_ids.iter().map(|member| {
+                    let summary = origins.fragment_summary(member)
+                        .unwrap_or_else(|| "origin unavailable".into());
+                    format!("{member}: {summary}")
+                }).collect();
+            }
+        }
         let fragment_map_svg = request.map_fragment_1based
             .map(|number| Self::render_digest_fragment_svg(&mut products, &fragments, number))
             .transpose()?;
@@ -1132,6 +1147,7 @@ impl GentleEngine {
             fragments,
             preview_sha256: Some(fingerprint),
             bands,
+            assembly_origins,
             theoretical_molarity_per_fragment_um,
             svg,
             fragment_map_svg,

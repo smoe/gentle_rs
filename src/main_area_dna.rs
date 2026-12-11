@@ -26532,9 +26532,22 @@ impl MainAreaDna {
                 });
                 let visible = drilldown.band.and_then(|band| report.band_fragment_numbers(band));
                 let unresolved = drilldown.band.is_some() && visible.is_none();
+                let origins = report.assembly_origins.as_ref();
                 let mut inspect = None;
                 let mut render_rows = |ui: &mut egui::Ui| {
+                    use gentle_protocol::restriction_digest_gel::RestrictionDigestAssemblyOrigins;
                     ui.small("Gel size: reference-strand distance between cuts or template ends. Duplex core spans: 1-based inclusive. Cuts: 0-based boundaries, forward/reverse.");
+                    ui.small(match origins {
+                        Some(RestrictionDigestAssemblyOrigins::RecordedGibson { .. }) =>
+                            "Assembly origin is recorded for the retained duplex core, not the overhangs. This is a prediction, not a measured gel.",
+                        Some(RestrictionDigestAssemblyOrigins::ProductChanged) =>
+                            "Assembly origin withheld: the product changed since assembly.",
+                        Some(RestrictionDigestAssemblyOrigins::LegacyGibson) =>
+                            "Assembly origin unavailable: this older assembly has no recorded spans.",
+                        Some(RestrictionDigestAssemblyOrigins::Unreadable) =>
+                            "Assembly origin unavailable: the stored record is invalid.",
+                        None => "Assembly origin unavailable: no recorded spans for this sequence.",
+                    });
                     if unresolved {
                         ui.label("Band members could not be resolved. Refresh the digest preview.");
                     }
@@ -26543,6 +26556,9 @@ impl MainAreaDna {
                             egui::Grid::new("digest_fragment_rows").striped(true).show(ui, |ui| {
                                 for header in ["Keep", "Fragment", "Gel size (bp)", "Topology", "Duplex core spans (+)", "Left cut", "Right cut", "Map"] {
                                     ui.strong(header);
+                                }
+                                if origins.is_some() {
+                                    ui.strong("Recorded assembly origin");
                                 }
                                 ui.end_row();
                                 for (index, fragment) in report.fragments.iter().enumerate() {
@@ -26580,6 +26596,9 @@ impl MainAreaDna {
                                         egui::Button::new("View map")).clicked()
                                     {
                                         inspect = Some(number);
+                                    }
+                                    if let Some(origins) = origins {
+                                        ui.label(origins.fragment_summary(&fragment.label).unwrap_or_else(|| "Unavailable".into()));
                                     }
                                     ui.end_row();
                                 }

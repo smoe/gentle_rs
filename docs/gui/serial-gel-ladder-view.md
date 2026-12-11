@@ -53,6 +53,21 @@ For the same read-only simulation without a GUI, use
 [`PreviewRestrictionDigestGel`](../protocol.md#restriction-digest-gel-preview)
 through the shared `op` route.
 
+#### Review the predicted digest of an assembly
+
+Open the assembled product and use the same read-only digest preview. Select
+a sample band, then read **Recorded assembly origin** for each member. For a
+Gibson product with recorded spans, the names identify which source fragments
+contribute to the retained duplex core. A row can list more than one source;
+an engineered junction is named but not assigned to a source. The SVG's
+fragment table also shows these labels, abbreviated where necessary.
+Missing or changed product records do not get inferred from band size, even
+when the project contains plausible source sequences.
+
+Compare the predicted positions with any experimental gel separately. The
+preview does not take observations as input or validate a clone. No fragment
+is retained unless you choose an explicit **Keep** action.
+
 ### Pool and arrangement gels
 
 When pool members are available, Engine Ops shows a virtual agarose-gel preview:

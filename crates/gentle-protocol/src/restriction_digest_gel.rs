@@ -1,7 +1,7 @@
 //! Portable restriction digest preview, fragment origins and reviewed selection.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{GelRunConditions, GelTopologyForm, SeqId};
 
@@ -85,6 +85,75 @@ pub struct RestrictionDigestGelBand {
     pub fragment_labels: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestrictionDigestAssemblySpanKind {
+    Destination,
+    Insert,
+    EngineeredOverlap,
+}
+
+/// A historical source interval in its own stored forward coordinates.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestrictionDigestAssemblySource {
+    pub seq_id: SeqId,
+    pub span: RestrictionDigestOriginSpan,
+    pub reverse: bool,
+}
+
+/// The intersection of one recorded assembly span with a retained duplex core.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestrictionDigestAssemblyContribution {
+    pub kind: RestrictionDigestAssemblySpanKind,
+    pub product_span: RestrictionDigestOriginSpan,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<RestrictionDigestAssemblySource>,
+}
+
+/// Product-bound assembly history, not verification of the currently loaded sources.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum RestrictionDigestAssemblyOrigins {
+    RecordedGibson {
+        plan_id: String,
+        op_id: String,
+        product_sequence_sha256: String,
+        /// Preview-local fragment labels map to retained spans in traversal order.
+        fragments: BTreeMap<String, Vec<RestrictionDigestAssemblyContribution>>,
+    },
+    LegacyGibson,
+    Unreadable,
+    ProductChanged,
+}
+
+impl RestrictionDigestAssemblyOrigins {
+    /// Compact human labels without changing fragment identity or band membership.
+    pub fn fragment_summary(&self, label: &str) -> Option<String> {
+        let Self::RecordedGibson { fragments, .. } = self else {
+            return None;
+        };
+        let rows = fragments.get(label)?;
+        let mut seen = BTreeSet::new();
+        let labels = rows
+            .iter()
+            .filter_map(|row| {
+                let name = match &row.kind {
+                    RestrictionDigestAssemblySpanKind::EngineeredOverlap => "junction (unassigned)",
+                    RestrictionDigestAssemblySpanKind::Destination
+                    | RestrictionDigestAssemblySpanKind::Insert => row
+                        .fragment_id
+                        .as_deref()
+                        .or_else(|| row.source.as_ref().map(|source| source.seq_id.as_str()))?,
+                };
+                seen.insert(name).then_some(name)
+            })
+            .collect::<Vec<_>>();
+        (!labels.is_empty()).then(|| labels.join(" + "))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RestrictionDigestGelReport {
     pub schema: String,
@@ -97,6 +166,9 @@ pub struct RestrictionDigestGelReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_sha256: Option<String>,
     pub bands: Vec<RestrictionDigestGelBand>,
+    /// Absent for older previews or when no assembly-origin record is available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembly_origins: Option<RestrictionDigestAssemblyOrigins>,
     /// Per fragment instance, not per band. Assumes complete digestion, no loss
     /// and one copy of each predicted fragment per template molecule.
     pub theoretical_molarity_per_fragment_um: Option<f64>,

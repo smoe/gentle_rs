@@ -5824,6 +5824,58 @@ mod tests {
     }
 
     #[test]
+    fn restriction_digest_origin_tracks_current_assembly_without_changing_review_lock() {
+        use crate::engine::{Engine, Operation};
+        use gentle_protocol::restriction_digest_gel::{RestrictionDigestAssemblyOrigins, RestrictionDigestGelRequest};
+
+        let mut engine = test_engine_with_sequences();
+        let plan = multi_insert_plan();
+        let output = engine.apply(Operation::ApplyGibsonAssemblyPlan {
+            plan_json: serde_json::to_string(&plan).unwrap(),
+        }).unwrap();
+        let id = output.created_seq_ids.last().unwrap().clone();
+        let request = RestrictionDigestGelRequest {
+            seq_id: id.clone(), enzymes: vec!["EcoRI".into()], ladders: Vec::new(),
+            conditions: Default::default(), quantity: None, include_svg: true, map_fragment_1based: None,
+        };
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let undo = engine.undo_available();
+        let (report, layout) = engine.preview_restriction_digest_gel(request.clone()).unwrap();
+        let record = engine.gibson_product_origins(&id).unwrap();
+        let Some(origins @ RestrictionDigestAssemblyOrigins::RecordedGibson {
+            plan_id, fragments, product_sequence_sha256, ..
+        }) = &report.assembly_origins else { panic!("expected product-bound recording") };
+        assert_eq!(plan_id, &plan.id);
+        assert_eq!(product_sequence_sha256, &record.product_sequence_sha256);
+        assert_eq!(report.band_fragment_numbers(0), Some(vec![1]));
+        assert_eq!(report.fragments.len(), 1);
+        assert_eq!(fragments["Fragment 1"].len(), record.spans.len());
+        let expected = "destination_vector + insert_x + insert_y";
+        assert_eq!(origins.fragment_summary("Fragment 1").as_deref(), Some(expected));
+        let band = &layout.lanes.iter().find(|lane| !lane.is_ladder).unwrap().bands[0];
+        assert_eq!(band.member_ids, ["Fragment 1"]);
+        assert_eq!(band.labels, [format!("Fragment 1: {expected}")]);
+        assert!(report.svg.as_ref().unwrap().contains(&band.labels[0]));
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.undo_available(), undo);
+
+        let mut changed = DNAsequence::from_sequence(&"A".repeat(record.product_length_bp)).unwrap();
+        changed.set_circular(record.product_circular);
+        let original = engine.state_mut().sequences.insert(id.clone(), changed).unwrap();
+        let (stale, _) = engine.preview_restriction_digest_gel(request.clone()).unwrap();
+        assert_eq!(stale.assembly_origins, Some(RestrictionDigestAssemblyOrigins::ProductChanged));
+        assert!(!stale.svg.unwrap().contains("insert_x"));
+        engine.state_mut().sequences.insert(id, original);
+
+        engine.state_mut().metadata.remove(product_origins::KEY);
+        let (legacy, _) = engine.preview_restriction_digest_gel(request).unwrap();
+        assert_eq!(legacy.assembly_origins, Some(RestrictionDigestAssemblyOrigins::LegacyGibson));
+        assert_eq!(legacy.preview_sha256, report.preview_sha256);
+        assert_eq!(legacy.bands, report.bands);
+        assert_eq!(legacy.fragments, report.fragments);
+    }
+
+    #[test]
     fn gibson_origin_comparison_uses_bound_spans_without_project_writes() {
         use crate::engine::{Engine, Operation};
         use product_origins::GibsonSpanKind;
