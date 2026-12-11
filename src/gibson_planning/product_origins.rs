@@ -493,6 +493,107 @@ mod tests {
     use super::*;
 
     #[test]
+    fn restriction_digest_origin_keeps_co_migrating_sources_distinct_through_shell() {
+        use crate::{
+            engine::ProjectState,
+            engine_shell::{ShellCommand, execute_shell_command},
+        };
+        use gentle_protocol::restriction_digest_gel::RestrictionDigestGelReport;
+
+        // A synthetic recording on the same small, equal-band fixture used by
+        // the digest drill-down test. Source spans lie inside different cores.
+        let bases = "AAAGAATTCTCCAAAGAATTCTCC";
+        let pieces = [
+            (0, 5, None),
+            (5, 14, Some("source-a")),
+            (14, 17, None),
+            (17, 22, Some("source-b")),
+            (22, 24, None),
+        ];
+        let mut state = ProjectState::default();
+        let mut product = DNAsequence::from_sequence(bases).unwrap();
+        product.set_circular(true);
+        state.sequences.insert("product".into(), product);
+        let spans = pieces
+            .into_iter()
+            .map(|(start, end, id)| GibsonProductSpan {
+                kind: if id.is_some() {
+                    GibsonSpanKind::Insert
+                } else {
+                    GibsonSpanKind::EngineeredOverlap
+                },
+                fragment_id: id.map(str::to_owned),
+                product_start_0based: start,
+                product_end_0based_exclusive: end,
+                source: id.map(|id| {
+                    state.sequences.insert(
+                        id.into(),
+                        DNAsequence::from_sequence(&bases[start..end]).unwrap(),
+                    );
+                    GibsonSourceSpan {
+                        seq_id: id.into(),
+                        start_0based: 0,
+                        end_0based_exclusive: end - start,
+                        reverse: false,
+                    }
+                }),
+            })
+            .collect();
+        let mut engine = GentleEngine::from_state(state);
+        let recording = engine
+            .capture_gibson_product_origins("product", "toy-op", "toy-plan", spans)
+            .unwrap();
+        let node = recording.product_node_id.clone();
+        engine
+            .state_mut()
+            .lineage
+            .nodes
+            .get_mut(&node)
+            .unwrap()
+            .created_by_op = Some(recording.op_id.clone());
+        engine
+            .state_mut()
+            .metadata
+            .insert(KEY.into(), serde_json::json!({(node): recording}));
+
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let undo = engine.undo_available();
+        let command = ShellCommand::Op {
+            payload: serde_json::json!({"PreviewRestrictionDigestGel": {"request": {
+                "seq_id": "product", "enzymes": ["EcoRI"], "include_svg": true
+            }}})
+            .to_string(),
+        };
+        let output = execute_shell_command(&mut engine, &command).unwrap();
+        assert!(!output.state_changed);
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.undo_available(), undo);
+
+        let report: RestrictionDigestGelReport =
+            serde_json::from_value(output.output["result"]["restriction_digest_gel"].clone())
+                .unwrap();
+        assert_eq!(report.bands.len(), 1);
+        assert_eq!(report.band_fragment_numbers(0), Some(vec![1, 2]));
+        let Some(origins @ RestrictionDigestAssemblyOrigins::RecordedGibson { fragments, .. }) = &report.assembly_origins
+        else {
+            panic!("expected product-bound provenance");
+        };
+        let mut distinct = Vec::new();
+        for label in &report.bands[0].fragment_labels {
+            let sources = fragments[label]
+                .iter()
+                .filter_map(|row| row.source.as_ref().map(|source| source.seq_id.as_str()))
+                .collect::<Vec<_>>();
+            assert_eq!(sources.len(), 1);
+            distinct.push(sources[0]);
+            let svg_label = format!("{label}: {}", origins.fragment_summary(label).unwrap());
+            assert!(report.svg.as_ref().unwrap().contains(&svg_label));
+        }
+        distinct.sort_unstable();
+        assert_eq!(distinct, ["source-a", "source-b"]);
+    }
+
+    #[test]
     fn restriction_digest_origin_projection_clips_wrapped_cores_and_reverse_sources() {
         let record = GibsonProductOrigins {
             schema: SCHEMA.into(),
