@@ -40949,6 +40949,7 @@ impl GentleEngine {
             tss_collection: None,
             tss_collection_list: None,
             tss_view_svg_export: None,
+            plasmid_comparison_export: None,
             tss_tfbs_profiles: None,
             tss_tfbs_profile_receipt: None,
         };
@@ -41486,6 +41487,198 @@ impl GentleEngine {
                         format!("Could not publish plasmid {format} '{path}' without overwriting: {error}"),
                     ))?;
                     result.messages.push(format!("Wrote single-page plasmid {format} for '{seq_id}' to '{path}'"));
+                }
+                Operation::RenderPlasmidComparisonFigures { request } => {
+                    use gentle_protocol::{
+                        PlasmidComparisonArtifactReceipt, PlasmidComparisonExportFormat,
+                        PlasmidComparisonExportReceipt,
+                    };
+                    use gentle_render::plasmid_presentation::Background;
+                    use std::collections::HashSet;
+
+                    if !(2..=3).contains(&request.maps.len()) {
+                        return Err(EngineError::invalid_input(
+                            "A plasmid comparison requires 2-3 maps",
+                        ));
+                    }
+                    let mut sequence_ids = HashSet::new();
+                    let mut inputs = Vec::with_capacity(request.maps.len());
+                    for map in &request.maps {
+                        if !sequence_ids.insert(map.seq_id.clone()) {
+                            return Err(EngineError::invalid_input(format!(
+                                "Duplicate comparison sequence '{}'",
+                                map.seq_id
+                            )));
+                        }
+                        let dna = self.state.sequences.get(&map.seq_id).ok_or_else(|| {
+                            EngineError::new(
+                                ErrorCode::NotFound,
+                                format!("Sequence '{}' not found", map.seq_id),
+                            )
+                        })?;
+                        if !dna.is_circular()
+                            || dna.is_empty()
+                            || super::sequence_ops::project_sequence_kind(dna) != "dna"
+                        {
+                            return Err(EngineError::invalid_input(format!(
+                                "Comparison sequence '{}' must be nonempty circular DNA",
+                                map.seq_id
+                            )));
+                        }
+                        inputs.push((dna, map));
+                    }
+                    let catalog = crate::restriction_enzyme::restriction_enzyme_catalog(
+                        self.state.sequences.values(),
+                    );
+                    let mut restriction_sites = Vec::with_capacity(request.maps.len());
+                    for (dna, map) in &inputs {
+                        restriction_sites.push(match &map.restriction_sites {
+                            Some(layer) => crate::render_export::presentation_restriction_sites(
+                                dna,
+                                &catalog,
+                                &self.state.display.preferred_restriction_enzymes,
+                                &layer.selection,
+                            )
+                            .map_err(EngineError::invalid_input)?,
+                            None => Vec::new(),
+                        });
+                    }
+                    let comparison = crate::render_export::render_plasmid_comparison_svgs(
+                        &inputs,
+                        request.label_font_px,
+                        request.transparent_background,
+                        &restriction_sites,
+                    )
+                    .map_err(EngineError::invalid_input)?;
+                    let destination = Path::new(&request.output_dir);
+                    let file_name = destination
+                        .file_name()
+                        .filter(|name| !name.is_empty())
+                        .ok_or_else(|| {
+                            EngineError::invalid_input(
+                                "Comparison output_dir must name a new directory",
+                            )
+                        })?;
+                    let parent = destination
+                        .parent()
+                        .filter(|dir| !dir.as_os_str().is_empty())
+                        .unwrap_or(Path::new("."));
+                    let canonical_parent = std::fs::canonicalize(parent).map_err(|error| {
+                        EngineError::new(
+                            ErrorCode::Io,
+                            format!(
+                                "Could not resolve comparison output parent '{}': {error}",
+                                parent.display()
+                            ),
+                        )
+                    })?;
+                    let output = canonical_parent.join(file_name);
+                    if std::fs::symlink_metadata(&output).is_ok() {
+                        return Err(EngineError::invalid_input(format!(
+                            "Comparison output '{}' already exists; nothing was overwritten",
+                            output.display()
+                        )));
+                    }
+                    let staging = tempfile::Builder::new()
+                        .prefix(".gentle-plasmid-comparison-")
+                        .tempdir_in(&canonical_parent)
+                        .map_err(|error| EngineError::new(ErrorCode::Io, error.to_string()))?;
+                    let extension = match request.format {
+                        PlasmidComparisonExportFormat::Svg => "svg",
+                        PlasmidComparisonExportFormat::Png => "png",
+                    };
+                    let background = if request.transparent_background {
+                        Background::Transparent
+                    } else {
+                        Background::White
+                    };
+                    let mut artifacts = Vec::new();
+                    let mut publish_artifact = |relative_path: String,
+                                                kind: &str,
+                                                svg: String,
+                                                card: bool|
+                     -> Result<(), EngineError> {
+                        let bytes = if matches!(request.format, PlasmidComparisonExportFormat::Svg)
+                        {
+                            svg.into_bytes()
+                        } else {
+                            let png = crate::svg_png::render_presentation_png(
+                                &svg,
+                                if card { 2.0 } else { 1.0 },
+                                false,
+                            )
+                            .map_err(EngineError::invalid_input)?
+                            .bytes;
+                            if card {
+                                crate::svg_png::crop_presentation_card(&png, 24, background)
+                                    .map_err(EngineError::invalid_input)?
+                            } else {
+                                png
+                            }
+                        };
+                        std::fs::write(staging.path().join(&relative_path), &bytes)
+                            .map_err(|error| EngineError::new(ErrorCode::Io, error.to_string()))?;
+                        artifacts.push(PlasmidComparisonArtifactReceipt {
+                            relative_path,
+                            kind: kind.into(),
+                            bytes: bytes.len() as u64,
+                            sha256: sha256_prefixed_bytes(&bytes),
+                        });
+                        Ok(())
+                    };
+                    for (index, svg) in comparison.cards.into_iter().enumerate() {
+                        publish_artifact(
+                            format!("map-{:02}.{extension}", index + 1),
+                            "map",
+                            svg,
+                            true,
+                        )?;
+                    }
+                    publish_artifact(
+                        format!("comparison-16x9.{extension}"),
+                        "comparison_slide",
+                        comparison.slide,
+                        false,
+                    )?;
+                    let receipt = PlasmidComparisonExportReceipt {
+                        schema: "gentle.plasmid_comparison_export.v1".into(),
+                        output_dir: output.display().to_string(),
+                        format: request.format,
+                        sequence_ids: request.maps.iter().map(|map| map.seq_id.clone()).collect(),
+                        artifacts,
+                    };
+                    let receipt_bytes = serde_json::to_vec_pretty(&receipt).map_err(|error| {
+                        EngineError::new(
+                            ErrorCode::Internal,
+                            format!("Could not serialize comparison receipt: {error}"),
+                        )
+                    })?;
+                    std::fs::write(staging.path().join("receipt.json"), &receipt_bytes)
+                        .map_err(|error| EngineError::new(ErrorCode::Io, error.to_string()))?;
+                    if std::fs::canonicalize(parent).ok().as_deref()
+                        != Some(canonical_parent.as_path())
+                        || std::fs::symlink_metadata(&output).is_ok()
+                    {
+                        return Err(EngineError::invalid_input(
+                            "Comparison destination changed before publication",
+                        ));
+                    }
+                    std::fs::rename(staging.path(), &output).map_err(|error| {
+                        EngineError::new(
+                            ErrorCode::Io,
+                            format!(
+                                "Could not atomically publish comparison '{}': {error}",
+                                output.display()
+                            ),
+                        )
+                    })?;
+                    let _ = staging.keep();
+                    result.messages.push(format!(
+                        "Published {} same-scale plasmid maps and a 16:9 {extension} slide to '{}'",
+                        request.maps.len(),
+                        output.display()
+                    ));
+                    result.plasmid_comparison_export = Some(Box::new(receipt));
                 }
                 Operation::RenderDotplotSvg {
                     seq_id,

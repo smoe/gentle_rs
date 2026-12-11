@@ -19,11 +19,11 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 
 | Adapter | prominent | shell-only | gap |
 |---|---:|---:|---:|
-| GUI | 65 | 857 | 0 |
-| gentle_cli | 518 | 416 | 0 |
-| MCP | 229 | 582 | 41 |
-| JS | 41 | 697 | 59 |
-| Lua | 40 | 698 | 59 |
+| GUI | 65 | 859 | 0 |
+| gentle_cli | 519 | 417 | 0 |
+| MCP | 230 | 583 | 41 |
+| JS | 41 | 699 | 59 |
+| Lua | 40 | 700 | 59 |
 | ClawBio | 0 | 0 | 0 |
 
 ## Glossary Commands
@@ -109,6 +109,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | sequence create | glossary-command | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | screenshot-window | glossary-command | shell-only | prominent | n/a | n/a | n/a | n/a | MCP: Screenshot capture is policy-disabled and intentionally GUI-local.<br>JS: Screenshot capture is policy-disabled and intentionally GUI-local.<br>Lua: Screenshot capture is policy-disabled and intentionally GUI-local.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | render-svg | glossary-command | shell-only | prominent | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
+| render-plasmid-comparison | glossary-command | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | render-dotplot-svg | glossary-command | shell-only | prominent | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | inspect-feature-expert | glossary-command | shell-only | prominent | n/a | n/a | n/a | n/a | MCP: Expert/report inspection currently remains a shell workflow until a portable operation is defined.<br>JS: Expert/report inspection currently remains a shell workflow until a portable operation is defined.<br>Lua: Expert/report inspection currently remains a shell workflow until a portable operation is defined.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | render-feature-expert-svg | glossary-command | shell-only | prominent | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
@@ -667,6 +668,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | SaveFile | engine-operation | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | RenderSequenceSvg | engine-operation | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | RenderPlasmidFigureSvg | engine-operation | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
+| RenderPlasmidComparisonFigures | engine-operation | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | RenderDotplotSvg | engine-operation | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | RenderTfbsScoreTracksSvg | engine-operation | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | RenderTfbsScoreTrackCorrelationSvg | engine-operation | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |

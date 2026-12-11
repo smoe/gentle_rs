@@ -815,6 +815,120 @@ pub(crate) fn render_plasmid_figure_svg(
     )
 }
 
+/// Render two or three circular maps with one shared scale. Labels and colors
+/// are export-only overrides and never modify the stored annotations.
+pub(crate) fn render_plasmid_comparison_svgs(
+    inputs: &[(&DNAsequence, &gentle_protocol::PlasmidComparisonMap)],
+    label_font_px: u16,
+    transparent_background: bool,
+    sites: &[Vec<gentle_render::plasmid_presentation::RestrictionSite>],
+) -> Result<gentle_render::plasmid_presentation::Comparison, String> {
+    use gentle_render::plasmid_presentation::{
+        Background, MAX_LABEL_CHARS, MAX_REGIONS, Map, REGION_PALETTE, Region, RestrictionLayer,
+        render_comparison_with_restrictions,
+    };
+
+    if sites.len() != inputs.len() {
+        return Err("Supply one restriction-site collection per map".into());
+    }
+    let mut titles = Vec::with_capacity(inputs.len());
+    let mut region_sets = Vec::with_capacity(inputs.len());
+    for (dna, request) in inputs {
+        if !(1..=MAX_REGIONS).contains(&request.regions.len()) {
+            return Err(format!(
+                "{}: select 1-{MAX_REGIONS} regions",
+                request.seq_id
+            ));
+        }
+        let mut seen = HashSet::new();
+        let mut regions = Vec::with_capacity(request.regions.len());
+        for (order, selected) in request.regions.iter().enumerate() {
+            if !seen.insert(selected.feature_index) {
+                return Err(format!(
+                    "{}: duplicate feature index {}",
+                    request.seq_id, selected.feature_index
+                ));
+            }
+            let feature = dna.features().get(selected.feature_index).ok_or_else(|| {
+                format!(
+                    "{}: feature index {} is not in this sequence",
+                    request.seq_id, selected.feature_index
+                )
+            })?;
+            let (default_label, spans) =
+                presentation_annotation(feature, dna.len()).ok_or_else(|| {
+                    format!(
+                        "{}: feature index {} has no eligible exact local spans",
+                        request.seq_id, selected.feature_index
+                    )
+                })?;
+            let label = selected
+                .label
+                .as_deref()
+                .unwrap_or(&default_label)
+                .trim()
+                .to_string();
+            if label.is_empty()
+                || label.chars().count() > MAX_LABEL_CHARS
+                || label.chars().any(char::is_control)
+            {
+                return Err(format!(
+                    "{}: region labels must contain 1-{MAX_LABEL_CHARS} printable characters",
+                    request.seq_id
+                ));
+            }
+            regions.push(Region {
+                label,
+                rgb: selected.rgb.unwrap_or(REGION_PALETTE[order]),
+                spans,
+            });
+        }
+        titles.push(
+            request
+                .title
+                .as_deref()
+                .map(str::trim)
+                .filter(|title| !title.is_empty())
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| circular_title_text(dna)),
+        );
+        region_sets.push(regions);
+    }
+    let maps = inputs
+        .iter()
+        .enumerate()
+        .map(|(index, (dna, request))| Map {
+            title: titles[index].as_str(),
+            len: dna.len(),
+            regions: &region_sets[index],
+            show_position_one: request.show_position_one,
+        })
+        .collect::<Vec<_>>();
+    let layers = inputs
+        .iter()
+        .enumerate()
+        .map(|(index, (_, request))| {
+            request
+                .restriction_sites
+                .as_ref()
+                .map(|style| RestrictionLayer {
+                    sites: sites[index].as_slice(),
+                    label_font_px: style.label_font_px,
+                })
+        })
+        .collect::<Vec<_>>();
+    render_comparison_with_restrictions(
+        &maps,
+        label_font_px,
+        if transparent_background {
+            Background::Transparent
+        } else {
+            Background::White
+        },
+        &layers,
+    )
+}
+
 fn feature_color(feature: &Feature) -> String {
     if is_array_track_feature(feature) {
         return array_feature_color(feature);

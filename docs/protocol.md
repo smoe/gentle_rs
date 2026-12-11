@@ -16536,6 +16536,24 @@ not replace an existing destination. The external write requires confirmation
 through generic MCP `op`; no project sequence, annotation, display setting or
 undo step is changed.
 
+## Same-scale plasmid comparison bundle
+
+`RenderPlasmidComparisonFigures { request }` exposes the GUI comparison export
+through the shared engine. `request.maps` contains two or three distinct loaded,
+nonempty circular DNA sequence IDs. Each map selects 1-8 current zero-based
+feature IDs and may provide an export-only `label`, `rgb`, title, position-1
+marker, and restriction overlay. The shared `label_font_px`, background, and
+`svg` or `png` format apply to every map.
+
+`output_dir` must name a new directory below an existing directory. GENtle
+stages the whole bundle and publishes it as one directory: `map-01` through
+`map-03`, `comparison-16x9`, and `receipt.json`. The receipt records the schema,
+ordered sequence IDs, byte sizes, and SHA-256 digest of every figure. Existing
+destinations are refused. Export labels and colors do not edit annotations;
+the operation does not create an undo step. Generic MCP `op` and the direct
+`render-plasmid-comparison REQUEST_JSON_OR_@FILE` command require confirmation
+for the external write.
+
 ## Existing primer pair on one product
 
 `InspectProductPrimerPair` takes `request: { seq_id, forward_sequence_5_to_3,
