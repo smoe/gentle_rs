@@ -555,7 +555,7 @@ mod tests {
         let view = ComparisonView::new(report);
         assert_eq!(view.blocks, [(Some((2, 5)), Some((2, 5)))]);
         let context = egui::Context::default();
-        let output = context.run_ui(
+        let mut output = context.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -565,6 +565,7 @@ mod tests {
             },
             |ui| render_comparison(ui, &view),
         );
+        output.textures_delta.clear();
         let span_pieces =
             |color| {
                 output.shapes.iter().filter(|shape| {
