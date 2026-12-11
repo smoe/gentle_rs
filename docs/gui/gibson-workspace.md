@@ -219,6 +219,12 @@ Open the Gibson or ligation product, then right-click its DNA map and select
 **Check primer pair on this product...**. Paste the two existing oligos in
 their original 5′→3′ orientation and choose **Check exact matches**.
 
+Alternatively, in the Primer Designer's **Primer report preview**, select a
+saved pair's rank and click **Check selected pair on a product...**. The dialog
+shows the report ID and full saved oligos. Choose a loaded DNA product (which
+can differ from the design template), then run **Check exact matches**. Changing
+the target clears the previous result. Opening the dialog does not run a check.
+
 Expand the two primer rows to see their exact sites, coordinates and extension
 directions. The amplicon list shows the expected size and both site numbers
 for every inward-facing pair on this product. Circular coordinates show where

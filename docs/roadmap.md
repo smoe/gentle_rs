@@ -175,7 +175,7 @@ Review existing workflows first; this is not a parity target or release gate.
   independently on native hosts.
 - Verify [two-fragment cloning](gui/gibson-workspace.md) on a native host:
   direct ligation, Gibson preview/apply, read-only In-Fusion preflight and
-  the [primer-pair check on the product](gui/gibson-workspace.md#check-an-existing-primer-pair-on-the-product).
+  the [primer-pair check, including the saved-pair handoff](gui/gibson-workspace.md#check-an-existing-primer-pair-on-the-product).
 - Verify [primer inventory](glen_next_verification_handoff.md#primer-inventory)
   save/reopen, Undo/Redo and shared-operation parity without implying stock
   from a design or order draft.

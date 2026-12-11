@@ -14,6 +14,13 @@
   counts. Return transcript inventory, shared-footprint summaries and
   optional SVGs through the read-only shared operation.
 
+## 2026-12-11 - Check A Saved Primer Pair On A Chosen Product
+
+- Open the existing exact product check from a selected primer-report row.
+  Carry the original oligos and report rank into a read-only dialog, require
+  a separate target choice, and hide results when that choice changes. No
+  new primer design, specificity search, or project write is performed.
+
 ## 2026-12-10 - Inspect Fragments From Predicted Digest Bands
 
 - Click a predicted sample band or pick it from a list to see its exact
