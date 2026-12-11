@@ -12629,6 +12629,7 @@ Error: `{err}`"
                 ncbi_taxonomy: None,
                 codon_optimization_preparation: None,
                 codon_usage_assessment: None,
+                genomic_codon_profile: None,
                 bench_calculation: None,
                 restriction_digest_gel: None,
                 product_primer_pair: None,

@@ -388,6 +388,76 @@ unavailable report does not certify the translation. No DNA, aggregate score,
 CAI or readiness for expression is implied. GUI Shell uses the same command;
 generic MCP `op` uses `AssessCodonUsage` with its existing `confirm=true` guard.
 
+### Genomic Codon Profiles
+
+Use the shared `op` route from CLI, GUI Shell, MCP, JS or Lua. Freeze the
+locus before analysis; use the exact raw lookup and raw sequence byte hashes
+from the stored entry. A local inline reference instead takes forward-strand
+bases, their SHA-256, source, full native interval and transcript records.
+GENtle does not fetch a reference, find alternative ORFs or infer orthology.
+
+```bash
+gentle_cli --state frozen.gentle.json ensembl-gene fetch FUS --species homo_sapiens --assembly GRCh38 --entry-id fus-grch38
+gentle_cli --state frozen.gentle.json shell 'op @genomic-codons.json' > result.json
+jq '.result.genomic_codon_profile' result.json > report.json
+```
+
+In `genomic-codons.json`, wrap the request as
+`{"BuildGenomicCodonProfile":{"request":{...}}}`. Set `schema` to
+`gentle.genomic_codon_profile_request.v1` and supply:
+
+- `loci`: each locus has an `id`, `tax_id`, `genetic_code_id`, and a
+  `reference`. For `kind: ensembl_entry`, give `entry_id`, `assembly`,
+  `lookup_sha256` and `sequence_sha256` as lowercase hex. For `kind: inline`,
+  give `assembly`, `contig`, `start_1based`, `sequence`, `sequence_sha256`,
+  `source` and `transcripts`. An empty `selected_transcripts` list means all;
+  otherwise use exact versioned accessions.
+- `additional_orfs`: a list on a locus. Each item binds an exact
+  `transcript` to an `orf` carrying `id`, `evidence`, `source`,
+  `expected_length_aa` or `expected_protein`, and `geometry`. A
+  `transcript_span` is zero-based, half-open in the spliced transcript in
+  translation order and includes the stop. `genomic_endpoints` accepts
+  inclusive CDS endpoints and checks the immediately adjacent spliced triplet
+  for the stop only when the annotation excludes it. `partial` and
+  `unresolved` are explicit inventory outcomes. V1 supports literal ATG
+  starts, ordinary table-specific stops, and unambiguous CDS bases only.
+- `usage`: optional pinned taxonomy and codon-count preparation input.
+  Bind it to the native species and translation table, not a heterologous
+  expression host. For stored Ensembl entries the resolved species must
+  agree with the annotation. The report retains the usage SHA, provenance and
+  compartment. A zero numerator with a positive synonymous maximum is an
+  observed zero; missing counts or an unobserved family yield no value.
+- `alignments`: explicit `protein` or `pfam_match_columns` rows, with
+  `relationship` (`ortholog`, `paralog`, or `protein_domain`) and `source`.
+  Each member binds `track: {locus, transcript, orf}` and supplies uppercase
+  `aligned` residues and parallel `residues_1based` positions; a hyphen must
+  pair with a null. Optional `lineage` counts are distinct labelled eligible
+  lineages, not weights. The engine verifies each residue. Unaligned
+  residues remain in the native panels. Mapping errors reject comparison;
+  absent metric evidence does not. Stats use unweighted mapped internal
+  codons, separately counting eligible and scored codons, with
+  amino-acid-specific strata. Different scored compartments cannot be pooled.
+- `overlaps`: optional named `first` and `second` track keys on the same
+  bound locus. Only internal codons whose three positions are all in the
+  shared genomic CDS footprint count. Each side reports a distribution and
+  its own denominators, not a score sum.
+
+Set `include_svg: true` to receive native, overlap and alignment panels.
+For example, write the first native SVG and tabulate its codons:
+
+```bash
+jq -r '.figures[] | select(.id == "Human FUS" and .kind == "native_genomic") | .svg' report.json > fus.svg
+jq -r '.loci[] as $l | $l.transcripts[] as $t | $t.orfs[] as $o | $o.codons[] |
+  [$l.assembly,$l.contig,$t.strand,$t.transcript,$o.id,$o.evidence,.index_1based,.triplet,.residue,
+   (.genomic_positions_1based[]),.usage.reference_count,.usage.reference_synonym_max_count] |
+  @tsv' report.json > codons.tsv
+```
+
+The three genomic coordinates are 1-based in translation order, including
+on reverse strands and across introns. The ratio is a descriptive reference
+frequency, not a translation-speed or expression estimate. Protein columns
+do not lift genomic coordinates between assemblies.
+
 ## Protease Catalogs and Digestion
 
 - `proteases list [--filter TEXT] [--output OUTPUT.json]`

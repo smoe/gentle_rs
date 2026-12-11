@@ -232,6 +232,8 @@ Existing implementations retain their own verification ledgers.
   contract: [scope](dna_sequence_optimization_plan.md).
 - Full-taxdump indexing and separately reviewed objective selection beyond
   [descriptive codon-usage assessment](codon_optimization_plan.md).
+- Non-ATG initiation and explicit recoding evidence for
+  [native genomic codon profiles](cli/protein-evidence.md#genomic-codon-profiles).
 - TSS original-input rescoring, shared-scale/PDF checks and source acceptance:
   [profiles](tss_tfbs_profiles.md#rescoring-existing-reports).
 - A bounded representative Simple-PCR native smoke preset.

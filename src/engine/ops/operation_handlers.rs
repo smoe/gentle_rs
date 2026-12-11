@@ -40794,6 +40794,7 @@ impl GentleEngine {
             ncbi_taxonomy: None,
             codon_optimization_preparation: None,
             codon_usage_assessment: None,
+            genomic_codon_profile: None,
             bench_calculation: None,
             restriction_digest_gel: None,
             product_primer_pair: None,
@@ -52455,6 +52456,9 @@ impl GentleEngine {
                 }
                 Operation::AssessCodonUsage { request } => {
                     result.codon_usage_assessment = Some(Box::new(self.assess_codon_usage(*request)?));
+                }
+                Operation::BuildGenomicCodonProfile { request } => {
+                    result.genomic_codon_profile = Some(Box::new(self.build_genomic_codon_profile(*request)?));
                 }
                 Operation::ComputeBenchCalculation { request } => {
                     result.bench_calculation = Some(Box::new(Self::compute_bench_calculation(request)?));

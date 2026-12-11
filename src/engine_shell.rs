@@ -22655,6 +22655,12 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         taxonomy_capability_descriptor("taxonomy fetch", true),
         taxonomy_capability_descriptor("codon-optimization prepare", false),
         codon_usage_capability_descriptor("AssessCodonUsage"),
+        no_project_inspection_operation_descriptor(
+            "BuildGenomicCodonProfile",
+            "Project explicitly bound native ORFs and compare versioned protein alignment columns; optional SVGs are returned in the report.",
+            vec![json!({"name":"REQUEST","required":true,"subject_kind":"other",
+                "detail":"Bound native loci or stored Ensembl entries, optional pinned species reference counts, and explicit alignment/overlap bindings."})],
+        ),
         codon_usage_capability_descriptor("codon-optimization assess"),
         no_project_inspection_operation_descriptor(
             "ComputeBenchCalculation",
@@ -67677,6 +67683,7 @@ fn execute_op_command(
             | Operation::FetchNcbiTaxonomy { .. }
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
+            | Operation::BuildGenomicCodonProfile { .. }
             | Operation::ComputeBenchCalculation { .. }
             | Operation::PreviewRestrictionDigestGel { .. }
             | Operation::ReviewLocalAnnotationReference { .. }

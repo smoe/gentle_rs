@@ -28,6 +28,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::FetchNcbiTaxonomy { .. }
             | Operation::PrepareCodonOptimization { .. }
             | Operation::AssessCodonUsage { .. }
+            | Operation::BuildGenomicCodonProfile { .. }
             | Operation::ComputeBenchCalculation { .. }
             | Operation::PreviewRestrictionDigestGel { .. }
             | Operation::PlanDnaSequenceDesign { .. }
@@ -87,6 +88,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
         | Operation::SearchProject { .. }
         | Operation::PrepareCodonOptimization { .. }
         | Operation::AssessCodonUsage { .. }
+        | Operation::BuildGenomicCodonProfile { .. }
         | Operation::ComputeBenchCalculation { .. }
         | Operation::InspectProductPrimerPair { .. }
         | Operation::PreviewRestrictionDigestGel { .. } => {

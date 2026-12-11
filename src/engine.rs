@@ -1382,6 +1382,8 @@ mod sequence_design;
 mod synonymous_restriction;
 #[path = "engine/analysis/taxonomy.rs"]
 mod taxonomy;
+#[path = "engine/analysis/genomic_codon_profile.rs"]
+mod genomic_codon_profile;
 #[path = "engine/analysis/primer_library.rs"]
 mod primer_library;
 #[path = "engine/analysis/bench_calculator.rs"]
@@ -3512,6 +3514,10 @@ pub enum Operation {
     /// Describe exact CDS codon occurrences and reference counts without sequence changes.
     AssessCodonUsage {
         request: Box<gentle_protocol::taxonomy::CodonUsageAssessmentRequest>,
+    },
+    /// Project declared ORFs and compare explicit protein columns without mutations.
+    BuildGenomicCodonProfile {
+        request: Box<gentle_protocol::genomic_codon_profile::Request>,
     },
     /// Convert units or calculate a dilution without using project state.
     ComputeBenchCalculation {
@@ -10625,6 +10631,7 @@ impl GentleEngine {
                 | Operation::FetchNcbiTaxonomy { .. }
                 | Operation::PrepareCodonOptimization { .. }
                 | Operation::AssessCodonUsage { .. }
+                | Operation::BuildGenomicCodonProfile { .. }
                 | Operation::ComputeBenchCalculation { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }

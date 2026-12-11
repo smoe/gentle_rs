@@ -11037,6 +11037,17 @@ No aggregate score, CAI, sequence proposal, file write or approval; existing
 preparation and sequence-design contracts are unchanged.
 See the [request example](cli/protein-evidence.md#read-only-codon-usage-assessment).
 
+`BuildGenomicCodonProfile { request }` is a separate read-only operation.
+It accepts `gentle.genomic_codon_profile_request.v1` and returns
+`OpResult.genomic_codon_profile` (`gentle.genomic_codon_profile.v1`).
+The result includes the selected transcript inventory, native loci and
+per-ORF codons, explicit alignment columns, shared-footprint comparisons
+and optional SVG strings. No project history, sequence edits, artifacts or
+network requests are produced by the engine. A supplied usage reference
+reuses the existing taxonomy/count validation without invoking the synthetic
+CDS assessment or its scope restrictions.
+See the [request and export guide](cli/protein-evidence.md#genomic-codon-profiles).
+
 `ReverseTranslateProteinSequence` retains the following semantics:
 
 - Inputs:

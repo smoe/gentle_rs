@@ -25,6 +25,7 @@ pub mod gene_set_publication;
 pub mod gene_sets;
 /// Strict reference-bound single-nucleotide intent requests and read-only reports.
 pub mod genome_editing;
+pub mod genomic_codon_profile;
 pub mod genomic_motif_evidence;
 pub mod genomic_regions;
 pub mod isoform_evidence;
@@ -5934,6 +5935,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "FetchNcbiTaxonomy",
     "PrepareCodonOptimization",
     "AssessCodonUsage",
+    "BuildGenomicCodonProfile",
     "ComputeBenchCalculation",
     "PlanDnaSequenceDesign",
     "ApplyDnaSequenceDesign",
@@ -8293,6 +8295,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         || operation == "EvaluateGenomeEditIntent"
         || operation == "PrepareCodonOptimization"
         || operation == "AssessCodonUsage"
+        || operation == "BuildGenomicCodonProfile"
         || operation == "FindRestrictionSites"
         || operation == "AlignSequences"
         || operation == "PreparePrimerPairSpecificityHandoff"

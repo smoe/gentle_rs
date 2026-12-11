@@ -93,6 +93,7 @@ fn classify(op: Operation) -> Policy {
                 Policy::ObserveProject
             }
         },
+        Operation::BuildGenomicCodonProfile { .. } => Policy::ObserveProject,
         Operation::RnaReadEnds {command} => match command.as_ref() {
             command if command.is_inspection()=>Policy::Observe{expensive:true},
             crate::rna_read_ends::Command::Cancel{..}=>Policy::Control,

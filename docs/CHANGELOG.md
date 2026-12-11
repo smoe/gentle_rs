@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-11 - Profile Native Genomic Codons
+
+- Project complete, declared transcript ORFs through native exon chains and
+  compare verified protein alignment columns using exact reference codon
+  counts. Return transcript inventory, shared-footprint summaries and
+  optional SVGs through the read-only shared operation.
+
 ## 2026-12-10 - Show Restriction Sites On Plasmid Presentation Maps
 
 - Add optional restriction ticks with presentation-sized labels or a legend
