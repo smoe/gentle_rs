@@ -619,6 +619,24 @@ handoff are **not run**. No screenshot was taken, no project was saved and
 the temporary app instance was closed. SnapGene Viewer and native Windows
 were not run.
 
+#### Embedded macOS Digest Drill-Down At `461e45e8`
+
+**Passed in the embedded DNA and Sequence Tools windows.** The same build and
+fixture were opened with `GENTLE_MACOS_HOSTED_CHILD_VIEWPORTS=1` in a separate
+temporary bundle. **Preview Digest Gel** showed `Band 1: 12 bp apparent, 2
+fragment(s)`. Selecting it exposed `Fragment 1` with `source-a` and `Fragment 2`
+with `source-b`; their unassigned junctions were labelled separately. The
+**Keep 0 selected fragment(s)** button stayed disabled. **View map** on the
+second row showed **Predicted map: Fragment 2** and the copy-SVG action.
+
+The project retained three sequences and `Undo 0 / Redo 0`. Its saved bytes
+still matched the hash above after closing without saving. The title acquired
+an unsaved-changes marker during setup and preview. Opening Sequence Tools
+persists the per-sequence pane state; this run did not isolate the preview's
+dirty-state check from that setup. No fragment was adopted and no screenshot
+was taken. This is not a pass for separate OS child windows or for visual
+layout. The map-comparison and saved-primer handoff dialogs remain **not run**.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,
