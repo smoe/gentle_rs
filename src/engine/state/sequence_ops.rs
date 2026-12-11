@@ -34,6 +34,32 @@ struct TracedDigestPreview {
     fingerprint: String,
 }
 
+/// Only the selected digest input is retained for background fragment-map rendering.
+pub(crate) struct PreparedDigestFragmentMap {
+    input: String,
+    template: DNAsequence,
+    enzymes: Vec<RestrictionEnzyme>,
+    max_fragments: usize,
+    fragment_number: usize,
+    expected_preview_sha256: String,
+}
+
+impl PreparedDigestFragmentMap {
+    pub(crate) fn render(self) -> Result<String, EngineError> {
+        let mut digest = GentleEngine::trace_digest_template(
+            &self.input, &self.template, &self.enzymes, self.max_fragments,
+        )?;
+        if digest.fingerprint != self.expected_preview_sha256 {
+            return Err(EngineError::invalid_input(
+                "The digest no longer matches the reviewed preview; refresh it before inspecting fragments",
+            ));
+        }
+        GentleEngine::render_digest_fragment_svg(
+            &mut digest.products, &digest.fragments, self.fragment_number,
+        )
+    }
+}
+
 #[cfg(not(test))]
 const PRIMER3_PROGRESS_SIGNAL_AFTER: Duration = Duration::from_secs(2);
 // Tests shorten the interval so a stalled-progress case does not take seconds,
@@ -848,9 +874,17 @@ impl GentleEngine {
             ));
         }
         let (enzymes, _) = self.resolve_enzymes(names)?;
+        Self::trace_digest_template(input, template, &enzymes, self.max_fragments_per_container())
+    }
+
+    fn trace_digest_template(
+        input: &str,
+        template: &DNAsequence,
+        enzymes: &[RestrictionEnzyme],
+        max_fragments: usize,
+    ) -> Result<TracedDigestPreview, EngineError> {
         let effective_enzymes = enzymes.iter().map(|enzyme| enzyme.name.clone()).collect();
-        let products =
-            Self::digest_with_origins(template, &enzymes, self.max_fragments_per_container())?;
+        let products = Self::digest_with_origins(template, enzymes, max_fragments)?;
         let mut fragments = Vec::with_capacity(products.len());
         for (index, product) in products.iter().enumerate() {
             let len = product.dna.len();
@@ -925,6 +959,65 @@ impl GentleEngine {
             fragments,
             effective_enzymes,
             fingerprint: sha256_prefixed_str(&encoded),
+        })
+    }
+
+    pub(crate) fn prepare_digest_fragment_map(
+        &self,
+        report: &gentle_protocol::restriction_digest_gel::RestrictionDigestGelReport,
+        fragment_number: usize,
+    ) -> Result<PreparedDigestFragmentMap, EngineError> {
+        if fragment_number == 0 || fragment_number > report.fragments.len() {
+            return Err(EngineError::invalid_input("Digest fragment number is out of range"));
+        }
+        let expected_preview_sha256 = report.preview_sha256.clone().ok_or_else(|| {
+            EngineError::invalid_input("Refresh the digest before inspecting fragments")
+        })?;
+        let input = &report.request.seq_id;
+        let template = self.restriction_digest_template(input)?;
+        if project_sequence_kind(template) != "dna" {
+            return Err(EngineError::invalid_input("Digest fragment maps require DNA"));
+        }
+        let (enzymes, _) = self.resolve_enzymes(&report.effective_enzymes)?;
+        Ok(PreparedDigestFragmentMap {
+            input: input.clone(),
+            template: template.clone(),
+            enzymes,
+            max_fragments: self.max_fragments_per_container(),
+            fragment_number,
+            expected_preview_sha256,
+        })
+    }
+
+    fn render_digest_fragment_svg(
+        products: &mut [TracedDigestFragment],
+        fragments: &[RestrictionDigestGelFragment],
+        number: usize,
+    ) -> Result<String, EngineError> {
+        let product = number
+            .checked_sub(1)
+            .and_then(|index| products.get_mut(index))
+            .ok_or_else(|| {
+                EngineError::invalid_input(format!(
+                    "Map fragment number must be in 1..={}, got {number}", fragments.len(),
+                ))
+            })?;
+        let product = &mut product.dna;
+        let suffix = if product.len() != fragments[number - 1].length_bp {
+            " (duplex core)"
+        } else {
+            ""
+        };
+        product.set_name(format!("Predicted digest: Fragment {number}{suffix}"));
+        let display = DisplaySettings {
+            linear_view_start_bp: 0,
+            linear_view_span_bp: 0,
+            ..DisplaySettings::default()
+        };
+        Ok(if product.is_circular() {
+            export_circular_svg(product, &display)
+        } else {
+            export_linear_svg(product, &display)
         })
     }
 
@@ -1024,37 +1117,9 @@ impl GentleEngine {
                 fragment_labels: band.member_ids.clone(),
             })
             .collect();
-        let fragment_map_svg = match request.map_fragment_1based {
-            Some(number) => {
-                let product = number
-                    .checked_sub(1)
-                    .and_then(|index| products.get_mut(index))
-                    .ok_or_else(|| {
-                        EngineError::invalid_input(format!(
-                            "Map fragment number must be in 1..={}, got {number}",
-                            fragments.len(),
-                        ))
-                    })?;
-                let product = &mut product.dna;
-                let suffix = if product.len() != fragments[number - 1].length_bp {
-                    " (duplex core)"
-                } else {
-                    ""
-                };
-                product.set_name(format!("Predicted digest: Fragment {number}{suffix}"));
-                let display = DisplaySettings {
-                    linear_view_start_bp: 0,
-                    linear_view_span_bp: 0,
-                    ..DisplaySettings::default()
-                };
-                Some(if product.is_circular() {
-                    export_circular_svg(product, &display)
-                } else {
-                    export_linear_svg(product, &display)
-                })
-            }
-            None => None,
-        };
+        let fragment_map_svg = request.map_fragment_1based
+            .map(|number| Self::render_digest_fragment_svg(&mut products, &fragments, number))
+            .transpose()?;
         let svg = request
             .include_svg
             .then(|| crate::pool_gel::export_restriction_digest_gel_svg(&layout));

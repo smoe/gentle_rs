@@ -31,16 +31,23 @@ band labels use the distance along the reference strand between consecutive
 cuts or template ends. A circular fragment may continue through position 1.
 Duplex core spans count bases from 1 in traversal order and exclude
 separately stored overhangs. End cuts show both strand boundaries from 0.
+Click a band in the sample lane or choose it from the band list to show
+just its fragments. A merged band shows each member separately; its apparent
+size does not identify a single fragment. Select **View map** next to one
+fragment to see its predicted product map, or copy that map as SVG. Use
+**All predicted fragments** to remove the filter.
+
 Check the rows you want to keep and click **Keep N selected fragment(s)**.
-That adds only those fragments (including their overhangs) in one undoable
-step, with the original fragment numbers in their IDs. If the preview has
+Reviewing a band or map does not check any rows. Checked rows remain selected
+across band filters, and the button counts all of them. It adds only those
+fragments (including their overhangs) in one undoable step, with the original
+fragment numbers in their IDs. If the preview has
 changed, run it again and select the rows again. **Digest** still keeps all
 fragments.
 
-To copy a single fragment's linear or circular
-map, set **Fragment map** to that number, refresh the preview, and click
-**Copy Fragment Map SVG**. Set it back to zero to omit the map. This shows
-the predicted product, not an interval on the input sequence. When its
+You can also set **Fragment map** to a fragment number before refreshing
+the preview to include its SVG for copying. Set it back to zero to omit it.
+Both methods show the predicted product, not an interval on the input sequence. When its
 displayed length differs from the gel size, the map is labeled **duplex core**.
 For the same read-only simulation without a GUI, use
 [`PreviewRestrictionDigestGel`](../protocol.md#restriction-digest-gel-preview)

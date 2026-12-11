@@ -14,6 +14,12 @@
   counts. Return transcript inventory, shared-footprint summaries and
   optional SVGs through the read-only shared operation.
 
+## 2026-12-10 - Inspect Fragments From Predicted Digest Bands
+
+- Click a predicted sample band or pick it from a list to see its exact
+  fragment members, including merged bands. Inspect each product map without
+  keeping it; adoption still requires checking explicit fragment rows.
+
 ## 2026-12-10 - Compare Selected Spans On Two DNA Maps
 
 - Compare loaded DNA spans with independent ranges and directions, including

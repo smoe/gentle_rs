@@ -1,6 +1,7 @@
 //! Portable restriction digest preview, fragment origins and reviewed selection.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 use crate::{GelRunConditions, GelTopologyForm, SeqId};
 
@@ -104,4 +105,61 @@ pub struct RestrictionDigestGelReport {
     /// Predicted product map for the requested list entry, not a template interval.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fragment_map_svg: Option<String>,
+}
+
+impl RestrictionDigestGelReport {
+    /// Resolve a zero-based sample band to exact fragment ordinals in report order.
+    /// The apparent size is not an identity: bands can contain multiple fragments.
+    pub fn band_fragment_numbers(&self, band_index: usize) -> Option<Vec<usize>> {
+        let band = self.bands.get(band_index)?;
+        let labels: BTreeSet<_> = band.fragment_labels.iter().map(String::as_str).collect();
+        if labels.is_empty() || labels.len() != band.fragment_labels.len() {
+            return None;
+        }
+        let mut matched = BTreeSet::new();
+        let mut numbers = Vec::with_capacity(labels.len());
+        for (index, fragment) in self.fragments.iter().enumerate() {
+            let label = fragment.label.as_str();
+            if labels.contains(label) {
+                if !matched.insert(label) {
+                    return None;
+                }
+                numbers.push(index + 1);
+            }
+        }
+        (matched == labels).then_some(numbers)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restriction_digest_band_numbers_are_bound_to_labels_not_size() {
+        let mut report: RestrictionDigestGelReport = serde_json::from_value(serde_json::json!({
+            "schema": RESTRICTION_DIGEST_GEL_SCHEMA,
+            "request": {"seq_id": "toy", "enzymes": ["EcoRI"]},
+            "effective_enzymes": ["EcoRI"], "selected_ladders": [],
+            "effective_conditions": GelRunConditions::default(),
+            "fragments": [
+                {"label": "Fragment 1", "length_bp": 37, "topology": GelTopologyForm::Linear},
+                {"label": "Fragment 2", "length_bp": 37, "topology": GelTopologyForm::Linear},
+                {"label": "Fragment 3", "length_bp": 40, "topology": GelTopologyForm::Linear}
+            ],
+            "bands": [
+                {"apparent_bp": 38, "min_bp": 37, "max_bp": 40,
+                 "fragment_labels": ["Fragment 3", "Fragment 1"]},
+                {"apparent_bp": 38, "min_bp": 37, "max_bp": 37, "fragment_labels": ["Fragment 2"]}
+            ],
+            "theoretical_molarity_per_fragment_um": null
+        }))
+        .unwrap();
+        assert_eq!(report.band_fragment_numbers(0), Some(vec![1, 3]));
+        assert_eq!(report.band_fragment_numbers(1), Some(vec![2]));
+        assert_eq!(report.band_fragment_numbers(2), None);
+        report.fragments[1].label = "Fragment 1".into();
+        assert_eq!(report.band_fragment_numbers(0), None);
+        assert_eq!(report.band_fragment_numbers(1), None);
+    }
 }
