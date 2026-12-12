@@ -1447,9 +1447,12 @@ Healthy absent/empty stores keep existing persistence/cleanup behavior. See
 The `PlanSynonymousRestriction` prototype checks only literal forward-strand
 motif matches within the CDS. It does not independently verify the final
 candidate's protein sequence. `digest_verification` is always `null`: no
-virtual digest or experimental validation was performed. Codon-usage rarity
-is not assessed; the reserved `original_codon_is_rare` flag remains `false`.
-GUI and dedicated CLI integration are deferred.
+virtual digest or experimental validation was performed. Candidates do not
+include a codon-rarity field. The `original_codon_is_rare: false` emitted
+by earlier prototype builds meant "not assessed", not "not rare".
+Read-only [codon-usage assessment](cli/protein-evidence.md#read-only-codon-usage-assessment)
+is separate and does not rank these candidates. GUI and dedicated CLI
+integration are deferred.
 
 `search_limits` records existing limits reached during the search:
 `combination_limit` records the affected `edit_count` and the per-count
@@ -10993,6 +10996,13 @@ and raw-byte provenance. Name matching covers supplied records only; missing IDs
 are not inferred deletions. Known provider fields accept NCBI's snake/camel-case
 spellings; unrecognised provider metadata is retained in `raw_response`, while
 GENtle's own request/profile schemas reject unknown fields.
+
+An optional `usage_profile.format` of `{ "kind": "genscript_html",
+"snapshot_label": "..." }` reads the integer counts from a user-saved GenScript
+page instead of a JSON profile. The same SHA-256 pin binds the raw HTML. Only an
+exact printed scientific name and a primary code 1 match are accepted; the
+snapshot label is not a vendor release. See the [submission example](cli/protein-evidence.md#include-a-genscript-reference).
+No network access or changes to the assessment scope follow from the format.
 
 Preparation requires the expression host and compartment explicitly. It exposes
 local elongation mappings without treating table 1 as a fallback or modelling

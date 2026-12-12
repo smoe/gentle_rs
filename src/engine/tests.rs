@@ -70616,7 +70616,6 @@ fn synonymous_restriction_create_site() {
     if let Some(first) = report.candidates.first() {
         assert_eq!(first.edit_count, 1);
         assert!(first.site_present);
-        assert!(!first.original_codon_is_rare);
         assert_eq!(first.edits.len(), 1);
         let edit = &first.edits[0];
         assert_eq!(edit.before, 'G');
@@ -70654,7 +70653,9 @@ fn synonymous_restriction_operation_through_op_route() {
     }).unwrap();
     let report = &result.output["result"]["synonymous_restriction"];
     assert_eq!(report["schema"], REPORT_SCHEMA);
-    assert_eq!(report["candidates"].as_array().unwrap().len(), 1);
+    let candidates = report["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert!(!candidates[0].as_object().unwrap().contains_key("original_codon_is_rare"));
     assert_eq!(report.get("digest_verification"), Some(&serde_json::Value::Null));
     assert_eq!(report["search_limits"], serde_json::json!([
         { "kind": "candidate_limit", "limit": 1 }

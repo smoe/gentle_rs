@@ -258,7 +258,6 @@ impl GentleEngine {
                     modified_cds,
                     site_position_0based: site_position.map(|p| p + request.cds.start_0based),
                     site_present,
-                    original_codon_is_rare: false,
                 });
             }
         }

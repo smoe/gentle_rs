@@ -76,6 +76,7 @@ fn usage(
     CodonUsageInput {
         path: path.to_string_lossy().into(),
         expected_sha256: hash(&bytes),
+        format: CodonUsageInputFormat::ProfileJson,
     }
 }
 
@@ -112,6 +113,117 @@ fn codon_usage_edit_profile(
     let bytes = serde_json::to_vec(&profile).unwrap();
     std::fs::write(&input.path, &bytes).unwrap();
     input.expected_sha256 = hash(&bytes);
+}
+
+// Hand-crafted HTML in the observed two-block layout, with invented counts.
+fn genscript_table_html() -> String {
+    use std::fmt::Write as _;
+
+    let header = "<th>Triplet</th><th>Amino acid</th><th>Fraction</th><th>Frequency/<br>Thousand</th><th>Number</th>";
+    let mut html = format!(
+        "<p>synthetic assessment host: (Genetic code: Standard)</p>\n\
+         <div><table><tr>{header}{header}</tr>\n"
+    );
+    let mut entries = Vec::new();
+    for a in b"ACGT" {
+        for b in b"ACGT" {
+            for c in b"ACGT" {
+                let bytes = [*a, *b, *c];
+                let codon = String::from_utf8(bytes.to_vec()).unwrap();
+                let residue = match crate::AMINO_ACIDS.codon2aa(bytes, Some(1)) {
+                    crate::amino_acids::STOP_CODON => '*',
+                    residue => residue,
+                };
+                let count = match codon.as_str() {
+                    "AAA" => 0,
+                    "AAG" => 9_007_199_254_740_993u64,
+                    _ => 1,
+                };
+                entries.push((codon, residue, count));
+            }
+        }
+    }
+    for row in entries.chunks_exact(8) {
+        html.push_str("<tr>");
+        for group in row.chunks_exact(4) {
+            let triplets = group.iter().map(|(codon, _, _)| codon.as_str()).collect::<Vec<_>>().join("<br>");
+            let residues = group.iter().map(|(_, residue, _)| residue.to_string()).collect::<Vec<_>>().join("<br>");
+            let counts = group.iter().map(|(_, _, count)| count.to_string()).collect::<Vec<_>>().join("<br>");
+            write!(html, "<td>{triplets}</td><td>{residues}</td><td>0.00<br>0.00<br>0.00<br>0.00</td><td>0<br>0<br>0<br>0</td><td>{counts}</td>").unwrap();
+        }
+        html.push_str("</tr>\n");
+    }
+    html.push_str("</table></div>");
+    html
+}
+
+fn genscript_input(root: &std::path::Path, html: &str) -> CodonUsageInput {
+    let path = root.join("GenScript's saved page.html");
+    std::fs::write(&path, html).unwrap();
+    CodonUsageInput {
+        path: path.to_string_lossy().into_owned(),
+        expected_sha256: hash(html.as_bytes()),
+        format: CodonUsageInputFormat::GenScriptHtml {
+            snapshot_label: "synthetic browser capture".into(),
+        },
+    }
+}
+
+#[test]
+fn codon_usage_genscript_snapshot_uses_exact_number_columns_through_op() {
+    use crate::engine_shell::{ShellCommand, execute_shell_command};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut request = codon_usage_request(root.path(), 1);
+    let mut engine = engine();
+    let state_before = serde_json::to_value(engine.state()).unwrap();
+    let html = genscript_table_html();
+    for snapshot in [html.clone(), html.replace('\n', "\r\n")] {
+        let input = genscript_input(root.path(), &snapshot);
+        request.preparation.usage_profile = Some(input.clone());
+        let payload = json!({"AssessCodonUsage":{"request":request}}).to_string();
+        let result = execute_shell_command(&mut engine, &ShellCommand::Op { payload }).unwrap();
+        assert!(!result.state_changed);
+        let report = &result.output["result"]["codon_usage_assessment"];
+        assert_eq!(report["status"], "assessed");
+        assert_eq!(report["profile"]["sha256"], input.expected_sha256);
+        assert_eq!(report["profile"]["source"], "https://www.genscript.com/tools/codon-frequency-table");
+        assert_eq!(report["profile"]["total_reference_codons"], "9007199254741055");
+        assert_eq!(report["rows"][0]["codon"], "AAA");
+        assert_eq!(report["rows"][0]["reference_count"], "0");
+        assert_eq!(report["rows"][0]["reference_family_total"], "9007199254740993");
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), state_before);
+}
+
+#[test]
+fn codon_usage_genscript_snapshot_refuses_wrong_or_incomplete_evidence() {
+    let root = tempfile::tempdir().unwrap();
+    let html = genscript_table_html();
+    let incomplete = format!("{}</table></div>", &html[..html.rfind("<tr>").unwrap()]);
+    let mut request = codon_usage_request(root.path(), 1);
+    let engine = engine();
+    for (input, message) in [
+        (html.replace("synthetic assessment host:", "different host:"), "does not match"),
+        (html.replace("Genetic code: Standard", "Genetic code: ambiguous"), "code 1 match"),
+        (html.replacen('*', "|", 1), "triplet or residue"),
+        (html.replacen("AAA<br>", "AAG<br>", 1), "duplicate triplets"),
+        (html.replacen("9007199254740993", "0.12", 1), "unsigned integer counts"),
+        (incomplete, "64 distinct"),
+        (format!("{html}{html}"), "more than one"),
+    ] {
+        request.preparation.usage_profile = Some(genscript_input(root.path(), &input));
+        let error = engine.assess_codon_usage(request.clone()).unwrap_err().to_string();
+        assert!(error.contains(message), "{error}");
+    }
+    let input = genscript_input(root.path(), &html);
+    request.preparation.usage_profile = Some(input.clone());
+    std::fs::write(&input.path, html.replace('\n', "\r\n")).unwrap();
+    assert!(engine.assess_codon_usage(request).unwrap_err().to_string().contains("SHA-256 mismatch"));
+
+    let mut code_11 = codon_usage_request(root.path(), 11);
+    code_11.preparation.usage_profile = Some(genscript_input(root.path(), &html));
+    assert!(engine.assess_codon_usage(code_11).unwrap_err().to_string().contains("code 1 match"));
 }
 
 #[test]

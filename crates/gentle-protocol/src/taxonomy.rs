@@ -157,6 +157,27 @@ fn unique_counts<'de, D: serde::Deserializer<'de>>(
 pub struct CodonUsageInput {
     pub path: String,
     pub expected_sha256: String,
+    #[serde(default, skip_serializing_if = "CodonUsageInputFormat::is_profile_json")]
+    pub format: CodonUsageInputFormat,
+}
+
+/// File formats for locally supplied, digest-bound reference counts.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CodonUsageInputFormat {
+    #[default]
+    ProfileJson,
+    #[serde(rename = "genscript_html")]
+    GenScriptHtml {
+        /// Identifies the user's capture, not a vendor database release.
+        snapshot_label: String,
+    },
+}
+
+impl CodonUsageInputFormat {
+    fn is_profile_json(&self) -> bool {
+        matches!(self, Self::ProfileJson)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -61,8 +61,6 @@ pub struct RestrictionSiteCandidate {
     /// Whether the modified sequence contains (Create) or lacks (Destroy)
     /// the recognition site.
     pub site_present: bool,
-    /// Reserved; always false in this prototype because rarity is not assessed.
-    pub original_codon_is_rare: bool,
 }
 
 /// Request for synonymous restriction-site introduction or removal.

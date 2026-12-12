@@ -9,6 +9,8 @@ use std::io::Read;
 
 #[path = "codon_usage.rs"]
 mod codon_usage;
+#[path = "genscript_codon_usage.rs"]
+mod genscript_codon_usage;
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RECORDS: usize = 1024;
@@ -501,8 +503,20 @@ impl GentleEngine {
             return Ok(report);
         };
         let (bytes, profile_sha256) = read_bounded(&input.path, Some(&input.expected_sha256))?;
-        let profile: CodonUsageProfile = serde_json::from_slice(&bytes)
-            .map_err(|e| invalid(format!("Invalid codon-usage profile: {e}")))?;
+        let profile: CodonUsageProfile = match input.format {
+            CodonUsageInputFormat::ProfileJson => serde_json::from_slice(&bytes)
+                .map_err(|e| invalid(format!("Invalid codon-usage profile: {e}")))?,
+            CodonUsageInputFormat::GenScriptHtml { snapshot_label } => {
+                genscript_codon_usage::profile(
+                    &bytes,
+                    snapshot_label,
+                    host,
+                    request.compartment,
+                    &code,
+                    &report.elongation_mapping,
+                )?
+            }
+        };
         if profile.schema != USAGE_SCHEMA
             || profile.tax_id != host.tax_id
             || profile.compartment != request.compartment

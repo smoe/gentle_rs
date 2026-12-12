@@ -14,6 +14,17 @@
   counts. Return transcript inventory, shared-footprint summaries and
   optional SVGs through the read-only shared operation.
 
+## 2026-12-10 - Omit Unassessed Codon Rarity
+
+- Remove the always-false rarity flag from synonymous restriction candidate
+  reports. No codon-usage evidence or search-ranking behavior is implied.
+
+## 2026-12-10 - Accept A Saved GenScript Codon Frequency Table
+
+- Accept a user-saved HTML table as an optional input for read-only codon
+  usage. Use digest-bound integer counts and validate the printed host and
+  code. Traditional JSON profiles are unchanged; no network fetch is added.
+
 ## 2026-12-10 - Show Restriction Sites On Plasmid Presentation Maps
 
 - Add optional restriction ticks with presentation-sized labels or a legend

@@ -296,6 +296,35 @@ Zero observations remain zero; a sense-codon family with no observations yields
 `usage_profile_incomplete`, with the missing families named. No smoothing or
 zero-frequency repair is performed.
 
+#### Include A GenScript Reference
+
+Instead of entering or converting the counts, select the host on the
+[GenScript codon-frequency page](https://www.genscript.com/tools/codon-frequency-table),
+display its table, and save that result as a UTF-8 HTML file. Submit the
+saved page directly in the same `usage_profile` slot:
+
+```json
+"usage_profile": {
+  "path": "genscript-saved-page.html",
+  "expected_sha256": "sha256:ACTUAL_64_LOWERCASE_HEX_DIGEST",
+  "format": {"kind": "genscript_html", "snapshot_label": "Browser capture 2026-12-10"}
+}
+```
+
+GENtle reads the integer **Number** columns, not the rounded frequencies,
+and hashes the exact saved HTML. It accepts a single table with a printed
+host name matching the resolved scientific name, and a displayed
+`Standard` code matching NCBI primary code 1. It checks all displayed
+residues. A synonym, strain mismatch, or code 11 binding is not
+silently treated as a match. If the printed identity is insufficient,
+use a separately documented, matching JSON profile instead.
+
+The assessment also accepts this source via `preparation.usage_profile`.
+No project or sequence data is sent to GenScript. The citation identifies
+the user-saved page and capture label, not a verified vendor database release
+or an independently reconstructed CDS collection. GENtle does not bundle
+the table or fetch it in the background.
+
 `inputs_prepared` only means the supplied host/code/count inputs are consistent.
 `optimizer_available` and `optimization_performed` remain false. This route
 does not calculate CAI/tAI, rank or generate DNA, claim improved expression,

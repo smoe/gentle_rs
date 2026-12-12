@@ -20,6 +20,8 @@ GUI Shell also accepts `codon-optimization assess @assessment.json` for
 [read-only codon usage](../cli/protein-evidence.md#read-only-codon-usage-assessment).
 It compares observed CDS codons with a declared local reference profile,
 without scoring, recoding, saving a project or opening a new editor.
+The same request can [include counts from a browser-saved GenScript
+table](../cli/protein-evidence.md#include-a-genscript-reference).
 
 Experimental synthetic sequence redesign is available through the existing
 GUI Shell / Agent Assistant, not a new editor: `sequence-design plan @request.json`
