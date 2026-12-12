@@ -235,6 +235,8 @@ Existing implementations retain their own verification ledgers.
   [descriptive codon-usage assessment](codon_optimization_plan.md).
 - Non-ATG initiation and explicit recoding evidence for
   [native genomic codon profiles](cli/protein-evidence.md#genomic-codon-profiles).
+- UniProt-to-CDS projection before
+  [Sherlocc-style domain/flank profiles](protein_domain_codon_profiles_plan.md).
 - TSS original-input rescoring, shared-scale/PDF checks and source acceptance:
   [profiles](tss_tfbs_profiles.md#rescoring-existing-reports).
 - A bounded representative Simple-PCR native smoke preset.
