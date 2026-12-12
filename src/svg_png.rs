@@ -14,9 +14,7 @@ use std::{
     sync::LazyLock,
 };
 
-#[cfg(feature = "desktop-gui")]
 mod presentation_crop;
-#[cfg(feature = "desktop-gui")]
 pub(crate) use presentation_crop::crop_presentation_card;
 
 static DOTPLOT_METADATA_RE: LazyLock<Regex> = LazyLock::new(|| {

@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-12 - Restore Headless Plasmid Comparison PNG Export
+
+- Share presentation-card cropping between desktop and headless builds.
+  Verify that the PNG export publishes two decodable cards, a comparison
+  slide and a receipt matching the published sizes and checksums.
+
 ## 2026-12-11 - Expose Same-Scale Plasmid Comparisons To Automation
 
 - Add one shared typed operation and direct CLI/MCP route for two or three

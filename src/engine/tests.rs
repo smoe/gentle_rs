@@ -33621,6 +33621,31 @@ fn plasmid_comparison_export_is_typed_atomic_and_headless() {
     let error = engine.apply(op).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidInput);
     assert!(error.message.contains("already exists"));
+
+    let png_output = root.path().join("comparison PNG bundle");
+    let mut png_request = request;
+    png_request.format = PlasmidComparisonExportFormat::Png;
+    png_request.output_dir = png_output.display().to_string();
+    let png_result = engine
+        .apply(Operation::RenderPlasmidComparisonFigures {
+            request: png_request,
+        })
+        .unwrap()
+        .plasmid_comparison_export
+        .unwrap();
+    let png_receipt: gentle_protocol::PlasmidComparisonExportReceipt =
+        serde_json::from_slice(&std::fs::read(png_output.join("receipt.json")).unwrap()).unwrap();
+    assert_eq!(*png_result, png_receipt);
+    assert_eq!(png_receipt.format, PlasmidComparisonExportFormat::Png);
+    let files = ["map-01.png", "map-02.png", "comparison-16x9.png"];
+    assert_eq!(png_receipt.artifacts.len(), files.len());
+    for (artifact, file) in png_receipt.artifacts.iter().zip(files) {
+        assert_eq!(artifact.relative_path, file);
+        let bytes = std::fs::read(png_output.join(file)).unwrap();
+        assert_eq!(artifact.bytes, bytes.len() as u64);
+        assert_eq!(artifact.sha256, sha256_prefixed_bytes(&bytes));
+        image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap();
+    }
 }
 
 #[test]
