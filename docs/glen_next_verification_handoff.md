@@ -598,6 +598,45 @@ only local synthetic data.
 Report native cases individually as passed, failed or not run. This checklist
 does not record a native pass.
 
+### Native macOS Startup At `461e45e8`
+
+**Passed: startup and opening/closing a synthetic project and DNA window only.**
+On macOS 27.2.1 (`26B131`, arm64), build `1797011477280` reported source
+`461e45e84f8b0f5109fc6ad6ab9001b2a143078c`. The locked offline build used
+`--no-default-features --features desktop-gui --bin gentle`, with screenshot
+capture disabled. A temporary app bundle requested an isolated `HOME`; the
+test opened only its synthetic project. The project still showed `Undo 0 /
+Redo 0` after closing the DNA window, and its bytes matched the SHA-256 from
+before launch: `aae38eb8288397257e287d26b45612860ffc776c617e7385640a0c8c4327ae76`.
+
+The fixture reused the inline toy sequences and origin geometry from the
+digest/adapter regressions, plus a synthetic saved primer pair. A local CLI
+preview returned one band with `Fragment 1` from `source-a` and `Fragment 2`
+from `source-b`. This is a preflight for the native acceptance, not a GUI
+result. The native DNA window's accessibility tree exposed only its title
+and window controls, so band drill-down, map comparison and saved-pair
+handoff are **not run**. No screenshot was taken, no project was saved and
+the temporary app instance was closed. SnapGene Viewer and native Windows
+were not run.
+
+#### Embedded macOS Digest Drill-Down At `461e45e8`
+
+**Passed in the embedded DNA and Sequence Tools windows.** The same build and
+fixture were opened with `GENTLE_MACOS_HOSTED_CHILD_VIEWPORTS=1` in a separate
+temporary bundle. **Preview Digest Gel** showed `Band 1: 12 bp apparent, 2
+fragment(s)`. Selecting it exposed `Fragment 1` with `source-a` and `Fragment 2`
+with `source-b`; their unassigned junctions were labelled separately. The
+**Keep 0 selected fragment(s)** button stayed disabled. **View map** on the
+second row showed **Predicted map: Fragment 2** and the copy-SVG action.
+
+The project retained three sequences and `Undo 0 / Redo 0`. Its saved bytes
+still matched the hash above after closing without saving. The title acquired
+an unsaved-changes marker during setup and preview. Opening Sequence Tools
+persists the per-sequence pane state; this run did not isolate the preview's
+dirty-state check from that setup. No fragment was adopted and no screenshot
+was taken. This is not a pass for separate OS child windows or for visual
+layout. The map-comparison and saved-primer handoff dialogs remain **not run**.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,

@@ -14,6 +14,34 @@
   counts. Return transcript inventory, shared-footprint summaries and
   optional SVGs through the read-only shared operation.
 
+## 2026-12-11 - Trace Predicted Digest Bands To Recorded Assembly Origins
+
+- Show which recorded Gibson source fragments contribute to each predicted
+  band member's retained duplex core in the GUI, read-only report and SVG.
+  Keep merged members distinct; label junctions without inventing a source.
+  Withhold missing or stale attribution. Gel sizes and the digest review
+  lock are unchanged, and the preview does not validate an experimental gel.
+
+## 2026-12-11 - Check A Saved Primer Pair On A Chosen Product
+
+- Open the existing exact product check from a selected primer-report row.
+  Carry the original oligos and report rank into a read-only dialog, require
+  a separate target choice, and hide results when that choice changes. No
+  new primer design, specificity search, or project write is performed.
+
+## 2026-12-10 - Inspect Fragments From Predicted Digest Bands
+
+- Click a predicted sample band or pick it from a list to see its exact
+  fragment members, including merged bands. Inspect each product map without
+  keeping it; adoption still requires checking explicit fragment rows.
+
+## 2026-12-10 - Compare Selected Spans On Two DNA Maps
+
+- Compare loaded DNA spans with independent ranges and directions, including
+  circular wraps, in the map window or through a shared read-only operation.
+  Show selected locations, stored coordinates, alignment coverage and gaps
+  without changing the sequences or implying assembly provenance.
+
 ## 2026-12-10 - Omit Unassessed Codon Rarity
 
 - Remove the always-false rarity flag from synonymous restriction candidate

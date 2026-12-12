@@ -171,10 +171,11 @@ Review existing workflows first; this is not a parity target or release gate.
   SnapGene 9.0.1 in Viewer mode using one synthetic record. Keep 7.1.1 as a
   fallback and older-version receipts separate.
 - [Gibson comparison: macOS 5/5 at `0ea5ddf3`](glen_next_verification_handoff.md#native-macos-gibson-fragment-comparison-at-0ea5ddf3).
-  Native Windows remains unverified.
+  Native Windows remains unverified. Check the [two-map comparison](gui/map-interactions.md#compare-spans-on-two-dna-maps)
+  independently on native hosts.
 - Verify [two-fragment cloning](gui/gibson-workspace.md) on a native host:
   direct ligation, Gibson preview/apply, read-only In-Fusion preflight and
-  the [primer-pair check on the product](gui/gibson-workspace.md#check-an-existing-primer-pair-on-the-product).
+  the [primer-pair check, including the saved-pair handoff](gui/gibson-workspace.md#check-an-existing-primer-pair-on-the-product).
 - Verify [primer inventory](glen_next_verification_handoff.md#primer-inventory)
   save/reopen, Undo/Redo and shared-operation parity without implying stock
   from a design or order draft.
@@ -227,7 +228,7 @@ Existing implementations retain their own verification ledgers.
 - Verify the [bench calculator](protocol.md#bench-calculator) natively, including
   A260 path length and composition-based molar mass. Keep mass-concentration
   dilution and [OD600 cell counts](vectorbuilder_bio_tools.md) separate.
-- Native smoke check for [digest gel, fragment origins and selective adoption](gui/serial-gel-ladder-view.md#preview-a-restriction-digest).
+- Native smoke check for [digest bands, assembly origins and selective adoption](gui/serial-gel-ladder-view.md#preview-a-restriction-digest).
 - Sequence-design GUI, codon objectives and a verified standalone compiler
   contract: [scope](dna_sequence_optimization_plan.md).
 - Full-taxdump indexing and separately reviewed objective selection beyond

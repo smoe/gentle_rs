@@ -18,6 +18,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::InspectPrimerInventory { .. }
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::InspectProductPrimerPair { .. }
+            | Operation::InspectSequenceMapComparison { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
@@ -92,6 +93,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
         | Operation::BuildGenomicCodonProfile { .. }
         | Operation::ComputeBenchCalculation { .. }
         | Operation::InspectProductPrimerPair { .. }
+        | Operation::InspectSequenceMapComparison { .. }
         | Operation::PreviewRestrictionDigestGel { .. } => {
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)
         }

@@ -5588,6 +5588,9 @@ pub struct OpResult {
     pub product_primer_pair:
         Option<Box<gentle_protocol::primer_library::ProductPrimerPairReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence_map_comparison:
+        Option<Box<gentle_protocol::sequence_map_comparison::SequenceMapComparison>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dna_sequence_design_receipt:
         Option<gentle_protocol::sequence_design::DnaSequenceDesignReceipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

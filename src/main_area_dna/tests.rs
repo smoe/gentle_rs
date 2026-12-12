@@ -133,6 +133,75 @@ fn restriction_digest_fragment_map_tracks_the_requested_fragment() {
 }
 
 #[test]
+fn restriction_digest_band_drilldown_keeps_merged_members_distinct() {
+    let mut dna = DNAsequence::from_sequence("AAAGAATTCTCCAAAGAATTCTCC").unwrap();
+    dna.set_circular(true);
+    let mut state = ProjectState::default();
+    state.sequences.insert("ring".into(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("ring".into()), Some(engine.clone()));
+    area.digest_enzymes_text = "EcoRI".into();
+    area.preview_restriction_digest_gel("ring");
+    let (report, layout) = area.current_restriction_digest_gel_preview()
+        .unwrap().output.as_ref().unwrap();
+    assert_eq!(report.fragments.len(), 2);
+    assert_eq!(report.bands.len(), 1);
+    assert_eq!(report.band_fragment_numbers(0), Some(vec![1, 2]));
+
+    let context = egui::Context::default();
+    let mut focused = None;
+    let input = |events| egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(820.0, 620.0))),
+        events,
+        ..Default::default()
+    };
+    let mut output = context.run_ui(input(vec![]), |ui| {
+        MainAreaDna::paint_pool_gel_preview(ui, layout, Some(&mut focused));
+    });
+    output.textures_delta.clear();
+    let band_position = output.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Rect(rect) if rect.fill == egui::Color32::from_rgb(245, 158, 11) => {
+            Some(rect.rect.center())
+        }
+        _ => None,
+    }).unwrap();
+    for pressed in [true, false] {
+        let mut output = context.run_ui(input(vec![
+            egui::Event::PointerMoved(band_position),
+            egui::Event::PointerButton {
+                pos: band_position, button: egui::PointerButton::Primary, pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]), |ui| MainAreaDna::paint_pool_gel_preview(ui, layout, Some(&mut focused)));
+        output.textures_delta.clear();
+    }
+    assert_eq!(focused, Some(0));
+    assert!(area.selected_restriction_digest_operation().is_none());
+
+    let engine = engine.read().unwrap();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let prepared = engine.prepare_digest_fragment_map(report, 2).unwrap();
+    let from_band = prepared.render().unwrap();
+    let mut request = report.request.clone();
+    request.map_fragment_1based = Some(2);
+    let (shared, _) = engine.preview_restriction_digest_gel(request).unwrap();
+    assert_eq!(Some(&from_band), shared.fragment_map_svg.as_ref());
+    let mut stale = report.clone();
+    stale.preview_sha256 = Some("wrong preview".into());
+    let refused = engine.prepare_digest_fragment_map(&stale, 2).unwrap().render().unwrap_err();
+    assert!(refused.message.contains("no longer matches"));
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), 0);
+    drop(engine);
+    area.restriction_digest_drilldown.band = focused;
+    area.restriction_digest_selected.insert(2);
+    let Some(Operation::Digest { selection: Some(selection), .. }) =
+        area.selected_restriction_digest_operation()
+    else { panic!("expected an explicitly selected fragment"); };
+    assert_eq!(selection.fragment_numbers_1based, [2]);
+}
+
+#[test]
 fn restriction_digest_fragment_table_selection_is_bound_to_current_preview() {
     let dna = DNAsequence::from_sequence("AAGAATTCCCGG").unwrap();
     let mut state = ProjectState::default();
@@ -1728,6 +1797,7 @@ fn handle_imported_sequencing_trace_result_selects_trace_and_appends_to_run() {
         bench_calculation: None,
         restriction_digest_gel: None,
         product_primer_pair: None,
+        sequence_map_comparison: None,
         dna_sequence_design_receipt: None,
         primer_group_target_design: None,
         cryptic_splicing_screen: None,
@@ -5940,6 +6010,7 @@ fn handle_operation_success_captures_protocol_cartoon_preview_payload() {
             bench_calculation: None,
             restriction_digest_gel: None,
             product_primer_pair: None,
+            sequence_map_comparison: None,
             dna_sequence_design_receipt: None,
             primer_group_target_design: None,
             cryptic_splicing_screen: None,

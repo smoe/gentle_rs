@@ -86,6 +86,8 @@ mod vendor_annotation_ui;
 mod primer_inventory_ui;
 mod primer_library_ui;
 mod product_primer_pair_ui;
+mod restriction_digest_drilldown_ui;
+mod sequence_map_comparison_ui;
 mod snapgene_export_ui;
 mod source_annotation;
 mod tss_view;
@@ -1511,6 +1513,7 @@ pub struct MainAreaDna {
     primer_inventory: primer_inventory_ui::PrimerInventoryUi,
     primer_library: primer_library_ui::PrimerLibraryUi,
     product_primer_pair: product_primer_pair_ui::ProductPrimerPairUi,
+    sequence_map_comparison: sequence_map_comparison_ui::SequenceMapComparisonUi,
     snapgene_export: snapgene_export_ui::ExportPicker,
     dna_presentation_mode: DnaPresentationMode,
     tss_ui: tss_view::TssUiState,
@@ -1539,6 +1542,7 @@ pub struct MainAreaDna {
     restriction_digest_gel_buffer: GelBufferModel,
     restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs,
     restriction_digest_map_fragment: usize,
+    restriction_digest_drilldown: restriction_digest_drilldown_ui::DigestDrilldown,
     merge_inputs_text: String,
     ligation_inputs_text: String,
     ligation_output_prefix: String,
@@ -2461,6 +2465,7 @@ impl MainAreaDna {
             primer_inventory: primer_inventory_ui::PrimerInventoryUi::default(),
             primer_library: primer_library_ui::PrimerLibraryUi::default(),
             product_primer_pair: product_primer_pair_ui::ProductPrimerPairUi::default(),
+            sequence_map_comparison: sequence_map_comparison_ui::SequenceMapComparisonUi::default(),
             snapgene_export: snapgene_export_ui::ExportPicker::default(),
             dna_presentation_mode: DnaPresentationMode::Region,
             tss_ui: tss_view::TssUiState::default(),
@@ -2489,6 +2494,7 @@ impl MainAreaDna {
             restriction_digest_gel_buffer: GelBufferModel::default(),
             restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs::default(),
             restriction_digest_map_fragment: 0,
+            restriction_digest_drilldown: restriction_digest_drilldown_ui::DigestDrilldown::default(),
             merge_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_output_prefix: "ligation".to_string(),
@@ -4666,6 +4672,7 @@ impl MainAreaDna {
         self.render_primer_inventory(ctx);
         self.render_primer_library(ctx);
         self.render_product_primer_pair(ctx);
+        self.render_sequence_map_comparison(ctx);
         self.poll_snapgene_export(ctx);
         self.render_error_popup(ctx);
         self.render_anchor_prepared_choice_popup(ctx);
@@ -4772,6 +4779,7 @@ impl MainAreaDna {
         self.render_primer_inventory(ui.ctx());
         self.render_primer_library(ui.ctx());
         self.render_product_primer_pair(ui.ctx());
+        self.render_sequence_map_comparison(ui.ctx());
         self.poll_snapgene_export(ui.ctx());
         self.render_error_popup(ui.ctx());
         self.render_anchor_prepared_choice_popup(ui.ctx());
@@ -26383,6 +26391,7 @@ impl MainAreaDna {
 
     fn preview_restriction_digest_gel(&mut self, seq_id: &str) {
         self.restriction_digest_selected.clear();
+        self.restriction_digest_drilldown = Default::default();
         let Some(engine) = self.engine.as_ref().and_then(|engine| engine.read().ok()) else {
             self.op_status = "Could not read the project for digest gel preview".to_string();
             return;
@@ -26473,7 +26482,10 @@ impl MainAreaDna {
 
     fn render_restriction_digest_gel_preview(&mut self, ui: &mut egui::Ui) {
         let mut selected = std::mem::take(&mut self.restriction_digest_selected);
+        let mut drilldown = std::mem::take(&mut self.restriction_digest_drilldown);
+        let image_uri = format!("bytes://gentle-digest-fragment-{}.svg", self.panel_scope_key());
         let Some(preview) = self.current_restriction_digest_gel_preview() else {
+            drilldown.clear_map(ui.ctx(), &image_uri);
             return;
         };
         let mut keep = false;
@@ -26485,7 +26497,23 @@ impl MainAreaDna {
                     ui.label(format!("Theoretical concentration per fragment: {concentration:.4e} uM"));
                     ui.small("Assumes complete digestion, no loss, and one copy of each fragment per template molecule. Not a concentration per band.");
                 }
-                Self::paint_pool_gel_preview(ui, layout);
+                let old_band = drilldown.band;
+                Self::paint_pool_gel_preview(ui, layout, Some(&mut drilldown.band));
+                egui::ComboBox::from_id_salt("digest_sample_band")
+                    .selected_text(drilldown.band
+                        .map_or_else(|| "All predicted fragments".into(), |index| format!("Sample band {}", index + 1)))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut drilldown.band, None, "All predicted fragments");
+                        for (index, band) in report.bands.iter().enumerate() {
+                            ui.selectable_value(&mut drilldown.band, Some(index), format!(
+                                "Band {}: {} bp apparent, {} fragment(s)", index + 1,
+                                band.apparent_bp, band.fragment_labels.len(),
+                            ));
+                        }
+                    });
+                if old_band != drilldown.band {
+                    drilldown.clear_map(ui.ctx(), &image_uri);
+                }
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .button("Copy Digest Gel SVG")
@@ -26502,17 +26530,42 @@ impl MainAreaDna {
                         ui.ctx().copy_text(svg.to_owned());
                     }
                 });
-                ui.collapsing("Predicted fragments", |ui| {
+                let visible = drilldown.band.and_then(|band| report.band_fragment_numbers(band));
+                let unresolved = drilldown.band.is_some() && visible.is_none();
+                let origins = report.assembly_origins.as_ref();
+                let mut inspect = None;
+                let mut render_rows = |ui: &mut egui::Ui| {
+                    use gentle_protocol::restriction_digest_gel::RestrictionDigestAssemblyOrigins;
                     ui.small("Gel size: reference-strand distance between cuts or template ends. Duplex core spans: 1-based inclusive. Cuts: 0-based boundaries, forward/reverse.");
+                    ui.small(match origins {
+                        Some(RestrictionDigestAssemblyOrigins::RecordedGibson { .. }) =>
+                            "Assembly origin is recorded for the retained duplex core, not the overhangs. This is a prediction, not a measured gel.",
+                        Some(RestrictionDigestAssemblyOrigins::ProductChanged) =>
+                            "Assembly origin withheld: the product changed since assembly.",
+                        Some(RestrictionDigestAssemblyOrigins::LegacyGibson) =>
+                            "Assembly origin unavailable: this older assembly has no recorded spans.",
+                        Some(RestrictionDigestAssemblyOrigins::Unreadable) =>
+                            "Assembly origin unavailable: the stored record is invalid.",
+                        None => "Assembly origin unavailable: no recorded spans for this sequence.",
+                    });
+                    if unresolved {
+                        ui.label("Band members could not be resolved. Refresh the digest preview.");
+                    }
                     egui::ScrollArea::both().id_salt("digest_fragment_table").max_height(215.0)
                         .show(ui, |ui| {
                             egui::Grid::new("digest_fragment_rows").striped(true).show(ui, |ui| {
-                                for header in ["Keep", "Fragment", "Gel size (bp)", "Topology", "Duplex core spans (+)", "Left cut", "Right cut"] {
+                                for header in ["Keep", "Fragment", "Gel size (bp)", "Topology", "Duplex core spans (+)", "Left cut", "Right cut", "Map"] {
                                     ui.strong(header);
+                                }
+                                if origins.is_some() {
+                                    ui.strong("Recorded assembly origin");
                                 }
                                 ui.end_row();
                                 for (index, fragment) in report.fragments.iter().enumerate() {
                                     let number = index + 1;
+                                    if unresolved || visible.as_ref().is_some_and(|numbers| !numbers.contains(&number)) {
+                                        continue;
+                                    }
                                     let mut checked = selected.contains(&number);
                                     if ui.checkbox(&mut checked, "").changed() {
                                         if checked { selected.insert(number); }
@@ -26539,20 +26592,54 @@ impl MainAreaDna {
                                         ui.label("-");
                                         ui.label("-");
                                     }
+                                    if ui.add_enabled(!drilldown.pending() && report.preview_sha256.is_some(),
+                                        egui::Button::new("View map")).clicked()
+                                    {
+                                        inspect = Some(number);
+                                    }
+                                    if let Some(origins) = origins {
+                                        ui.label(origins.fragment_summary(&fragment.label).unwrap_or_else(|| "Unavailable".into()));
+                                    }
                                     ui.end_row();
                                 }
                             });
                         });
                     keep = ui.add_enabled(!selected.is_empty() && report.preview_sha256.is_some(),
                         egui::Button::new(format!("Keep {} selected fragment(s)", selected.len())))
-                        .on_hover_text("Add only these fragments in one undoable operation.")
+                        .on_hover_text("Add only the checked fragments across all bands in one undoable operation.")
                         .clicked();
-                });
+                };
+                if drilldown.band.is_some() {
+                    ui.strong("Fragments in selected band");
+                    render_rows(ui);
+                } else {
+                    ui.collapsing("Predicted fragments", render_rows);
+                }
+                if let Some(number) = inspect {
+                    let prepared = self.engine.as_ref().and_then(|engine| engine.try_read().ok())
+                        .ok_or_else(|| "Project is busy".to_string())
+                        .and_then(|engine| {
+                            if engine.instance_id() != preview.project_instance
+                                || engine.mutation_revision() != preview.project_revision
+                            {
+                                return Err("The project changed; refresh the digest preview".into());
+                            }
+                            engine.prepare_digest_fragment_map(report, number)
+                                .map_err(|error| error.message)
+                        });
+                    match prepared {
+                        Ok(prepared) => drilldown.generate(ui.ctx(), &image_uri, number,
+                            move || prepared.render().map_err(|error| error.message)),
+                        Err(error) => drilldown.fail(error),
+                    }
+                }
+                drilldown.show_map(ui, &image_uri);
             }
             Err(message) => {
                 ui.colored_label(egui::Color32::from_rgb(180, 40, 40), message);
             }
         }
+        self.restriction_digest_drilldown = drilldown;
         self.restriction_digest_selected = selected;
         if keep && let Some(operation) = self.selected_restriction_digest_operation() {
             self.apply_operation_with_feedback(operation);
@@ -26573,10 +26660,14 @@ impl MainAreaDna {
                 return;
             }
         };
-        Self::paint_pool_gel_preview(ui, &layout);
+        Self::paint_pool_gel_preview(ui, &layout, None);
     }
 
-    fn paint_pool_gel_preview(ui: &mut egui::Ui, layout: &crate::pool_gel::PoolGelLayout) {
+    fn paint_pool_gel_preview(
+        ui: &mut egui::Ui,
+        layout: &crate::pool_gel::PoolGelLayout,
+        selected_band: Option<&mut Option<usize>>,
+    ) {
         let ladder_text = if layout.selected_ladders.is_empty() {
             "auto".to_string()
         } else {
@@ -26591,8 +26682,12 @@ impl MainAreaDna {
         ));
         let desired_h = 320.0;
         let desired_w = ui.available_width().max(460.0);
-        let (rect, _response) =
-            ui.allocate_exact_size(Vec2::new(desired_w, desired_h), egui::Sense::hover());
+        let sense = if selected_band.is_some() { egui::Sense::click() } else { egui::Sense::hover() };
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(desired_w, desired_h), sense);
+        let focused = selected_band.as_ref().and_then(|band| **band);
+        let click = response.interact_pointer_pos().filter(|_| response.clicked());
+        let mut picked: Option<(usize, f32)> = None;
+        let mut sample_index = 0;
         let painter = ui.painter_at(rect);
 
         painter.rect_filled(rect, 8.0, egui::Color32::from_rgb(246, 248, 251));
@@ -26684,6 +26779,22 @@ impl MainAreaDna {
                     },
                 );
                 if !lane.is_ladder {
+                    if focused == Some(sample_index) {
+                        painter.rect_stroke(
+                            band_rect.expand(2.0), 2.0,
+                            egui::Stroke::new(1.5, egui::Color32::WHITE),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    if let Some(pos) = click
+                        && band_rect.expand2(egui::vec2(4.0, 5.0)).contains(pos)
+                    {
+                        let distance = (pos.y - y).abs();
+                        if picked.is_none_or(|(_, best)| distance < best) {
+                            picked = Some((sample_index, distance));
+                        }
+                    }
+                    sample_index += 1;
                     let mut label = if band.min_bp == band.bp {
                         format!("{} bp", band.bp)
                     } else {
@@ -26711,6 +26822,9 @@ impl MainAreaDna {
                 egui::FontId::monospace(10.5),
                 egui::Color32::from_rgb(15, 23, 42),
             );
+        }
+        if let (Some(band), Some((index, _))) = (selected_band, picked) {
+            *band = Some(index);
         }
     }
 
@@ -28531,6 +28645,13 @@ impl MainAreaDna {
                 let mut map_delete_feature: Option<usize> = None;
                 response.context_menu(|ui| {
                     if self.gibson_origins_context_menu(ui) {
+                        return;
+                    }
+                    if self.seq_id.is_some() && self.engine.is_some()
+                        && ui.button("Compare DNA map spans...").clicked()
+                    {
+                        self.open_sequence_map_comparison();
+                        ui.close();
                         return;
                     }
                     if self.seq_id.is_some()

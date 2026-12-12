@@ -16391,10 +16391,24 @@ wrap across the origin of a circular template. `origin.left_cut` and
 between bases; on circular templates, boundary 0 is the origin. A null cut
 means no cut from this simulated digest at that end.
 
+When a current Gibson product has recorded assembly spans, `assembly_origins`
+has status `recorded_gibson`, the plan/operation IDs and product sequence hash.
+Its `fragments` object is keyed by the same preview-local labels as the bands.
+Each value lists the intersections with the retained duplex core in traversal
+order, including circular wraps. `product_span` and any `source.span` use
+zero-based half-open forward coordinates. `source.reverse` gives the recorded
+orientation. `engineered_overlap` contributes an interval but no source.
+This carries historical product-bound evidence, not re-verification of the
+current source sequences. `legacy_gibson`, `unreadable` and `product_changed`
+contain no source attribution. An absent field means attribution is not
+available, for example on ligation products without recorded spans or older
+reports. The engine does not infer a source from fragment size or order.
+
 `preview_sha256` binds the template ID, bases, topology, annotations and
 overhangs, the resolved enzyme definitions/order and the ordered fragment
-table. Gel-only controls (ladders, quantity and rendering options) do not
-change this digest binding. To add only reviewed fragments, use the same
+table. Gel-only controls (ladders, quantity and rendering options) and the
+assembly attribution do not change this digest binding. To add only reviewed
+fragments, use the same
 shared `Digest` operation with its input and enzyme list and the optional
 `selection: { expected_preview_sha256, fragment_numbers_1based }` object.
 The numbers must be nonempty, distinct and in range. The engine recomputes
@@ -16412,6 +16426,10 @@ no quantity it is `null`.
 
 `include_svg: true` returns the existing gel renderer's SVG string in
 `svg`, with a predicted-digest lane labelled by the resolved enzymes.
+Its fragment table includes recorded assembly-origin labels within the
+usual table limits; long labels are shortened visually with the full label
+retained in `data-full-label`. The JSON report has the complete attribution.
+Band identity and appearance estimates do not change.
 By default the SVG is omitted. No file is written, no fragments or
 containers are created, and no undo checkpoint is added. Generic MCP `op`
 keeps its existing `confirm: true` gate.
@@ -16602,6 +16620,30 @@ oligo or 256 possible amplicons is an error, not a truncated report.
 
 This is a read-only, exact sequence check: no annealing model, nonbinding
 tails, global specificity claim, network request, new sequences or undo step.
+
+## Compare DNA map spans
+
+`InspectSequenceMapComparison` takes `request: { left, right, mode? }`.
+Each side names a loaded DNA `seq_id`, a zero-based half-open
+`start_0based` / `end_0based_exclusive`, and an optional `reverse` flag
+(default false). A circular end may extend past the sequence length,
+provided the span covers at most one revolution. Coordinates still name the
+stored strand when the selected bases are reverse-complemented for alignment.
+The mode is `global` (default) or `local`.
+
+The read-only result is `OpResult.sequence_map_comparison`
+(`gentle.sequence_map_comparison.v1`). It records the map length, topology,
+and SHA-256 of each selected span before orientation, and reuses the DNA
+pairwise alignment scoring and count contract. The two aligned strings
+contain `-` for gaps, which consume no source base. The embedded alignment
+offsets are relative to the oriented inputs, including for a local match;
+the outer span coordinates identify the stored map positions. Identical
+ambiguous IUPAC letters are textual matches, not proof of resolved bases.
+
+Inputs are limited to 4096 bases per side and a product of at most 4 million
+alignment cells. Invalid ranges, unsupported letters and over-budget
+requests are refused rather than truncated. The operation has no network
+access, project changes, files or undo step.
 
 ## Primer inventory
 

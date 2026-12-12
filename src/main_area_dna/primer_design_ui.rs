@@ -2948,6 +2948,23 @@ impl MainAreaDna {
                 ui.ctx().request_repaint();
             }
         }
+        if ui
+            .add_enabled(
+                handoff_rank.is_some(),
+                egui::Button::new("Check selected pair on a product..."),
+            )
+            .on_hover_text("Open a read-only check for the exact saved oligos. Choose the loaded product separately; this does not run primer design or test global specificity.")
+            .clicked()
+            && let Some(rank) = handoff_rank
+        {
+            match self.open_product_primer_pair_from_report(&report, rank) {
+                Ok(()) => ui.ctx().request_repaint(),
+                Err(message) => {
+                    self.op_status = message.clone();
+                    self.op_error_popup = Some(message);
+                }
+            }
+        }
         #[cfg(feature = "gui-test-support")]
         crate::gui_test_support::register_response_with_outcome(
             &_report_preview.response,
@@ -7567,5 +7584,6 @@ impl MainAreaDna {
                     self.render_primer_design_ops(ui, true);
                 });
         });
+        self.render_product_primer_pair(ctx);
     }
 }

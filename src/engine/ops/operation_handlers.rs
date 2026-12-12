@@ -40798,6 +40798,7 @@ impl GentleEngine {
             bench_calculation: None,
             restriction_digest_gel: None,
             product_primer_pair: None,
+            sequence_map_comparison: None,
             dna_sequence_design_receipt: None,
             op_id,
             created_seq_ids: vec![],
@@ -47212,6 +47213,11 @@ impl GentleEngine {
                 Operation::InspectProductPrimerPair { request } => {
                     result.product_primer_pair =
                         Some(Box::new(self.inspect_product_primer_pair(request)?));
+                }
+                Operation::InspectSequenceMapComparison { request } => {
+                    result.sequence_map_comparison = Some(Box::new(
+                        self.prepare_sequence_map_comparison(request)?.align()?,
+                    ));
                 }
                 Operation::SearchProject { request } => {
                     result.project_search = Some(Box::new(self.project_search(request)?));
