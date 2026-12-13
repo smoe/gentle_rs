@@ -637,6 +637,32 @@ dirty-state check from that setup. No fragment was adopted and no screenshot
 was taken. This is not a pass for separate OS child windows or for visual
 layout. The map-comparison and saved-primer handoff dialogs remain **not run**.
 
+### Headless Integration At `1e9cd2dc`
+
+On 2026-12-13, tested `1e9cd2dcf520aec3ea55de714471ae23a343e7ff` on
+macOS 27.2.1 (`26B131`, arm64), with Rust 1.101.0-beta.5. Both Cargo runs
+used one build job, debug level 0 and no incremental compilation:
+
+```bash
+cargo check -q --locked --offline --no-default-features --lib
+cargo test --locked --offline --no-default-features --test adapter_error_contract -- --test-threads=1
+```
+
+The library check passed with warnings. All six real-process adapter tests
+passed, including matching CLI/MCP reports for map comparison, digest-band
+origins and the read-only product-primer check. The generated parity matrix
+also matched the source-built documentation tool's `parity-matrix-check`.
+
+In a separate PNG smoke, two synthetic circular sequences (four repeats of
+`ACGTTGCA` and `GATCCTAG`, respectively) each had one annotated range at
+one-based positions 3 through 15. CLI `render-plasmid-comparison` and confirmed MCP `op`
+(`RenderPlasmidComparisonFigures`) exported to separate temporary directories.
+The three PNGs (two cards and one slide) were byte-identical across the two
+routes on this host. Both receipts matched the file lengths and SHA-256
+digests; the saved project bytes were identical before and after the exports.
+This verifies headless behavior only. GUI and SnapGene Viewer acceptance
+remain deferred; no other platform or full workspace suite was run.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,
