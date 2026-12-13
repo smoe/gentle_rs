@@ -1994,6 +1994,13 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
     match path {
         // Parser only: the glossary smoke never executes this remote command.
         "taxonomy fetch" => Some("taxonomy fetch 9606"),
+        // Parser-only fixture; execution requires two circular sequences with annotations.
+        "render-plasmid-comparison" => Some(concat!(
+            "render-plasmid-comparison '",
+            r#"{"maps":[{"seq_id":"synthetic-a","regions":[{"feature_index":0}]},"#,
+            r#"{"seq_id":"synthetic-b","regions":[{"feature_index":0}]}],"#,
+            r#""output_dir":"synthetic comparison"}'"#,
+        )),
         "rna-reads panel-demo" => Some("rna-reads panel-demo synthetic-demo"),
         "rna-reads panel-show" => Some("rna-reads panel-show synthetic-report.json --rows 4"),
         "racks set-carrier-pitch" => Some("racks set-carrier-pitch demo 14"),
