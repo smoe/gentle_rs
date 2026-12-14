@@ -1714,7 +1714,7 @@ class TutorialCheckoutTests(unittest.TestCase):
             "tp53_uniprot_projection_online/map-result.json":
                 "bbdb7dad51f305061d24770f9e5bc5554ef34a1e330b8ee9556d7086a6028be5",
             "tp53_uniprot_projection_online/feature-coding-dna.json":
-                "d12fa76661ec541f77fc4c3bfda15078edbc159a39d6d278e756ad67adc45f24",
+                "23c49a924b2eef18d1643c5b79aaccbdab0af3c9fb7e7ae3485804b03961dd4d",
             "tp73_uniprot_projection_audit_online/tp73_uniprot_projection.svg":
                 "7cb5c32e7e0c9f605e55fca781cc3cce14028bbc0fd75ba19240ef53a95d8267",
         }

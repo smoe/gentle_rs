@@ -1401,7 +1401,14 @@ impl GentleEngine {
             }
             let segment_nt = end_0based_exclusive - start_0based;
             let local_aa_start = cumulative_nt / 3 + 1;
-            let local_aa_end = (cumulative_nt + segment_nt) / 3;
+            // A CDS segment can begin or end inside a codon. Keep that shared
+            // amino acid on both contributing genomic segments instead of
+            // rounding the earlier segment down and making the later segment
+            // appear to start at a codon boundary.
+            let local_aa_end = cumulative_nt
+                .saturating_add(segment_nt)
+                .saturating_add(2)
+                / 3;
             cumulative_nt = cumulative_nt.saturating_add(segment_nt);
             if local_aa_end < local_aa_start {
                 continue;
@@ -5616,6 +5623,78 @@ impl GentleEngine {
         out
     }
 
+    /// Project a 1-based inclusive amino-acid interval directly onto the
+    /// transcript-ordered CDS nucleotide stream.
+    ///
+    /// Unlike `aa_interval_to_genomic_segments`, this helper retains the
+    /// nucleotide phase across exon boundaries. A codon split between two CDS
+    /// ranges therefore yields two genomic segments whose concatenated coding
+    /// strands still contain exactly three bases for that amino acid.
+    pub(super) fn aa_interval_to_cds_genomic_segments(
+        aa_start: usize,
+        aa_end: usize,
+        cds_ranges: &[(usize, usize)],
+        is_reverse: bool,
+    ) -> Vec<UniprotAaGenomicSegment> {
+        if aa_start == 0 || aa_end < aa_start {
+            return vec![];
+        }
+        let wanted_start_nt = aa_start.saturating_sub(1).saturating_mul(3);
+        let wanted_end_nt_exclusive = aa_end.saturating_mul(3);
+        let ordered = Self::order_ranges_for_transcript(cds_ranges.to_vec(), is_reverse);
+        let mut cumulative_nt = 0usize;
+        let mut out = vec![];
+
+        for (start_0based, end_0based_exclusive) in ordered {
+            if end_0based_exclusive <= start_0based {
+                continue;
+            }
+            let segment_nt = end_0based_exclusive - start_0based;
+            let segment_start_nt = cumulative_nt;
+            let segment_end_nt_exclusive = cumulative_nt.saturating_add(segment_nt);
+            cumulative_nt = segment_end_nt_exclusive;
+
+            let overlap_start_nt = wanted_start_nt.max(segment_start_nt);
+            let overlap_end_nt_exclusive = wanted_end_nt_exclusive.min(segment_end_nt_exclusive);
+            if overlap_end_nt_exclusive <= overlap_start_nt {
+                continue;
+            }
+
+            let local_start = overlap_start_nt - segment_start_nt;
+            let local_end_exclusive = overlap_end_nt_exclusive - segment_start_nt;
+            let (genomic_start_1based, genomic_end_1based) = if is_reverse {
+                // Transcript offset zero is the highest genomic base on the
+                // reverse strand. Return ascending 1-based coordinates while
+                // the caller retains transcript order in the vector.
+                let genomic_start_0based = end_0based_exclusive - local_end_exclusive;
+                let genomic_end_0based_exclusive = end_0based_exclusive - local_start;
+                (
+                    genomic_start_0based.saturating_add(1),
+                    genomic_end_0based_exclusive,
+                )
+            } else {
+                (
+                    start_0based.saturating_add(local_start).saturating_add(1),
+                    start_0based.saturating_add(local_end_exclusive),
+                )
+            };
+            let contributed_aa_start = overlap_start_nt / 3 + 1;
+            let contributed_aa_end = overlap_end_nt_exclusive.saturating_add(2) / 3;
+            out.push(UniprotAaGenomicSegment {
+                aa_start: contributed_aa_start.max(aa_start),
+                aa_end: contributed_aa_end.min(aa_end),
+                genomic_start_1based,
+                genomic_end_1based,
+                strand: if is_reverse {
+                    "-".to_string()
+                } else {
+                    "+".to_string()
+                },
+            });
+        }
+        out
+    }
+
     pub fn project_uniprot_to_genome(
         &self,
         seq_id: &str,
@@ -5766,10 +5845,10 @@ impl GentleEngine {
                 if aa_end < aa_start {
                     continue;
                 }
-                let genomic_segments = Self::aa_interval_to_genomic_segments(
+                let genomic_segments = Self::aa_interval_to_cds_genomic_segments(
                     aa_start,
                     aa_end,
-                    &aa_reference_segments,
+                    &cds_ranges,
                     is_reverse,
                 );
                 if genomic_segments.is_empty() {

@@ -11,8 +11,8 @@
       "exon_pairs": [],
       "exon_spans": [
         {
-          "coding_end_1based": 7909,
-          "coding_start_1based": 7850,
+          "coding_end_1based": 7911,
+          "coding_start_1based": 7852,
           "exon_end_1based": 7912,
           "exon_ordinal": 11,
           "exon_start_1based": 6643
@@ -20,13 +20,13 @@
       ],
       "feature_key": "REGION",
       "feature_note": "Basic (repression of DNA-binding)",
-      "genomic_coding_dna": "CCTGAAGTCCAAAAAGGGTCAGTCTACCTCCCGCCATAAAAAACTCATGTTCAAGACAGA",
+      "genomic_coding_dna": "CACCTGAAGTCCAAAAAGGGTCAGTCTACCTCCCGCCATAAAAAACTCATGTTCAAGACA",
       "genomic_segments": [
         {
           "aa_end": 387,
           "aa_start": 368,
-          "genomic_end_1based": 7909,
-          "genomic_start_1based": 7850,
+          "genomic_end_1based": 7911,
+          "genomic_start_1based": 7852,
           "strand": "-"
         }
       ],

@@ -8868,7 +8868,7 @@ mod tests {
         );
         assert!(acceptance.steps.iter().any(|step| matches!(
             &step.interaction,
-            TutorialGuiInteraction::ReplaceText { text } if text == "=201 .. 600"
+            TutorialGuiInteraction::ReplaceText { text } if text == "=200 .. 600"
         )));
         let starter_sequence_ids = starter.sequences.keys().cloned().collect::<HashSet<_>>();
         let starter_engine = GentleEngine::from_state(starter);

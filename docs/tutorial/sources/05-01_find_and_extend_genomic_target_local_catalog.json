@@ -35,8 +35,8 @@
       "You need to add upstream/downstream bases iteratively while preserving deterministic provenance."
     ],
     "gui_steps": [
-      "Open `File -> Prepare Reference Genome...`, set catalog to `assets/genomes.json`, choose `LocalProject`, and prepare it.",
-      "Open `File -> Retrieve Genome Sequence...`, use `Gene filter` (regex) to narrow annotation hits, pick one gene match, and extract it.",
+      "Open `Genome -> Prepare Reference Genome...`, set catalog to `assets/genomes.json`, choose `LocalProject`, and prepare it.",
+      "Open `Genome -> Retrieve Genomic Sequence...`, use `Gene filter` (regex) to narrow annotation hits, pick one gene match, and extract it.",
       "In the resulting DNA window, use the `Extend 5'` / `Extend 3'` anchor controls (next to `Genome anchor`) to add flanking context."
     ],
     "cli_steps": [

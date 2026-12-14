@@ -44,7 +44,7 @@
       "You need to understand which routines are intentionally online-only in CI defaults."
     ],
     "gui_steps": [
-      "Open `File -> Prepare Reference Genome...`, select catalog `assets/genomes.json` and inspect the status for `Human GRCh38 Ensembl 116`, including both remote sources and the effective cache directory.",
+      "Open `Genome -> Prepare Reference Genome...`, select catalog `assets/genomes.json` and inspect the status for `Human GRCh38 Ensembl 116`, including both remote sources and the effective cache directory.",
       "After explicit approval for network transfer, disk use and cache writes, prepare exactly `Human GRCh38 Ensembl 116` with the reviewed catalog/cache settings.",
       "Query status again and confirm prepared component metadata before attempting extraction workflows."
     ],

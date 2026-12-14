@@ -588,7 +588,7 @@
         "new_users",
         "primer_design"
       ],
-      "notes": "Beginner-friendly selection-first PCR walkthrough centered on the must-cover core ROI, deterministic left/right primer-search windows, and a visibly verified saved report. The typed GUI path is acceptance-tested; the canonical outer-agent workflow prepares only the starter sequence and backend, not a primer-design result.",
+      "notes": "Beginner-friendly selection-first PCR walkthrough centered on the must-cover core ROI, deterministic left/right primer-search windows, and a visibly verified saved report. The typed GUI path is acceptance-tested; the canonical outer-agent workflow prepares only the starter sequence and backend, not a primer-design result. Historical teaching captures from the former 399-base coordinate contract are intentionally not embedded after the 400-base correction; replacement images require a separately reviewed, revision-bound native run.",
       "estimated_minutes": 20,
       "difficulty": "beginner",
       "network": "offline",
@@ -610,30 +610,7 @@
         "qpcr_exon_junctions_gui"
       ],
       "review_status": "codex_reviewed",
-      "codex_reviewed_at": "2026-10-01",
-      "graphics": [
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/open_selection_context.context.svg",
-          "caption": "The selected core region's context menu. Choose Simple PCR from selection; the surrounding advanced map actions are unrelated to this walkthrough.",
-          "illustrates_step": 3,
-          "capture_date": "2026-09-08"
-        },
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/seed_simple_pcr.context.svg",
-          "caption": "PCR Designer starter controls after seeding the selected core region.",
-          "illustrates_step": 4,
-          "capture_date": "2026-09-08"
-        },
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/inspect_primer_report.context.svg",
-          "caption": "The saved primer-report preview after design. The automated check requires at least one pair and verifies that the first pair flanks the core ROI.",
-          "illustrates_step": 5,
-          "capture_date": "2026-09-28"
-        }
-      ]
+      "codex_reviewed_at": "2026-10-01"
     },
     {
       "id": "protein_transcript_native_expert_gui",
@@ -1427,7 +1404,7 @@
         "protein_workflows",
         "contributors"
       ],
-      "notes": "Machine-checked generated chapter requiring explicit online setup for the full Ensembl prepare/extract workflow. A bounded acceptance run used the retained Ensembl-116 geometry plus provenance-bound GRCh38 bases, fetched P04637 live, stored six transcript projections with 16 explicit missing-transcript warnings, opened the native Protein Expert and recovered one 60-base DNA-binding coding span. This does not accept the Ensembl preparation step, whose REST sequence endpoint returned HTTP 500 during review.",
+      "notes": "Machine-checked generated chapter requiring explicit online setup for the full Ensembl prepare/extract workflow. A bounded acceptance run uses retained Ensembl-116 geometry plus provenance-bound GRCh38 bases, fetches P04637 live, stores six transcript projections with 16 explicit missing-transcript warnings, and opens the native Protein Expert. The coding-DNA read-back is retained separately and hash-bound; its former native screenshot was removed because it showed the pre-fix split-codon projection. This does not accept the Ensembl preparation step, whose REST sequence endpoint returned HTTP 500 during review.",
       "interfaces": [
         "native GUI",
         "CLI / shared shell",
@@ -1445,13 +1422,6 @@
           "path": "docs/screenshots/tp53_uniprot_projection_online/01-protein-expert.png",
           "caption": "The native Protein Expert on the provenance-bound GRCh38/Ensembl-116 acceptance locus. Six UniProt-linked transcript projections are stored; the expert also keeps the broader transcript-native architecture and 16 missing UniProt transcript references explicit instead of hiding partial coverage.",
           "illustrates_step": 3,
-          "capture_date": "2026-10-01"
-        },
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tp53_uniprot_projection_online/02-feature-coding-dna.png",
-          "caption": "The expanded native coding-DNA result for the P04637 DNA-binding match on ENST00000269305.9: amino acids 368-387, exon 11, 60 bases of exact genomic coding DNA and a separately labelled translation-speed-oriented alternative.",
-          "illustrates_step": 4,
           "capture_date": "2026-10-01"
         }
       ]

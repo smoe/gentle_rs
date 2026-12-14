@@ -47,11 +47,11 @@ Each step pairs GUI instructions with related terminal commands or guidance and 
 
 In the **GUI Shell**, enter only the shared command inside `gentle_cli shell '...'`, without the executable prefix or outer quotes. Run UI-opening commands there to open windows: a headless CLI returns the UI intent but does not open a GUI. Other terminal commands are not automatically GUI Shell commands. Inner-agent examples request a proposal for review; they are not executed during tutorial generation.
 
-### Step 1: Open File -> Prepare Reference Genome..., select catalog assets/genomes.json and inspect the status for Human GRCh38 Ensembl 116, including both remote sources and the effective cache directory
+### Step 1: Open Genome -> Prepare Reference Genome..., select catalog assets/genomes.json and inspect the status for Human GRCh38 Ensembl 116, including both remote sources and the effective cache directory
 
 **GUI**
 
-Open `File -> Prepare Reference Genome...`, select catalog `assets/genomes.json` and inspect the status for `Human GRCh38 Ensembl 116`, including both remote sources and the effective cache directory.
+Open `Genome -> Prepare Reference Genome...`, select catalog `assets/genomes.json` and inspect the status for `Human GRCh38 Ensembl 116`, including both remote sources and the effective cache directory.
 
 **CLI (terminal)**
 

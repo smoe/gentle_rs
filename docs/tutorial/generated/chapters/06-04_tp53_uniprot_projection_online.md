@@ -22,7 +22,7 @@ generated_artifact_dir: "docs/tutorial/generated/artifacts/tp53_uniprot_projecti
 
 Build a TP53 locus project, fetch UniProt P04637, map its domains onto the locus, and query which genomic DNA plus exon or exon pair encode one mapped feature.
 
-This chapter demonstrates the UniProt projection workflow as an inspectable bridge from protein annotation back to genomic DNA. Instead of importing a curated protein panel JSON, you fetch the reviewed UniProt TP53 entry, project its reference-protein intervals onto one extracted TP53 locus, inspect the mapped domains through the shared expert canvas, and then query one mapped feature such as `DNA-binding` to recover the exact spliced genomic coding DNA, exon attribution, and an optional translation-speed-oriented coding alternative.
+This chapter demonstrates the UniProt projection workflow as an inspectable bridge from protein annotation back to genomic DNA. Instead of importing a curated protein panel JSON, you fetch the reviewed UniProt TP53 entry, project its reference-protein intervals onto one extracted TP53 locus, inspect the mapped domains and regions through the shared expert canvas, and then query one mapped feature note such as `DNA-binding` to recover the exact spliced genomic coding DNA, exon attribution, and an optional translation-speed-oriented coding alternative. In this example the text match is the UniProt basic region annotated `repression of DNA-binding`, not TP53's central DNA-binding domain.
 
 ## What You Will Accomplish
 
@@ -40,7 +40,7 @@ This chapter demonstrates the UniProt projection workflow as an inspectable brid
 **Useful when:**
 
 - You want to compare one gene locus against reviewed UniProt domains or regions without opening a first-class protein sequence window.
-- You want to know which spliced genomic DNA and which exon or exon pair encode one mapped feature such as TP53 DNA-binding.
+- You want to know which spliced genomic DNA and which exon or exon pair encode a mapped protein feature or region; here `DNA-binding` deliberately matches the UniProt note `Basic (repression of DNA-binding)`.
 - You want a deterministic TP53 example that keeps one persisted projection record reusable for expert rendering, audit, and follow-up DNA queries.
 
 ## At a Glance
@@ -48,7 +48,7 @@ This chapter demonstrates the UniProt projection workflow as an inspectable brid
 1. Prepare Human GRCh38 Ensembl 116 and extract gene TP53 into grch38_tp53.
 2. Open File -> Protein Evidence..., fetch P04637, keep entry_id=P04637, choose sequence grch38_tp53, and run Project To Sequence.
 3. Inspect the stored projection with Open Protein Expert or export it with Render Protein Mapping SVG... so you can verify how UniProt domains/regions landed on the TP53 transcripts.
-4. When resuming a saved project, click Use on tp53_uniprot_p04637 and Select on imported entry P04637 so both contexts are active. In Feature coding DNA query, enter DNA-binding, leave feature transcript empty unless you want to pin one isoform, choose mode=both, and press Query Coding DNA.
+4. When resuming a saved project, click Use on tp53_uniprot_p04637 and Select on imported entry P04637 so both contexts are active. In Feature coding DNA query, enter DNA-binding, leave feature transcript empty unless you want to pin one isoform, choose mode=both, and press Query Coding DNA. Read the returned feature key and note before interpreting the match: this query selects the basic region annotated repression of DNA-binding, not the central DNA-binding domain.
 5. Read the result panel to see the amino-acid span, genomic coding DNA, optional translation-speed optimized DNA, and the reported exon or exon pair for each matching transcript feature span.
 
 ## Walkthrough: GUI, CLI and Inner Agent
@@ -124,11 +124,11 @@ gentle_cli render-feature-expert-svg grch38_tp53 uniprot-projection tp53_uniprot
 
 *Figure: The native Protein Expert on the provenance-bound GRCh38/Ensembl-116 acceptance locus. Six UniProt-linked transcript projections are stored; the expert also keeps the broader transcript-native architecture and 16 missing UniProt transcript references explicit instead of hiding partial coverage. Screenshot captured 2026-10-01.*
 
-### Step 4: When resuming a saved project, click Use on tp53_uniprot_p04637 and Select on imported entry P04637 so both contexts are active. In Feature coding DNA query, enter DNA-binding, leave feature transcript empty unless you want to pin one isoform, choose mode=both, and press Query Coding DNA
+### Step 4: When resuming a saved project, click Use on tp53_uniprot_p04637 and Select on imported entry P04637 so both contexts are active. In Feature coding DNA query, enter DNA-binding, leave feature transcript empty unless you want to pin one isoform, choose mode=both, and press Query Coding DNA. Read the returned feature key and note before interpreting the match: this query selects the basic region annotated repression of DNA-binding, not the central DNA-binding domain
 
 **GUI**
 
-When resuming a saved project, click `Use` on `tp53_uniprot_p04637` and `Select` on imported entry `P04637` so both contexts are active. In `Feature coding DNA query`, enter `DNA-binding`, leave `feature transcript` empty unless you want to pin one isoform, choose `mode=both`, and press `Query Coding DNA`.
+When resuming a saved project, click `Use` on `tp53_uniprot_p04637` and `Select` on imported entry `P04637` so both contexts are active. In `Feature coding DNA query`, enter `DNA-binding`, leave `feature transcript` empty unless you want to pin one isoform, choose `mode=both`, and press `Query Coding DNA`. Read the returned feature key and note before interpreting the match: this query selects the basic region annotated `repression of DNA-binding`, not the central DNA-binding domain.
 
 **CLI (terminal)**
 
@@ -138,15 +138,11 @@ gentle_cli shell 'uniprot feature-coding-dna tp53_uniprot_p04637 DNA-binding --m
 
 **Ask the inner agent**
 
-> Resolve the exact stored projection and its imported P04637 entry (the native resume path uses `Use` on the projection row and `Select` on the entry row), query `DNA-binding` with `mode=both`, and report transcript, amino-acid span, exon attribution, strand and genomic DNA. Label the preferred-codon sequence as a designed alternative, never as observed genomic evidence; refuse sequence-specific interpretation when the locus contains only placeholder or ambiguous bases.
+> Resolve the exact stored projection and its imported P04637 entry (the native resume path uses `Use` on the projection row and `Select` on the entry row), query `DNA-binding` with `mode=both`, and report the matched feature key/note, transcript, amino-acid span, exon attribution, strand and genomic DNA. State that this text match is the basic region annotated `repression of DNA-binding`, not the central DNA-binding domain. Label the preferred-codon sequence as a designed alternative, never as observed genomic evidence; refuse sequence-specific interpretation when the locus contains only placeholder or ambiguous bases.
 
 **Expected**
 
-> The coding-DNA query reports genomic-as-encoded and optimized alternatives for mapped `DNA-binding` feature spans.
-
-![The expanded native coding-DNA result for the P04637 DNA-binding match on ENST00000269305.9: amino acids 368-387, exon 11, 60 bases of exact genomic coding DNA and a separately labelled translation-speed-oriented alternative.](../../../screenshots/tp53_uniprot_projection_online/02-feature-coding-dna.png)
-
-*Figure: The expanded native coding-DNA result for the P04637 DNA-binding match on ENST00000269305.9: amino acids 368-387, exon 11, 60 bases of exact genomic coding DNA and a separately labelled translation-speed-oriented alternative. Screenshot captured 2026-10-01.*
+> The coding-DNA query reports genomic-as-encoded and optimized alternatives for the matched UniProt basic region whose note contains `DNA-binding`; it does not relabel that region as TP53's central DNA-binding domain.
 
 ### Step 5: Read the result panel to see the amino-acid span, genomic coding DNA, optional translation-speed optimized DNA, and the reported exon or exon pair for each matching transcript feature span
 
@@ -204,7 +200,7 @@ Submitting a direct structured request is an explicit wrapper invocation. If nat
   - How to derive it: Use `UniprotProjection` with the stored projection id and a stable project-relative output path such as `exports/tp53_uniprot_projection.svg`.
 - `query_uniprot_feature_coding_dna.feature_query / transcript_id` (where used: GUI follow-up or shell follow-up after projection)
   - Why it matters: The feature query chooses which mapped UniProt interval you want to trace back to coding DNA, while `transcript_id` narrows the report to one isoform when the projection stored multiple TP53 transcripts.
-  - How to derive it: Use a case-insensitive mapped feature substring such as `DNA-binding`, `activation`, or `DOMAIN`. Leave `transcript_id` empty until you need to pin one transcript.
+  - How to derive it: Use a case-insensitive mapped feature substring such as `DNA-binding`, `activation`, or `DOMAIN`, then inspect the returned feature key and note. In this fixture, `DNA-binding` matches `Basic (repression of DNA-binding)`. Leave `transcript_id` empty until you need to pin one transcript.
 - `query_uniprot_feature_coding_dna.mode / translation_speed_profile` (where used: GUI follow-up or shell follow-up after projection)
   - Why it matters: Controls whether you inspect only the exact genomic coding DNA or also a preferred-codon translation-speed-oriented alternative for the same amino-acid interval.
   - How to derive it: Use `mode=both` for this tutorial so you can compare the genomic sequence with the optimized alternative. Keep the speed profile on `Auto` in the GUI or choose `human` explicitly in shell/CLI for TP53.
@@ -233,7 +229,7 @@ gentle_cli shell 'uniprot feature-coding-dna tp53_uniprot_p04637 DNA-binding --m
 - UniProt fetch/import reports reviewed TP53 entry P04637 and its exact source URL; projection stores `tp53_uniprot_p04637`, reports six mapped transcripts for the reviewed Ensembl-116 fixture and preserves all 16 missing-transcript warnings.
 - Open Protein Expert shows the transcript-native TP53 rows and clearly distinguishes UniProt-consistent, low-confidence-external and derived-only protein rows rather than implying complete external coverage.
 - Protein-mapping SVG export succeeds directly from the UniProt specialist without requiring a separate protein sequence window.
-- The feature-coding DNA query reports one P04637 `DNA-binding` match on ENST00000269305.9 at amino acids 368-387: 60 coding-strand bases from exon 11 plus a separately labelled 60-base optimized alternative. Ambiguous placeholder bases remain `N`, never invisible spaces or interpretable genomic evidence.
+- The feature-coding DNA query reports one P04637 text match on ENST00000269305.9 at amino acids 368-387 for the UniProt basic region annotated `repression of DNA-binding`; its coding-strand DNA must translate to that amino-acid interval across the retained CDS phase. The optimized alternative remains separately labelled, and ambiguous placeholder bases remain `N`, never invisible spaces or interpretable genomic evidence.
 
 ## Tutorial Provenance
 

@@ -35,8 +35,8 @@
       "You want a reproducible +/-2 kb extension workflow that can be replayed by GUI and CLI users."
     ],
     "gui_steps": [
-      "Confirm that chapter 05.02 completed for exactly `Human GRCh38 Ensembl 116`; in `File -> Prepare Reference Genome...`, inspect the prepared status and effective cache without starting another download.",
-      "Open `File -> Retrieve Genome Sequence...`, filter to exact symbol `TP63`, and bind the candidate before extraction: `ENSG00000073282`, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding.",
+      "Confirm that chapter 05.02 completed for exactly `Human GRCh38 Ensembl 116`; in `Genome -> Prepare Reference Genome...`, inspect the prepared status and effective cache without starting another download.",
+      "Open `Genome -> Retrieve Genomic Sequence...`, filter to exact symbol `TP63`, and bind the candidate before extraction: `ENSG00000073282`, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding.",
       "In the resulting DNA sequence window (`grch38_tp63`), use `Extend 5'` with `2000 bp`, verify start 189629252, then use `Extend 3'` with `2000 bp` and verify final anchor 3:189629252..189899276 with length 270025 bp."
     ],
     "cli_steps": [
@@ -72,7 +72,7 @@
     "parameter_notes": [
       {
         "parameter": "ExtractGenomeGene.gene_query / occurrence",
-        "where_used": "operation 2 and Retrieve Genome Sequence dialog",
+        "where_used": "operation 2 and Retrieve Genomic Sequence dialog",
         "why_it_matters": "Controls which TP63 transcript/gene match is selected when multiple annotation entries exist.",
         "how_to_derive": "Require the reviewed Ensembl-116 gene row `ENSG00000073282`, chromosome 3, plus strand, 189631252..189897276. Treat `occurrence=1` as a replay selector only after those fields match; never use row order as biological identity."
       },

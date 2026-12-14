@@ -276,6 +276,82 @@ class TutorialGuiAcceptanceTests(unittest.TestCase):
             )
         )
 
+    def test_pre_scientific_save_restores_the_original_native_viewport(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        runner = object.__new__(acceptance.TutorialAcceptanceRun)
+        runner.starter_preparation = {"project_path": "/tmp/unused-project.json"}
+        runner.args = SimpleNamespace(
+            timeouts={"interactive": 5, "compute": 10, "io": 10, "instant": 5}
+        )
+        base = {
+            "prose_step": 1,
+            "window": "window.pcr_design",
+            "subject": {},
+            "verifiers": [],
+        }
+        runner.acceptance = {
+            "steps": [
+                {
+                    **base,
+                    "id": "edit",
+                    "target": "pcr.design.report_id",
+                    "interaction": {"kind": "replace_text"},
+                    "timeout_class": "interactive",
+                    "persists_project_state": True,
+                    "scientific_effect": False,
+                },
+                {
+                    **base,
+                    "id": "run",
+                    "target": "pcr.design.run",
+                    "interaction": {"kind": "click"},
+                    "timeout_class": "compute",
+                    "persists_project_state": True,
+                    "scientific_effect": True,
+                    "before": {"fact": "report.exists"},
+                    "after": {"fact": "report.exists"},
+                },
+            ]
+        }
+        runner.steps = []
+        runner.write_ledger = Mock()
+        runner.scope_for_step = Mock(return_value=None)
+        runner.wait_snapshot = Mock(
+            side_effect=[
+                {"generation": 1},
+                {"generation": 2},
+                {"generation": 3},
+                {"generation": 5},
+            ]
+        )
+        runner.item_for = Mock(return_value={"semantic_id": "target"})
+        runner.emit_x11 = Mock(return_value={})
+        runner.wait_after_interaction = Mock(
+            side_effect=[{"generation": 2}, {"generation": 4}]
+        )
+        runner.save_project = Mock(
+            side_effect=[{"generation": 3}, {"generation": 5}]
+        )
+        runner.native_target_binding = Mock(
+            return_value={"x11_client_window_id": "0xPCR"}
+        )
+        runner.ensure_native_window_active = Mock(return_value=[["xdotool", "windowactivate"]])
+        runner.fact_eval = Mock(
+            side_effect=[{"truth": "unsatisfied"}, {"truth": "satisfied"}]
+        )
+        runner.verify_step = Mock(return_value=[])
+        runner.retain_step_evidence = Mock(return_value={})
+
+        runner.execute_steps()
+
+        runner.ensure_native_window_active.assert_called_once_with("0xPCR")
+        self.assertEqual(
+            runner.steps[1]["post_save_target_refocus"],
+            [["xdotool", "windowactivate"]],
+        )
+
     def test_scoped_lookup_does_not_fall_back_unless_explicit(self) -> None:
         runner = object.__new__(acceptance.TutorialAcceptanceRun)
         snapshot = {
