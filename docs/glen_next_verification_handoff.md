@@ -663,6 +663,21 @@ digests; the saved project bytes were identical before and after the exports.
 This verifies headless behavior only. GUI and SnapGene Viewer acceptance
 remain deferred; no other platform or full workspace suite was run.
 
+#### Headless PNG After The resvg 0.51 Migration
+
+On 2026-12-14, rebuilt `gentle_cli` and `gentle_mcp` from
+`9cd23977226c3d5c783a5d7380d5ae3776101893` on macOS 27.2.1 (arm64), with
+Rust 1.101.0-beta.5 and `cargo build --locked --offline --no-default-features`.
+The build set `GENTLE_GIT_COMMIT` to that revision; both binaries reported
+the full SHA in `--version` before replay. An earlier diagnostic build using
+a target directory shared across checkouts had inherited an old source stamp
+and was not used for this acceptance result.
+
+Replaying the synthetic PNG case above yielded three byte-identical CLI/MCP
+artifacts with matching file lengths and SHA-256 receipts and unchanged saved
+project bytes. This is a same-host PNG check only; it does not rerun the six
+adapter tests or cover PDF, native GUI, Viewer, or another platform.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,
