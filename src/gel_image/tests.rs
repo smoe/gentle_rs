@@ -578,8 +578,12 @@ fn manual_workflow_roundtrips_undo_and_export_without_original_path() {
         assert!(engine.apply(op).is_err());
         assert_eq!(std::fs::read_to_string(path).unwrap(), exported);
         if format == GelImageExportFormat::Svg {
-            let tree =
-                resvg::usvg::Tree::from_str(&exported, &resvg::usvg::Options::default()).unwrap();
+            let tree = resvg::usvg::Tree::from_str(
+                &exported,
+                &resvg::usvg::Options::default(),
+                &resvg::usvg::Resolvers::default(),
+            )
+            .unwrap();
             assert_eq!(tree.size().width(), 1100.0);
             assert!(exported.contains("data:image/png;base64,"));
             assert!(exported.contains("2000 bp"));

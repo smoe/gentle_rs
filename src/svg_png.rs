@@ -386,23 +386,37 @@ fn render_svg_text_to_png_bytes(
         ));
     }
 
-    let mut opt = usvg::Options {
+    let opt = usvg::Options {
         resources_dir,
         ..usvg::Options::default()
     };
-    {
-        let fontdb = opt.fontdb_mut();
-        fontdb.load_system_fonts();
-        load_configured_fonts(fontdb)?;
-        configure_generic_font_families(fontdb);
-    }
+    let mut fontdb = usvg::fontdb::Database::new();
+    fontdb.load_system_fonts();
+    load_configured_fonts(&mut fontdb)?;
+    configure_generic_font_families(&mut fontdb);
     render_svg_with_usvg_options(
         svg_text,
         options,
         input_label,
         &opt,
+        fontdb,
         audit_fonts,
         budget,
+    )
+}
+
+#[cfg(feature = "desktop-gui")]
+pub(crate) fn parse_preview_svg(
+    svg_text: &str,
+    opt: &usvg::Options,
+) -> Result<usvg::Tree, usvg::Error> {
+    usvg::Tree::from_str(
+        svg_text,
+        opt,
+        &usvg::Resolvers {
+            font: &usvg::FontdbResolver::system(),
+            ..usvg::Resolvers::default()
+        },
     )
 }
 
@@ -410,15 +424,23 @@ fn render_svg_with_usvg_options(
     svg_text: &str,
     options: SvgPngRenderOptions,
     input_label: &str,
-    opt: &usvg::Options<'_>,
+    opt: &usvg::Options,
+    fontdb: usvg::fontdb::Database,
     audit_fonts: bool,
     budget: Option<RasterBudget>,
 ) -> Result<(SvgPngRenderBytes, Vec<SvgUsedFontIdentity>), String> {
-    let font_face_count = opt.fontdb.len();
+    let font_face_count = fontdb.len();
     ensure_svg_text_fonts_available(svg_text, font_face_count)?;
 
-    let tree = usvg::Tree::from_str(svg_text, opt)
-        .map_err(|e| format!("Could not parse SVG {input_label}: {e}"))?;
+    let tree = usvg::Tree::from_str(
+        svg_text,
+        opt,
+        &usvg::Resolvers {
+            font: &usvg::FontdbResolver::new(move || fontdb),
+            ..usvg::Resolvers::default()
+        },
+    )
+    .map_err(|e| format!("Could not parse SVG {input_label}: {e}"))?;
     let fonts = if audit_fonts {
         collect_used_fonts(&tree)?
     } else {
@@ -473,17 +495,23 @@ fn render_svg_with_usvg_options(
 }
 
 fn used_font_identity(
-    fontdb: &usvg::fontdb::Database,
-    id: usvg::fontdb::ID,
+    tree: &usvg::Tree,
+    key: usvg::FontKey,
 ) -> Result<SvgUsedFontIdentity, String> {
+    let data = tree.font(key).ok_or_else(|| {
+        "Could not audit SVG used font: resolved font bytes are missing".to_string()
+    })?;
+    font_data_identity(data)
+}
+
+fn font_data_identity(data: &usvg::FontData) -> Result<SvgUsedFontIdentity, String> {
+    // Read names and hash the same font bytes that usvg used, not a second read of a font path.
+    let mut fontdb = usvg::fontdb::Database::new();
+    fontdb.load_font_source(usvg::fontdb::Source::Binary(data.data.clone()));
     let face = fontdb
-        .face(id)
+        .faces()
+        .find(|face| face.index == data.index)
         .ok_or_else(|| "Could not audit SVG used font: face metadata is missing".to_string())?;
-    let (sha256, face_index) = fontdb
-        .with_face_data(id, |bytes, index| {
-            (crate::digest_utils::sha256_hex_bytes(bytes), index)
-        })
-        .ok_or_else(|| "Could not audit SVG used font: font bytes are unreadable".to_string())?;
     Ok(SvgUsedFontIdentity {
         families: face
             .families
@@ -493,58 +521,54 @@ fn used_font_identity(
             .into_iter()
             .collect(),
         post_script_name: face.post_script_name.clone(),
-        face_index,
-        sha256,
+        face_index: data.index,
+        sha256: crate::digest_utils::sha256_hex_bytes(data.as_bytes()),
     })
 }
 
 fn collect_used_fonts(tree: &usvg::Tree) -> Result<Vec<SvgUsedFontIdentity>, String> {
     #[derive(Default)]
     struct Audit {
-        groups: HashSet<(*const usvg::Group, *const usvg::fontdb::Database)>,
-        faces: HashSet<(*const usvg::fontdb::Database, usvg::fontdb::ID)>,
+        groups: HashSet<(*const usvg::Group, *const usvg::Tree)>,
+        faces: HashSet<(*const usvg::Tree, usvg::FontKey)>,
         identities: BTreeMap<(String, u32), SvgUsedFontIdentity>,
     }
 
     impl Audit {
-        fn group(
-            &mut self,
-            group: &usvg::Group,
-            fontdb: &usvg::fontdb::Database,
-        ) -> Result<(), String> {
-            if !self.groups.insert((group, fontdb)) {
+        fn group(&mut self, group: &usvg::Group, tree: &usvg::Tree) -> Result<(), String> {
+            if !self.groups.insert((group, tree)) {
                 return Ok(());
             }
             // Subroots can themselves carry effects; follow complete clip/mask
             // chains, including effects on a tree's root group.
             let mut clip = group.clip_path();
             while let Some(current) = clip {
-                self.group(current.root(), fontdb)?;
+                self.group(current.root(), tree)?;
                 clip = current.clip_path();
             }
             let mut mask = group.mask();
             while let Some(current) = mask {
-                self.group(current.root(), fontdb)?;
+                self.group(current.root(), tree)?;
                 mask = current.mask();
             }
             for filter in group.filters() {
-                for primitive in filter.primitives() {
-                    if let usvg::filter::Kind::Image(image) = primitive.kind() {
-                        self.group(image.root(), fontdb)?;
+                for node in filter.nodes() {
+                    if let usvg::filtra_types::Primitive::Image(root) = &node.primitive {
+                        self.group(root, tree)?;
                     }
                 }
             }
             for node in group.children() {
                 match node {
                     usvg::Node::Group(group) => {
-                        self.group(group, fontdb)?;
+                        self.group(group, tree)?;
                         continue;
                     }
                     usvg::Node::Text(text) => {
                         for span in text.layouted() {
                             for glyph in &span.positioned_glyphs {
-                                if self.faces.insert((fontdb, glyph.font)) {
-                                    let identity = used_font_identity(fontdb, glyph.font)?;
+                                if self.faces.insert((tree, glyph.font)) {
+                                    let identity = used_font_identity(tree, glyph.font)?;
                                     self.identities
                                         .entry((identity.sha256.clone(), identity.face_index))
                                         .or_insert(identity);
@@ -554,8 +578,8 @@ fn collect_used_fonts(tree: &usvg::Tree) -> Result<Vec<SvgUsedFontIdentity>, Str
                     }
                     usvg::Node::Image(image) => {
                         if let usvg::ImageKind::SVG(inner) = image.kind() {
-                            // IDs belong to a database, not globally to the outer SVG.
-                            self.group(inner.root(), inner.fontdb())?;
+                            // Nested images own their resolved font data.
+                            self.group(inner.root(), inner)?;
                         }
                         continue;
                     }
@@ -564,7 +588,7 @@ fn collect_used_fonts(tree: &usvg::Tree) -> Result<Vec<SvgUsedFontIdentity>, Str
                 let mut result = Ok(());
                 node.subroots(|subroot| {
                     if result.is_ok() {
-                        result = self.group(subroot, fontdb);
+                        result = self.group(subroot, tree);
                     }
                 });
                 result?;
@@ -574,7 +598,7 @@ fn collect_used_fonts(tree: &usvg::Tree) -> Result<Vec<SvgUsedFontIdentity>, Str
     }
 
     let mut audit = Audit::default();
-    audit.group(tree.root(), tree.fontdb())?;
+    audit.group(tree.root(), tree)?;
     Ok(audit.identities.into_values().collect())
 }
 
@@ -757,19 +781,15 @@ pub(crate) mod audit_test_support {
         data
     }
 
-    pub(crate) fn options() -> usvg::Options<'static> {
-        let mut options = usvg::Options {
-            font_family: ALPHA.into(),
-            ..usvg::Options::default()
-        };
-        let fontdb = options.fontdb_mut();
+    fn font_database() -> usvg::fontdb::Database {
+        let mut fontdb = usvg::fontdb::Database::new();
         fontdb.load_font_data(font(ALPHA));
         fontdb.load_font_data(font(BETA));
         fontdb.set_serif_family(ALPHA);
         fontdb.set_sans_serif_family(ALPHA);
         fontdb.set_monospace_family(ALPHA);
         assert_eq!(fontdb.len(), 2, "synthetic TrueType faces must load");
-        options
+        fontdb
     }
 
     pub(crate) fn render(
@@ -786,7 +806,11 @@ pub(crate) mod audit_test_support {
             &svg,
             options,
             "synthetic font test SVG",
-            &self::options(),
+            &usvg::Options {
+                font_family: ALPHA.into(),
+                ..usvg::Options::default()
+            },
+            font_database(),
             audited,
             None,
         )
@@ -812,8 +836,12 @@ mod tests {
             },
             "presentation fixture",
             &resvg::usvg::Options::default(),
+            resvg::usvg::fontdb::Database::new(),
             false,
-            Some(super::RasterBudget { max_pixels: 32_000_000, allow_native_scale: false }),
+            Some(super::RasterBudget {
+                max_pixels: 32_000_000,
+                allow_native_scale: false,
+            }),
         )
         .unwrap_err();
         assert!(
@@ -828,11 +856,18 @@ mod tests {
         let render = |max_pixels| {
             super::render_svg_with_usvg_options(
                 svg,
-                SvgPngRenderOptions { scale: 2.0, ..Default::default() },
+                SvgPngRenderOptions {
+                    scale: 2.0,
+                    ..Default::default()
+                },
                 "presentation fixture",
                 &resvg::usvg::Options::default(),
+                resvg::usvg::fontdb::Database::new(),
                 false,
-                Some(super::RasterBudget { max_pixels, allow_native_scale: true }),
+                Some(super::RasterBudget {
+                    max_pixels,
+                    allow_native_scale: true,
+                }),
             )
         };
         let (png, _) = render(10_000).unwrap();
@@ -841,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn audited_text_binds_only_selected_faces_and_matches_legacy_pixels() {
+    fn audited_text_binds_only_selected_faces_and_matches_unaudited_pixels() {
         use super::audit_test_support::{ALPHA, font, render};
 
         let svg = format!(
@@ -852,9 +887,9 @@ mod tests {
                 scale,
                 drop_dotplot_metadata: false,
             };
-            let (legacy, no_audit) = render(&svg, options, false).unwrap();
+            let (unaudited, no_audit) = render(&svg, options, false).unwrap();
             let (audited, fonts) = render(&svg, options, true).unwrap();
-            assert_eq!(legacy, audited);
+            assert_eq!(unaudited, audited);
             assert!(no_audit.is_empty());
             assert_eq!(audited.font_face_count, 2);
             assert_eq!(fonts.len(), 1);
@@ -908,7 +943,7 @@ mod tests {
     }
 
     #[test]
-    fn audited_pattern_and_chained_mask_subroots_include_their_text_fonts() {
+    fn audited_pattern_mask_and_filter_subroots_include_their_text_fonts() {
         use super::audit_test_support::{ALPHA, BETA, render};
 
         let definitions = [
@@ -918,10 +953,13 @@ mod tests {
             format!(
                 r#"<defs><mask id="m3"><text y="18" fill="white" font-family="{ALPHA}">AA</text></mask><mask id="m2" mask="url(#m3)"><rect width="60" height="20" fill="white"/></mask><mask id="m1" mask="url(#m2)"><rect width="60" height="20" fill="white"/></mask></defs><rect width="60" height="20" mask="url(#m1)"/>"#
             ),
+            format!(
+                r##"<defs><text id="label" y="18" font-family="{ALPHA}">AA</text><filter id="filter" x="0" y="0" width="60" height="20" filterUnits="userSpaceOnUse"><feImage xlink:href="#label"/></filter></defs><rect width="60" height="20" filter="url(#filter)"/>"##
+            ),
         ];
         for definition in definitions {
             let svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40">{definition}<text y="38" font-family="{BETA}">AA</text></svg>"#
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="60" height="40">{definition}<text y="38" font-family="{BETA}">AA</text></svg>"#
             );
             let (_, fonts) = render(&svg, SvgPngRenderOptions::default(), true).unwrap();
             let names: std::collections::BTreeSet<_> = fonts
@@ -933,7 +971,7 @@ mod tests {
     }
 
     #[test]
-    fn audited_nested_svg_uses_its_own_font_database() {
+    fn audited_nested_svg_uses_its_own_resolved_font_data() {
         use super::audit_test_support::{ALPHA, BETA, render};
 
         let inner = format!(
@@ -956,9 +994,9 @@ mod tests {
         use super::audit_test_support::{ALPHA, BETA, collection};
 
         let data = collection();
-        let mut options = resvg::usvg::Options::default();
-        options.fontdb_mut().load_font_data(data.clone());
-        assert_eq!(options.fontdb.len(), 2);
+        let mut fontdb = resvg::usvg::fontdb::Database::new();
+        fontdb.load_font_data(data.clone());
+        assert_eq!(fontdb.len(), 2);
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><text y="18" font-family="{ALPHA}">AA</text><text y="38" font-family="{BETA}">AA</text></svg>"#
         );
@@ -966,7 +1004,8 @@ mod tests {
             &svg,
             SvgPngRenderOptions::default(),
             "synthetic collection",
-            &options,
+            &resvg::usvg::Options::default(),
+            fontdb,
             true,
             None,
         )
@@ -980,20 +1019,51 @@ mod tests {
     }
 
     #[test]
-    fn audited_missing_or_unreadable_used_faces_fail_without_paths() {
-        use super::audit_test_support::{ALPHA, font};
+    fn audited_missing_or_invalid_resolved_faces_fail() {
+        use resvg::usvg::{FontData, FontKey, Options, Resolvers, Tree};
 
-        let mut fontdb = resvg::usvg::fontdb::Database::new();
-        assert!(super::used_font_identity(&fontdb, resvg::usvg::fontdb::ID::dummy()).is_err());
+        let tree = Tree::from_str(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>"#,
+            &Options::default(),
+            &Resolvers::default(),
+        )
+        .unwrap();
+        let error = super::used_font_identity(&tree, FontKey(0)).unwrap_err();
+        assert!(error.contains("resolved font bytes are missing"));
+        let error = super::font_data_identity(&FontData::new(Vec::<u8>::new(), 0)).unwrap_err();
+        assert!(error.contains("face metadata is missing"));
+    }
+
+    #[test]
+    fn audited_font_bytes_are_the_ones_used_at_parse_time() {
+        use super::audit_test_support::{ALPHA, font};
+        use resvg::usvg::{FontdbResolver, Options, Resolvers, Tree};
+
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("synthetic.ttf");
-        std::fs::write(&path, font(ALPHA)).unwrap();
+        let bytes = font(ALPHA);
+        std::fs::write(&path, &bytes).unwrap();
+        let mut fontdb = resvg::usvg::fontdb::Database::new();
         fontdb.load_font_file(&path).unwrap();
-        let id = fontdb.faces().next().unwrap().id;
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><text y="18" font-family="{ALPHA}">AA</text></svg>"#
+        );
+        let tree = Tree::from_str(
+            &svg,
+            &Options::default(),
+            &Resolvers {
+                font: &FontdbResolver::new(move || fontdb),
+                ..Resolvers::default()
+            },
+        )
+        .unwrap();
         std::fs::remove_file(&path).unwrap();
-        let error = super::used_font_identity(&fontdb, id).unwrap_err();
-        assert!(error.contains("unreadable"));
-        assert!(!error.contains(path.to_str().unwrap()));
+        let fonts = super::collect_used_fonts(&tree).unwrap();
+        assert_eq!(fonts.len(), 1);
+        assert_eq!(
+            fonts[0].sha256,
+            crate::digest_utils::sha256_hex_bytes(&bytes)
+        );
     }
 
     #[test]

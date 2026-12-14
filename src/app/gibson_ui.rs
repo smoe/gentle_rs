@@ -570,12 +570,11 @@ impl GENtleApp {
             )
         })?;
 
-        let mut opt = usvg::Options {
+        let opt = usvg::Options {
             resources_dir: svg_path.parent().map(|path| path.to_path_buf()),
             ..usvg::Options::default()
         };
-        opt.fontdb_mut().load_system_fonts();
-        let tree = usvg::Tree::from_str(&svg, &opt)
+        let tree = crate::svg_png::parse_preview_svg(&svg, &opt)
             .map_err(|e| format!("Could not parse Gibson preview SVG: {e}"))?;
         let pixmap_size = tree
             .size()

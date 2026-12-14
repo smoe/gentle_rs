@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-14 - Migrate SVG Rasterization To resvg 0.51
+
+- Use explicit font resolvers for PNG exports, raster-backed PDF, and native
+  SVG previews. Audit the font data retained by each parsed SVG, including
+  nested images and filter content. The separate vector PDF backend is unchanged.
+- Bound the direct `resvg` dependency to the supported 0.51 series rather than
+  admitting breaking versions automatically.
+
 ## 2026-12-12 - Restore Headless Plasmid Comparison PNG Export
 
 - Share presentation-card cropping between desktop and headless builds.

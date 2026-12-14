@@ -156,7 +156,7 @@ mod tests {
     use super::*;
     use crate::{
         dna_sequence::DNAsequence,
-        engine::{Engine, LifecycleRequest, Operation, ProjectState},
+        engine::{LifecycleRequest, Operation, ProjectState},
         engine_shell::{ShellCommand, execute_shell_command},
     };
 

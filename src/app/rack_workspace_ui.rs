@@ -560,12 +560,11 @@ impl GENtleApp {
         let stamp = now_unix_ms_u64();
         let png_path = env::temp_dir().join(format!("gentle_arrangement_gel_preview_{stamp}.png"));
         let raster_result = (|| -> std::result::Result<(), String> {
-            let mut opt = usvg::Options {
+            let opt = usvg::Options {
                 resources_dir: png_path.parent().map(|path| path.to_path_buf()),
                 ..usvg::Options::default()
             };
-            opt.fontdb_mut().load_system_fonts();
-            let tree = usvg::Tree::from_str(&svg, &opt)
+            let tree = crate::svg_png::parse_preview_svg(&svg, &opt)
                 .map_err(|e| format!("Could not parse arrangement gel SVG: {e}"))?;
             let pixmap_size = tree
                 .size()
@@ -775,9 +774,7 @@ impl GENtleApp {
                     svg_path.display()
                 )
             })?;
-            let mut opt = usvg::Options::default();
-            opt.fontdb_mut().load_system_fonts();
-            let tree = usvg::Tree::from_str(&svg, &opt)
+            let tree = crate::svg_png::parse_preview_svg(&svg, &usvg::Options::default())
                 .map_err(|e| format!("Could not parse rack labels SVG: {e}"))?;
             let pixmap_size = tree
                 .size()
