@@ -2420,6 +2420,75 @@
       "codex_reviewed_at": "2026-11-03"
     },
     {
+      "id": "fus_altfus_codon_usage",
+      "title": "Trace Codon Usage in the FUS and altFUS Reading Frames",
+      "path": "docs/tutorial/06-09_fus_altfus_codon_usage.md",
+      "group": "06",
+      "group_label": "Transcript, Protein & Projection",
+      "group_order": 6,
+      "group_position": 9,
+      "decimal_id": "06.09",
+      "type": "cli_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "wet_lab_biologists",
+        "cli_first",
+        "sequence_analysis"
+      ],
+      "notes": "Replay a frozen FUS project with pinned count references; export two SVGs and check the genomic bases of a codon from each ORF. Codon use is not translation speed or proof of translation.",
+      "estimated_minutes": 15,
+      "difficulty": "intermediate",
+      "network": "offline",
+      "interfaces": [
+        "CLI / shared shell"
+      ],
+      "starting_state": "Unpacked genomic codon tutorial input pack with saved GENtle project and request.",
+      "produces": [
+        "Native FUS locus and overlap SVGs",
+        "Two checked genomic codon traces"
+      ],
+      "review_status": "missing_review_manifest_entry",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
+      "id": "map_codon_usage_across_species",
+      "title": "Map codon usage to the genome and compare it across species",
+      "path": "docs/tutorial/06-10_map_codon_usage_across_species.md",
+      "group": "06",
+      "group_label": "Transcript, Protein & Projection",
+      "group_order": 6,
+      "group_position": 10,
+      "decimal_id": "06.10",
+      "type": "cli_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "wet_lab_biologists",
+        "cli_first",
+        "sequence_analysis"
+      ],
+      "notes": "Reuse a verified human/mouse FUS protein alignment and compare assembly-specific triplets. Replay with one reference omitted to distinguish an alignment gap, a missing score and zero usage.",
+      "estimated_minutes": 15,
+      "difficulty": "intermediate",
+      "network": "offline",
+      "interfaces": [
+        "CLI / shared shell"
+      ],
+      "starting_state": "FUS and altFUS walkthrough scratch directory and report.",
+      "produces": [
+        "Gapped protein FASTA and comparison SVG",
+        "Column summaries with and without mouse codon counts"
+      ],
+      "prerequisites": [
+        "fus_altfus_codon_usage"
+      ],
+      "review_status": "missing_review_manifest_entry",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
       "id": "microarray_evidence_gui_cli",
       "title": "Find Clariom D Evidence Along the TP73 Locus",
       "path": "docs/tutorial/07-04_microarray_evidence_gui_cli.md",

@@ -218,6 +218,8 @@ Context** when reporting confusion or an execution failure.
 
 - `06.07` [Redesign a synthetic coding insert: remove a motif and control GC](./06-07_synthetic_sequence_design.md) - guided GUI Shell/CLI; executable command regressions, human/native review pending. Joint constraints, separate exact-output approval and same-session undo/redo on a literal 12-bp example; no natural-gene recoding.
 - `06.08` [Compare CD44 Genome, Transcripts, and Protein Products](./06-08_cd44_genome_transcript_protein_gui.md) - guided GUI; status `manual/hybrid` - [file feedback](../../.github/ISSUE_TEMPLATE/tutorial-confusion.md). Use this when: You want to compare canonical membrane CD44 with the short CD44RC transcript product in the coordinate-linked native view without confusing splice-defined secretion with proteolytic shedding.
+- `06.09` [Trace Codon Usage in the FUS and altFUS Reading Frames](./06-09_fus_altfus_codon_usage.md) - offline CLI replay with the frozen exercise pack. Export the locus and overlap and trace both triplets to their shared DNA.
+- `06.10` [Map codon usage to the genome and compare it across species](./06-10_map_codon_usage_across_species.md) - offline CLI replay with the same pack. Follow protein alignment columns into each assembly and distinguish gaps from missing reference counts.
 
 ### RNA Reads, Splicing & Expression
 

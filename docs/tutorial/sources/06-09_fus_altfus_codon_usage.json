@@ -1,0 +1,22 @@
+{
+  "schema": "gentle.tutorial_source.v4",
+  "id": "fus_altfus_codon_usage",
+  "title": "Trace Codon Usage in the FUS and altFUS Reading Frames",
+  "catalog": {
+    "order": 69,
+    "path": "docs/tutorial/06-09_fus_altfus_codon_usage.md",
+    "type": "cli_walkthrough",
+    "status": "manual/hybrid",
+    "source": "hand_written_markdown",
+    "audiences": ["wet_lab_biologists", "cli_first", "sequence_analysis"],
+    "notes": "Replay a frozen FUS project with pinned count references; export two SVGs and check the genomic bases of a codon from each ORF. Codon use is not translation speed or proof of translation.",
+    "estimated_minutes": 15,
+    "difficulty": "intermediate",
+    "network": "offline",
+    "interfaces": ["CLI / shared shell"],
+    "starting_state": "Unpacked genomic codon tutorial input pack with saved GENtle project and request.",
+    "produces": ["Native FUS locus and overlap SVGs", "Two checked genomic codon traces"],
+    "group": "06",
+    "group_position": 9
+  }
+}

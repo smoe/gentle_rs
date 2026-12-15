@@ -1,0 +1,23 @@
+{
+  "schema": "gentle.tutorial_source.v4",
+  "id": "map_codon_usage_across_species",
+  "title": "Map codon usage to the genome and compare it across species",
+  "catalog": {
+    "order": 70,
+    "path": "docs/tutorial/06-10_map_codon_usage_across_species.md",
+    "type": "cli_walkthrough",
+    "status": "manual/hybrid",
+    "source": "hand_written_markdown",
+    "audiences": ["wet_lab_biologists", "cli_first", "sequence_analysis"],
+    "notes": "Reuse a verified human/mouse FUS protein alignment and compare assembly-specific triplets. Replay with one reference omitted to distinguish an alignment gap, a missing score and zero usage.",
+    "estimated_minutes": 15,
+    "difficulty": "intermediate",
+    "network": "offline",
+    "interfaces": ["CLI / shared shell"],
+    "starting_state": "FUS and altFUS walkthrough scratch directory and report.",
+    "produces": ["Gapped protein FASTA and comparison SVG", "Column summaries with and without mouse codon counts"],
+    "group": "06",
+    "group_position": 10,
+    "prerequisites": ["fus_altfus_codon_usage"]
+  }
+}

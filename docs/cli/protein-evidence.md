@@ -419,6 +419,10 @@ generic MCP `op` uses `AssessCodonUsage` with its existing `confirm=true` guard.
 
 ### Genomic Codon Profiles
 
+For a complete offline replay with pinned inputs, start with the
+[FUS and altFUS walkthrough](../tutorial/06-09_fus_altfus_codon_usage.md)
+or [map aligned codons across species](../tutorial/06-10_map_codon_usage_across_species.md).
+
 Use the shared `op` route from CLI, GUI Shell, MCP, JS or Lua. Freeze the
 locus before analysis; use the exact raw lookup and raw sequence byte hashes
 from the stored entry. A local inline reference instead takes forward-strand
