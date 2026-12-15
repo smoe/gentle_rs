@@ -46,6 +46,10 @@ class NanostructureTutorialTests(unittest.TestCase):
             "missing nucleotide or an open gap",
             "not a genomic variant",
             "both complementary strands of helix 1 at offset",
+            "deliberate mismatch",
+            "ideal lattice: designers use indels",
+            "not Watson-Crick mismatches",
+            "twist or curvature",
         ):
             self.assertIn(phrase, text)
 
@@ -63,6 +67,8 @@ class NanostructureTutorialTests(unittest.TestCase):
         self.assertIn("Operation::InspectNanostructureDesign", ui)
         self.assertIn("project state unchanged", ui)
         self.assertIn("does not predict folding", ui)
+        self.assertIn("not Watson-Crick mismatches", ui)
+        self.assertIn("redistribute strain", ui)
         self.assertNotIn("parse_scadnano", ui)
         self.assertNotIn("parse_cadnano", ui)
 

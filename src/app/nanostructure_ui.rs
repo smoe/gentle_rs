@@ -227,7 +227,7 @@ impl GENtleApp {
             ui.strong("How to read this drawing");
             ui.label("Each horizontal rail is a design helix. Coloured paths are DNA strands in 5′→3′ domain order; bridges between rails are crossovers.");
             ui.label("A scaffold is the long routing strand. Staples are shorter strands that bind selected scaffold regions and hold the intended topology together.");
-            ui.label("A +n insertion adds nucleotide(s) relative to the helix-coordinate span; a deletion omits a nucleotide at one design offset. The symbols are bookkeeping, not predicted bumps or dents.");
+            ui.label("A +n insertion adds nucleotide(s) relative to the helix-coordinate span; a deletion omits nucleotide(s). Designers use these deliberate deviations from the ideal lattice to alter local helical phase, redistribute strain, or bias bending. In this fixture both strands are adjusted together, so these are added or omitted complementary base pairs, not Watson-Crick mismatches. The symbols record that intent; they do not predict the resulting 3D deformation.");
             ui.label("An open circle is a physical strand end. Two adjacent ends at the same helix position form a nick: the backbone is not covalently continuous, but no base is necessarily missing and local pairing may remain.");
             ui.label(format!("This file states topology and available sequences. {}", report.interpretation_limit));
         });

@@ -24,6 +24,12 @@ An open circle is a strand end; two adjacent ends at one helix position form a
 nick, meaning backbone discontinuity rather than necessarily a missing base or
 duplex gap. `+n` and deletion markers change nucleotide count relative to the
 helix-offset raster; their screen symbols are not predicted bumps or dents.
+These indels are deliberate deviations from the ideal helix lattice: they can
+change local helix length and phase, redistribute strain, and bias twist or
+curvature. In the tutorial fixture both complementary strands are adjusted
+together, so the design adds or omits a base pair rather than introducing a
+Watson-Crick mismatch. The inspector records this design intent but does not
+predict the relaxed 3D deformation.
 
 ## The two-helix tutorial fixture
 

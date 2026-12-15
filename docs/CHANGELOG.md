@@ -29,7 +29,9 @@
   is introduced.
 - Explain that a nick is backbone discontinuity without a necessary base gap,
   and that insertion/deletion markers count nucleotides relative to the design
-  raster rather than predicting a physical bump, dent or genomic variant.
+  raster. State that paired indels deliberately alter helix phase and strain
+  without being Watson-Crick mismatches, while the actual 3D deformation still
+  needs modelling or experiment.
 
 ## 2026-12-15 - Compare UniProt Feature Cores And Flanks
 

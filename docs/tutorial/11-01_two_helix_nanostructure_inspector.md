@@ -101,17 +101,23 @@ relaxed molecular trajectories or measured distances.
 ### 4. Local length adjustments are not new strands
 
 An insertion or deletion is counted relative to the abstract helix-offset
-raster; it is not a genomic variant, DNA damage or automatically a visible
-bulge. A `+1` means one extra nucleotide within the same coordinate span. A
-`−1` means that one design offset contributes no nucleotide.
+raster; it is not a genomic variant or accidental DNA damage. A `+1` means one
+extra nucleotide within the same coordinate span. A `−1` means that one design
+offset contributes no nucleotide. This is normally a deliberate mismatch to
+the ideal lattice: designers use indels to change local helix length and phase,
+redistribute torsional or bending strain, and thereby bias the relaxed structure
+towards a twist or curvature.
 
 The fixture places the `+1` on both complementary strands of helix 1 at offset
-6, so that span contains one additional paired nucleotide on each side. It
-places the `−1` on both complementary strands of helix 0 at offset 11, so that
-span contains one paired position fewer. These paired adjustments can change
-local length and helical phase. The schematic marker does not predict the
-direction or magnitude of a bend, bulge or strain, nor whether the adjustment
-improves assembly; those require a geometric model and ultimately experiment.
+6, so that span contains one additional paired position. Similarly, it places
+the `−1` on both complementary strands of helix 0 at offset 11, so that span
+contains one paired position fewer. These are therefore intentionally added or
+omitted complementary base pairs, **not Watson-Crick mismatches**. A one-sided
+insertion could instead form an unpaired loopout or bulge. In either case the
+design intentionally changes local structure; the schematic marker alone does
+not predict the direction or magnitude of the resulting deformation, nor
+whether it improves assembly. A geometric model and ultimately experiment are
+needed for that.
 
 ## Compare the cadnano-v2 representation
 
