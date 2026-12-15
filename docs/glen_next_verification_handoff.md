@@ -747,6 +747,16 @@ isolated source snapshot of that SHA after the working branch advanced.
 No full workspace suite or other platform was tested. GUI and SnapGene
 Viewer acceptance remain deferred.
 
+The preceding [CI run for `8f93185f`](https://github.com/smoe/gentle_rs/actions/runs/49447094670)
+failed in the full library suite on both
+[macOS](https://github.com/smoe/gentle_rs/actions/runs/49447094670/job/152210964524)
+and [Windows](https://github.com/smoe/gentle_rs/actions/runs/49447094670/job/152210964140).
+Both job logs name only the two capability-annotation guards: each reported
+`render-plasmid-comparison` as `registry_only`. The annotation fix is
+`0c424fb6`, included in the tested `e591bddc`. The local pass does not turn
+the older CI run green or replace the full platform suites in the
+[post-fix CI run for `18e71377`](https://github.com/smoe/gentle_rs/actions/runs/49536503326).
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,
