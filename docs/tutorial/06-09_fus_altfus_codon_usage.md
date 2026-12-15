@@ -2,29 +2,57 @@
 
 **Goal:** Replay the frozen human FUS locus, export the locus and overlap
 figures, and trace one codon from each reading frame back to its DNA bases.
-Allow 15 minutes. No provider queries, genome download, or project edits are
-needed.
+Allow 15 minutes once you have the inputs. The analysis is offline and does
+not edit the project. First-time readers need two reference tables.
 
 ## 1. Open the frozen project
 
-Use the local `genomic-codon-tutorial-inputs-20261215.tar.gz` exercise pack and
-a GENtle CLI that supports `BuildGenomicCodonProfile`. The pack is separate
-from Git. It contains the saved project, typed request, pinned counts and
-the source captures needed to check the examples. The package and commands
-are shared with the [cross-species tutorial](06-10_map_codon_usage_across_species.md).
-If the original evidence bundle is already present, its directory has the
-same layout and input files. Do not refresh it in place from live services.
-
-From the GENtle checkout, run this in Bash with `jq`. `GENTLE_CLI`, if set, must
-be an absolute path to the executable. The relative paths inside the request
-are resolved from the unpacked scratch directory, not from beside the JSON.
+The [frozen project and source files](inputs/fus/fus-inputs-20261215.zip)
+are in this checkout ([provenance](inputs/fus/README.md)). ZIP SHA-256:
+`46bc6d3ca71700315d42ea99a3e28af8d7ecb9b9c5ba9fb072ae4b05064f4d71`.
+Use Bash, Python 3, `jq`, `shasum` and a GENtle CLI supporting
+`BuildGenomicCodonProfile`. If the CLI is not in `target/debug`, set
+`GENTLE_CLI` to its absolute path before setup. Start in the GENtle checkout:
 
 ```bash
 set -euo pipefail
 gentle=${GENTLE_CLI:-"$PWD/target/debug/gentle_cli"}
-pack="$PWD/artifacts/genomic-codon-tutorial-inputs-20261215.tar.gz"
 work=$(mktemp -d)
+```
+
+**Repository ZIP:** This excludes the two Kazusa count tables. Obtain those
+separately for your own use. If you have the original full pack, skip to
+the alternative below.
+
+1. Open the Kazusa [human table](https://www.kazusa.or.jp/codon/cgi-bin/showcodon.cgi?aa=1&species=9606)
+   and [mouse table](https://www.kazusa.or.jp/codon/cgi-bin/showcodon.cgi?species=10090).
+2. Copy the **rendered table text**, including all 64 codons and the integer
+   counts in parentheses, into two UTF-8 plain-text files outside the checkout.
+   Do not copy HTML or just the rounded frequencies.
+3. Adjust the last two paths below. The helper verifies the ZIP before
+   reading it and checks both
+   reconstructed profiles against the original hashes before writing anything.
+   If a table has changed, stop rather than editing the hashes.
+
+```bash
+python3 scripts/prepare_fus_tutorial.py "$work" "$HOME/Downloads/human.txt" "$HOME/Downloads/mouse.txt"
+```
+
+**Already have the original full pack?** Instead of the Python command,
+use the following with the same fresh `work` directory. This is the original
+local copy, not the repository ZIP.
+
+```bash
+pack=artifacts/genomic-codon-tutorial-inputs-20261215.tar.gz
+printf '%s  %s\n' 7f9430d3bfcecf430ecb49581005a367343de1fe94e6324b481d3bcba5a43850 "$pack" | shasum -a 256 -c -
 tar -xzf "$pack" -C "$work"
+```
+
+**Continue here for either route.** Run from the scratch directory because the
+request resolves paths from there. Keep this shell open for
+[the cross-species exercise](06-10_map_codon_usage_across_species.md).
+
+```bash
 cd "$work"
 bundle=artifacts/genomic-codon-profiles-20261211
 (cd "$bundle" && shasum -a 256 -c SHA256SUMS)

@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-15 - Reproduce The Frozen Codon Tutorials
+
+- Link [06.09](tutorial/06-09_fus_altfus_codon_usage.md) and 06.10 to the
+  checksum-pinned repository inputs. Reconstruct the two excluded profiles
+  offline from reader-supplied tables and verify all twelve files.
+- Register both guided walkthroughs in the review manifest to remove
+  generated report drift without assigning review credit.
+
 ## 2026-12-15 - Compare UniProt Feature Cores And Flanks
 
 - Add optional read-only [feature windows](cli/protein-evidence.md#compare-a-saved-uniprot-feature-with-its-flanks)

@@ -214,6 +214,7 @@ docs/examples/workflows/tp73_isoform_protein_gel_offline.json text eol=lf
 docs/examples/workflows/tp73_variant1_trypsin_digest_gel_offline.json text eol=lf
 docs/glossary.json text eol=lf
 docs/tutorial/inputs/gibson_insert_demo.fa text eol=lf
+docs/tutorial/inputs/fus/fus-inputs-20261215.zip binary
 integrations/clawbio/skills/gentle-cloning/CAPABILITY_MATURITY.json text eol=lf
 integrations/clawbio/skills/gentle-cloning/INTENTS.json text eol=lf
 integrations/clawbio/skills/gentle-cloning/capability_maturity.py text eol=lf

@@ -14,11 +14,10 @@ review and native acceptance as separate decisions.
 
 1. Compare `docs/tutorial/README.md`, `catalog.json`, `manifest.json`,
    `review_manifest.json`, the chapter Markdown and `sources/*.json` under
-   `docs/tutorial/`. Trace which is authoritative for each issue. The two
-   codon chapters added in `cbcd32f6` appear absent from the review manifest.
-   Check whether that actually violates a rule before proposing any changes.
+   `docs/tutorial/`. Trace which is authoritative for each issue. Distinguish
+   the two codon chapters' review-manifest entries from actual review credit.
 2. Read 06.09 (FUS/altFUS) and 06.10 (cross-species). Check the prerequisites
-   for the separately supplied frozen exercise pack, path assumptions, checksums,
+   for the repository ZIP and two reader-supplied tables, path assumptions, checksums,
    figure IDs, coordinate conventions and interpretation against
    `docs/cli/protein-evidence.md`, `crates/gentle-protocol/src/genomic_codon_profile.rs`
    and `src/engine/analysis/genomic_codon_profile*.rs`. Can a learner trace a

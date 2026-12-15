@@ -10,6 +10,7 @@ One POSIX-only Bash-entry test uses synthetic inputs and trap-only tool stubs.
 
 import hashlib
 import importlib.util
+import itertools
 import json
 import copy
 import re
@@ -30,6 +31,7 @@ from scripts import check_tutorial_checkouts as checker
 from scripts import check_documentation_status as doc_status
 from scripts import check_manual_migration as manual_migration
 from scripts import manual_docs
+from scripts import prepare_fus_tutorial as fus
 from scripts import generate_capability_maturity as maturity_generator
 from scripts.test_capability_maturity import populate as populate_maturity_fixture
 from scripts.test_coding_transcript_models import digest as coding_model_digest
@@ -805,6 +807,56 @@ class TutorialCheckoutTests(unittest.TestCase):
                                  b"evidence.json text eol=lf\n")
         self.assertEqual((fixed / "evidence.json").read_bytes(), self.payload)
         self.assertEqual((self.root / ".gitattributes").read_bytes(), b"# No protection\n")
+
+    def test_fus_tutorial_pack_survives_lf_crlf_checkouts(self):
+        relative = fus.PACK.relative_to(checker.ROOT)
+        destination = self.root / relative
+        destination.parent.mkdir(parents=True)
+        shutil.copyfile(fus.PACK, destination)
+        shutil.copyfile(checker.ROOT / ".gitattributes", self.root / ".gitattributes")
+        chapter = (checker.ROOT / "docs/tutorial/06-09_fus_altfus_codon_usage.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(fus.SHA256, chapter)
+        self.assertIn(f"({relative.relative_to('docs/tutorial').as_posix()})", chapter)
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "FUS tutorial inputs")
+        for mode in checker.MODES:
+            with self.subTest(mode=mode[0]):
+                target = Path(self.tmp.name) / f"fus-{mode[0]}"
+                checker.prepare_checkout(self.root, target, mode)
+                self.assertIn(b"text: unset", checker.git(target, "check-attr", "text", "--",
+                                                         relative.as_posix()))
+                files, hashes = fus.frozen_inputs((target / relative).read_bytes())
+                self.assertEqual(len(hashes), 12)
+                self.assertEqual(set(hashes) - set(files),
+                                 {"kazusa-human-profile.json", "kazusa-mouse-profile.json"})
+                request = json.loads(files["request.json"])["BuildGenomicCodonProfile"]["request"]
+                for locus in request["loci"]:
+                    profile = locus["usage"]["usage_profile"]
+                    name = Path(profile["path"]).relative_to(fus.BUNDLE).as_posix()
+                    self.assertEqual(profile["expected_sha256"], "sha256:" + hashes[name])
+        with self.assertRaisesRegex(ValueError, "ZIP checksum mismatch"):
+            fus.frozen_inputs(fus.PACK.read_bytes()[:-1])
+
+    def test_fus_reader_tables_use_exact_counts_and_fail_before_writing(self):
+        codons = ["".join(c) for c in itertools.product("ACGU", repeat=3)]
+        for species, extra in (("human", "K 0.50 "), ("mouse", "")):
+            rows = [f"{codon} {extra}5.0( {i})" for i, codon in enumerate(codons)]
+            table = "\r\n".join(rows)
+            counts = json.loads(fus.profile(species, table))["counts"]
+            self.assertEqual(counts, {c.replace("U", "T"): i for i, c in enumerate(codons)})
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                fus.profile(species, table + "\n" + rows[0])
+            with self.assertRaisesRegex(ValueError, "found 63"):
+                fus.profile(species, "\n".join(rows[1:]))
+        source = self.root / "synthetic table.txt"
+        source.write_text(table, encoding="utf-8")
+        work = self.root / "output"
+        with self.assertRaisesRegex(ValueError, "counts do not match"):
+            fus.prepare(work, source, source)
+        self.assertFalse(work.exists())
 
     def test_nanostructure_fixtures_survive_lf_crlf_checkouts(self):
         relative = Path("test_files/fixtures/nanostructures/two_helix")

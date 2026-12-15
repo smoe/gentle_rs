@@ -4,7 +4,10 @@
 assembly. Distinguish a gap from a mapped codon with no usage reference.
 Allow 15 minutes. Start with the same offline input pack and `codons.json`
 produced by the [FUS and altFUS tutorial](06-09_fus_altfus_codon_usage.md#1-open-the-frozen-project).
-Use its scratch directory and the `gentle` and `bundle` variables.
+Use its scratch directory and the `gentle` and `bundle` variables. If starting
+here, first complete section 1 of 06.09: the [repository ZIP](inputs/fus/fus-inputs-20261215.zip)
+alone does not contain the two count tables. Keep both verified profiles
+for the baseline before removing one reference in the comparison.
 
 ## 1. Open the protein alignment first
 

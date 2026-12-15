@@ -13,6 +13,26 @@ alone is not proof of execution. Do not request duplicate runs, new Linux
 builds, provider calls, publication or a release freeze. Native checks remain
 separate.
 
+### Tutorial Drift And Reader Inputs (2026-12-15)
+
+- Windows stopped at the LF `tutorial-check` on both
+  [b3afc208](https://github.com/smoe/gentle_rs/actions/runs/49553242423/job/152572878929)
+  and [12e4df40](https://github.com/smoe/gentle_rs/actions/runs/49570295744/job/152633674475):
+  generated `report.json` differed. The
+  [12e4df40 safety job](https://github.com/smoe/gentle_rs/actions/runs/49570295744/job/152633673736)
+  separately found the missing UniProt feature-windows anchor, fixed locally
+  in `ca054d3b`. Neither failure is a desktop full-suite verdict.
+- With both guided chapters registered in the review manifest, the existing
+  macOS `b3afc208` generator passed `tutorial-check` (30 chapters, two existing
+  stale-review warnings). No reviewer dates were assigned. The local checkout
+  suite passed 108/108, including LF/CRLF ZIP checks. Confirm on the next
+  pushed revision; this is not a new-source desktop build.
+- Reader feedback on macOS CLI `8f93185f`: documented values, four SVGs and
+  input checksums matched for 06.09/06.10. Separately, reconstructing the
+  [repository inputs](tutorial/inputs/fus/README.md) with the two locally held
+  tables matched the original 12 files and manifest byte for byte. This does
+  not verify future provider data, Windows or scientific sign-off.
+
 ### Nanostructure Inspection Return
 
 Glen reported 8/8 focused tests, documentation status and diff checks passing
