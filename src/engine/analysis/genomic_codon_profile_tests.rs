@@ -186,6 +186,7 @@ fn example() -> Request {
     Request {
         schema: REQUEST_SCHEMA.into(),
         loci: vec![left, right],
+        feature_profiles: vec![],
         include_svg: true,
         overlaps: vec![Overlap {
             id: "two-frames".into(),
@@ -309,6 +310,205 @@ fn genomic_codon_profile_projects_both_strands_through_op_without_mutation() {
     }
 }
 
+// Invented FT rows for the versioned transcripts in example(), not UniProt data.
+const FORWARD_ENTRY: &str = r#"ID   FORWARD_TOY Reviewed; 4 AA.
+AC   TOY1;
+OX   NCBI_TaxID=4000000081;
+CC   -!- ALTERNATIVE PRODUCTS:
+CC       Event=Alternative splicing; Named isoforms=2;
+CC         Name=1;
+CC           IsoId=TOY1-1; Sequence=Displayed;
+CC         Name=2;
+CC           IsoId=TOY1-2; Sequence=VSP_000001;
+FT   DOMAIN 2..4
+FT                   /evidence="invented"
+FT   TRANSMEM 2
+FT   TRANSMEM 4
+FT   REGION <2..3
+FT   SIGNAL 1
+SQ   SEQUENCE 4 AA;
+     MNEK
+//
+"#;
+
+const REVERSE_ENTRY: &str = "ID   REVERSE_TOY Reviewed; 2 AA.
+AC   TOY2;
+OX   NCBI_TaxID=4000000081;
+FT   TOPO_DOM 2
+SQ   SEQUENCE 2 AA;
+     MN
+//
+";
+
+fn saved_feature_example(raw: &str) -> (GentleEngine, Request) {
+    let mut engine = GentleEngine::from_state(ProjectState::default());
+    let mut request = example();
+    for (record, track, isoform, indices) in [
+        (
+            raw,
+            key("A", "plus.1", "primary"),
+            "TOY1-1",
+            vec![1, 2, 3, 4, 5],
+        ),
+        (
+            REVERSE_ENTRY,
+            key("B", "minus.4", "reverse"),
+            "TOY2",
+            vec![1],
+        ),
+    ] {
+        let entry =
+            crate::uniprot::parse_swiss_prot_text(record, "synthetic-v1", None, None).unwrap();
+        request.feature_profiles.push(FeatureSelection {
+            track,
+            entry_id: entry.entry_id.clone(),
+            uniprot_sha256: sha256_hex_str(record),
+            isoform: isoform.into(),
+            feature_indices_1based: indices,
+            flank_residues: 3,
+        });
+        engine.upsert_uniprot_entry(entry).unwrap();
+    }
+    let saved = serde_json::to_vec(engine.state()).unwrap();
+    (
+        GentleEngine::from_state(serde_json::from_slice(&saved).unwrap()),
+        request,
+    )
+}
+
+#[test]
+fn genomic_codon_profile_saved_features_preserve_positions_counts_and_scores_through_op() {
+    let root = tempfile::tempdir().unwrap();
+    for newline in ["\n", "\r\n"] {
+        let (mut engine, mut request) =
+            saved_feature_example(&FORWARD_ENTRY.replace('\n', newline));
+        request.loci[0].usage = Some(counts(root.path(), newline));
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let op = Operation::BuildGenomicCodonProfile {
+            request: Box::new(request),
+        };
+        let result = execute_shell_command(
+            &mut engine,
+            &ShellCommand::Op {
+                payload: serde_json::to_string(&op).unwrap(),
+            },
+        )
+        .unwrap();
+        assert!(!result.state_changed);
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        let report: Report =
+            serde_json::from_value(result.output["result"]["genomic_codon_profile"].clone())
+                .unwrap();
+        let forward = &report.feature_profiles[0];
+        assert_eq!(forward.status, "exact_peptide");
+        assert_eq!(forward.peptide_sha256, sha256_hex_str("MNEK"));
+        let domain = &forward.features[0];
+        assert_eq!(domain.qualifiers["evidence"], "invented");
+        assert_eq!(domain.windows[0].points[0].status, "excluded_start");
+        assert!(domain.windows[0].amino_acid_counts.is_empty());
+        assert_eq!(domain.windows[2].covered_residues, 0);
+        let core = &domain.windows[1];
+        assert_eq!(
+            (core.eligible, core.scored, core.zero_count, core.missing),
+            (3, 2, 1, 0)
+        );
+        assert_eq!(core.gc3_fraction, Some(0.0));
+        assert_eq!(core.amino_acid_counts[&'K'], 1);
+        assert_eq!(core.points[0].status, "zero_count");
+        assert!(core.points[0].bits.is_none());
+        let (_, orf) = track(&report.loci, &forward.selection.track).unwrap();
+        assert_eq!(
+            orf.codons[core.points[1].residue_1based - 1].genomic_positions_1based,
+            [106, 107, 115]
+        );
+        let last = &core.points[2];
+        let k = last.bits.unwrap();
+        assert!((k.synonymous_centered + 2.0 / 3.0).abs() < 1e-12);
+        assert!((k.relative_to_mean_sense - (2.0_f64 * 61.0 / 73.0).log2()).abs() < 1e-12);
+        assert!((last.cumulative_bits.unwrap().synonymous_centered + 2.0 / 3.0).abs() < 1e-12);
+        assert!((core.mean_bits.unwrap().synonymous_centered + 1.0 / 3.0).abs() < 1e-12);
+        assert!(
+            (core.mean_bits.unwrap().relative_to_mean_sense - 0.2409127786828691).abs() < 1e-12
+        );
+        assert_eq!(forward.features[3].status, "unresolved_bounds");
+        assert_eq!(forward.features[4].status, "unsupported_feature");
+        assert!(forward.features[3..].iter().all(|f| f.windows.is_empty()));
+        let reverse = &report.feature_profiles[1];
+        let core = &reverse.features[0].windows[1];
+        assert_eq!((core.missing, core.zero_count, core.scored), (1, 0, 0));
+        assert!(core.mean_bits.is_none());
+        let (_, orf) = track(&report.loci, &reverse.selection.track).unwrap();
+        assert_eq!(
+            orf.codons[core.points[0].residue_1based - 1].genomic_positions_1based,
+            [205, 204, 199]
+        );
+    }
+}
+
+#[test]
+fn genomic_codon_profile_feature_flanks_stop_at_neighbor_and_flag_shared_residues() {
+    let (engine, mut request) = saved_feature_example(FORWARD_ENTRY);
+    request.feature_profiles[0].feature_indices_1based = vec![2, 3];
+    let report = engine.build_genomic_codon_profile(request).unwrap();
+    let rows = &report.feature_profiles[0].features;
+    for window in [&rows[0].windows[2], &rows[1].windows[0]] {
+        assert_eq!(window.covered_residues, 1);
+        assert_eq!(window.points[0].residue_1based, 3);
+        assert!(window.points[0].shared);
+    }
+    assert!(!rows[0].windows[1].points[0].shared);
+    assert_eq!(rows[1].windows[2].covered_residues, 0);
+}
+
+#[test]
+fn genomic_codon_profile_feature_binding_refuses_ambiguous_mismatched_or_stale_evidence() {
+    for (from, to, status) in [
+        ("VSP_000001", "Displayed", "ambiguous_isoform"),
+        ("TOY1-2", "TOY1-1", "ambiguous_isoform"),
+        ("MNEK", "MNEQ", "peptide_mismatch"),
+        ("Reviewed;", "Unreviewed;", "not_reviewed"),
+        ("4000000081", "42", "taxon_unresolved_or_mismatched"),
+    ] {
+        let (engine, request) = saved_feature_example(&FORWARD_ENTRY.replace(from, to));
+        let report = engine.build_genomic_codon_profile(request).unwrap();
+        assert_eq!(report.feature_profiles[0].status, status);
+        assert!(report.feature_profiles[0].features.is_empty());
+    }
+    let (engine, mut request) = saved_feature_example(FORWARD_ENTRY);
+    request.feature_profiles[0].isoform = "TOY1-2".into();
+    let report = engine.build_genomic_codon_profile(request.clone()).unwrap();
+    assert_eq!(report.feature_profiles[0].status, "isoform_mismatch");
+    assert!(report.feature_profiles[0].features.is_empty());
+    request.feature_profiles[0].uniprot_sha256 = "0".repeat(64);
+    assert!(
+        engine
+            .build_genomic_codon_profile(request)
+            .unwrap_err()
+            .to_string()
+            .contains("UniProt record SHA-256 mismatch")
+    );
+}
+
+#[test]
+fn genomic_codon_profile_features_are_opt_in_and_indices_are_checked() {
+    let (engine, mut request) = saved_feature_example(FORWARD_ENTRY);
+    for indices in [vec![], vec![0], vec![6], vec![2, 2]] {
+        request.feature_profiles[0].feature_indices_1based = indices;
+        assert!(engine.build_genomic_codon_profile(request.clone()).is_err());
+    }
+    let wire = serde_json::to_value(example()).unwrap();
+    assert!(wire.get("feature_profiles").is_none());
+    let report = engine
+        .build_genomic_codon_profile(serde_json::from_value(wire).unwrap())
+        .unwrap();
+    assert!(
+        serde_json::to_value(report)
+            .unwrap()
+            .get("feature_profiles")
+            .is_none()
+    );
+}
+
 #[test]
 fn genomic_codon_profile_rejects_stale_sources_and_invalid_columns() {
     let mut request = example();
@@ -381,6 +581,7 @@ fn genomic_codon_profile_uses_pinned_ensembl_bytes_not_the_cached_summary() {
         let request = Request {
             schema: REQUEST_SCHEMA.into(),
             loci: vec![locus],
+            feature_profiles: vec![],
             alignments: vec![],
             overlaps: vec![],
             include_svg: false,

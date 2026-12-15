@@ -1,7 +1,11 @@
 # Protein Domain And Flank Codon Profiles
 
-Status: roadmap proposal, not a release gate. Start with one read-only
-UniProt-to-CDS comparison, not a local Pfam installation or a predictor.
+Status: read-only [feature-window pilot](cli/protein-evidence.md#compare-a-saved-uniprot-feature-with-its-flanks)
+in `BuildGenomicCodonProfile`, not a release gate. Run the new
+[saved-project regressions](../src/engine/analysis/genomic_codon_profile_tests.rs)
+before accepting the pilot. The synthetic versioned example covers a domain,
+two helices and a reverse-strand topology feature. Confirmation against an
+authentic frozen entry and feature-specific GUI tracks remain open.
 
 ## First: Bind Features To The Native CDS
 

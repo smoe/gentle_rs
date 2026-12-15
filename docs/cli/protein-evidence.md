@@ -491,6 +491,52 @@ on reverse strands and across introns. The ratio is a descriptive reference
 frequency, not a translation-speed or expression estimate. Protein columns
 do not lift genomic coordinates between assemblies.
 
+#### Compare a saved UniProt feature with its flanks
+
+Add a `feature_profiles` array inside the same request. This example fragment
+uses the synthetic identifiers from the
+[offline regression](../../src/engine/analysis/genomic_codon_profile_tests.rs).
+Replace the placeholder with the lowercase SHA-256 of the stored
+`raw_swiss_prot_text` bytes, including their original line endings, without
+a `sha256:` prefix. Use the actual project entry ID, not a search alias.
+
+```json
+{
+  "feature_profiles": [{
+    "track": {"locus": "A", "transcript": "plus.1", "orf": "primary"},
+    "entry_id": "TOY1",
+    "uniprot_sha256": "<64 lowercase hex characters>",
+    "isoform": "TOY1-1",
+    "feature_indices_1based": [1, 2, 3],
+    "flank_residues": 3
+  }]
+}
+```
+
+Select by row number in the **entire** parsed UniProt feature table. Use the
+displayed isoform ID or, if no alternative products are declared, the primary
+accession. An exact match to the full translated ORF is required. Check the
+profile and feature statuses before interpreting the windows. The operation
+does not download Pfam or infer a domain span from a family identifier.
+
+Read the report in N-to-C order. Each feature has an N-terminal flank, core
+and C-terminal flank. Compare their actual lengths and scored counts, not
+just the requested width. A short loop between helices can appear in both
+flanks; `shared` identifies such repeated residues within the selection.
+For each point, look up `codons[residue_1based - 1]` on its selected ORF to
+recover the triplet and its three positions, even across a splice junction.
+
+```bash
+jq '.feature_profiles[] | {accession, status, features: [.features[] |
+  {kind, raw_location, status, windows: [.windows[] |
+    {region, covered_residues, eligible, scored, missing, zero_count, mean_bits}]}]}' report.json
+```
+
+The [two log scores](../protocol.md#uniprot-feature-windows) describe codon
+usage. Neither shows that an ORF is translated, how fast it is translated,
+or how a membrane protein inserts. This optional comparison adds JSON only;
+the existing SVG panels are unchanged.
+
 ## Protease Catalogs and Digestion
 
 - `proteases list [--filter TEXT] [--output OUTPUT.json]`

@@ -11067,6 +11067,40 @@ reuses the existing taxonomy/count validation without invoking the synthetic
 CDS assessment or its scope restrictions.
 See the [request and export guide](cli/protein-evidence.md#genomic-codon-profiles).
 
+<a id="uniprot-feature-windows"></a>
+**UniProt feature windows.** Optional `feature_profiles` on this request
+and report are omitted when empty. Accept at most 16 distinct mapped tracks,
+1-64 distinct one-based feature indices per track, and 150,000 reported
+residues across windows, including repeats. Invalid track, ID, digest, index
+or budget rejects the request. Reparse the pinned saved Swiss-Prot text.
+Require a reviewed record, one matching OX taxon, the declared displayed
+product (primary accession if no alternatives) and an exact full peptide
+match, excluding the terminal stop. Otherwise return the binding status
+without scored features. A digest binds bytes, not provider authenticity.
+
+For `exact_peptide`, retain the source row, note and qualifiers. Only exact
+contiguous `DOMAIN`, `REGION`, `TRANSMEM` and `TOPO_DOM` locations are mapped.
+Unsupported or uncertain rows keep their status without windows. Clip
+flanks to the peptide and, for transmembrane features, to the nearest other
+helix. If another helix has unresolved bounds or overlaps the core, do not
+score that helix comparison with flanks. A point links to the existing native
+codon by residue index; shared points are not independent samples.
+
+Given native counts n(c), let p(c|a) be the fraction among synonyms of amino
+acid a, N the sum over sense codons and K the number of sense codons in the
+selected table (including those with zero count). In bits:
+
+- `synonymous_centered` = log2 p(c|a) minus the sum of p(d|a) log2 p(d|a)
+  over positive-count synonyms d.
+- `relative_to_mean_sense` = log2(n(c) K / N), retaining composition effects.
+
+Window composition and GC3 use eligible internal residues only. The start
+is visible but excluded; the stop is outside the peptide. Missing references
+and observed zero counts have distinct statuses and null log scores, not
+pseudocounts. Cumulative sums start anew in each window and resume at the
+next scored point. `mean_bits` divides by scored count only and is null when
+that count is zero. This differs from the native count/max ratio above.
+
 `ReverseTranslateProteinSequence` retains the following semantics:
 
 - Inputs:

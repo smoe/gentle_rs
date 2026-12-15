@@ -15,6 +15,8 @@ pub struct Request {
     pub alignments: Vec<Alignment>,
     #[serde(default)]
     pub overlaps: Vec<Overlap>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feature_profiles: Vec<FeatureSelection>,
     #[serde(default)]
     pub include_svg: bool,
 }
@@ -172,6 +174,74 @@ pub struct Overlap {
     pub second: TrackKey,
 }
 
+/// One versioned track and exact, one-based FT rows of a saved UniProt record.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureSelection {
+    pub track: TrackKey,
+    pub entry_id: String,
+    pub uniprot_sha256: String,
+    /// Primary accession for a single product, otherwise the displayed isoform ID.
+    pub isoform: String,
+    pub feature_indices_1based: Vec<usize>,
+    pub flank_residues: usize,
+}
+
+/// Evidence for the join. Unresolved bindings have no scored features.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FeatureProfile {
+    pub selection: FeatureSelection,
+    pub accession: String,
+    pub source: String,
+    pub peptide_sha256: String,
+    pub status: String,
+    pub features: Vec<FeatureObservation>,
+}
+
+/// Source annotation, with three windows in N-to-C order only for exact spans.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FeatureObservation {
+    pub feature_index_1based: usize,
+    pub kind: String,
+    pub raw_location: String,
+    pub note: Option<String>,
+    pub qualifiers: BTreeMap<String, String>,
+    pub status: String,
+    pub windows: Vec<FeatureWindow>,
+}
+
+/// Summary over internal codons. Slopes average only finite observations.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FeatureWindow {
+    pub region: String,
+    pub covered_residues: usize,
+    pub eligible: usize,
+    pub scored: usize,
+    pub missing: usize,
+    pub zero_count: usize,
+    pub gc3_fraction: Option<f64>,
+    pub amino_acid_counts: BTreeMap<char, usize>,
+    pub mean_bits: Option<LogScores>,
+    pub points: Vec<FeaturePoint>,
+}
+
+/// Index into the bound ORF's codons, retaining split triplets in translation order.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FeaturePoint {
+    pub residue_1based: usize,
+    pub shared: bool,
+    pub status: String,
+    pub bits: Option<LogScores>,
+    pub cumulative_bits: Option<LogScores>,
+}
+
+/// Descriptive log2 frequencies, not measured elongation rates.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct LogScores {
+    pub synonymous_centered: f64,
+    pub relative_to_mean_sense: f64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Report {
     pub schema: String,
@@ -180,6 +250,8 @@ pub struct Report {
     pub loci: Vec<LocusReport>,
     pub alignments: Vec<AlignmentReport>,
     pub overlaps: Vec<OverlapReport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feature_profiles: Vec<FeatureProfile>,
     pub figures: Vec<Figure>,
 }
 

@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-15 - Compare UniProt Feature Cores And Flanks
+
+- Add optional read-only [feature windows](cli/protein-evidence.md#compare-a-saved-uniprot-feature-with-its-flanks)
+  to genomic codon reports. Bind saved annotations to an exact translated
+  track, retain splice-aware coordinates and separate shared residues,
+  missing evidence and zero counts. Report both amino-acid-conditioned
+  and composition-sensitive log frequencies, not translation speed.
+
 ## 2026-12-15 - Keep Synonymous Restriction Previews Current
 
 - The sequence-window preview discards old reports when controls change or a

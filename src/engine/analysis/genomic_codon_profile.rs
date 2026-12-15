@@ -6,6 +6,8 @@ use crate::ensembl_gene::{parse_gene_lookup_json, parse_gene_sequence_json};
 use gentle_protocol::genomic_codon_profile::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "genomic_codon_profile_features.rs"]
+mod features;
 #[path = "genomic_codon_profile_figures.rs"]
 mod figures;
 #[cfg(test)]
@@ -224,7 +226,9 @@ impl GentleEngine {
         &self,
         locus: &Locus,
         species: Option<&str>,
-    ) -> Result<(UsageEvidence, Scores), EngineError> {
+        include_feature_scores: bool,
+    ) -> Result<(UsageEvidence, Scores, features::LogTable), EngineError> {
+        let mut logs = features::LogTable::new();
         let (mut evidence, mut scores) = (
             UsageEvidence {
                 status: "reference_unavailable".into(),
@@ -238,7 +242,7 @@ impl GentleEngine {
             Scores::new(),
         );
         let Some(request) = locus.usage.clone() else {
-            return Ok((evidence, scores));
+            return Ok((evidence, scores, logs));
         };
         if request.host.snapshot.expected_sha256.is_none() {
             return Err(invalid(
@@ -263,6 +267,9 @@ impl GentleEngine {
         evidence.compartment = Some(report.compartment);
         evidence.taxonomy = Some(report.host.source);
         if let Some(usage) = report.usage {
+            if include_feature_scores {
+                logs = features::log_table(&report.elongation_mapping, &usage.profile.counts);
+            }
             let mut maxima = BTreeMap::<&str, u64>::new();
             for codon in &report.elongation_mapping {
                 let maximum = maxima.entry(&codon.residue).or_default();
@@ -283,7 +290,7 @@ impl GentleEngine {
             evidence.version = Some(usage.profile.version);
             evidence.derivation = Some(usage.profile.derivation);
         }
-        Ok((evidence, scores))
+        Ok((evidence, scores, logs))
     }
 
     /// Reads bound inputs and returns a report without writing project state or artifacts.
@@ -293,6 +300,7 @@ impl GentleEngine {
             || request.loci.len() > 16
             || request.alignments.len() > 16
             || request.overlaps.len() > 16
+            || request.feature_profiles.len() > 16
         {
             return Err(invalid(
                 "Unsupported genomic-codon schema or invalid number of inputs",
@@ -302,8 +310,9 @@ impl GentleEngine {
             schema: REPORT_SCHEMA.into(),
             genomic_coordinates: "1-based reference positions in translation order; inclusive native locus/exon intervals".into(),
             metric: "Exact reference codon count / maximum synonymous reference count; internal sense codons only; not translation speed".into(),
-            loci: vec![], alignments: vec![], overlaps: vec![], figures: vec![],
+            loci: vec![], alignments: vec![], overlaps: vec![], feature_profiles: vec![], figures: vec![],
         };
+        let mut log_tables = BTreeMap::new();
         let mut ids = BTreeSet::new();
         let mut budget = Budget::default();
         for locus in request.loci {
@@ -321,8 +330,15 @@ impl GentleEngine {
                 ));
             }
             let reference = self.genomic_codon_reference(&locus.reference)?;
-            let (usage, scores) =
-                self.genomic_codon_counts(&locus, reference.species.as_deref())?;
+            let selected = request
+                .feature_profiles
+                .iter()
+                .any(|p| p.track.locus == locus.id);
+            let (usage, scores, logs) =
+                self.genomic_codon_counts(&locus, reference.species.as_deref(), selected)?;
+            if selected {
+                log_tables.insert(locus.id.clone(), logs);
+            }
             let mut rows = Vec::new();
             if reference.transcripts.len() > 512 {
                 return Err(invalid("Native reference exceeds the transcript limit"));
@@ -396,6 +412,13 @@ impl GentleEngine {
                 usage,
                 transcripts: rows,
             });
+        }
+        if !request.feature_profiles.is_empty() {
+            report.feature_profiles =
+                features::compare(self, &report.loci, request.feature_profiles, &log_tables)?;
+            report.metric.push_str(
+                ". Feature windows: centered within-amino-acid and mean-sense-relative log2 frequencies; means over positive counts only",
+            );
         }
         let mut alignment_cells = 0usize;
         for alignment in request.alignments {
