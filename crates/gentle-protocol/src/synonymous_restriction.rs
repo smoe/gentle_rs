@@ -56,10 +56,11 @@ pub struct RestrictionSiteCandidate {
     pub edits: Vec<CodonEdit>,
     /// The resulting CDS sequence after all edits.
     pub modified_cds: String,
-    /// Site position in the original sequence (0-based), if found.
+    /// First match in the modified CDS (Create) or original CDS (Destroy),
+    /// expressed as a zero-based offset in the full sequence.
     pub site_position_0based: Option<usize>,
-    /// Whether the modified sequence contains (Create) or lacks (Destroy)
-    /// the recognition site.
+    /// Whether the requested condition holds, not literal presence:
+    /// true means present for Create and absent for Destroy in the modified CDS.
     pub site_present: bool,
 }
 

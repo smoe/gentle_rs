@@ -1452,9 +1452,16 @@ include a codon-rarity field. The `original_codon_is_rare: false` emitted
 by earlier prototype builds meant "not assessed", not "not rare".
 Read-only [codon-usage assessment](cli/protein-evidence.md#read-only-codon-usage-assessment)
 is separate and does not rank these candidates. The sequence window exposes a
-read-only preview under Engine Ops. Editing the inputs clears the old report;
-limits remain visible whether or not candidates were found. A dedicated CLI
-command is deferred.
+[read-only preview](gui/dna-window-panels.md#synonymous-restriction-site-preview).
+Editing the inputs clears the old report; limits remain visible whether or not
+candidates were found. A dedicated CLI command is deferred.
+
+In v1, `site_present` means **the requested motif condition was met**.
+For `create` this means presence in the modified CDS; for `destroy` it means
+absence there. `site_position_0based` is the first match in the modified CDS
+for `create` or the original CDS for `destroy`, expressed as an offset in the
+full sequence. In contrast, `cds_position_0based` and `codon_index` count
+bases and codons respectively from the CDS start, both from zero.
 
 `search_limits` records existing limits reached during the search:
 `combination_limit` records the affected `edit_count` and the per-count

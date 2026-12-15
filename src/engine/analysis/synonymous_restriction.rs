@@ -246,7 +246,7 @@ impl GentleEngine {
                 }
                 seen_modified.insert(modified_cds.clone());
 
-                // Find site position in original for Create, or in modified for Destroy
+                // A removed motif only has a position in the original CDS.
                 let site_position = match request.change {
                     SiteChange::Create => modified_sites.first().copied(),
                     SiteChange::Destroy => original_sites.first().copied(),

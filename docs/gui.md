@@ -40,6 +40,7 @@ reopening a saved project is not the same as restoring a session's undo stack.
 | --- | --- |
 | Open or create a DNA sequence | `File -> Open Sequence...` or `File -> New Sequence...`; [sequence loading](#loading-and-creating-sequences) |
 | Inspect a map or edit annotations | [Map interactions](#map-interactions) and the [Feature Editor walkthrough](tutorial/02-05_feature_editor_gui_cli.md) |
+| Interpret a synonymous restriction-site preview | [Motif results, coordinates and limits](gui/dna-window-panels.md#synonymous-restriction-site-preview) |
 | Design PCR, qPCR or RT primers | Focus the intended DNA, then open PCR Designer; [primer tools](#primer-qpcr-and-sequence-specific-rt-design) |
 | Plan a Gibson assembly | `Patterns -> Gibson...`; [03.05: single-insert walkthrough](tutorial/03-05_gibson_specialist_testing_gui.md) |
 | Retrieve a genomic region or add reference context | `Genome -> Prepared References...`; [reference-genome tools](#reference-genomes-main-menu) |

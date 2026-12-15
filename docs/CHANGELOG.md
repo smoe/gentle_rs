@@ -5,6 +5,9 @@
 - The sequence-window preview discards old reports when controls change or a
   new search starts. Show reached search limits even when candidates were
   found. The motif-only engine operation and its search bounds are unchanged.
+- Start the preview with blank sequence-specific fields. Explain invalid
+  inputs, distinguish the original and modified motif positions, and show
+  coordinate conventions, original amino acids and report caveats directly.
 
 ## 2026-12-15 - Annotate Plasmid Comparison Introspection
 

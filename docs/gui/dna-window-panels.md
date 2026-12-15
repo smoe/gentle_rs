@@ -33,6 +33,31 @@ Both panels can be shown/hidden from the toolbar.
   This is local DNA context, not a scan for new starts, a reconstruction of
   spliced RNA, or a score for translation initiation.
 
+#### Synonymous restriction-site preview
+
+The DNA window's **Sequence tools > Engine operations > Synonymous
+restriction-site engineering** panel is read-only. The sequence-specific
+fields start blank. The panel explains missing inputs or invalid bounds
+beside the disabled search button. The CDS start is zero-based and the end
+is exclusive. Changing an input or starting another search clears the old
+report, even if the new search fails.
+
+Read the result heading before interpreting a position:
+
+- **Create:** the motif is present in the modified CDS. The position refers
+  to its first match in that version.
+- **Destroy:** the motif is absent from the modified CDS. The position refers
+  to the first match in the **original** CDS, not a remaining match.
+
+Motif starts are zero-based in the **full sequence**. Base and codon indices
+on each edit line are zero-based **within the CDS**. The amino acid is from
+the original record, not an independent check of the final protein.
+
+A limit warning means the results may be incomplete, even with hits. The
+panel displays at most five candidates and reports how many more were returned.
+These are literal forward-strand motif checks, not a digest, a codon-usage
+assessment or experimental evidence. See the [report contract](../protocol.md#synonymous-restriction-report-prototype).
+
 <!-- manual-page-nav:start -->
 
 ---

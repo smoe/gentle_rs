@@ -1333,10 +1333,10 @@ struct SynonymousRestrictionInputs {
 impl Default for SynonymousRestrictionInputs {
     fn default() -> Self {
         Self {
-            cds_start: "0".into(),
-            cds_end: "12".into(),
-            protein: "MEFP".into(),
-            enzyme: "EcoRI".into(),
+            cds_start: String::new(),
+            cds_end: String::new(),
+            protein: String::new(),
+            enzyme: String::new(),
             create: true,
             max_edits: 2,
             max_candidates: 10,
@@ -26711,34 +26711,49 @@ impl MainAreaDna {
             .then_some(preview.report.as_ref())
     }
 
-    fn search_synonymous_restriction(&mut self) {
+    fn build_synonymous_restriction_operation(&self) -> Result<Operation, String> {
         use gentle_protocol::synonymous_restriction::{
             CdsInterval, SiteChange, SynonymousRestrictionRequest,
         };
 
-        self.synonymous_restriction_preview = None;
+        if self.engine.is_none() {
+            return Err("No engine attached".into());
+        }
+        let seq_id = self
+            .seq_id
+            .as_ref()
+            .filter(|id| !id.trim().is_empty())
+            .ok_or("No active sequence")?;
         let inputs = &self.synonymous_restriction_inputs;
-        let (Ok(cds_start), Ok(cds_end)) = (inputs.cds_start.parse(), inputs.cds_end.parse())
-        else {
-            self.op_status = "Invalid CDS bounds".into();
-            return;
+        let parse_bound = |value: &str| {
+            value
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| "Enter a non-negative integer for each CDS bound.")
         };
-        let Some(seq_id) = self.seq_id.clone().filter(|id| !id.is_empty()) else {
-            return;
-        };
-        // Bind before dispatch so a concurrent project change cannot make an old report current.
-        let Some(project_stamp) = self.synonymous_restriction_project_stamp() else {
-            self.op_status = "Could not read the project for synonymous restriction preview".into();
-            return;
-        };
+        let cds_start = parse_bound(&inputs.cds_start)?;
+        let cds_end = parse_bound(&inputs.cds_end)?;
+        let len = self
+            .dna
+            .try_read()
+            .map_err(|_| "Sequence unavailable")?
+            .len();
+        if cds_start >= cds_end || cds_end > len {
+            return Err(format!(
+                "CDS start must be below end, and end at most {len}."
+            ));
+        }
+        if inputs.protein.trim().is_empty() || inputs.enzyme.trim().is_empty() {
+            return Err("Enter both the expected protein and the enzyme name.".into());
+        }
         let request = SynonymousRestrictionRequest {
             source_sequence: seq_id.clone(),
             cds: CdsInterval {
                 start_0based: cds_start,
                 end_0based_exclusive: cds_end,
             },
-            protein: inputs.protein.clone(),
-            enzyme_name: inputs.enzyme.clone(),
+            protein: inputs.protein.trim().to_owned(),
+            enzyme_name: inputs.enzyme.trim().to_owned(),
             change: if inputs.create {
                 SiteChange::Create
             } else {
@@ -26748,10 +26763,23 @@ impl MainAreaDna {
             max_candidates: inputs.max_candidates,
             ..SynonymousRestrictionRequest::default()
         };
+        Ok(Operation::PlanSynonymousRestriction {
+            request: Box::new(request),
+        })
+    }
+
+    fn search_synonymous_restriction(&mut self, operation: Operation) {
+        self.synonymous_restriction_preview = None;
+        let Some(seq_id) = self.seq_id.clone() else {
+            return;
+        };
+        // Bind before dispatch so a concurrent project change cannot make an old report current.
+        let Some(project_stamp) = self.synonymous_restriction_project_stamp() else {
+            self.op_status = "Could not read the project for synonymous restriction preview".into();
+            return;
+        };
         if let Some(report) = self
-            .apply_operation_with_feedback_and_result(Operation::PlanSynonymousRestriction {
-                request: Box::new(request),
-            })
+            .apply_operation_with_feedback_and_result(operation)
             .and_then(|result| result.synonymous_restriction)
         {
             self.synonymous_restriction_preview = Some(SynonymousRestrictionPreview {
@@ -26800,11 +26828,14 @@ impl MainAreaDna {
     }
 
     fn render_synonymous_restriction_ui(&mut self, ui: &mut egui::Ui) {
+        use gentle_protocol::synonymous_restriction::SiteChange;
+
+        ui.label("Read-only motif preview. No digest is performed.");
         let mut inputs = self.synonymous_restriction_inputs.clone();
         ui.horizontal(|ui| {
-            ui.label("CDS start:");
+            ui.label("CDS start (0-based):");
             ui.add(egui::TextEdit::singleline(&mut inputs.cds_start).desired_width(50.0));
-            ui.label("end:");
+            ui.label("End (exclusive):");
             ui.add(egui::TextEdit::singleline(&mut inputs.cds_end).desired_width(50.0));
         });
         ui.horizontal(|ui| {
@@ -26814,7 +26845,8 @@ impl MainAreaDna {
         ui.horizontal(|ui| {
             ui.label("Enzyme:");
             ui.add(egui::TextEdit::singleline(&mut inputs.enzyme).desired_width(100.0));
-            ui.checkbox(&mut inputs.create, "Create");
+            ui.radio_value(&mut inputs.create, true, "Create");
+            ui.radio_value(&mut inputs.create, false, "Destroy");
         });
         ui.horizontal(|ui| {
             ui.label("Max edits:");
@@ -26824,35 +26856,40 @@ impl MainAreaDna {
         });
         self.update_synonymous_restriction_inputs(inputs);
 
-        let search_enabled =
-            self.seq_id.as_ref().is_some_and(|id| !id.is_empty()) && self.engine.is_some();
-        if ui
-            .add_enabled(
-                search_enabled,
-                egui::Button::new("Search synonymous changes"),
-            )
-            .on_hover_text("Preview changes to recognition motifs; this does not verify a digest.")
-            .clicked()
-        {
-            self.search_synonymous_restriction();
+        let operation = self.build_synonymous_restriction_operation();
+        let search = ui.add_enabled(
+            operation.is_ok(),
+            egui::Button::new("Search synonymous changes"),
+        );
+        match operation {
+            Err(reason) => {
+                ui.small(reason);
+            }
+            Ok(op) if search.clicked() => self.search_synonymous_restriction(op),
+            Ok(_) => {}
         }
 
         let Some(report) = self.current_synonymous_restriction_report() else {
             return;
         };
         ui.separator();
-        ui.strong("Results:");
+        let (change, outcome, position_source) = match report.change {
+            SiteChange::Create => ("Create", "present", "modified"),
+            SiteChange::Destroy => ("Destroy", "absent", "original"),
+        };
+        ui.strong(format!("{change} motif: {}", report.enzyme_recognition));
         let (summary, limits) = Self::synonymous_restriction_report_text(report);
         ui.label(summary);
         if !limits.is_empty() {
-            ui.colored_label(
-                egui::Color32::YELLOW,
-                "Search limits reached; results may be incomplete:",
-            );
+            ui.strong("Search limits reached; results may be incomplete:");
             for limit in limits {
                 ui.label(limit);
             }
         }
+        for nonclaim in &report.nonclaims {
+            ui.label(nonclaim.as_str());
+        }
+        ui.label(format!("Original CDS: {}", report.original_cds));
         for (i, candidate) in report.candidates.iter().enumerate().take(5) {
             ui.group(|ui| {
                 ui.strong(format!(
@@ -26860,20 +26897,28 @@ impl MainAreaDna {
                     i + 1,
                     candidate.edit_count
                 ));
-                ui.label(format!("Site present: {}", candidate.site_present));
+                // In v1 site_present means the requested condition was met, even for Destroy.
+                if candidate.site_present {
+                    ui.label(format!("Motif {outcome} in the modified CDS."));
+                } else {
+                    ui.label("Requested motif condition not met.");
+                }
                 if let Some(pos) = candidate.site_position_0based {
-                    ui.label(format!("Site position: {}", pos));
+                    ui.label(format!(
+                        "First {position_source} motif start (0-based in full sequence): {pos}"
+                    ));
                 }
                 ui.label(format!("Modified CDS: {}", candidate.modified_cds));
                 for edit in &candidate.edits {
                     ui.label(format!(
-                        "CDS position {}: {} -> {}; codon {}: {} -> {}",
+                        "Within CDS (0-based): base {}: {} -> {}; codon {}: {} -> {}; original amino acid: {}",
                         edit.cds_position_0based,
                         edit.before,
                         edit.after,
                         edit.codon_index,
                         edit.original_codon,
-                        edit.modified_codon
+                        edit.modified_codon,
+                        edit.amino_acid
                     ));
                 }
             });
@@ -26883,14 +26928,6 @@ impl MainAreaDna {
                 "... and {} more candidates",
                 report.candidates.len() - 5
             ));
-        }
-        if !report.nonclaims.is_empty() {
-            ui.separator();
-            ui.collapsing("Caveats", |ui| {
-                for nonclaim in &report.nonclaims {
-                    ui.label(nonclaim.as_str());
-                }
-            });
         }
     }
 

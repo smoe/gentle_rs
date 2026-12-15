@@ -1,6 +1,154 @@
 //! Sequence-window controller regressions, including in-memory GUI history fixtures.
 
 #[test]
+fn synonymous_restriction_form_requires_explicit_inputs_and_valid_bounds() {
+    use super::SynonymousRestrictionInputs;
+    use gentle_protocol::synonymous_restriction::SiteChange;
+
+    let dna = DNAsequence::from_sequence("ACGT").unwrap();
+    let engine = Arc::new(RwLock::new(GentleEngine::default()));
+    let mut area = MainAreaDna::new(dna, Some("demo".into()), Some(engine));
+    let initial = &area.synonymous_restriction_inputs;
+    assert!(initial.cds_start.is_empty() && initial.cds_end.is_empty());
+    assert!(initial.protein.is_empty() && initial.enzyme.is_empty());
+    assert!(area.build_synonymous_restriction_operation().is_err());
+
+    let filled = SynonymousRestrictionInputs {
+        cds_start: " 1 ".into(),
+        cds_end: "4".into(),
+        protein: " X ".into(),
+        enzyme: " placeholder ".into(),
+        create: false,
+        max_edits: 1,
+        max_candidates: 7,
+    };
+    area.update_synonymous_restriction_inputs(filled.clone());
+    let Operation::PlanSynonymousRestriction { request } =
+        area.build_synonymous_restriction_operation().unwrap()
+    else {
+        panic!("expected shared preview operation");
+    };
+    assert_eq!(request.source_sequence, "demo");
+    assert!(!request.inline_source);
+    assert_eq!(request.cds.start_0based, 1);
+    assert_eq!(request.cds.end_0based_exclusive, 4);
+    assert_eq!(request.protein, "X");
+    assert_eq!(request.enzyme_name, "placeholder");
+    assert_eq!(request.change, SiteChange::Destroy);
+    assert_eq!((request.max_edits, request.max_candidates), (1, 7));
+
+    let invalid: [fn(&mut SynonymousRestrictionInputs); 7] = [
+        |i| i.cds_start.clear(),
+        |i| i.cds_end = "x".into(),
+        |i| i.cds_start = "-1".into(),
+        |i| i.cds_end = "1".into(),
+        |i| i.cds_end = "5".into(),
+        |i| i.protein = " ".into(),
+        |i| i.enzyme.clear(),
+    ];
+    for invalidate in invalid {
+        let mut inputs = filled.clone();
+        invalidate(&mut inputs);
+        area.update_synonymous_restriction_inputs(inputs);
+        assert!(area.build_synonymous_restriction_operation().is_err());
+    }
+    area.update_synonymous_restriction_inputs(filled);
+    area.seq_id = None;
+    assert!(area.build_synonymous_restriction_operation().is_err());
+    area.seq_id = Some("demo".into());
+    area.engine = None;
+    assert!(area.build_synonymous_restriction_operation().is_err());
+}
+
+#[test]
+fn synonymous_restriction_panel_labels_report_context_and_visible_caveats() {
+    use super::{SynonymousRestrictionInputs, SynonymousRestrictionPreview};
+    use gentle_protocol::synonymous_restriction::{
+        CodonEdit, RestrictionSiteCandidate, SiteChange, SynonymousRestrictionReport,
+        SynonymousRestrictionSearchLimit,
+    };
+
+    let dna = DNAsequence::from_sequence("ACGTACGTACGT").unwrap();
+    let engine = Arc::new(RwLock::new(GentleEngine::default()));
+    let mut area = MainAreaDna::new(dna, Some("demo".into()), Some(engine));
+    for (change, heading, outcome, source) in [
+        (SiteChange::Create, "Create", "present", "modified"),
+        (SiteChange::Destroy, "Destroy", "absent", "original"),
+    ] {
+        area.update_synonymous_restriction_inputs(SynonymousRestrictionInputs {
+            cds_start: "3".into(),
+            cds_end: "9".into(),
+            protein: "XX".into(),
+            enzyme: "placeholder".into(),
+            create: change == SiteChange::Create,
+            ..Default::default()
+        });
+        // Distinct display tokens make a swapped coordinate or duplicate codon visible.
+        let mut report = SynonymousRestrictionReport::empty("SOURCE", "MOTIF", change);
+        report.has_solutions = true;
+        report.candidates.push(RestrictionSiteCandidate {
+            edit_count: 1,
+            edits: vec![CodonEdit {
+                cds_position_0based: 5,
+                before: 'A',
+                after: 'B',
+                codon_index: 1,
+                original_codon: "OLD".into(),
+                modified_codon: "NEW".into(),
+                amino_acid: 'X',
+            }],
+            modified_cds: "RESULT".into(),
+            site_position_0based: Some(7),
+            site_present: true,
+        });
+        report
+            .search_limits
+            .push(SynonymousRestrictionSearchLimit::CandidateLimit { limit: 1 });
+        let caveats = report.nonclaims.clone();
+        area.synonymous_restriction_preview = Some(SynonymousRestrictionPreview {
+            seq_id: "demo".into(),
+            project_stamp: area.synonymous_restriction_project_stamp().unwrap(),
+            report: Box::new(report),
+        });
+
+        let ctx = egui::Context::default();
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1600.0, 1000.0),
+            )),
+            ..Default::default()
+        });
+        crate::egui_compat::show_central_panel_for_test_context(
+            &ctx,
+            egui::CentralPanel::default(),
+            |ui| area.render_synonymous_restriction_ui(ui),
+        );
+        let texts = collect_pass_texts(&ctx);
+        assert!(texts.contains(&format!("{heading} motif: MOTIF")));
+        assert!(texts.contains(&format!("Motif {outcome} in the modified CDS.")));
+        assert!(texts.contains(&format!(
+            "First {source} motif start (0-based in full sequence): 7"
+        )));
+        for label in [
+            "Original CDS: SOURCE",
+            "Modified CDS: RESULT",
+            "Candidate limit reached (max 1)",
+            "Within CDS (0-based): base 5: A -> B; codon 1: OLD -> NEW; original amino acid: X",
+        ] {
+            assert!(texts.iter().any(|text| text == label), "{label}: {texts:?}");
+        }
+        assert!(caveats.iter().all(|note| texts.contains(note)));
+        assert!(!texts.iter().any(|text| text.starts_with("Site present:")));
+
+        // The synthetic template is not in this engine. A rejected request must clear the report.
+        let op = area.build_synonymous_restriction_operation().unwrap();
+        area.search_synonymous_restriction(op);
+        assert!(area.synonymous_restriction_preview.is_none());
+    }
+}
+
+#[test]
 fn synonymous_restriction_preview_is_discarded_when_any_input_changes() {
     use super::{SynonymousRestrictionInputs, SynonymousRestrictionPreview};
     use gentle_protocol::synonymous_restriction::{SiteChange, SynonymousRestrictionReport};
