@@ -729,6 +729,24 @@ artifacts with matching file lengths and SHA-256 receipts and unchanged saved
 project bytes. This is a same-host PNG check only; it does not rerun the six
 adapter tests or cover PDF, native GUI, Viewer, or another platform.
 
+#### Headless Introspection At `e591bddc`
+
+On 2026-12-15, tested `e591bddcd48f17d1dc56c79368f5b3e16590cd2b` on
+macOS arm64 with Rust 1.101.0-beta.5. Both Cargo runs used one build job,
+debug level 0 and no incremental compilation:
+
+```bash
+cargo test --locked --offline --no-default-features --lib execute_introspect -- --test-threads=1
+cargo check --locked --offline --no-default-features --lib
+```
+
+All 84 focused tests passed, including the full capability-annotation guards
+for `introspect capabilities` and `introspect all`. The test binary recorded
+the tested SHA. The headless library check passed with warnings from an
+isolated source snapshot of that SHA after the working branch advanced.
+No full workspace suite or other platform was tested. GUI and SnapGene
+Viewer acceptance remain deferred.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,
