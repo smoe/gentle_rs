@@ -16315,6 +16315,9 @@ the whole inspection without project changes or a history checkpoint.
 
 The report describes a design and its file-level provenance. It does not claim
 that the structure folds, is stable, assembles at useful yield, or is safe.
+The native **DNA Nanostructure Inspector** is a presentation of this exact
+report, not a second parser or operation; it remains read-only and adds no
+project checkpoint.
 
 ## Loaded project search
 

@@ -476,6 +476,11 @@ impl GENtleApp {
                 Self::hosted_gene_set_inspector_window_id(),
             ));
         }
+        if viewport_id == Self::nanostructure_viewport_id() {
+            return Some(Self::embedded_window_layer_from_window_id(
+                Self::hosted_nanostructure_window_id(),
+            ));
+        }
         if viewport_id == Self::history_viewport_id() {
             return Some(Self::embedded_window_layer_from_title("Operation History"));
         }
@@ -628,6 +633,7 @@ impl GENtleApp {
             self.sequencing_confirmation_seq_id.hash(&mut hasher);
         }
         self.show_planning_dialog.hash(&mut hasher);
+        self.nanostructure_inspector.open.hash(&mut hasher);
         self.show_routine_assistant_dialog.hash(&mut hasher);
         self.show_agent_assistant_dialog.hash(&mut hasher);
         self.show_jaspar_expert_dialog.hash(&mut hasher);
@@ -836,6 +842,17 @@ impl GENtleApp {
                 title: "Gibson".to_string(),
                 detail: "Destination-first Gibson planning with primer and cartoon preview"
                     .to_string(),
+            });
+        }
+        if self.nanostructure_inspector.open {
+            entries.push(OpenWindowEntry {
+                native_menu_key: Self::native_menu_key_for_viewport(
+                    Self::nanostructure_viewport_id(),
+                ),
+                viewport_id: Self::nanostructure_viewport_id(),
+                help_topic: HelpTopic::Nanostructure,
+                title: "DNA Nanostructure Inspector".to_string(),
+                detail: "Read-only routing, crossover, indel, and format-loss view".to_string(),
             });
         }
         if self.show_arrangement_gel_preview_dialog {
@@ -1271,6 +1288,8 @@ impl GENtleApp {
             self.show_genome_bed_track_dialog = true;
         } else if viewport_id == Self::gibson_viewport_id() {
             self.show_gibson_dialog = true;
+        } else if viewport_id == Self::nanostructure_viewport_id() {
+            self.nanostructure_inspector.open = true;
         } else if viewport_id == Self::pcr_design_viewport_id() {
             self.show_pcr_design_dialog = true;
         } else if viewport_id == Self::sequencing_confirmation_viewport_id() {

@@ -122,6 +122,7 @@ Choose a topic below. Every chapter retains the full specialist reference.
 - [Design Constraints Filter (Engine Ops)](gui/design-constraints-filter-engine-ops.md)
 - [Primer, qPCR, and Sequence-Specific RT Design](gui/primer-qpcr-and-sequence-specific-rt-design.md)
 - [Sequencing Confirmation](gui/sequencing-confirmation.md)
+- [DNA Nanostructure Inspector](gui/dna-nanostructure-inspector.md)
 ### Promoters and regulatory evidence
 
 - [Promoter Cofactors](gui/promoter-cofactors.md)

@@ -323,6 +323,13 @@
           "path": "docs/gui/sequencing-confirmation.md"
         },
         {
+          "id": "dna-nanostructure-inspector",
+          "title": "DNA Nanostructure Inspector",
+          "group": "Primers cloning and experiment planning",
+          "path": "docs/gui/dna-nanostructure-inspector.md",
+          "no_counterpart_reason": "The diagram is GUI-only. For the shared report, see [Inspect a DNA nanostructure](../cli.md#inspect-a-dna-nanostructure)."
+        },
+        {
           "id": "promoter-cofactors",
           "title": "Promoter Cofactors",
           "group": "Promoters and regulatory evidence",

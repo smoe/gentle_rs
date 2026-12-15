@@ -109,5 +109,5 @@ Current limitations:
 
 ---
 
-[GUI Manual](../gui.md) | [Previous: Primer, qPCR, and Sequence-Specific RT Design](primer-qpcr-and-sequence-specific-rt-design.md) | [Next: Promoter Cofactors](promoter-cofactors.md)
+[GUI Manual](../gui.md) | [Previous: Primer, qPCR, and Sequence-Specific RT Design](primer-qpcr-and-sequence-specific-rt-design.md) | [Next: DNA Nanostructure Inspector](dna-nanostructure-inspector.md)
 <!-- manual-page-nav:end -->

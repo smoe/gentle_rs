@@ -28,5 +28,5 @@ Live desktop and scientific acceptance remain separate from synthetic tests.
 
 ---
 
-[GUI Manual](../gui.md) | [Previous: Sequencing Confirmation](sequencing-confirmation.md) | [Next: Accession-Pinned TSS Profiles](accession-pinned-tss-profiles.md)
+[GUI Manual](../gui.md) | [Previous: DNA Nanostructure Inspector](dna-nanostructure-inspector.md) | [Next: Accession-Pinned TSS Profiles](accession-pinned-tss-profiles.md)
 <!-- manual-page-nav:end -->

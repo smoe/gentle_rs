@@ -21,6 +21,15 @@
       "human_reviewer": null
     },
     {
+      "tutorial_id": "two_helix_nanostructure_inspector",
+      "tutorial_kind": "guided_walkthrough",
+      "tutorial_status": "active",
+      "replaced_by": null,
+      "codex_reviewed_at": null,
+      "human_reviewed_at": null,
+      "human_reviewer": null
+    },
+    {
       "tutorial_id": "targeted_nanopore_fastq_panel",
       "tutorial_kind": "guided_walkthrough",
       "tutorial_status": "active",

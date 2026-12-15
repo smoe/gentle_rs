@@ -108,6 +108,9 @@ mod clawbio_ui;
 #[path = "app/mirna_ui.rs"]
 mod mirna_ui;
 
+#[path = "app/nanostructure_ui.rs"]
+mod nanostructure_ui;
+
 #[path = "app/evidence_preparation_ui.rs"]
 mod evidence_preparation_ui;
 
@@ -1151,6 +1154,7 @@ pub struct GENtleApp {
     gene_set_inspector: gene_set_ui::GeneSetInspectorUiState,
     clawbio_panel: clawbio_ui::ClawBioPanelState,
     mirna_panel: mirna_ui::MirnaTargetScanPanelState,
+    nanostructure_inspector: nanostructure_ui::NanostructureInspectorState,
     evidence_preparation_panel: evidence_preparation_ui::EvidencePreparationPanelState,
     show_jobs_panel: bool,
     history_ui: HistoryUiState,
@@ -3121,6 +3125,8 @@ impl Default for GENtleApp {
             gene_set_inspector: gene_set_ui::GeneSetInspectorUiState::default(),
             clawbio_panel: clawbio_ui::ClawBioPanelState::default(),
             mirna_panel: mirna_ui::MirnaTargetScanPanelState::default(),
+            nanostructure_inspector:
+                nanostructure_ui::NanostructureInspectorState::default(),
             evidence_preparation_panel:
                 evidence_preparation_ui::EvidencePreparationPanelState::default(),
             show_jobs_panel: false,
@@ -3393,6 +3399,17 @@ impl GENtleApp {
         egui::Id::unique((
             "hosted_mirna_target_scan_window",
             Self::mirna_target_scan_viewport_id(),
+        ))
+    }
+
+    fn nanostructure_viewport_id() -> ViewportId {
+        ViewportId::from_hash_of("GENtle DNA Nanostructure Inspector Viewport")
+    }
+
+    fn hosted_nanostructure_window_id() -> egui::Id {
+        egui::Id::unique((
+            "hosted_nanostructure_window",
+            Self::nanostructure_viewport_id(),
         ))
     }
 
@@ -6572,6 +6589,8 @@ Error: `{err}`"
             "Track Import focus acquisition"
         } else if viewport_id == Self::gibson_viewport_id() {
             "Gibson focus acquisition"
+        } else if viewport_id == Self::nanostructure_viewport_id() {
+            "DNA Nanostructure Inspector focus acquisition"
         } else if viewport_id == Self::arrangement_gel_preview_viewport_id() {
             "Arrangement Gel focus acquisition"
         } else if viewport_id == Self::rack_labels_preview_viewport_id() {
@@ -17525,6 +17544,16 @@ Error: `{err}`"
                     ui.close();
                 }
                 if ui
+                    .button("DNA Nanostructure Inspector...")
+                    .on_hover_text(
+                        "Inspect scadnano or cadnano-v2 routing, crossovers, indels, and explicit format losses without editing the project",
+                    )
+                    .clicked()
+                {
+                    self.open_nanostructure_inspector();
+                    ui.close();
+                }
+                if ui
                     .button(self.tr("menu.patterns.routine_assistant"))
                     .on_hover_text(
                         "Open staged routine-selection workflow (goal, compare, parameters, preflight, run, export)",
@@ -26119,6 +26148,7 @@ impl GENtleApp {
                 self.render_gene_set_inspector_dialog(ctx);
                 self.render_clawbio_dialog(ctx);
                 self.render_mirna_target_scan_dialog(ctx);
+                self.render_nanostructure_inspector(ctx);
                 self.render_evidence_preparation_dialog(ctx);
                 self.render_configuration_dialog(ctx);
                 self.render_help_dialog(ctx);

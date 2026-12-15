@@ -1,0 +1,60 @@
+# DNA Nanostructure Inspector
+
+<!-- manual-counterparts:start -->
+No direct CLI counterpart: The diagram is GUI-only. For the shared report, see [Inspect a DNA nanostructure](../cli.md#inspect-a-dna-nanostructure).
+<!-- manual-counterparts:end -->
+
+Open **Patterns → DNA Nanostructure Inspector...** to inspect a local scadnano
+`.sc` file or cadnano-v2 `.json` file without changing the open GENtle project.
+
+The specialist view calls the same `InspectNanostructureDesign` operation as the
+GUI Shell, CLI, JavaScript, Lua and MCP routes. It shows:
+
+- one rail per design helix;
+- scaffold and staple paths in 5′→3′ domain order;
+- crossovers between helices;
+- insertion, deletion and open-end/nick markers;
+- sequence availability, topology and geometry digests;
+- explicit conversion losses, unsupported domains and warnings.
+
+The drawing is a topology view. It is not a molecular rendering or a prediction
+of folding, stability, yield, kinetics or safety. A bridge says that a strand
+crosses from one designed helix to another; it does not show a relaxed 3D path.
+
+## The two-helix tutorial fixture
+
+The repository fixture under
+`test_files/fixtures/nanostructures/two_helix/` is deliberately the smallest
+interesting test rather than a useful finished device. It contains two helices,
+one scaffold, two staples, four crossovers, one insertion, one deletion and an
+open scaffold nick. This is enough to teach the notation and detect parser or
+conversion errors without hiding them inside a large origami.
+
+Use the **Open tutorial** button for the guided walkthrough, design alternatives,
+and the boundary between human decisions, AI/software assistance and
+experimental evidence.
+
+## Formats and losses
+
+scadnano can retain strand names and assigned sequences used by the fixture.
+Its cadnano-v2 export preserves comparable topology and helix placement but not
+those names or sequences. The inspector reports those losses rather than
+reconstructing plausible-looking values.
+
+The topology digest compares strand routing, including open versus circular
+strands. The geometry digest additionally requires comparable positions for
+every helix. If positions are unavailable, GENtle reports topology only.
+
+## Current boundary
+
+The inspector is read-only. GENtle does not yet provide point-and-click routing,
+scaffold sequence assignment, staple-order sheets, or an oxView/oxDNA export.
+Those are separate future slices because each adds design decisions rather than
+mere presentation.
+
+<!-- manual-page-nav:start -->
+
+---
+
+[GUI Manual](../gui.md) | [Previous: Sequencing Confirmation](sequencing-confirmation.md) | [Next: Promoter Cofactors](promoter-cofactors.md)
+<!-- manual-page-nav:end -->
