@@ -257,6 +257,10 @@ Context** when reporting confusion or an execution failure.
 - `10.03` [Estimate a PCR Band's Size from a Gel Image](./10-03_measured_gel_sizing_gui_cli.md) - guided GUI/CLI; status `manual/hybrid`. Confirm ladder marks, explain the 707-bp midpoint and refuse extrapolation; optional synthetic apparent-kDa and signed-algebra/weighted-operand exercises plus a real TapeStation companion, without inferring experimental distributions or biological subtraction coefficients from region summaries.
 - `10.04` [Screen targeted cDNA FASTQ across independent gene loci](./10-04_targeted_nanopore_fastq_panel.md) - GUI-only synthetic rehearsal plus matching CLI/MCP/inner-agent routes; status `manual/hybrid`. Prepare a gene-set panel, review files/checksums/policy, monitor/cancel nonmodally, inspect bound evidence and export exact co-nomination sets. Rust/native/live-agent and real-library calibration remain pending.
 
+### DNA Nanotechnology
+
+- `11.01` [Understand a two-helix DNA nanostructure](./11-01_two_helix_nanostructure_inspector.md) - offline read-only GUI/CLI walkthrough; status `manual/hybrid`. Learn why the tiny fixture is a parser and notation exercise rather than a useful finished object; follow scaffold, staples, crossovers, nick and indels; compare scaffolded, tile/brick and wireframe recipes; separate human intent, AI/software assistance, simulation and experimental evidence.
+
 ## Confidence Map
 
 Treat the tutorial catalog as three confidence bands:

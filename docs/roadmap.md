@@ -281,8 +281,8 @@ Existing implementations retain their own verification ledgers.
   approve real coefficients or masks; see [gel boundaries](gel_workbench.md).
 - Maintenance automation.
 - Local server/browser ownership; WebAssembly later.
-- DNA nanostructures: add GUI inspection, scaffold binding, order sheets
-  and provenance-bound simulation handoffs.
+- DNA nanostructures: extend the read-only GUI inspector with scaffold binding,
+  order sheets and provenance-bound simulation handoffs.
 - More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
 - Gene-set enrichment with explicit universe, mappings, context, provenance,

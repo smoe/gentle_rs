@@ -51,6 +51,10 @@ conversion losses. In particular, cadnano-v2 does not preserve scadnano strand
 names or assigned sequences; GENtle reports them as unavailable rather than
 guessing. The inspection is not a folding or stability simulation.
 
+The same report is available graphically from **Patterns → DNA Nanostructure
+Inspector...**. The specialist view draws topology and explains design recipes;
+it does not add editing or simulation semantics.
+
 ## Work With A Saved Project
 
 Replace the filename below with an existing saved project or a disposable

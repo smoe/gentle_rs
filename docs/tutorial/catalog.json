@@ -2747,6 +2747,35 @@
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
     {
+      "id": "two_helix_nanostructure_inspector",
+      "title": "Understand a two-helix DNA nanostructure",
+      "path": "docs/tutorial/11-01_two_helix_nanostructure_inspector.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 1,
+      "decimal_id": "11.01",
+      "type": "gui_cli_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "cli_first",
+        "agent_users",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Offline read-only walkthrough of the synthetic two-helix scadnano/cadnano-v2 parity fixture. Explains intended helices versus physical strands, scaffold/staples, crossovers, nick, insertion/deletion, format losses, recipe families, difficulty, and the division of human, AI/software and experimental input. No folding, stability, yield or safety claim; oxView/oxDNA handoff remains future work.",
+      "interfaces": [
+        "native GUI",
+        "CLI / shared shell",
+        "Agent Assistant (inner, review-first)",
+        "ClawBio / outer agent"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
       "id": "measured_gel_sizing_gui_cli",
       "title": "Estimate a PCR Band's Size from a Gel Image",
       "path": "docs/tutorial/10-03_measured_gel_sizing_gui_cli.md",

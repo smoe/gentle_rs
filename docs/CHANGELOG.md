@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-15 - Explain DNA Nanostructure Designs In A Specialist View
+
+- Add a read-only DNA Nanostructure Inspector that calls the existing shared
+  operation and draws helices, scaffold/staple routing, crossovers, open ends,
+  insertions and deletions without implying a relaxed 3D conformation.
+- Add a beginner tutorial that explains why the two-helix fixture is a test
+  object, compares scaffolded, tile/brick and free-form recipes, and separates
+  human intent, AI/software assistance, simulation and experimental evidence.
+- Surface source/semantic/topology/geometry identities and every explicit
+  format loss or unsupported feature; no project mutation or authoring feature
+  is introduced.
+
 ## 2026-12-15 - Compare UniProt Feature Cores And Flanks
 
 - Add optional read-only [feature windows](cli/protein-evidence.md#compare-a-saved-uniprot-feature-with-its-flanks)

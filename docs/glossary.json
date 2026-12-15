@@ -8003,7 +8003,7 @@
       },
       {
          "aliases": ["nanostructure inspect"], "engine_operations": ["InspectNanostructureDesign"],
-         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
          "path": "nanostructures inspect",
          "summary": "Inspect scadnano or cadnano-v2 topology, sequence availability and explicit conversion losses without editing the project.",
          "usage": "nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]"

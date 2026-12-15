@@ -48,6 +48,7 @@ help_topics! {
     GeneSets => ("gene-set-inspector-and-collection-operations", ""),
     EvidencePreparation => ("array-tracks-in-dna-viewer", ""),
     MicroRna => ("microrna-target-scan", ""),
+    Nanostructure => ("dna-nanostructure-inspector", ""),
     ClawBio => ("gentle-shell-gui", "clawbio-window"),
     NewSequence => ("loading-and-creating-sequences", ""),
     SequencePreview => ("loading-and-creating-sequences", "preview-a-sequence-file"),

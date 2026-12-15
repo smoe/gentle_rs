@@ -1,0 +1,634 @@
+//! Read-only DNA nanostructure inspector and teaching view.
+
+use super::*;
+use gentle_protocol::nanostructure::{
+    NanostructureCompleteness, NanostructureDesignReport, NanostructureDomain,
+    NanostructureFormatHint, NanostructureInspectionRequest, NanostructureStrandRole,
+};
+
+#[derive(Clone)]
+pub(super) struct NanostructureInspectorState {
+    pub(super) open: bool,
+    path: String,
+    format: NanostructureFormatHint,
+    report: Option<NanostructureDesignReport>,
+    status: String,
+    error: Option<String>,
+    show_recipe_context: bool,
+}
+
+impl Default for NanostructureInspectorState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            path: String::new(),
+            format: NanostructureFormatHint::Auto,
+            report: None,
+            status: String::new(),
+            error: None,
+            show_recipe_context: true,
+        }
+    }
+}
+
+impl GENtleApp {
+    pub(super) fn open_nanostructure_inspector(&mut self) {
+        let was_open = self.nanostructure_inspector.open;
+        self.nanostructure_inspector.open = true;
+        self.mark_window_open_or_focus(Self::nanostructure_viewport_id(), was_open);
+    }
+
+    pub(super) fn render_nanostructure_inspector(&mut self, ctx: &egui::Context) {
+        if !self.nanostructure_inspector.open {
+            return;
+        }
+        let mut open = true;
+        let viewport_id = Self::nanostructure_viewport_id();
+        let spec = self.hosted_window_spec_for_viewport(
+            "DNA Nanostructure Inspector",
+            Self::hosted_nanostructure_window_id(),
+            viewport_id,
+            Vec2::new(1180.0, 820.0),
+            Vec2::new(760.0, 560.0),
+        );
+        crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
+            self.render_nanostructure_inspector_contents(ui);
+        });
+        self.clear_viewport_foreground_request_after_render(viewport_id);
+        self.finalize_viewport_open_probe(viewport_id, "DNA Nanostructure Inspector");
+        self.nanostructure_inspector.open &= open;
+    }
+
+    fn render_nanostructure_inspector_contents(&mut self, ui: &mut Ui) {
+        if self.render_specialist_window_nav_with_close(
+            ui,
+            HelpTopic::Nanostructure,
+            Some(("Close", "Close DNA Nanostructure Inspector")),
+        ) {
+            self.nanostructure_inspector.open = false;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("DNA Nanostructure Inspector");
+            ui.label(egui::RichText::new("read-only").small().strong());
+            if ui.button("Open tutorial").clicked() {
+                let _ = self.open_help_tutorial_path(
+                    "docs/tutorial/11-01_two_helix_nanostructure_inspector.md",
+                    "Understand a two-helix DNA nanostructure",
+                    "Read-only visual inspection and design-decision tutorial",
+                );
+            }
+        });
+        ui.label(
+            "Inspect routing and format losses. This view does not predict folding, stability, yield, kinetics, or experimental safety.",
+        );
+        ui.separator();
+        self.render_nanostructure_file_controls(ui);
+
+        if let Some(error) = &self.nanostructure_inspector.error {
+            ui.colored_label(egui::Color32::RED, error);
+        }
+        if !self.nanostructure_inspector.status.is_empty() {
+            ui.small(self.nanostructure_inspector.status.as_str());
+        }
+
+        let report = self.nanostructure_inspector.report.clone();
+        if let Some(report) = report {
+            ui.separator();
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                self.render_nanostructure_summary(ui, &report);
+                ui.add_space(6.0);
+                render_nanostructure_diagram(ui, &report);
+                ui.add_space(8.0);
+                render_nanostructure_strands(ui, &report);
+                self.render_nanostructure_interpretation(ui, &report);
+                self.render_nanostructure_recipe_context(ui);
+                self.render_nanostructure_diagnostics(ui, &report);
+            });
+        } else {
+            ui.add_space(8.0);
+            ui.group(|ui| {
+                ui.strong("Start here");
+                ui.label("Open a scadnano .sc or cadnano-v2 .json design. For the tutorial, use the repository's synthetic two-helix fixture.");
+                ui.label("The fixture is deliberately tiny: it exercises routing, crossovers, one insertion, one deletion, one open scaffold nick, and format-loss reporting. It is not proposed as a useful finished object.");
+            });
+            self.render_nanostructure_recipe_context(ui);
+        }
+    }
+
+    fn render_nanostructure_file_controls(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Design file");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.nanostructure_inspector.path)
+                    .desired_width(520.0)
+                    .hint_text("design.sc or design.json"),
+            );
+            if ui.button("Choose...").clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("DNA nanostructure", &["sc", "json"])
+                    .pick_file()
+            {
+                self.nanostructure_inspector.path = path.to_string_lossy().to_string();
+            }
+            egui::ComboBox::from_id_salt("nanostructure_format")
+                .selected_text(format_hint_label(self.nanostructure_inspector.format))
+                .show_ui(ui, |ui| {
+                    for format in [
+                        NanostructureFormatHint::Auto,
+                        NanostructureFormatHint::Scadnano,
+                        NanostructureFormatHint::CadnanoV2,
+                    ] {
+                        ui.selectable_value(
+                            &mut self.nanostructure_inspector.format,
+                            format,
+                            format_hint_label(format),
+                        );
+                    }
+                });
+            if ui.button("Inspect").clicked() {
+                self.inspect_nanostructure_from_panel();
+            }
+            if ui.button("Clear").clicked() {
+                self.nanostructure_inspector.report = None;
+                self.nanostructure_inspector.error = None;
+                self.nanostructure_inspector.status.clear();
+            }
+        });
+    }
+
+    fn inspect_nanostructure_from_panel(&mut self) {
+        let path = self.nanostructure_inspector.path.trim().to_string();
+        if path.is_empty() {
+            self.nanostructure_inspector.error = Some("Choose a design file first.".into());
+            return;
+        }
+        let request = NanostructureInspectionRequest {
+            path,
+            format: self.nanostructure_inspector.format,
+        };
+        let result = self
+            .engine
+            .write()
+            .map_err(|_| "Nanostructure engine unavailable".to_string())
+            .and_then(|mut engine| {
+                engine
+                    .apply(Operation::InspectNanostructureDesign {
+                        request: Box::new(request),
+                    })
+                    .map_err(|error| error.message)
+            });
+        match result {
+            Ok(result) => {
+                if let Some(report) = result.nanostructure_design.map(|report| *report) {
+                    self.nanostructure_inspector.status = format!(
+                        "Inspected {} helices, {} strands and {} crossovers; project state unchanged.",
+                        report.summary.helix_count,
+                        report.summary.strand_count,
+                        report.summary.crossover_count
+                    );
+                    self.nanostructure_inspector.report = Some(report);
+                    self.nanostructure_inspector.error = None;
+                } else {
+                    self.nanostructure_inspector.error =
+                        Some("Inspection returned no nanostructure report.".into());
+                }
+            }
+            Err(error) => {
+                self.nanostructure_inspector.report = None;
+                self.nanostructure_inspector.error = Some(error);
+            }
+        }
+    }
+
+    fn render_nanostructure_summary(&self, ui: &mut Ui, report: &NanostructureDesignReport) {
+        ui.horizontal_wrapped(|ui| {
+            summary_badge(ui, format!("{} helices", report.summary.helix_count));
+            summary_badge(ui, format!("{} strands", report.summary.strand_count));
+            summary_badge(ui, format!("{} crossovers", report.summary.crossover_count));
+            summary_badge(ui, format!("{} insertions", report.summary.insertion_count));
+            summary_badge(ui, format!("{} deletions", report.summary.deletion_count));
+            summary_badge(
+                ui,
+                format!(
+                    "{} assigned sequences",
+                    report.summary.assigned_sequence_count
+                ),
+            );
+            let completeness = match report.completeness {
+                NanostructureCompleteness::Complete => "complete supported view",
+                NanostructureCompleteness::PartialUnsupported => "explicit partial view",
+            };
+            summary_badge(ui, completeness);
+        });
+    }
+
+    fn render_nanostructure_interpretation(&self, ui: &mut Ui, report: &NanostructureDesignReport) {
+        ui.group(|ui| {
+            ui.strong("How to read this drawing");
+            ui.label("Each horizontal rail is a design helix. Coloured paths are DNA strands in 5′→3′ domain order; bridges between rails are crossovers.");
+            ui.label("A scaffold is the long routing strand. Staples are shorter strands that bind selected scaffold regions and hold the intended topology together.");
+            ui.label("Insertion +1 asks for an extra nucleotide without advancing the helix offset; deletion −1 skips one designed base position. Open endpoint circles are nicks, not closed rings.");
+            ui.label(format!("This file states topology and available sequences. {}", report.interpretation_limit));
+        });
+    }
+
+    fn render_nanostructure_recipe_context(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new("Recipes, alternatives, and who decides")
+            .default_open(self.nanostructure_inspector.show_recipe_context)
+            .show(ui, |ui| {
+                ui.columns(3, |columns| {
+                    columns[0].strong("A. Scaffolded origami");
+                    columns[0].label("One long scaffold is routed through many helices; many staples lock neighbouring domains together.");
+                    columns[0].small("Human: target shape, scaffold source, assay constraints. AI/software: propose routing, crossover spacing, staple partitioning, checks.");
+
+                    columns[1].strong("B. Tile / brick assembly");
+                    columns[1].label("Many similarly sized oligos form repeated tiles or bricks; there may be no distinguished long scaffold.");
+                    columns[1].small("Human: assembly concept and acceptable component count. AI/software: sequence assignment, symmetry checks, alternative tilings.");
+
+                    columns[2].strong("C. Wireframe / free-form");
+                    columns[2].label("Helices follow edges, curves, bundles, or mesh-like geometry rather than a simple parallel lattice.");
+                    columns[2].small("Human: geometry and functional sites. AI/software: discretisation, routing candidates, strain and collision screening.");
+                });
+                ui.separator();
+                ui.strong("Still needs judgement or evidence");
+                ui.label("Sequence choice, salt/temperature assumptions, synthesis constraints, unwanted complementarity, mechanical strain, assembly protocol, purification and experimental validation. oxView can show a 3D model; oxDNA can simulate one under declared assumptions. Neither turns a design into experimental proof.");
+            });
+    }
+
+    fn render_nanostructure_diagnostics(&self, ui: &mut Ui, report: &NanostructureDesignReport) {
+        egui::CollapsingHeader::new("Provenance, losses, and unsupported features")
+            .default_open(!report.losses.is_empty() || !report.unsupported_features.is_empty())
+            .show(ui, |ui| {
+                ui.monospace(format!("source SHA-256  {}", report.source.raw_sha256));
+                ui.monospace(format!("semantic SHA-256 {}", report.semantic_sha256));
+                ui.monospace(format!("topology SHA-256 {}", report.topology_sha256));
+                ui.monospace(format!(
+                    "geometry SHA-256 {}",
+                    report
+                        .geometry_sha256
+                        .as_deref()
+                        .unwrap_or("not comparable")
+                ));
+                for (title, rows) in [
+                    ("Conversion losses", &report.losses),
+                    ("Unsupported features", &report.unsupported_features),
+                    ("Warnings", &report.warnings),
+                ] {
+                    if !rows.is_empty() {
+                        ui.strong(title);
+                        for row in rows {
+                            ui.label(format!("• {} — {} ({})", row.code, row.detail, row.path));
+                        }
+                    }
+                }
+                if report.losses.is_empty()
+                    && report.unsupported_features.is_empty()
+                    && report.warnings.is_empty()
+                {
+                    ui.label("No losses, unsupported features, or warnings were reported.");
+                }
+            });
+    }
+}
+
+fn format_hint_label(format: NanostructureFormatHint) -> &'static str {
+    match format {
+        NanostructureFormatHint::Auto => "auto-detect",
+        NanostructureFormatHint::Scadnano => "scadnano",
+        NanostructureFormatHint::CadnanoV2 => "cadnano v2",
+    }
+}
+
+fn summary_badge(ui: &mut Ui, text: impl ToString) {
+    ui.label(egui::RichText::new(text.to_string()).small().strong());
+}
+
+fn render_nanostructure_strands(ui: &mut Ui, report: &NanostructureDesignReport) {
+    egui::CollapsingHeader::new("Strand inventory")
+        .default_open(true)
+        .show(ui, |ui| {
+            egui::Grid::new("nanostructure_strand_inventory")
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.strong("Strand");
+                    ui.strong("Role");
+                    ui.strong("Length");
+                    ui.strong("Sequence");
+                    ui.strong("Ends");
+                    ui.strong("Crossovers");
+                    ui.end_row();
+                    for strand in &report.strands {
+                        ui.monospace(
+                            strand
+                                .source_name
+                                .as_deref()
+                                .unwrap_or(strand.strand_id.as_str()),
+                        );
+                        ui.label(match strand.role {
+                            NanostructureStrandRole::Scaffold => "scaffold",
+                            NanostructureStrandRole::Staple => "staple",
+                        });
+                        ui.label(format!("{} nt", strand.geometry_length_nt));
+                        ui.label(match strand.sequence_state {
+                            gentle_protocol::nanostructure::NanostructureSequenceState::Assigned => {
+                                "assigned"
+                            }
+                            gentle_protocol::nanostructure::NanostructureSequenceState::Partial => {
+                                "partial"
+                            }
+                            gentle_protocol::nanostructure::NanostructureSequenceState::Unassigned => {
+                                "unassigned"
+                            }
+                        });
+                        ui.label(if strand.circular { "circular" } else { "open" });
+                        ui.label(strand.crossover_count.to_string());
+                        ui.end_row();
+                    }
+                });
+        });
+}
+
+fn strand_color(role: NanostructureStrandRole, ordinal: usize) -> egui::Color32 {
+    if role == NanostructureStrandRole::Scaffold {
+        egui::Color32::from_rgb(39, 104, 190)
+    } else {
+        const STAPLES: [egui::Color32; 5] = [
+            egui::Color32::from_rgb(224, 120, 35),
+            egui::Color32::from_rgb(55, 150, 92),
+            egui::Color32::from_rgb(151, 92, 178),
+            egui::Color32::from_rgb(201, 72, 92),
+            egui::Color32::from_rgb(34, 151, 162),
+        ];
+        STAPLES[ordinal % STAPLES.len()]
+    }
+}
+
+fn domain_traversal_offsets(domain: &NanostructureDomain) -> (i64, i64) {
+    if domain.forward {
+        (domain.start_0based, domain.end_0based_exclusive)
+    } else {
+        (domain.end_0based_exclusive, domain.start_0based)
+    }
+}
+
+fn render_nanostructure_diagram(ui: &mut Ui, report: &NanostructureDesignReport) {
+    let rows = report.helices.len().max(1);
+    let height = 92.0 + rows as f32 * 74.0;
+    let width = ui.available_width().max(680.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 8.0, ui.visuals().extreme_bg_color);
+
+    let left = rect.left() + 76.0;
+    let right = rect.right() - 28.0;
+    let top = rect.top() + 56.0;
+    let min_offset = report
+        .helices
+        .iter()
+        .map(|helix| helix.min_offset_0based)
+        .min()
+        .unwrap_or(0);
+    let max_offset = report
+        .helices
+        .iter()
+        .map(|helix| helix.max_offset_0based_exclusive)
+        .max()
+        .unwrap_or(min_offset + 1)
+        .max(min_offset + 1);
+    let x = |offset: i64| {
+        left + (offset - min_offset) as f32 / (max_offset - min_offset) as f32 * (right - left)
+    };
+
+    let mut helices = report.helices.iter().collect::<Vec<_>>();
+    helices.sort_by_key(|helix| (helix.grid_position, helix.helix_id));
+    let row_for = helices
+        .iter()
+        .enumerate()
+        .map(|(row, helix)| (helix.helix_id, row))
+        .collect::<BTreeMap<_, _>>();
+    let y = |helix_id: i64| top + row_for.get(&helix_id).copied().unwrap_or(0) as f32 * 74.0;
+
+    painter.text(
+        Pos2::new(left, rect.top() + 18.0),
+        egui::Align2::LEFT_CENTER,
+        format!("offset {min_offset}"),
+        egui::FontId::monospace(11.0),
+        ui.visuals().weak_text_color(),
+    );
+    painter.text(
+        Pos2::new(right, rect.top() + 18.0),
+        egui::Align2::RIGHT_CENTER,
+        format!("offset {max_offset}"),
+        egui::FontId::monospace(11.0),
+        ui.visuals().weak_text_color(),
+    );
+    for helix in &helices {
+        let row_y = y(helix.helix_id);
+        painter.line_segment(
+            [Pos2::new(left, row_y), Pos2::new(right, row_y)],
+            egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+        );
+        painter.text(
+            Pos2::new(left - 12.0, row_y),
+            egui::Align2::RIGHT_CENTER,
+            format!("H{}", helix.helix_id),
+            egui::FontId::monospace(13.0),
+            ui.visuals().text_color(),
+        );
+    }
+
+    for strand in &report.strands {
+        let color = strand_color(strand.role, strand.source_ordinal);
+        let strand_y = |helix_id: i64| {
+            y(helix_id)
+                + if strand.role == NanostructureStrandRole::Scaffold {
+                    -5.0
+                } else {
+                    5.0
+                }
+        };
+        let stroke = egui::Stroke::new(
+            if strand.role == NanostructureStrandRole::Scaffold {
+                4.0
+            } else {
+                3.0
+            },
+            color,
+        );
+        let mut previous_end: Option<Pos2> = None;
+        for domain in &strand.domains_5prime_to_3prime {
+            let (start, end) = domain_traversal_offsets(domain);
+            let start_pos = Pos2::new(x(start), strand_y(domain.helix));
+            let end_pos = Pos2::new(x(end), strand_y(domain.helix));
+            if let Some(previous) = previous_end {
+                let bend_x = (previous.x + start_pos.x) / 2.0;
+                painter.add(egui::Shape::line(
+                    vec![
+                        previous,
+                        Pos2::new(bend_x, previous.y),
+                        Pos2::new(bend_x, start_pos.y),
+                        start_pos,
+                    ],
+                    stroke,
+                ));
+            }
+            painter.line_segment([start_pos, end_pos], stroke);
+            for deletion in &domain.deletions_0based {
+                let marker = Pos2::new(x(*deletion), strand_y(domain.helix));
+                painter.line_segment(
+                    [marker + Vec2::new(-4.0, -5.0), marker + Vec2::new(4.0, 5.0)],
+                    egui::Stroke::new(2.0, egui::Color32::from_rgb(190, 55, 55)),
+                );
+                painter.line_segment(
+                    [marker + Vec2::new(-4.0, 5.0), marker + Vec2::new(4.0, -5.0)],
+                    egui::Stroke::new(2.0, egui::Color32::from_rgb(190, 55, 55)),
+                );
+            }
+            for insertion in &domain.insertions {
+                let marker = Pos2::new(x(insertion.offset_0based), strand_y(domain.helix) - 9.0);
+                painter.circle_filled(marker, 4.0, egui::Color32::from_rgb(40, 155, 115));
+                painter.text(
+                    marker + Vec2::new(0.0, -8.0),
+                    egui::Align2::CENTER_BOTTOM,
+                    format!("+{}", insertion.length),
+                    egui::FontId::monospace(10.0),
+                    egui::Color32::from_rgb(40, 155, 115),
+                );
+            }
+            previous_end = Some(end_pos);
+        }
+        if !strand.circular
+            && let (Some(first), Some(last)) = (
+                strand.domains_5prime_to_3prime.first(),
+                strand.domains_5prime_to_3prime.last(),
+            )
+        {
+            let (first_start, _) = domain_traversal_offsets(first);
+            let (_, last_end) = domain_traversal_offsets(last);
+            let five_prime = Pos2::new(x(first_start), strand_y(first.helix));
+            let three_prime = Pos2::new(x(last_end), strand_y(last.helix));
+            painter.circle_filled(five_prime, 5.0, ui.visuals().extreme_bg_color);
+            painter.circle_stroke(five_prime, 5.0, egui::Stroke::new(2.0, color));
+            painter.circle_filled(three_prime, 5.0, ui.visuals().extreme_bg_color);
+            painter.circle_stroke(three_prime, 5.0, egui::Stroke::new(2.0, color));
+            painter.text(
+                five_prime + Vec2::new(0.0, -8.0),
+                egui::Align2::CENTER_BOTTOM,
+                "5′",
+                egui::FontId::monospace(10.0),
+                color,
+            );
+            painter.text(
+                three_prime + Vec2::new(0.0, 8.0),
+                egui::Align2::CENTER_TOP,
+                "3′",
+                egui::FontId::monospace(10.0),
+                color,
+            );
+        }
+    }
+
+    let legend_y = rect.bottom() - 24.0;
+    painter.text(
+        Pos2::new(left, legend_y),
+        egui::Align2::LEFT_CENTER,
+        "blue: scaffold   other colours: staples   bridge: crossover   ○: open end/nick   ×: deletion   +n: insertion",
+        egui::FontId::proportional(11.0),
+        ui.visuals().weak_text_color(),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn domain_traversal_respects_five_prime_direction() {
+        let mut domain = NanostructureDomain {
+            helix: 0,
+            forward: true,
+            start_0based: 3,
+            end_0based_exclusive: 11,
+            deletions_0based: vec![],
+            insertions: vec![],
+        };
+        assert_eq!(domain_traversal_offsets(&domain), (3, 11));
+        domain.forward = false;
+        assert_eq!(domain_traversal_offsets(&domain), (11, 3));
+    }
+
+    #[test]
+    fn scaffold_and_staples_are_visually_distinct() {
+        assert_ne!(
+            strand_color(NanostructureStrandRole::Scaffold, 0),
+            strand_color(NanostructureStrandRole::Staple, 0)
+        );
+        assert_ne!(
+            strand_color(NanostructureStrandRole::Staple, 0),
+            strand_color(NanostructureStrandRole::Staple, 1)
+        );
+    }
+
+    #[test]
+    fn sequence_state_type_remains_available_to_the_view_contract() {
+        assert_ne!(
+            gentle_protocol::nanostructure::NanostructureSequenceState::Assigned,
+            gentle_protocol::nanostructure::NanostructureSequenceState::Unassigned
+        );
+    }
+
+    #[test]
+    fn fixture_inspection_renders_without_mutating_project_state() {
+        let mut app = GENtleApp::default();
+        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        app.nanostructure_inspector.path = format!(
+            "{}/test_files/fixtures/nanostructures/two_helix/two-helix.sc",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        app.inspect_nanostructure_from_panel();
+        let report = app
+            .nanostructure_inspector
+            .report
+            .as_ref()
+            .expect("fixture report");
+        assert_eq!(report.summary.helix_count, 2);
+        assert_eq!(report.summary.strand_count, 3);
+        assert_eq!(report.summary.crossover_count, 4);
+        assert_eq!(
+            before,
+            serde_json::to_value(app.engine.read().unwrap().state()).unwrap()
+        );
+
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(1200.0, 1000.0),
+                )),
+                ..Default::default()
+            },
+            |ui| app.render_nanostructure_inspector_contents(ui),
+        );
+        assert!(!output.shapes.is_empty());
+        output.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn inspector_registers_as_a_focusable_specialist_window() {
+        let mut app = GENtleApp::default();
+        app.open_nanostructure_inspector();
+        assert!(app.nanostructure_inspector.open);
+        let viewport_id = GENtleApp::nanostructure_viewport_id();
+        let entry = app
+            .collect_open_window_entries()
+            .into_iter()
+            .find(|entry| entry.viewport_id == viewport_id)
+            .expect("nanostructure window registry entry");
+        assert_eq!(entry.title, "DNA Nanostructure Inspector");
+        assert!(
+            app.embedded_window_layer_id_for_viewport(viewport_id)
+                .is_some()
+        );
+    }
+}

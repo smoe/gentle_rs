@@ -357,6 +357,13 @@ pub(super) const GUI_SOURCES: &[ManualSource] = &[
         markdown: include_str!("../../docs/gui/sequencing-confirmation.md"),
     },
     ManualSource {
+        id: "dna-nanostructure-inspector",
+        path: "docs/gui/dna-nanostructure-inspector.md",
+        title: "DNA Nanostructure Inspector",
+        group: "Primers cloning and experiment planning",
+        markdown: include_str!("../../docs/gui/dna-nanostructure-inspector.md"),
+    },
+    ManualSource {
         id: "promoter-cofactors",
         path: "docs/gui/promoter-cofactors.md",
         title: "Promoter Cofactors",

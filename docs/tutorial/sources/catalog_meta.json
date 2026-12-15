@@ -58,6 +58,11 @@
       "code": "10",
       "label": "Sequencing Confirmation & QC",
       "order": 10
+    },
+    {
+      "code": "11",
+      "label": "DNA Nanotechnology",
+      "order": 11
     }
   ],
   "concepts": [
