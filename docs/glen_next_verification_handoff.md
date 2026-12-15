@@ -33,6 +33,29 @@ separate.
   tables matched the original 12 files and manifest byte for byte. This does
   not verify future provider data, Windows or scientific sign-off.
 
+### Native Lifecycle Sample (2026-12-15)
+
+macOS 27.2.1 (26B131), existing debug executable reporting base
+`b3afc208771bbc026653b5d8efb4e279fd526f3c`, executable SHA-256
+`ba998dfe7c23b2858c4cbf088fe09f49ee0ffb10c0f22a67c2d8b54b92ec9086`.
+Temporary app and synthetic data, not a candidate or integrated-main acceptance.
+
+- Opened a copy with its candidate index absent. After **Mark subset**,
+  Save showed `candidate_store_unavailable`, retaining the project, dirty
+  marker and Undo 1 / Redo 0. Opening and closing the read-only preview of
+  `test_files/fixtures/import_parity/toy.small.gb` kept that state and one
+  sequence. After Undo, New Project followed by Save refused again and kept
+  the pending prompt. The project file matched the original byte for byte.
+  Follow up: after **Don't Save**, the new blank project still showed the
+  previous project's error.
+- Temporary offline tutorial: one inert 145,000-character circle and 1,200
+  repeated SVG renders. Graph switched to Table during execution (156/1,201).
+  Background Jobs recorded the cancellation request, then cancellation at
+  390/1,201 (19.3 s). No project replacement: zero sequences, saved, Undo 0 /
+  Redo 0. Follow up: the terminal message said cancelled but its event phase
+  was `failed`. This is not a latency measurement, a simultaneous preview
+  test or a pass for all job types.
+
 ### Nanostructure Inspection Return
 
 Glen reported 8/8 focused tests, documentation status and diff checks passing
