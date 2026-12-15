@@ -52697,8 +52697,12 @@ impl GentleEngine {
                     let report = self.plan_synonymous_restriction(*request)?;
                     let candidate_count = report.candidates.len();
                     result.messages.push(format!(
-                        "Synonymous restriction-site motif search for {enzyme_name}: {change:?}; {candidate_count} candidate(s) found; {} codons scanned; no virtual digest performed; source unchanged",
+                        "Synonymous restriction-site motif search for {enzyme_name}: {change:?}; {candidate_count} candidate(s) found; {} codons scanned; source unchanged",
                         report.codons_scanned,
+                    ));
+                    result.messages.push(report.digest_verification.as_ref().map_or_else(
+                        || "No virtual digest performed.".to_string(),
+                        |digest| digest.explanation.clone(),
                     ));
                     if !report.search_limits.is_empty() {
                         result.messages.push(

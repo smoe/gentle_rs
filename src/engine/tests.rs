@@ -70985,6 +70985,7 @@ fn synonymous_restriction_rejects_an_unavailable_translation_table() {
 fn synonymous_restriction_operation_through_op_route() {
     let mut engine = GentleEngine::default();
     let before = serde_json::to_value(engine.state()).unwrap();
+    let revision = engine.mutation_revision();
 
     let request_json = r#"{
         "PlanSynonymousRestriction": {
@@ -71017,6 +71018,8 @@ fn synonymous_restriction_operation_through_op_route() {
     ]));
     assert!(!result.state_changed);
     assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.mutation_revision(), revision);
+    assert_eq!(engine.history_summary().undo_count, 0);
 
     let mut with_digest: serde_json::Value = serde_json::from_str(request_json).unwrap();
     with_digest["PlanSynonymousRestriction"]["request"]["digest_candidate_1based"] = 1.into();
@@ -71034,6 +71037,8 @@ fn synonymous_restriction_operation_through_op_route() {
     assert_eq!(digest["modified_fragment_lengths_bp"], serde_json::json!([4, 11]));
     assert!(!result.state_changed);
     assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.mutation_revision(), revision);
+    assert_eq!(engine.history_summary().undo_count, 0);
 
     with_digest["PlanSynonymousRestriction"]["request"]["digest_candidate_1based"] = 0.into();
     let error = execute_shell_command(&mut engine, &ShellCommand::Op {

@@ -10646,6 +10646,7 @@ impl GentleEngine {
                 | Operation::BuildGenomicCodonProfile { .. }
                 | Operation::ComputeBenchCalculation { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
+                | Operation::PlanSynonymousRestriction { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }
                 | Operation::ExportTssTfbsProfiles { .. }
                 | Operation::InspectGelImageAnalysis { .. }

@@ -34,6 +34,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::BuildGenomicCodonProfile { .. }
             | Operation::ComputeBenchCalculation { .. }
             | Operation::PreviewRestrictionDigestGel { .. }
+            | Operation::PlanSynonymousRestriction { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::ExportRackEquipmentJson { .. }
             | Operation::ValidateRackEquipmentJson { .. }

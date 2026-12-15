@@ -141,6 +141,11 @@ fn read_only_clone_review_reports_match_between_cli_and_mcp_processes() {
         "primer_product".into(),
         DNAsequence::from_sequence("ACGAAATTA").unwrap(),
     );
+    // Same inline synthetic template as the engine's synonymous restriction replay.
+    state.sequences.insert(
+        "restriction_template".into(),
+        DNAsequence::from_sequence("ATGGAGTTCCCATAA").unwrap(),
+    );
     let mut engine = GentleEngine::from_state(state);
     let ring = engine.state().lineage.seq_to_node["ring"].clone();
     let source = engine.state().lineage.seq_to_node["source"].clone();
@@ -208,6 +213,19 @@ fn read_only_clone_review_reports_match_between_cli_and_mcp_processes() {
             }}}),
             "/assembly_origins/fragments/Fragment 1/0/fragment_id",
             json!("source-fragment"),
+        ),
+        (
+            "synonymous_restriction",
+            json!({"PlanSynonymousRestriction": {"request": {
+                "schema": "gentle.synonymous_restriction_request.v1",
+                "source_sequence": "restriction_template", "inline_source": false,
+                "cds": {"start_0based": 0, "end_0based_exclusive": 12},
+                "protein": "MEFP", "genetic_code": 1,
+                "enzyme_name": "EcoRI", "change": "create", "max_edits": 2,
+                "max_candidates": 1, "digest_candidate_1based": 1
+            }}}),
+            "/digest_verification/modified_fragment_lengths_bp",
+            json!([4, 11]),
         ),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_gentle_cli"))

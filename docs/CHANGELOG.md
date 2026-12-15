@@ -8,6 +8,12 @@
   missing evidence and zero counts. Report both amino-acid-conditioned
   and composition-sensitive log frequencies, not translation speed.
 
+## 2026-12-15 - Preserve Projects During Synonymous Restriction Preview
+
+- The CLI and MCP no longer rewrite the project for this read-only operation,
+  and the preview neither advances the project revision nor adds an Undo
+  step. Status reports whether the optional virtual digest was run.
+
 ## 2026-12-15 - Compare One Synonymous Restriction Candidate By Virtual Digest
 
 - Optionally compare an explicitly numbered candidate with the original,

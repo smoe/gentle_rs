@@ -153,6 +153,39 @@ fn synonymous_restriction_panel_labels_report_context_and_visible_caveats() {
 }
 
 #[test]
+fn synonymous_restriction_digest_stays_current_without_an_undo_step() {
+    use super::SynonymousRestrictionInputs;
+
+    // Same inline synthetic template as the engine and CLI/MCP regressions.
+    let dna = DNAsequence::from_sequence("ATGGAGTTCCCATAA").unwrap();
+    let mut state = ProjectState::default();
+    state.sequences.insert("demo".into(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("demo".into()), Some(engine.clone()));
+    let stamp = area.synonymous_restriction_project_stamp();
+    let undo_count = engine.read().unwrap().history_summary().undo_count;
+    area.update_synonymous_restriction_inputs(SynonymousRestrictionInputs {
+        cds_start: "0".into(),
+        cds_end: "12".into(),
+        protein: "MEFP".into(),
+        enzyme: "EcoRI".into(),
+        digest_candidate: 1,
+        ..Default::default()
+    });
+    let operation = area.build_synonymous_restriction_operation().unwrap();
+    area.search_synonymous_restriction(operation);
+
+    let report = area.current_synonymous_restriction_report().unwrap();
+    let digest = report.digest_verification.as_ref().unwrap();
+    assert_eq!(digest.candidate_1based, Some(1));
+    assert!(digest.verified);
+    assert_eq!(digest.original_fragment_lengths_bp, [15]);
+    assert_eq!(digest.modified_fragment_lengths_bp, [4, 11]);
+    assert_eq!(area.synonymous_restriction_project_stamp(), stamp);
+    assert_eq!(engine.read().unwrap().history_summary().undo_count, undo_count);
+}
+
+#[test]
 fn synonymous_restriction_preview_is_discarded_when_any_input_changes() {
     use super::{SynonymousRestrictionInputs, SynonymousRestrictionPreview};
     use gentle_protocol::synonymous_restriction::{SiteChange, SynonymousRestrictionReport};
