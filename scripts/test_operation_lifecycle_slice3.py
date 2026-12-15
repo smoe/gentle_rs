@@ -9,6 +9,7 @@ This companion never builds, downloads, calls a model or opens a native GUI.
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -83,7 +84,10 @@ class LifecycleSlice3SourceTests(unittest.TestCase):
 class LifecycleSlice4SourceTests(unittest.TestCase):
     def test_plan_only_staging_and_host_binding_are_wired(self):
         writer = (ROOT / "src/engine/io/sequence_design_preview.rs").read_text()
-        production = writer.split("#[cfg(test)]", 1)[0]
+        # Test-only function wrappers are interleaved with the shared writer.
+        production = re.sub(r"(?ms)^#\[cfg\(test\)\]\nfn [^{]+\{.*?^\}", "", writer)
+        production = production.split("#[cfg(test)]", 1)[0]
+        self.assertIn('self.json_report_destination(raw, "sequence_design_report")', production)
         for required in ("fs::symlink_metadata", "fs::canonicalize", "directory_identity",
                          "candidate_store_sidecar_dir", "eq_ignore_ascii_case", "unsupported_name_comparison",
                          "NamedTempFile::new_in", "sync_all", "persist_noclobber", "serde_json::to_string_pretty"):
@@ -118,10 +122,11 @@ class LifecycleSlice5SourceTests(unittest.TestCase):
 
     def test_snapshot_publication_is_separate_from_independent_and_commit_paths(self):
         policy = (ROOT / "src/command_execution/rna_artifacts.rs").read_text()
-        production = policy.split("#[cfg(test)]", 1)[0]
-        self.assertIn("path: None", production)
+        # The read-end test module precedes the production policy.
+        production = policy.split("impl Policy {", 1)[1].split("#[cfg(test)]", 1)[0]
         self.assertIn("Self::Project | Self::Preview(_)", production)
-        self.assertIn("Policy::Preview(request)", production)
+        self.assertRegex(production, r"Operation::PlanDnaSequenceDesign\s*\{\s*request,\s*"
+                         r"path: None,?\s*\}\s*=> Policy::Preview\(request\)")
         service = (ROOT / "src/command_execution.rs").read_text()
         branch = service.split("if preview {", 1)[1].split("if !project_commit {", 1)[0]
         for required in ("engine.read()", "worker_job.lock()", "cancel.load",
