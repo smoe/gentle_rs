@@ -80,6 +80,17 @@ The blue path is the long **scaffold**. Orange and green paths are shorter
 the blue open endpoints therefore expose the scaffold nick rather than closing
 it into a ring.
 
+A nick is a missing covalent bond in one sugar-phosphate backbone, not
+necessarily a missing nucleotide or an open gap in the duplex. Adjacent bases
+may remain paired to their partners and stacked across the nick. The design
+therefore establishes strand continuity and endpoints, but not how strongly the
+helix frays, bends or remains assembled under a chosen condition.
+
+In this fixture the two scaffold ends meet at helix 1, offset 16. The left and
+right staples are also separate molecules whose ends meet at that boundary.
+Crossovers connect the surrounding domains into one network; they do not prove
+that the nicked region is stable.
+
 ### 3. Bridges are crossovers
 
 When one coloured path leaves one rail and continues on the other, the same
@@ -89,10 +100,18 @@ relaxed molecular trajectories or measured distances.
 
 ### 4. Local length adjustments are not new strands
 
-The `+1` insertion adds one nucleotide without advancing to another helix
-offset. The deletion marker skips one designed base position. Such changes can
-adjust local phasing, but this inspector does not claim that the chosen change
-relieves strain or improves assembly.
+An insertion or deletion is counted relative to the abstract helix-offset
+raster; it is not a genomic variant, DNA damage or automatically a visible
+bulge. A `+1` means one extra nucleotide within the same coordinate span. A
+`−1` means that one design offset contributes no nucleotide.
+
+The fixture places the `+1` on both complementary strands of helix 1 at offset
+6, so that span contains one additional paired nucleotide on each side. It
+places the `−1` on both complementary strands of helix 0 at offset 11, so that
+span contains one paired position fewer. These paired adjustments can change
+local length and helical phase. The schematic marker does not predict the
+direction or magnitude of a bend, bulge or strain, nor whether the adjustment
+improves assembly; those require a geometric model and ultimately experiment.
 
 ## Compare the cadnano-v2 representation
 

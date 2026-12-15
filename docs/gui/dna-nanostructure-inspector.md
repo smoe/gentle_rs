@@ -20,6 +20,10 @@ GUI Shell, CLI, JavaScript, Lua and MCP routes. It shows:
 The drawing is a topology view. It is not a molecular rendering or a prediction
 of folding, stability, yield, kinetics or safety. A bridge says that a strand
 crosses from one designed helix to another; it does not show a relaxed 3D path.
+An open circle is a strand end; two adjacent ends at one helix position form a
+nick, meaning backbone discontinuity rather than necessarily a missing base or
+duplex gap. `+n` and deletion markers change nucleotide count relative to the
+helix-offset raster; their screen symbols are not predicted bumps or dents.
 
 ## The two-helix tutorial fixture
 

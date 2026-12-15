@@ -42,6 +42,10 @@ class NanostructureTutorialTests(unittest.TestCase):
             "Experimental evidence is needed for",
             "Where oxView and oxDNA fit",
             "not proof about a tube",
+            "missing covalent bond",
+            "missing nucleotide or an open gap",
+            "not a genomic variant",
+            "both complementary strands of helix 1 at offset",
         ):
             self.assertIn(phrase, text)
 

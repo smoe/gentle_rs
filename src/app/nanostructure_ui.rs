@@ -227,7 +227,8 @@ impl GENtleApp {
             ui.strong("How to read this drawing");
             ui.label("Each horizontal rail is a design helix. Coloured paths are DNA strands in 5′→3′ domain order; bridges between rails are crossovers.");
             ui.label("A scaffold is the long routing strand. Staples are shorter strands that bind selected scaffold regions and hold the intended topology together.");
-            ui.label("Insertion +1 asks for an extra nucleotide without advancing the helix offset; deletion −1 skips one designed base position. Open endpoint circles are nicks, not closed rings.");
+            ui.label("A +n insertion adds nucleotide(s) relative to the helix-coordinate span; a deletion omits a nucleotide at one design offset. The symbols are bookkeeping, not predicted bumps or dents.");
+            ui.label("An open circle is a physical strand end. Two adjacent ends at the same helix position form a nick: the backbone is not covalently continuous, but no base is necessarily missing and local pairing may remain.");
             ui.label(format!("This file states topology and available sequences. {}", report.interpretation_limit));
         });
     }
@@ -532,7 +533,7 @@ fn render_nanostructure_diagram(ui: &mut Ui, report: &NanostructureDesignReport)
     painter.text(
         Pos2::new(left, legend_y),
         egui::Align2::LEFT_CENTER,
-        "blue: scaffold   other colours: staples   bridge: crossover   ○: open end/nick   ×: deletion   +n: insertion",
+        "blue: scaffold   other: staples   bridge: crossover   ○: strand end   ×: omitted design base   +n: extra nt",
         egui::FontId::proportional(11.0),
         ui.visuals().weak_text_color(),
     );
