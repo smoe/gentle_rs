@@ -5,6 +5,25 @@ DNA-origami drawing. It does not assume previous nanotechnology experience. The
 next tutorial applies these concepts to GENtle's deliberately small
 [two-helix fixture](11-02_two_helix_nanostructure_inspector.md).
 
+## Why use DNA as construction material?
+
+DNA combines several useful properties:
+
+- complementary sequences provide programmable molecular recognition;
+- duplex dimensions, helical pitch and mechanical behaviour are sufficiently
+  characterised to support explicit design models;
+- oligonucleotides can be synthesised with chosen sequences, terminal groups
+  and many chemical modifications;
+- enzymes provide a mature toolkit for cutting, joining, copying and analysing
+  nucleic acids;
+- many components can self-assemble by hybridisation under a controlled
+  annealing protocol;
+- gels, AFM, TEM and cryo-EM can interrogate different aspects of the products.
+
+“Programmable” does not mean that a large structure folds uniquely or works
+automatically. Local base pairing is much more predictable than global
+assembly, kinetics, mechanical relaxation or biological function.
+
 ## The central idea
 
 Ordinary double-stranded DNA is locally predictable: two antiparallel strands
@@ -37,6 +56,32 @@ The rails are coordinate systems, not molecules. The coloured or labelled
 paths are molecules. A molecular rendering would show two intertwined DNA
 backbones for each paired region; a topology drawing instead emphasises which
 strand occupies which helix interval and where it changes helices.
+
+## From small motifs to larger recipes
+
+DNA origami belongs to a wider family of nucleic-acid nanotechnology. Several
+motifs form a useful conceptual ladder:
+
+1. A **hairpin** or **stem-loop** is one strand that pairs with itself, leaving
+   a loop between the paired arms.
+2. A **sticky end** or **cohesive end** is an unpaired terminal overhang chosen
+   to hybridise with a complementary overhang. It need not be palindromic.
+3. A **Holliday junction** is a four-arm junction in which strands pass between
+   duplexes. Natural junctions participate in recombination; designed immobile
+   junctions inspired controlled crossover motifs.
+4. A **double-crossover (DX) tile** joins two duplexes with two crossovers.
+   Sticky ends, often called **pads** in tile systems, can assemble many tiles
+   into a larger **DNA lattice**.
+5. A **wireframe** places duplexes along the edges of a polygon or polyhedron.
+   Bundles, rings and nanotubes instead arrange several helices side by side or
+   close repeated units into a larger object.
+6. **Scaffolded DNA origami** routes one long scaffold through many domains and
+   uses many staples to constrain it into a designed two- or three-dimensional
+   organisation.
+
+A Holliday junction, an origami crossover and a tile-to-tile sticky end are
+related ideas but not synonyms: a crossover continues a backbone between
+helices, whereas a sticky end joins separate components through new pairing.
 
 ## Vocabulary: what each element means and why it is used
 
@@ -186,6 +231,20 @@ A topology can be preserved while sequences are lost during format conversion.
 A matching topology also does not imply matching 3D geometry, folding or
 stability.
 
+## Structural and dynamic DNA nanotechnology
+
+**Structural DNA nanotechnology** primarily specifies an intended arrangement:
+origami sheets, bundles, wireframes, lattices or nanotubes. **Dynamic DNA
+nanotechnology** additionally specifies state changes, often using toehold-
+mediated strand displacement, triggered hairpins or sequential hybridisation.
+Walkers, switches, circuits and responsive assemblies belong mainly to this
+second category.
+
+The two categories can be combined. An origami may present a dynamic switch or
+an aptamer-triggered component, but topology inspection alone cannot describe
+reaction kinetics, trigger specificity or state occupancy. GENtle's current
+Nanostructure Inspector covers the structural design contract only.
+
 ## How a scaffolded origami is designed
 
 ### 1. State the intended purpose and constraints
@@ -242,6 +301,68 @@ protocol, purify products and measure assembly, purity, geometry and function.
 Gel electrophoresis, microscopy or other assays answer different questions;
 none should be inferred from a clean design drawing.
 
+## An evidence ladder: what each observation contributes
+
+- **A native or agarose gel** can show mobility distributions, aggregation and
+  enrichment of a product-sized population. Mobility is not a direct shape
+  measurement.
+- **AFM** can show surface-adsorbed particles, lateral form and height. Surface
+  binding and drying or imaging conditions may alter flexible structures.
+- **TEM** provides projected particle images under the chosen staining or cryo
+  preparation. A projection is not automatically a unique 3D structure.
+- **Cryo-EM** can support three-dimensional reconstruction and structural
+  heterogeneity analysis, subject to preparation, particle selection and model
+  assumptions.
+- **oxDNA** evaluates a coarse-grained model under declared parameters. It is a
+  simulation, not an experimental observation.
+- **A functional assay** is needed for the proposed use. Structural agreement
+  alone does not demonstrate receptor binding, internalisation, delivery or
+  therapeutic effect.
+
+These methods are complementary. A convincing claim states which rung supplies
+which evidence instead of treating one attractive image as proof of the whole
+design-and-function chain.
+
+## IEGT application checkpoint: DNA aptamers for gene-therapy targeting
+
+A **DNA aptamer** is an oligonucleotide selected to fold into a structure that
+binds a molecular target. It is not a staple: a staple is designed primarily to
+hybridise with scaffold domains, whereas an aptamer is intended to recognise a
+protein, cell-surface receptor or another non-scaffold target.
+
+An aptamer can nevertheless be displayed by a nanostructure. Possible design
+patterns include:
+
+- encoding the aptamer as an unpaired staple extension;
+- attaching a separately synthesised aptamer through a complementary handle;
+- using a defined covalent linker or terminal modification;
+- presenting several copies with controlled spacing and orientation.
+
+GENtle could represent the aptamer sequence, target, chemistry, evidence and
+attachment site; check strand identity, valency, linker placement, unwanted
+complementarity and synthesis constraints; and preserve those decisions in an
+ordering and assay handoff. It must not infer that the aptamer remains folded or
+accessible after attachment.
+
+For gene-therapy targeting, the biological evidence chain is longer:
+
+1. affinity and specificity for the intended target molecule;
+2. binding to the native receptor on relevant cells, with competition and
+   receptor-negative controls;
+3. retained binding after linker and carrier attachment;
+4. receptor-mediated internalisation and suitable intracellular trafficking;
+5. increased delivery or transduction in target cells rather than binding
+   alone;
+6. reduced off-target delivery in relevant primary-cell mixtures;
+7. serum stability, dose-response, safety and in-vivo biodistribution evidence.
+
+The attachment chemistry and decisive assays depend on whether the gene-
+therapy platform is, for example, AAV, lentivirus, an LNP or a DNA
+nanostructure. A known aptamer plus a known carrier chemistry can therefore
+enter GENtle at the design-handoff stage. A new receptor or unvalidated aptamer
+still requires aptamer selection, often SELEX or cell-SELEX, and experimental
+validation before GENtle may describe it as a targeting candidate.
+
 ## Who makes which decisions?
 
 A human supplies the purpose, biological context, acceptable trade-offs and the
@@ -260,3 +381,26 @@ Continue with [11.02: Understand a two-helix DNA nanostructure](11-02_two_helix_
 There you can identify one scaffold, two staples, four crossovers, strand ends
 and a nick, plus paired `+1` and `−1` adjustments. The fixture is a parser and
 teaching object, not a useful finished device or a folding prediction.
+
+Then use [11.03: Read cadnano honeycomb geometry before reading its file](11-03_read_cadnano_honeycomb_geometry.md)
+to connect rotational helix phase, the 7/21-bp honeycomb crossover pattern,
+cadnano's slice/path views and the actual cadnano-v2 routing arrays.
+
+
+## Source note and further reading
+
+The motif progression and the idea of pairing a design sequence with microscopy
+were prompted in part by Shrishaila CD's 2016 teaching deck
+[“Dna nanotechnology”](https://www.slideshare.net/slideshow/dna-nanotechnology/56874764)
+([archived 2025 rendering](https://web.archive.org/web/20250128184804/https://www.slideshare.net/slideshow/dna-nanotechnology/56874764)).
+The deck is useful orientation, not a current authority: this primer does not
+adopt its claims that sticky ends are generally palindromic, that assembled DNA
+objects self-replicate, or that broad medical and agricultural applications are
+already established.
+
+Primary landmarks include Seeman's proposal of nucleic-acid junctions and
+lattices ([1982](https://doi.org/10.1016/0022-5193(82)90002-9)), DX-tile
+crystals by Winfree and colleagues
+([1998](https://doi.org/10.1038/28998)), and scaffolded DNA origami by
+Rothemund ([2006](https://doi.org/10.1038/nature04586)). These papers establish
+historical design concepts; they do not validate a new therapeutic application.

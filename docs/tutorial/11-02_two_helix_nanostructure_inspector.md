@@ -137,6 +137,12 @@ three questions:
 - **geometry:** are comparable helix positions also the same?
 - **sequence content:** which exact bases are actually available?
 
+For the geometric reason that cadnano exposes only particular candidate
+crossover offsets on a honeycomb lattice, continue with
+[11.03: Read cadnano honeycomb geometry before reading its file](11-03_read_cadnano_honeycomb_geometry.md).
+That lesson distinguishes a lattice-valid candidate from evidence that a
+complete design will assemble or relax as intended.
+
 ## Choose a recipe before optimising details
 
 The fixture resembles the smallest possible **scaffolded parallel-helix**

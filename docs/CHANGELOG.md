@@ -22,6 +22,10 @@
   scaffold, staples, polarity, domains, design helices, crossovers, nicks,
   paired and one-sided indels, loopouts and extensions, and connect every term
   to its role in routing, mechanics, sequence design or experimental assembly.
+- Extend the primer from hairpins, sticky ends, Holliday junctions and DX tiles
+  through origami and dynamic systems; add a method-specific evidence ladder
+  and an evidence-gated IEGT checkpoint for displaying DNA aptamers in gene-
+  therapy targeting designs without claiming binding, delivery or efficacy.
 - Add a read-only DNA Nanostructure Inspector that calls the existing shared
   operation and draws helices, scaffold/staple routing, crossovers, open ends,
   insertions and deletions without implying a relaxed 3D conformation.
@@ -36,6 +40,11 @@
   raster. State that paired indels deliberately alter helix phase and strain
   without being Watson-Crick mismatches, while the actual 3D deformation still
   needs modelling or experiment.
+- Add a cadnano geometry lesson based on the official honeycomb tutorial:
+  connect rotational helix phase to the three neighbour directions, 7-base
+  candidate crossover spacing and 21-base repeat; then map slice/path views,
+  physical oligos and cadnano-v2 routing arrays onto the existing two-helix
+  parity fixture. Keep lattice validation and authoring explicitly out of scope.
 
 ## 2026-12-15 - Compare UniProt Feature Cores And Flanks
 

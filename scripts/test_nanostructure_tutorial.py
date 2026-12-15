@@ -12,6 +12,9 @@ GUIDE = ROOT / "docs" / "tutorial" / f"{STEM}.md"
 PRIMER_STEM = "11-01_dna_origami_primer"
 PRIMER_SOURCE = ROOT / "docs" / "tutorial" / "sources" / f"{PRIMER_STEM}.json"
 PRIMER = ROOT / "docs" / "tutorial" / f"{PRIMER_STEM}.md"
+CADNANO_STEM = "11-03_read_cadnano_honeycomb_geometry"
+CADNANO_SOURCE = ROOT / "docs" / "tutorial" / "sources" / f"{CADNANO_STEM}.json"
+CADNANO_GUIDE = ROOT / "docs" / "tutorial" / f"{CADNANO_STEM}.md"
 FIXTURES = ROOT / "test_files" / "fixtures" / "nanostructures" / "two_helix"
 
 
@@ -26,6 +29,10 @@ class NanostructureTutorialTests(unittest.TestCase):
             "the **scaffold**: one long single-stranded DNA molecule",
             "A **staple** is a shorter DNA oligonucleotide",
             "Staples are not generic glue",
+            "Why use DNA as construction material?",
+            "A **sticky end** or **cohesive end**",
+            "A **Holliday junction**",
+            "A **double-crossover (DX) tile**",
             "5′ and 3′ direction; antiparallel pairing",
             "At a **crossover**",
             "that discontinuity is a **nick**",
@@ -37,6 +44,13 @@ class NanostructureTutorialTests(unittest.TestCase):
             "Route the scaffold",
             "Partition the complementary path into staples",
             "Assemble and validate experimentally",
+            "Structural and dynamic DNA nanotechnology",
+            "An evidence ladder",
+            "DNA aptamers for gene-therapy targeting",
+            "It is not a staple",
+            "receptor-mediated internalisation",
+            "SELEX or cell-SELEX",
+            "not a current authority",
             "11.02: Understand a two-helix DNA nanostructure",
         ):
             self.assertIn(phrase, text)
@@ -59,6 +73,23 @@ class NanostructureTutorialTests(unittest.TestCase):
         review = next(row for row in reviews["entries"] if row["tutorial_id"] == source["id"])
         self.assertEqual(review["tutorial_status"], "active")
         self.assertIsNone(review["human_reviewed_at"])
+
+        cadnano_source = json.loads(CADNANO_SOURCE.read_text(encoding="utf-8"))
+        self.assertEqual(cadnano_source["schema"], "gentle.tutorial_source.v4")
+        self.assertEqual(cadnano_source["id"], "read_cadnano_honeycomb_geometry")
+        self.assertEqual(
+            (cadnano_source["catalog"]["group"], cadnano_source["catalog"]["group_position"]),
+            ("11", 3),
+        )
+        cadnano_entry = next(
+            row for row in catalog["entries"] if row["id"] == cadnano_source["id"]
+        )
+        self.assertEqual(cadnano_entry["path"], cadnano_source["catalog"]["path"])
+        cadnano_review = next(
+            row for row in reviews["entries"] if row["tutorial_id"] == cadnano_source["id"]
+        )
+        self.assertEqual(cadnano_review["tutorial_status"], "active")
+        self.assertIsNone(cadnano_review["human_reviewed_at"])
 
     def test_guide_teaches_scope_recipes_and_decision_owners(self):
         text = GUIDE.read_text(encoding="utf-8")
@@ -92,6 +123,30 @@ class NanostructureTutorialTests(unittest.TestCase):
         provenance = (FIXTURES / "README.md").read_text(encoding="utf-8")
         self.assertIn("synthetic", provenance.lower())
         self.assertIn("build_two_helix_fixture.py", provenance)
+
+    def test_cadnano_lesson_connects_geometry_interface_and_file_without_overclaiming(self):
+        text = CADNANO_GUIDE.read_text(encoding="utf-8")
+        for phrase in (
+            "B-form DNA makes roughly one helical turn per 10.5 base pairs",
+            "three neighbour directions",
+            "**7 base pairs**",
+            "**7, 14 and 21 base pairs**",
+            "The **slice view**",
+            "The **path view**",
+            "An **oligo** in cadnano is a complete physical scaffold or staple molecule",
+            "`vstrands`",
+            "`scaf` and `stap`",
+            "`skip` records deleted positions and `loop` records inserted bases",
+            "two-helix.cadnano-v2.json",
+            "two-helix.sc",
+            "does **not** yet validate lattice-specific crossover windows",
+            "cadnano Tutorial 1",
+            "Shawn Douglas",
+            "not to operate the",
+            "or to claim that the design will assemble",
+        ):
+            self.assertIn(phrase, text)
+        self.assertNotIn("will fold", text.lower())
 
     def test_native_view_reuses_shared_read_only_operation(self):
         ui = (ROOT / "src/app/nanostructure_ui.rs").read_text(encoding="utf-8")

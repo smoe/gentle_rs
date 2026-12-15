@@ -14,7 +14,7 @@
       "wet_lab_biologists",
       "dna_nanotechnology_beginners"
     ],
-    "notes": "Conceptual offline primer for scaffolded DNA origami. Defines scaffold, staples, strand polarity, domains, design helices and lattice coordinates, hybridisation, crossovers, strand ends, nicks, paired and one-sided insertions/deletions, loopouts, extensions, topology, geometry and sequence. Connects each term to its design use and follows the workflow from human purpose through routing, staple partitioning, sequence checks, simulation and experimental validation. No folding, stability, yield or functional claim.",
+    "notes": "Conceptual offline primer for scaffolded DNA origami and adjacent nucleic-acid nanotechnology. Defines why DNA is useful, scaffold, staples, strand polarity, domains, hairpins, sticky ends/pads, Holliday junctions, DX tiles, design helices and lattice coordinates, hybridisation, crossovers, strand ends, nicks, paired and one-sided indels, loopouts, extensions, topology, geometry and sequence. Separates structural from dynamic systems, supplies an experimental evidence ladder, and follows the workflow from human purpose through routing, staple partitioning, sequence checks, simulation and validation. Uses DNA-aptamer display for gene-therapy targeting as an evidence-gated IEGT application checkpoint; no affinity, delivery, folding, stability, yield or therapeutic claim.",
     "estimated_minutes": 20,
     "difficulty": "beginner",
     "network": "offline",

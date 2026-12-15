@@ -2448,7 +2448,7 @@
         "Native FUS locus and overlap SVGs",
         "Two checked genomic codon traces"
       ],
-      "review_status": "missing_review_manifest_entry",
+      "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
@@ -2484,7 +2484,7 @@
       "prerequisites": [
         "fus_altfus_codon_usage"
       ],
-      "review_status": "missing_review_manifest_entry",
+      "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
@@ -2764,7 +2764,7 @@
         "wet_lab_biologists",
         "dna_nanotechnology_beginners"
       ],
-      "notes": "Conceptual offline primer for scaffolded DNA origami. Defines scaffold, staples, strand polarity, domains, design helices and lattice coordinates, hybridisation, crossovers, strand ends, nicks, paired and one-sided insertions/deletions, loopouts, extensions, topology, geometry and sequence. Connects each term to its design use and follows the workflow from human purpose through routing, staple partitioning, sequence checks, simulation and experimental validation. No folding, stability, yield or functional claim.",
+      "notes": "Conceptual offline primer for scaffolded DNA origami and adjacent nucleic-acid nanotechnology. Defines why DNA is useful, scaffold, staples, strand polarity, domains, hairpins, sticky ends/pads, Holliday junctions, DX tiles, design helices and lattice coordinates, hybridisation, crossovers, strand ends, nicks, paired and one-sided indels, loopouts, extensions, topology, geometry and sequence. Separates structural from dynamic systems, supplies an experimental evidence ladder, and follows the workflow from human purpose through routing, staple partitioning, sequence checks, simulation and validation. Uses DNA-aptamer display for gene-therapy targeting as an evidence-gated IEGT application checkpoint; no affinity, delivery, folding, stability, yield or therapeutic claim.",
       "estimated_minutes": 20,
       "difficulty": "beginner",
       "network": "offline",
@@ -2806,6 +2806,44 @@
         "CLI / shared shell",
         "Agent Assistant (inner, review-first)",
         "ClawBio / outer agent"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
+      "id": "read_cadnano_honeycomb_geometry",
+      "title": "Read cadnano honeycomb geometry before reading its file",
+      "path": "docs/tutorial/11-03_read_cadnano_honeycomb_geometry.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 3,
+      "decimal_id": "11.03",
+      "type": "gui_cli_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "cli_first",
+        "agent_users",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Read-only conceptual and fixture-backed cadnano lesson. Relates B-DNA helix phase to the ideal honeycomb model's three neighbour directions, 7-bp candidate crossover spacing and 21-bp repeat; distinguishes slice/path views, virtual helices, physical oligos and cadnano-v2 routing arrays; compares the scadnano/cadnano-v2 fixture with explicit losses. Does not operate cadnano, validate lattice-specific crossovers, predict folding, or claim assembly, stability or yield.",
+      "estimated_minutes": 12,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI",
+        "CLI / shared shell",
+        "Agent Assistant (inner, review-first)",
+        "ClawBio / outer agent"
+      ],
+      "starting_state": "DNA-origami primer completed; no cadnano authoring experience required",
+      "produces": [
+        "mental model for cadnano honeycomb crossover geometry",
+        "ability to distinguish virtual helices, oligos and cadnano-v2 links",
+        "loss-aware comparison of cadnano-v2 and scadnano reports"
       ],
       "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",
