@@ -34,6 +34,11 @@ struct TracedDigestPreview {
     fingerprint: String,
 }
 
+pub(super) struct DigestCutSummary {
+    pub cuts: BTreeSet<(usize, usize)>,
+    pub fragment_lengths_bp: Vec<usize>,
+}
+
 /// Only the selected digest input is retained for background fragment-map rendering.
 pub(crate) struct PreparedDigestFragmentMap {
     input: String,
@@ -860,6 +865,37 @@ impl GentleEngine {
         let dna = self.restriction_digest_template(input)?;
         let (found, _) = self.resolve_enzymes(enzymes)?;
         Self::digest_with_guard(dna, found, self.max_fragments_per_container())
+    }
+
+    pub(super) fn restriction_digest_cut_summary(
+        &self,
+        template: &DNAsequence,
+        enzyme: &RestrictionEnzyme,
+        fragment_limit: usize,
+    ) -> Result<DigestCutSummary, EngineError> {
+        let trace = Self::trace_digest_template(
+            "virtual digest comparison",
+            template,
+            std::slice::from_ref(enzyme),
+            self.max_fragments_per_container().min(fragment_limit),
+        )?;
+        let cuts = trace
+            .fragments
+            .iter()
+            .filter_map(|fragment| fragment.origin.as_ref())
+            .flat_map(|origin| [&origin.left_cut, &origin.right_cut])
+            .flatten()
+            .map(|cut| (cut.forward_boundary_0based, cut.reverse_boundary_0based))
+            .collect();
+        let fragment_lengths_bp = trace
+            .fragments
+            .iter()
+            .map(|fragment| fragment.length_bp)
+            .collect();
+        Ok(DigestCutSummary {
+            cuts,
+            fragment_lengths_bp,
+        })
     }
 
     fn traced_digest_preview(

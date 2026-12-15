@@ -55,8 +55,11 @@ final CDS translates to the same declared protein.
 
 A limit warning means the results may be incomplete, even with hits. The
 panel displays at most five candidates and reports how many more were returned.
-These are literal forward-strand motif checks, not a digest, a codon-usage
-assessment or experimental evidence. See the [report contract](../protocol.md#synonymous-restriction-report-prototype).
+The search uses literal forward-strand motif checks, not a codon-usage
+assessment. To also compare the original and a selected candidate, see
+[virtual digest comparison](serial-gel-ladder-view.md#compare-a-synonymous-restriction-candidate).
+Neither result is experimental evidence. See the
+[report contract](../protocol.md#synonymous-restriction-report-prototype).
 
 <!-- manual-page-nav:start -->
 

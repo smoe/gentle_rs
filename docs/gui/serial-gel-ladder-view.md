@@ -68,6 +68,17 @@ Compare the predicted positions with any experimental gel separately. The
 preview does not take observations as input or validate a clone. No fragment
 is retained unless you choose an explicit **Keep** action.
 
+#### Compare a synonymous restriction candidate
+
+Under **Engine Ops > Synonymous restriction-site engineering**, run the
+motif preview first. Enter a result number in **Virtual digest candidate**
+and run the preview again to compare that candidate with the original. Leave
+the number at zero to skip the simulation. The result gives the predicted
+fragment lengths for both and says whether the simulated cut changed at the
+reported motif. Equal fragment lengths do not always mean equal results: a
+single circular cut opens one full-length fragment. Nothing is saved or
+applied by this comparison.
+
 ### Pool and arrangement gels
 
 When pool members are available, Engine Ops shows a virtual agarose-gel preview:

@@ -1,7 +1,6 @@
 //! Synonymous restriction-site introduction and removal.
 //!
-//! Combines individually synonymous alternatives and reports motif checks,
-//! not virtual digests.
+//! Searches for motif changes; optionally compares virtual digests for one result.
 
 use super::*;
 use gentle_protocol::synonymous_restriction::*;
@@ -10,6 +9,8 @@ use std::collections::BTreeSet;
 const MAX_CDS_LENGTH: usize = 12_000;
 const MAX_REPORTED_CANDIDATES: usize = 100;
 const MAX_COMBINATIONS_PER_EDIT_COUNT: usize = 10_000;
+const MAX_DIGEST_TEMPLATE_BP: usize = 25_000;
+const MAX_DIGEST_FRAGMENTS: usize = 128;
 
 impl GentleEngine {
     /// Search for synonymous codon changes that create or destroy the target
@@ -39,6 +40,14 @@ impl GentleEngine {
             return Err(EngineError::invalid_input(format!(
                 "max_candidates must be between 1 and {MAX_REPORTED_CANDIDATES}"
             )));
+        }
+        if request
+            .digest_candidate_1based
+            .is_some_and(|rank| rank == 0 || rank > request.max_candidates)
+        {
+            return Err(EngineError::invalid_input(
+                "Digest candidate number must be in 1..=max_candidates",
+            ));
         }
 
         // --- Resolve source sequence ---
@@ -154,6 +163,11 @@ impl GentleEngine {
         // This prototype scans literal forward-strand motif matches only.
         let original_sites = find_motif_positions(&original_cds, &recognition);
         if request.change == SiteChange::Destroy && original_sites.is_empty() {
+            if request.digest_candidate_1based.is_some() {
+                return Err(EngineError::invalid_input(
+                    "There is no candidate to digest: the original CDS has no matching motif",
+                ));
+            }
             let mut report =
                 SynonymousRestrictionReport::empty(&original_cds, &recognition, request.change);
             report.codons_scanned = num_codons;
@@ -291,6 +305,19 @@ impl GentleEngine {
 
         candidates.truncate(request.max_candidates);
 
+        let digest_verification = request
+            .digest_candidate_1based
+            .map(|rank| {
+                let candidate = candidates.get(rank - 1).ok_or_else(|| {
+                    EngineError::invalid_input(format!(
+                        "Digest candidate {rank} is not available in the {} returned candidates",
+                        candidates.len()
+                    ))
+                })?;
+                self.verify_synonymous_restriction_digest(&source, enzyme, &request, rank, candidate)
+            })
+            .transpose()?;
+
         Ok(SynonymousRestrictionReport {
             schema: REPORT_SCHEMA.to_string(),
             original_cds,
@@ -299,9 +326,84 @@ impl GentleEngine {
             codons_scanned: num_codons,
             has_solutions: !candidates.is_empty(),
             search_limits,
-            digest_verification: None,
+            digest_verification,
             nonclaims: SynonymousRestrictionReport::empty("", "", request.change).nonclaims,
             candidates,
+        })
+    }
+
+    fn verify_synonymous_restriction_digest(
+        &self,
+        source: &DNAsequence,
+        enzyme: &RestrictionEnzyme,
+        request: &SynonymousRestrictionRequest,
+        rank: usize,
+        candidate: &RestrictionSiteCandidate,
+    ) -> Result<DigestVerification, EngineError> {
+        if super::sequence_ops::project_sequence_kind(source) != "dna" || !source.overhang().is_blunt() {
+            return Err(EngineError::invalid_input(
+                "Digest comparison requires DNA without explicit single-stranded overhangs",
+            ));
+        }
+        if source.len() > MAX_DIGEST_TEMPLATE_BP {
+            return Err(EngineError::invalid_input(format!(
+                "Digest comparison accepts templates up to {MAX_DIGEST_TEMPLATE_BP} bp",
+            )));
+        }
+
+        // Only the bases and topology affect this simulation. Do not copy features
+        // onto the predicted fragments or add either template to project state.
+        let mut record = source.clone_seq_record();
+        record.features.clear();
+        let original = DNAsequence::from_genbank_seq(record.clone());
+        record.seq[request.cds.start_0based..request.cds.end_0based_exclusive]
+            .copy_from_slice(candidate.modified_cds.as_bytes());
+        let modified = DNAsequence::from_genbank_seq(record);
+        let before = self.restriction_digest_cut_summary(&original, enzyme, MAX_DIGEST_FRAGMENTS)?;
+        let after = self.restriction_digest_cut_summary(&modified, enzyme, MAX_DIGEST_FRAGMENTS)?;
+
+        let motif_start = candidate.site_position_0based.ok_or_else(|| {
+            EngineError::internal("Digest candidate is missing its affected motif start")
+        })?;
+        let site_template = match request.change {
+            SiteChange::Create => &modified,
+            SiteChange::Destroy => &original,
+        };
+        let len = site_template.len();
+        let circular = site_template.is_circular();
+        let expected_cut = enzyme
+            .get_sites(site_template, None)
+            .into_iter()
+            .find(|site| site.forward_strand && site.offset == motif_start as isize)
+            .filter(|site| site.can_cleave(len, circular))
+            .and_then(|site| site.strand_cut_positions_for_topology(len, circular))
+            .map(|(forward, reverse)| {
+                if circular {
+                    (forward % len, reverse % len)
+                } else {
+                    (forward, reverse)
+                }
+            });
+        let verified = expected_cut.is_some_and(|cut| match request.change {
+            SiteChange::Create => !before.cuts.contains(&cut) && after.cuts.contains(&cut),
+            SiteChange::Destroy => before.cuts.contains(&cut) && !after.cuts.contains(&cut),
+        });
+        let detail = match (verified, request.change) {
+            (true, SiteChange::Create) => "a cut appeared at the expected boundaries",
+            (true, SiteChange::Destroy) => "the cut at the expected boundaries disappeared",
+            (false, _) => "the expected cut change was not confirmed",
+        };
+        let positions = |cuts: &BTreeSet<(usize, usize)>| {
+            cuts.iter().map(|&(forward, _)| forward).collect::<BTreeSet<_>>().into_iter().collect()
+        };
+        Ok(DigestVerification {
+            verified,
+            original_site_positions: positions(&before.cuts),
+            modified_site_positions: positions(&after.cuts),
+            explanation: format!("Virtual digest for motif start {motif_start} (0-based): {detail}"),
+            candidate_1based: Some(rank),
+            original_fragment_lengths_bp: before.fragment_lengths_bp,
+            modified_fragment_lengths_bp: after.fragment_lengths_bp,
         })
     }
 }

@@ -3,7 +3,7 @@
 //! The caller supplies an explicit CDS, its protein, a genetic code, and a
 //! target restriction enzyme. The engine searches for codon substitutions that
 //! meet the requested motif condition using individually synonymous alternatives.
-//! The prototype reports motif checks and search limits, not digest evidence.
+//! The report separates motif checks, search limits, and optional virtual digest evidence.
 
 use serde::{Deserialize, Serialize};
 
@@ -88,6 +88,9 @@ pub struct SynonymousRestrictionRequest {
     pub max_edits: usize,
     /// Maximum number of candidates to return (default 20).
     pub max_candidates: usize,
+    /// One-based rank in this report to compare against the original by virtual digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest_candidate_1based: Option<usize>,
 }
 
 impl Default for SynonymousRestrictionRequest {
@@ -106,6 +109,7 @@ impl Default for SynonymousRestrictionRequest {
             change: SiteChange::Create,
             max_edits: 3,
             max_candidates: 20,
+            digest_candidate_1based: None,
         }
     }
 }
@@ -114,14 +118,22 @@ impl Default for SynonymousRestrictionRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DigestVerification {
-    /// Whether the expected site change was confirmed by re-digestion.
+    /// Whether the observed cut change agrees at the reported motif start.
     pub verified: bool,
-    /// Site positions found in the original sequence.
+    /// Distinct 0-based forward cut boundaries observed in the original digest.
     pub original_site_positions: Vec<usize>,
-    /// Site positions found in the modified sequence.
+    /// Distinct 0-based forward cut boundaries observed in the candidate digest.
     pub modified_site_positions: Vec<usize>,
     /// Human-readable explanation.
     pub explanation: String,
+    /// Binds the comparison to a candidate in the same report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_1based: Option<usize>,
+    /// Predicted reference-strand fragment lengths, not apparent gel bands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub original_fragment_lengths_bp: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modified_fragment_lengths_bp: Vec<usize>,
 }
 
 /// A bound reached by the existing search, not evidence that no solution exists.
@@ -151,7 +163,7 @@ pub struct SynonymousRestrictionReport {
     pub has_solutions: bool,
     /// Limits reached. An empty list means no limit was reported within the requested edit range.
     pub search_limits: Vec<SynonymousRestrictionSearchLimit>,
-    /// Reserved for an actual virtual digest; this motif-only prototype returns `None`.
+    /// Read-only comparison for the explicitly requested rank, or `None` if not run.
     pub digest_verification: Option<DigestVerification>,
     /// Non-claims about biological impact.
     pub nonclaims: Vec<String>,
@@ -173,8 +185,8 @@ impl SynonymousRestrictionReport {
                 "Expression, folding, stability and function are not assessed.".to_string(),
                 "Codon-usage rarity is not assessed."
                     .to_string(),
-                "The candidate check scans only literal forward-strand motif matches within \
-                 the CDS; it is not a virtual digest or experimental confirmation."
+                "Candidate search uses only literal forward-strand motif matches within \
+                 the CDS. Virtual digest evidence is separate and is not experimental confirmation."
                     .to_string(),
             ],
         }

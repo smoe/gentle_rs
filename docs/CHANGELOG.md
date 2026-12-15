@@ -8,6 +8,13 @@
   missing evidence and zero counts. Report both amino-acid-conditioned
   and composition-sensitive log frequencies, not translation speed.
 
+## 2026-12-15 - Compare One Synonymous Restriction Candidate By Virtual Digest
+
+- Optionally compare an explicitly numbered candidate with the original,
+  using the same strand cuts and reference-strand fragment lengths as the
+  digest gel preview. Report agreement at the displayed motif without
+  ranking candidates or saving a new sequence or fragments.
+
 ## 2026-12-15 - Report Actual Changes In Restriction Motifs
 
 - Require a new CDS motif position for introduction and an original site for

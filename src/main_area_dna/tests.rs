@@ -11,6 +11,7 @@ fn synonymous_restriction_form_requires_explicit_inputs_and_valid_bounds() {
     let initial = &area.synonymous_restriction_inputs;
     assert!(initial.cds_start.is_empty() && initial.cds_end.is_empty());
     assert!(initial.protein.is_empty() && initial.enzyme.is_empty());
+    assert_eq!(initial.digest_candidate, 0);
     assert!(area.build_synonymous_restriction_operation().is_err());
 
     let filled = SynonymousRestrictionInputs {
@@ -21,6 +22,7 @@ fn synonymous_restriction_form_requires_explicit_inputs_and_valid_bounds() {
         create: false,
         max_edits: 1,
         max_candidates: 7,
+        digest_candidate: 2,
     };
     area.update_synonymous_restriction_inputs(filled.clone());
     let Operation::PlanSynonymousRestriction { request } =
@@ -36,8 +38,9 @@ fn synonymous_restriction_form_requires_explicit_inputs_and_valid_bounds() {
     assert_eq!(request.enzyme_name, "placeholder");
     assert_eq!(request.change, SiteChange::Destroy);
     assert_eq!((request.max_edits, request.max_candidates), (1, 7));
+    assert_eq!(request.digest_candidate_1based, Some(2));
 
-    let invalid: [fn(&mut SynonymousRestrictionInputs); 7] = [
+    let invalid: [fn(&mut SynonymousRestrictionInputs); 8] = [
         |i| i.cds_start.clear(),
         |i| i.cds_end = "x".into(),
         |i| i.cds_start = "-1".into(),
@@ -45,6 +48,7 @@ fn synonymous_restriction_form_requires_explicit_inputs_and_valid_bounds() {
         |i| i.cds_end = "5".into(),
         |i| i.protein = " ".into(),
         |i| i.enzyme.clear(),
+        |i| i.digest_candidate = 8,
     ];
     for invalidate in invalid {
         let mut inputs = filled.clone();
@@ -157,7 +161,7 @@ fn synonymous_restriction_preview_is_discarded_when_any_input_changes() {
     let engine = Arc::new(RwLock::new(GentleEngine::default()));
     let mut area = MainAreaDna::new(dna, Some("demo".into()), Some(engine));
     let baseline = area.synonymous_restriction_inputs.clone();
-    let cases: [fn(&mut SynonymousRestrictionInputs); 7] = [
+    let cases: [fn(&mut SynonymousRestrictionInputs); 8] = [
         |inputs| inputs.cds_start = "3".into(),
         |inputs| inputs.cds_end = "invalid".into(),
         |inputs| inputs.protein = "M".into(),
@@ -165,6 +169,7 @@ fn synonymous_restriction_preview_is_discarded_when_any_input_changes() {
         |inputs| inputs.create = !inputs.create,
         |inputs| inputs.max_edits += 1,
         |inputs| inputs.max_candidates += 1,
+        |inputs| inputs.digest_candidate = 1,
     ];
     for edit in cases {
         area.synonymous_restriction_preview = Some(SynonymousRestrictionPreview {

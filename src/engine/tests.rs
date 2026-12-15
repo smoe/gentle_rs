@@ -70726,6 +70726,7 @@ fn synonymous_restriction_destroy_site_reports_unverified_candidates() {
         change: SiteChange::Destroy,
         max_edits: 2,
         max_candidates: 10,
+        digest_candidate_1based: None,
     };
 
     let result = engine.plan_synonymous_restriction(request);
@@ -70758,6 +70759,7 @@ fn synonymous_restriction_rejects_invalid_inputs() {
         change: SiteChange::Create,
         max_edits: 3,
         max_candidates: 10,
+        digest_candidate_1based: None,
     };
     assert!(engine.plan_synonymous_restriction(request).is_err());
 
@@ -70780,6 +70782,7 @@ fn synonymous_restriction_rejects_invalid_inputs() {
         change: SiteChange::Create,
         max_edits: 3,
         max_candidates: 10,
+        digest_candidate_1based: None,
     };
     assert!(engine.plan_synonymous_restriction(request).is_err());
 
@@ -70795,6 +70798,7 @@ fn synonymous_restriction_rejects_invalid_inputs() {
         change: SiteChange::Create,
         max_edits: 3,
         max_candidates: 10,
+        digest_candidate_1based: None,
     };
     assert!(engine.plan_synonymous_restriction(request).is_err());
 }
@@ -70820,6 +70824,7 @@ fn synonymous_restriction_create_site() {
         change: SiteChange::Create,
         max_edits: 2,
         max_candidates: 10,
+        digest_candidate_1based: None,
     };
 
     let result = engine.plan_synonymous_restriction(request);
@@ -71013,12 +71018,66 @@ fn synonymous_restriction_operation_through_op_route() {
     assert!(!result.state_changed);
     assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
 
+    let mut with_digest: serde_json::Value = serde_json::from_str(request_json).unwrap();
+    with_digest["PlanSynonymousRestriction"]["request"]["digest_candidate_1based"] = 1.into();
+    let result = execute_shell_command(&mut engine, &ShellCommand::Op {
+        payload: with_digest.to_string(),
+    }).unwrap();
+    let verified_report = &result.output["result"]["synonymous_restriction"];
+    assert_eq!(verified_report["candidates"], report["candidates"]);
+    let digest = &verified_report["digest_verification"];
+    assert_eq!(digest["candidate_1based"], 1);
+    assert_eq!(digest["verified"], true);
+    assert_eq!(digest["original_site_positions"], serde_json::json!([]));
+    assert_eq!(digest["modified_site_positions"], serde_json::json!([4]));
+    assert_eq!(digest["original_fragment_lengths_bp"], serde_json::json!([15]));
+    assert_eq!(digest["modified_fragment_lengths_bp"], serde_json::json!([4, 11]));
+    assert!(!result.state_changed);
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+
+    with_digest["PlanSynonymousRestriction"]["request"]["digest_candidate_1based"] = 0.into();
+    let error = execute_shell_command(&mut engine, &ShellCommand::Op {
+        payload: with_digest.to_string(),
+    }).unwrap_err();
+    assert!(error.contains("Digest candidate number"), "{error}");
+
     let mut invalid: serde_json::Value = serde_json::from_str(request_json).unwrap();
     invalid["PlanSynonymousRestriction"]["request"]["schema"] = "invalid-schema".into();
     let error = execute_shell_command(&mut engine, &ShellCommand::Op {
         payload: invalid.to_string(),
     }).unwrap_err();
     assert!(error.contains("Expected schema"), "{error}");
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+}
+
+#[test]
+fn synonymous_restriction_digest_preserves_circular_cut_geometry() {
+    let mut engine = GentleEngine::default();
+    let mut dna = DNAsequence::from_sequence("ATGGAATTCCCA").unwrap();
+    dna.set_circular(true);
+    engine.state.sequences.insert("toy-circle".to_string(), dna);
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let report = engine
+        .plan_synonymous_restriction(SynonymousRestrictionRequest {
+            source_sequence: "toy-circle".into(),
+            cds: CdsInterval {
+                start_0based: 0,
+                end_0based_exclusive: 12,
+            },
+            protein: "MEFP".into(),
+            enzyme_name: "EcoRI".into(),
+            change: SiteChange::Destroy,
+            digest_candidate_1based: Some(1),
+            ..SynonymousRestrictionRequest::default()
+        })
+        .unwrap();
+    let digest = report.digest_verification.unwrap();
+    assert!(digest.verified);
+    assert_eq!(digest.original_site_positions, vec![4]);
+    assert!(digest.modified_site_positions.is_empty());
+    // Both lanes contain one molecule-length fragment. Only one was cut.
+    assert_eq!(digest.original_fragment_lengths_bp, vec![12]);
+    assert_eq!(digest.modified_fragment_lengths_bp, vec![12]);
     assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
 }
 
@@ -71077,6 +71136,7 @@ fn synonymous_restriction_report_has_nonclaims() {
         change: SiteChange::Create,
         max_edits: 2,
         max_candidates: 10,
+        digest_candidate_1based: None,
     };
 
     let report = engine.plan_synonymous_restriction(request).unwrap();

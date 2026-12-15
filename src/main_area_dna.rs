@@ -1328,6 +1328,7 @@ struct SynonymousRestrictionInputs {
     create: bool,
     max_edits: usize,
     max_candidates: usize,
+    digest_candidate: usize,
 }
 
 impl Default for SynonymousRestrictionInputs {
@@ -1340,6 +1341,7 @@ impl Default for SynonymousRestrictionInputs {
             create: true,
             max_edits: 2,
             max_candidates: 10,
+            digest_candidate: 0,
         }
     }
 }
@@ -26746,6 +26748,12 @@ impl MainAreaDna {
         if inputs.protein.trim().is_empty() || inputs.enzyme.trim().is_empty() {
             return Err("Enter both the expected protein and the enzyme name.".into());
         }
+        if inputs.digest_candidate > inputs.max_candidates {
+            return Err(format!(
+                "Enter a virtual digest candidate from 0 to {}. Zero skips the digest.",
+                inputs.max_candidates
+            ));
+        }
         let request = SynonymousRestrictionRequest {
             source_sequence: seq_id.clone(),
             cds: CdsInterval {
@@ -26761,6 +26769,7 @@ impl MainAreaDna {
             },
             max_edits: inputs.max_edits,
             max_candidates: inputs.max_candidates,
+            digest_candidate_1based: (inputs.digest_candidate != 0).then_some(inputs.digest_candidate),
             ..SynonymousRestrictionRequest::default()
         };
         Ok(Operation::PlanSynonymousRestriction {
@@ -26830,7 +26839,7 @@ impl MainAreaDna {
     fn render_synonymous_restriction_ui(&mut self, ui: &mut egui::Ui) {
         use gentle_protocol::synonymous_restriction::SiteChange;
 
-        ui.label("Read-only motif preview. No digest is performed.");
+        ui.label("Read-only motif preview. Select a candidate number to compare virtual digests.");
         let mut inputs = self.synonymous_restriction_inputs.clone();
         ui.horizontal(|ui| {
             ui.label("CDS start (0-based):");
@@ -26854,13 +26863,20 @@ impl MainAreaDna {
             ui.label("Max candidates:");
             ui.add(egui::DragValue::new(&mut inputs.max_candidates).range(1..=100));
         });
+        ui.horizontal(|ui| {
+            ui.label("Virtual digest candidate:");
+            ui.add(egui::DragValue::new(&mut inputs.digest_candidate).range(0..=100))
+                .on_hover_text("Compare this one-based candidate with the original. Zero skips the digest.");
+        });
         self.update_synonymous_restriction_inputs(inputs);
 
         let operation = self.build_synonymous_restriction_operation();
-        let search = ui.add_enabled(
-            operation.is_ok(),
-            egui::Button::new("Search synonymous changes"),
-        );
+        let search = ui
+            .add_enabled(
+                operation.is_ok(),
+                egui::Button::new("Search synonymous changes"),
+            )
+            .on_hover_text("Preview motif changes. A virtual digest runs only for the selected number.");
         match operation {
             Err(reason) => {
                 ui.small(reason);
@@ -26927,6 +26943,18 @@ impl MainAreaDna {
             ui.label(format!(
                 "... and {} more candidates",
                 report.candidates.len() - 5
+            ));
+        }
+        if let Some(digest) = &report.digest_verification {
+            ui.separator();
+            ui.strong(match digest.candidate_1based {
+                Some(rank) => format!("Virtual digest: candidate {rank}"),
+                None => "Virtual digest comparison".into(),
+            });
+            ui.label(&digest.explanation);
+            ui.label(format!(
+                "Predicted fragment lengths (bp): original {:?}; candidate {:?}",
+                digest.original_fragment_lengths_bp, digest.modified_fragment_lengths_bp,
             ));
         }
     }

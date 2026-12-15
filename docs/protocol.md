@@ -1453,8 +1453,7 @@ means the requested change was satisfied, not that a Destroy candidate still
 contains the motif. The engine also checks the translation of each final
 CDS against the declared protein using the requested local translation table.
 Each edit lists the final codon after all substitutions at that codon, and
-each changed base appears once. `digest_verification` is always `null`: no
-virtual digest or experimental validation was performed. Candidates do not
+each changed base appears once. Candidates do not
 include a codon-rarity field. The `original_codon_is_rare: false` emitted
 by earlier prototype builds meant "not assessed", not "not rare".
 Read-only [codon-usage assessment](cli/protein-evidence.md#read-only-codon-usage-assessment)
@@ -1466,6 +1465,20 @@ candidates were found. A dedicated CLI command is deferred.
 Unlike the full-sequence `site_position_0based`, `cds_position_0based` and
 `codon_index` count bases and codons respectively from the CDS start, both
 from zero.
+
+The optional `digest_candidate_1based` compares the original and one candidate
+in the same report. It does not filter or rank candidates. Both digests use
+the complete template and its original topology, with the same cut and fragment
+geometry as the digest gel preview. `digest_verification` is `null` if not
+requested; if requested, it identifies the candidate and lists distinct
+0-based forward cut boundaries and predicted reference-strand fragment lengths.
+`verified` compares the pair of strand boundaries for the **reported motif
+start**, not every change in the molecule. A motif can change without a
+matching change in the simulated cuts. The comparison accepts DNA templates up
+to 25,000 bp without explicit overhangs and uses the lower of the project and
+128-fragment bounds. An unavailable candidate or failed digest is an error,
+not an uncut result. No candidate or fragment is saved, and no experimental
+outcome is implied.
 
 `search_limits` records existing limits reached during the search:
 `combination_limit` records the affected `edit_count` and the per-count
