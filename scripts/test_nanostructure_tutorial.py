@@ -15,6 +15,11 @@ PRIMER = ROOT / "docs" / "tutorial" / f"{PRIMER_STEM}.md"
 CADNANO_STEM = "11-03_read_cadnano_honeycomb_geometry"
 CADNANO_SOURCE = ROOT / "docs" / "tutorial" / "sources" / f"{CADNANO_STEM}.json"
 CADNANO_GUIDE = ROOT / "docs" / "tutorial" / f"{CADNANO_STEM}.md"
+CADNANO_WORKFLOW_STEM = "11-04_plan_cadnano_staples_and_export"
+CADNANO_WORKFLOW_SOURCE = (
+    ROOT / "docs" / "tutorial" / "sources" / f"{CADNANO_WORKFLOW_STEM}.json"
+)
+CADNANO_WORKFLOW_GUIDE = ROOT / "docs" / "tutorial" / f"{CADNANO_WORKFLOW_STEM}.md"
 FIXTURES = ROOT / "test_files" / "fixtures" / "nanostructures" / "two_helix"
 
 
@@ -91,6 +96,22 @@ class NanostructureTutorialTests(unittest.TestCase):
         self.assertEqual(cadnano_review["tutorial_status"], "active")
         self.assertIsNone(cadnano_review["human_reviewed_at"])
 
+        workflow_source = json.loads(CADNANO_WORKFLOW_SOURCE.read_text(encoding="utf-8"))
+        self.assertEqual(workflow_source["id"], "plan_cadnano_staples_and_export")
+        self.assertEqual(
+            (workflow_source["catalog"]["group"], workflow_source["catalog"]["group_position"]),
+            ("11", 4),
+        )
+        workflow_entry = next(
+            row for row in catalog["entries"] if row["id"] == workflow_source["id"]
+        )
+        self.assertEqual(workflow_entry["path"], workflow_source["catalog"]["path"])
+        workflow_review = next(
+            row for row in reviews["entries"] if row["tutorial_id"] == workflow_source["id"]
+        )
+        self.assertEqual(workflow_review["tutorial_status"], "active")
+        self.assertIsNone(workflow_review["human_reviewed_at"])
+
     def test_guide_teaches_scope_recipes_and_decision_owners(self):
         text = GUIDE.read_text(encoding="utf-8")
         for phrase in (
@@ -147,6 +168,28 @@ class NanostructureTutorialTests(unittest.TestCase):
         ):
             self.assertIn(phrase, text)
         self.assertNotIn("will fold", text.lower())
+
+    def test_cadnano_workflow_preserves_dependency_order_and_ordering_boundary(self):
+        text = CADNANO_WORKFLOW_GUIDE.read_text(encoding="utf-8")
+        for phrase in (
+            "cadnano1",
+            "Choose virtual helices in cross-section",
+            "Route the scaffold as one physical backbone",
+            "Add and edit staples deliberately",
+            "Assign the scaffold sequence, then derive staples",
+            "Review the export as a bill of materials",
+            "unwanted circular staples",
+            "introduce 5′ and 3′ ends",
+            "rederive and review affected staples",
+            "Export is not approval",
+            "must not infer",
+            "submit an order without explicit authorisation",
+            "two-helix.sc",
+            "two-helix.cadnano-v2.json",
+            "not** to fabricate an order sheet",
+            "cadnano Tutorial 2",
+        ):
+            self.assertIn(phrase, text)
 
     def test_native_view_reuses_shared_read_only_operation(self):
         ui = (ROOT / "src/app/nanostructure_ui.rs").read_text(encoding="utf-8")

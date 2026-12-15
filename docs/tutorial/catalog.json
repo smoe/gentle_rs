@@ -2850,6 +2850,44 @@
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
     {
+      "id": "plan_cadnano_staples_and_export",
+      "title": "Plan a cadnano shape, staples and sequence export",
+      "path": "docs/tutorial/11-04_plan_cadnano_staples_and_export.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 4,
+      "decimal_id": "11.04",
+      "type": "gui_cli_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "cli_first",
+        "agent_users",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Read-only, tool-independent companion to the historical cadnano Tutorial 2. Separates Slice selection, scaffold routing, crossovers, staple partitioning, scaffold-sequence binding, staple derivation, grouping and CSV export; applies the checklist to the scadnano/cadnano-v2 fixture and refuses to fabricate an order table from a sequence-losing format. GENtle authoring, staple derivation and external ordering remain out of scope.",
+      "estimated_minutes": 15,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI",
+        "CLI / shared shell",
+        "Agent Assistant (inner, review-first)",
+        "ClawBio / outer agent"
+      ],
+      "starting_state": "cadnano honeycomb geometry lesson completed; no cadnano1 interface required",
+      "produces": [
+        "dependency-ordered cadnano design checklist",
+        "staple and sequence-export review checklist",
+        "loss-aware decision about whether an order table can be derived"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
       "id": "measured_gel_sizing_gui_cli",
       "title": "Estimate a PCR Band's Size from a Gel Image",
       "path": "docs/tutorial/10-03_measured_gel_sizing_gui_cli.md",

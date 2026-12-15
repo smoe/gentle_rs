@@ -155,3 +155,7 @@ archived cadnano 2.5
 [honeycomb lattice implementation](https://github.com/cadnano/cadnano2.5/blob/ce6ff019b88ee7728de947bd86b35861cf57848d/cadnano/fileio/lattice.py)
 defines a 21-base step over two turns and a one-third, 7-base sub-step; these
 constants ground the numerical mnemonic used above.
+
+Continue with [11.04: Plan a cadnano shape, staples and sequence export](11-04_plan_cadnano_staples_and_export.md)
+to follow the dependency chain from Slice selection and scaffold routing to a
+reviewable, provenance-bound staple-order handoff.

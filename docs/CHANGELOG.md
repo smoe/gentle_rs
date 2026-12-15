@@ -45,6 +45,11 @@
   candidate crossover spacing and 21-base repeat; then map slice/path views,
   physical oligos and cadnano-v2 routing arrays onto the existing two-helix
   parity fixture. Keep lattice validation and authoring explicitly out of scope.
+- Add a companion workflow lesson based on cadnano Tutorial 2: separate Slice
+  selection, scaffold routing, crossover installation, staple partitioning,
+  scaffold-sequence binding, staple derivation and CSV review. Refuse to turn
+  the sequence-losing cadnano-v2 fixture into a fabricated order sheet; external
+  ordering remains separately authorised future work.
 
 ## 2026-12-15 - Compare UniProt Feature Cores And Flanks
 
