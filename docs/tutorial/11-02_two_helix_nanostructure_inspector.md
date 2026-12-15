@@ -1,5 +1,9 @@
 # Understand a two-helix DNA nanostructure
 
+New to DNA origami? Read
+[11.01: DNA origami: from scaffold and staples to a designed structure](11-01_dna_origami_primer.md)
+first. It explains the vocabulary and why each design element is used.
+
 This tutorial is for a molecular biologist who has not designed DNA
 nanostructures before. It uses a deliberately small synthetic file to explain
 the notation, not to advertise the file as a useful finished object.

@@ -2747,14 +2747,50 @@
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
     {
-      "id": "two_helix_nanostructure_inspector",
-      "title": "Understand a two-helix DNA nanostructure",
-      "path": "docs/tutorial/11-01_two_helix_nanostructure_inspector.md",
+      "id": "dna_origami_primer",
+      "title": "DNA origami: from scaffold and staples to a designed structure",
+      "path": "docs/tutorial/11-01_dna_origami_primer.md",
       "group": "11",
       "group_label": "DNA Nanotechnology",
       "group_order": 11,
       "group_position": 1,
       "decimal_id": "11.01",
+      "type": "manual/reference",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "agent_users",
+        "wet_lab_biologists",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Conceptual offline primer for scaffolded DNA origami. Defines scaffold, staples, strand polarity, domains, design helices and lattice coordinates, hybridisation, crossovers, strand ends, nicks, paired and one-sided insertions/deletions, loopouts, extensions, topology, geometry and sequence. Connects each term to its design use and follows the workflow from human purpose through routing, staple partitioning, sequence checks, simulation and experimental validation. No folding, stability, yield or functional claim.",
+      "estimated_minutes": 20,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI help",
+        "Agent Assistant",
+        "ClawBio / outer agent"
+      ],
+      "starting_state": "No project or prior DNA-nanotechnology experience required",
+      "produces": [
+        "DNA-origami vocabulary and design mental model",
+        "readiness for the two-helix inspector tutorial"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
+      "id": "two_helix_nanostructure_inspector",
+      "title": "Understand a two-helix DNA nanostructure",
+      "path": "docs/tutorial/11-02_two_helix_nanostructure_inspector.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 2,
+      "decimal_id": "11.02",
       "type": "gui_cli_walkthrough",
       "status": "manual/hybrid",
       "source": "hand_written_markdown",

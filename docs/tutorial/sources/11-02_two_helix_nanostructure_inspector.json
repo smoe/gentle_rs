@@ -4,7 +4,7 @@
   "title": "Understand a two-helix DNA nanostructure",
   "catalog": {
     "order": 101,
-    "path": "docs/tutorial/11-01_two_helix_nanostructure_inspector.md",
+    "path": "docs/tutorial/11-02_two_helix_nanostructure_inspector.md",
     "type": "gui_cli_walkthrough",
     "status": "manual/hybrid",
     "source": "hand_written_markdown",
@@ -22,6 +22,6 @@
       "ClawBio / outer agent"
     ],
     "group": "11",
-    "group_position": 1
+    "group_position": 2
   }
 }

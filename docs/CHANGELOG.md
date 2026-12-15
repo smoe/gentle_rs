@@ -18,6 +18,10 @@
 
 ## 2026-12-15 - Explain DNA Nanostructure Designs In A Specialist View
 
+- Add a beginner DNA-origami primer before the two-helix exercise. Define
+  scaffold, staples, polarity, domains, design helices, crossovers, nicks,
+  paired and one-sided indels, loopouts and extensions, and connect every term
+  to its role in routing, mechanics, sequence design or experimental assembly.
 - Add a read-only DNA Nanostructure Inspector that calls the existing shared
   operation and draws helices, scaffold/staple routing, crossovers, open ends,
   insertions and deletions without implying a relaxed 3D conformation.

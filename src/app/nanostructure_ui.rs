@@ -70,11 +70,11 @@ impl GENtleApp {
         ui.horizontal_wrapped(|ui| {
             ui.heading("DNA Nanostructure Inspector");
             ui.label(egui::RichText::new("read-only").small().strong());
-            if ui.button("Open tutorial").clicked() {
+            if ui.button("Open primer").clicked() {
                 let _ = self.open_help_tutorial_path(
-                    "docs/tutorial/11-01_two_helix_nanostructure_inspector.md",
-                    "Understand a two-helix DNA nanostructure",
-                    "Read-only visual inspection and design-decision tutorial",
+                    "docs/tutorial/11-01_dna_origami_primer.md",
+                    "DNA origami: scaffold, staples, and design logic",
+                    "Beginner primer followed by the two-helix inspection exercise",
                 );
             }
         });
