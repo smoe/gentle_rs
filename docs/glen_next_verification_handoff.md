@@ -766,6 +766,21 @@ the macOS job was still running when this was recorded. This covers the
 published revision only, not the later local virtual digest changes or manual
 GUI and Viewer acceptance.
 
+#### Read-Only Digest Preview Lifecycle At `48ea2738`
+
+On 2026-12-15, the macOS arm64 test programs built from the working tree
+that became `48ea2738` passed all six `adapter_error_contract` tests without a
+rebuild. The CLI and MCP returned the same selected-candidate digest report
+and left the synthetic project's saved bytes unchanged. The binaries retain
+the build-time stamp of the parent `43a7f778`, not the later commit stamp.
+
+The cached headless library test program passed 138 of 139 selected digest,
+introspection, lifecycle and history tests in the sandbox. The remaining
+test, `lifecycle_slice4_symlinks_dangling_links_and_parent_aliases`, failed
+at the temporary Unix socket bind with `PermissionDenied`; the same test
+passed in isolation outside the sandbox with no code change. This does not
+replace a full workspace run or manual GUI and Viewer acceptance.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,
