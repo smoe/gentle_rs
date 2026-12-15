@@ -15,6 +15,8 @@ Global productivity controls:
     native Help-menu dispatch, configuration runtime sync, help payload load,
     focus-acquisition latency, first-frame render, total open latency, and
     native window-menu sync when those exceed threshold)
+  - A failed save keeps the current project open. Starting a new project,
+    closing the project or successfully opening another clears the old status.
 - `Edit -> Undo` / `Redo` and `Window -> Show Operation History` expose
   operation-level, multi-level history controls.
   - The history stack is session-local: it is not written into project files
@@ -23,6 +25,10 @@ Global productivity controls:
     imports or analyses cannot race against state restoration.
 - `Window -> Show Background Jobs` opens a centralized progress panel for
   long-running tasks (prepare/import/BLAST).
+  - When opening a tutorial, `cancel-requested` records your request.
+    A terminal `cancelled` event means the tutorial did not replace your
+    project. A worker error is recorded as `failed`, even if you also
+    clicked Cancel.
   - Engine-backed dbSNP fetch, track import, primer design, TFBS, and RNA-read
     workers run against detached snapshots, so the sequence windows remain
     inspectable while computation or network work is active.

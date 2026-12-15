@@ -1586,6 +1586,7 @@ impl RetrySnapshotDryRunDiff {
 enum BackgroundJobEventPhase {
     Started,
     CancelRequested,
+    Cancelled,
     Completed,
     Failed,
     Retried,
@@ -1597,6 +1598,7 @@ impl BackgroundJobEventPhase {
         match self {
             Self::Started => "started",
             Self::CancelRequested => "cancel-requested",
+            Self::Cancelled => "cancelled",
             Self::Completed => "completed",
             Self::Failed => "failed",
             Self::Retried => "retried",
@@ -1797,6 +1799,11 @@ struct TutorialProjectOpenOutcome {
     guide_summary: String,
 }
 
+enum TutorialProjectFailure {
+    Cancelled(String),
+    Failed(String),
+}
+
 enum TutorialProjectTaskMessage {
     Progress {
         job_id: u64,
@@ -1804,7 +1811,7 @@ enum TutorialProjectTaskMessage {
     },
     Done {
         job_id: u64,
-        result: Result<TutorialProjectOpenOutcome, String>,
+        result: Result<TutorialProjectOpenOutcome, TutorialProjectFailure>,
     },
 }
 
@@ -7562,6 +7569,7 @@ Error: `{err}`"
 
     fn reset_to_empty_project(&mut self) {
         self.cancel_agent_commands_for_project_change();
+        self.app_status.clear();
         self.engine = Arc::new(RwLock::new(GentleEngine::new()));
         self.apply_configuration_graphics_to_engine_state();
         self.current_project_path = None;
@@ -8104,10 +8112,6 @@ Error: `{err}`"
         message
     }
 
-    fn tutorial_project_cancelled_message(context: &str) -> String {
-        format!("Tutorial project opening cancelled by caller ({context})")
-    }
-
     fn tutorial_project_status_from_progress(progress: &TutorialProjectTaskProgress) -> String {
         format!(
             "Opening tutorial project '{}' ({}): {} ({})",
@@ -8176,7 +8180,9 @@ Error: `{err}`"
                 Err(err) => {
                     let _ = tx.send(TutorialProjectTaskMessage::Done {
                         job_id,
-                        result: Err(format!("Tutorial catalog unavailable: {err}")),
+                        result: Err(TutorialProjectFailure::Failed(format!(
+                            "Tutorial catalog unavailable: {err}"
+                        ))),
                     });
                     return;
                 }
@@ -8189,10 +8195,10 @@ Error: `{err}`"
                 None => {
                     let _ = tx.send(TutorialProjectTaskMessage::Done {
                         job_id,
-                        result: Err(format!(
+                        result: Err(TutorialProjectFailure::Failed(format!(
                             "Unknown tutorial chapter id '{}'",
                             chapter_id_owned
-                        )),
+                        ))),
                     });
                     return;
                 }
@@ -8200,9 +8206,7 @@ Error: `{err}`"
             if cancel_requested.load(Ordering::Relaxed) {
                 let _ = tx.send(TutorialProjectTaskMessage::Done {
                     job_id,
-                    result: Err(Self::tutorial_project_cancelled_message(
-                        "before validation",
-                    )),
+                    result: Err(TutorialProjectFailure::Cancelled("before validation".into())),
                 });
                 return;
             }
@@ -8216,17 +8220,17 @@ Error: `{err}`"
             if let Err(err) = validate_example_required_files(&entry.example, &entry.repo_root) {
                 let _ = tx.send(TutorialProjectTaskMessage::Done {
                     job_id,
-                    result: Err(format!(
+                    result: Err(TutorialProjectFailure::Failed(format!(
                         "Tutorial '{}' missing required files: {err}",
                         entry.chapter_id
-                    )),
+                    ))),
                 });
                 return;
             }
             if cancel_requested.load(Ordering::Relaxed) {
                 let _ = tx.send(TutorialProjectTaskMessage::Done {
                     job_id,
-                    result: Err(Self::tutorial_project_cancelled_message("after validation")),
+                    result: Err(TutorialProjectFailure::Cancelled("after validation".into())),
                 });
                 return;
             }
@@ -8250,18 +8254,18 @@ Error: `{err}`"
             if let Err(err) = fs::create_dir_all(&run_dir) {
                 let _ = tx.send(TutorialProjectTaskMessage::Done {
                     job_id,
-                    result: Err(format!(
+                    result: Err(TutorialProjectFailure::Failed(format!(
                         "Could not create tutorial run directory '{}': {err}",
                         run_dir.display()
-                    )),
+                    ))),
                 });
                 return;
             }
             if cancel_requested.load(Ordering::Relaxed) {
                 let _ = tx.send(TutorialProjectTaskMessage::Done {
                     job_id,
-                    result: Err(Self::tutorial_project_cancelled_message(
-                        "before workflow execution",
+                    result: Err(TutorialProjectFailure::Cancelled(
+                        "before workflow execution".into(),
                     )),
                 });
                 return;
@@ -8273,15 +8277,18 @@ Error: `{err}`"
                 "Running canonical tutorial workflow example",
                 Some(0.15),
             ));
+            // A late cancel request must not relabel an unrelated worker failure.
+            let mut stopped_at = None;
             let mut on_progress = |progress: OperationProgress| -> bool {
-                if cancel_requested.load(Ordering::Relaxed) {
-                    return false;
-                }
                 let progress = Self::tutorial_project_progress_from_operation(
                     &entry.chapter_id,
                     &entry.chapter_title,
                     &progress,
                 );
+                if cancel_requested.load(Ordering::Relaxed) {
+                    stopped_at = Some(progress.item);
+                    return false;
+                }
                 let _ = tx.send(TutorialProjectTaskMessage::Progress { job_id, progress });
                 true
             };
@@ -8293,12 +8300,17 @@ Error: `{err}`"
             ) {
                 Ok(state) => state,
                 Err(err) => {
-                    let _ = tx.send(TutorialProjectTaskMessage::Done {
-                        job_id,
-                        result: Err(format!(
+                    let failure = if let Some(item) = stopped_at {
+                        TutorialProjectFailure::Cancelled(item)
+                    } else {
+                        TutorialProjectFailure::Failed(format!(
                             "Could not build tutorial project '{}': {err}",
                             entry.chapter_id
-                        )),
+                        ))
+                    };
+                    let _ = tx.send(TutorialProjectTaskMessage::Done {
+                        job_id,
+                        result: Err(failure),
                     });
                     return;
                 }
@@ -8317,10 +8329,10 @@ Error: `{err}`"
             if let Err(err) = state.save_to_path(project_path.to_string_lossy().as_ref()) {
                 let _ = tx.send(TutorialProjectTaskMessage::Done {
                     job_id,
-                    result: Err(format!(
+                    result: Err(TutorialProjectFailure::Failed(format!(
                         "Could not persist tutorial project '{}': {err}",
                         project_path.display()
-                    )),
+                    ))),
                 });
                 return;
             }
@@ -13004,7 +13016,7 @@ Error: `{err}`"
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(100));
-        let mut done: Option<(u64, Result<TutorialProjectOpenOutcome, String>)> = None;
+        let mut done = None;
         let mut stale_job_ids: Vec<u64> = vec![];
         let mut progress_messages: Vec<(u64, TutorialProjectTaskProgress, bool)> = vec![];
         if let Some(task) = &self.tutorial_project_task {
@@ -13040,7 +13052,9 @@ Error: `{err}`"
                     Err(mpsc::TryRecvError::Disconnected) => {
                         done = Some((
                             active_job_id,
-                            Err("Tutorial project worker disconnected".to_string()),
+                            Err(TutorialProjectFailure::Failed(
+                                "Tutorial project worker disconnected".to_string(),
+                            )),
                         ));
                         break;
                     }
@@ -13092,27 +13106,14 @@ Error: `{err}`"
                 })
                 .unwrap_or((0.0, false, String::new(), String::new()));
             self.tutorial_project_task = None;
+            let outcome = match outcome {
+                Ok(result) if cancellation_requested => Err(TutorialProjectFailure::Cancelled(
+                    format!("Temporary project kept at '{}'.", result.project_path),
+                )),
+                other => other,
+            };
             match outcome {
                 Ok(result) => {
-                    if cancellation_requested {
-                        self.tutorial_project_progress_fraction = None;
-                        self.tutorial_project_progress_label.clear();
-                        self.tutorial_project_status = format!(
-                            "Tutorial opening cancelled after {:.1}s. Temporary project kept at '{}'.",
-                            elapsed, result.project_path
-                        );
-                        self.app_status = self.tutorial_project_status.clone();
-                        self.push_job_event(
-                            BackgroundJobKind::OpenTutorialProject,
-                            BackgroundJobEventPhase::Completed,
-                            Some(job_id),
-                            format!(
-                                "Tutorial '{}' cancelled after {:.1}s",
-                                result.chapter_id, elapsed
-                            ),
-                        );
-                        return;
-                    }
                     if let Err(err) =
                         self.load_project_from_file_with_recent(&result.project_path, false)
                     {
@@ -13156,50 +13157,39 @@ Error: `{err}`"
                         format!("Opened tutorial '{}' in {:.1}s", result.chapter_id, elapsed),
                     );
                 }
-                Err(err) => {
+                Err(failure) => {
                     self.tutorial_project_progress_fraction = None;
                     self.tutorial_project_progress_label.clear();
-                    let lower = err.to_ascii_lowercase();
-                    let cancelled = cancellation_requested
-                        || lower.contains("cancelled")
-                        || lower.contains("canceled");
-                    self.tutorial_project_status = if cancelled {
-                        format!("Tutorial opening cancelled after {:.1}s: {}", elapsed, err)
-                    } else if chapter_title.trim().is_empty() {
-                        format!("Could not build tutorial project: {err}")
+                    let id = if chapter_id.trim().is_empty() {
+                        "-"
                     } else {
-                        format!(
-                            "Could not build tutorial project '{}' after {:.1}s: {}",
-                            chapter_title, elapsed, err
-                        )
+                        chapter_id.as_str()
                     };
+                    let (phase, status, summary) = match failure {
+                        TutorialProjectFailure::Cancelled(detail) => (
+                            BackgroundJobEventPhase::Cancelled,
+                            format!("Tutorial opening cancelled after {elapsed:.1}s: {detail}"),
+                            format!("Tutorial '{id}' cancelled after {elapsed:.1}s"),
+                        ),
+                        TutorialProjectFailure::Failed(err) => (
+                            BackgroundJobEventPhase::Failed,
+                            if chapter_title.trim().is_empty() {
+                                format!("Could not build tutorial project: {err}")
+                            } else {
+                                format!(
+                                    "Could not build tutorial project '{chapter_title}' after {elapsed:.1}s: {err}"
+                                )
+                            },
+                            format!("Tutorial '{id}' failed after {elapsed:.1}s: {err}"),
+                        ),
+                    };
+                    self.tutorial_project_status = status;
                     self.app_status = self.tutorial_project_status.clone();
                     self.push_job_event(
                         BackgroundJobKind::OpenTutorialProject,
-                        BackgroundJobEventPhase::Failed,
+                        phase,
                         Some(job_id),
-                        if cancelled {
-                            format!(
-                                "Tutorial '{}' cancelled after {:.1}s",
-                                if chapter_id.trim().is_empty() {
-                                    "-"
-                                } else {
-                                    chapter_id.as_str()
-                                },
-                                elapsed
-                            )
-                        } else {
-                            format!(
-                                "Tutorial '{}' failed after {:.1}s: {}",
-                                if chapter_id.trim().is_empty() {
-                                    "-"
-                                } else {
-                                    chapter_id.as_str()
-                                },
-                                elapsed,
-                                err
-                            )
-                        },
+                        summary,
                     );
                 }
             }
@@ -16443,6 +16433,7 @@ Error: `{err}`"
 
         let install = trace.span(Phase::ProjectInstall);
         self.cancel_agent_commands_for_project_change();
+        self.app_status.clear();
         self.engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
         self.set_current_project_path(path, track_recent);
         self.lineage_cache_valid = false;

@@ -32,8 +32,9 @@ use super::{
     RetrySnapshotKindFilter, RetrySnapshotPendingCleanupAction, RoutineAssistantStage,
     SEQUENCE_WINDOW_DEFAULT_HEIGHT_PX, SEQUENCE_WINDOW_DEFAULT_WIDTH_PX,
     SEQUENCE_WINDOW_MIN_HEIGHT_PX, SEQUENCE_WINDOW_MIN_WIDTH_PX, SequenceIngressTask,
-    SequenceIngressTaskKind, SequenceIngressTaskMessage, TutorialProjectOpenOutcome,
-    TutorialProjectTask, TutorialProjectTaskMessage, TutorialProjectTaskProgress,
+    SequenceIngressTaskKind, SequenceIngressTaskMessage, TutorialProjectFailure,
+    TutorialProjectOpenOutcome, TutorialProjectTask, TutorialProjectTaskMessage,
+    TutorialProjectTaskProgress,
     gui_prominent_glossary_entries, load_agent_token_file_credentials,
     preferred_anthropic_agent_system_id, preferred_local_agent_system_id,
     preferred_mistral_agent_system_id, preferred_openai_agent_system_id,
@@ -10783,6 +10784,49 @@ fn lifecycle_slice6_gui_save_refuses_before_dialog_without_rebinding_or_marking_
             Some(ProjectAction::New)
         ));
         assert_eq!(std::fs::read(&target).unwrap(), b"preserve existing bytes");
+        app.execute_project_action(ProjectAction::New);
+        assert!(app.app_status.is_empty());
+        assert!(app.current_project_path.is_none());
+        assert!(app.pending_project_action.is_none());
+        assert!(!app.is_project_dirty());
+    }
+}
+
+#[test]
+fn lifecycle_slice6_gui_save_error_clears_only_on_project_replacement() {
+    let temp = tempdir().unwrap();
+    let replacement = temp.path().join("another project's file.gentle.json");
+    ProjectState::default()
+        .save_to_path(replacement.to_str().unwrap())
+        .unwrap();
+    for close in [false, true] {
+        let mut app = GENtleApp::default();
+        app.current_project_path = Some(temp.path().to_str().unwrap().into());
+        assert!(!app.save_current_project());
+        let warning = app.app_status.clone();
+        assert!(warning.starts_with("Project was not saved:"));
+
+        let missing = temp.path().join("missing.gentle.json");
+        assert!(
+            app.load_project_from_file_with_recent(missing.to_str().unwrap(), false)
+                .is_err()
+        );
+        assert_eq!(app.app_status, warning);
+        assert_eq!(app.current_project_path.as_deref(), temp.path().to_str());
+
+        if close {
+            app.execute_project_action(ProjectAction::Close);
+            assert!(app.current_project_path.is_none());
+        } else {
+            app.load_project_from_file_with_recent(replacement.to_str().unwrap(), false)
+                .unwrap();
+            assert_eq!(
+                app.current_project_path.as_deref(),
+                replacement.canonicalize().unwrap().to_str()
+            );
+        }
+        assert!(app.app_status.is_empty());
+        assert!(!app.is_project_dirty());
     }
 }
 
@@ -12825,6 +12869,63 @@ fn tutorial_project_completion_honors_cancel_without_opening_project() {
     assert!(app.current_project_path.is_none());
     assert!(!app.show_help_dialog);
     assert!(app.tutorial_project_status.contains("cancelled"));
+    assert!(app.tutorial_project_status.contains("Temporary project kept"));
+    assert_eq!(app.job_event_log.len(), 1);
+    assert_eq!(app.job_event_log[0].phase, BackgroundJobEventPhase::Cancelled);
+}
+
+#[test]
+fn tutorial_project_cancellation_and_failure_have_distinct_persisted_events() {
+    for (failure, expected) in [
+        (
+            TutorialProjectFailure::Cancelled("Operations completed: 390/1201".into()),
+            BackgroundJobEventPhase::Cancelled,
+        ),
+        (
+            TutorialProjectFailure::Failed("Missing file: cancelled.json".into()),
+            BackgroundJobEventPhase::Failed,
+        ),
+    ] {
+        let (tx, rx) = mpsc::channel();
+        let mut app = GENtleApp::default();
+        app.tutorial_project_task = Some(TutorialProjectTask {
+            job_id: 42,
+            started: Instant::now(),
+            cancel_requested: Arc::new(AtomicBool::new(false)),
+            runtime_frame: test_runtime_frame("tutorial-outcome"),
+            chapter_id: "synthetic".into(),
+            chapter_title: "Synthetic tutorial".into(),
+            receiver: rx,
+        });
+        app.request_tutorial_project_task_cancel("background jobs panel");
+        tx.send(TutorialProjectTaskMessage::Done {
+            job_id: 42,
+            result: Err(failure),
+        })
+        .unwrap();
+        app.poll_tutorial_project_task(&egui::Context::default());
+        assert!(app.tutorial_project_task.is_none());
+        assert!(app.current_project_path.is_none());
+        assert!(!app.is_project_dirty());
+        app.job_event_log.clear();
+        app.load_background_job_history_from_state();
+        assert_eq!(app.job_event_log.len(), 2);
+        assert_eq!(
+            app.job_event_log[0].phase,
+            BackgroundJobEventPhase::CancelRequested
+        );
+        let terminal = &app.job_event_log[1];
+        assert_eq!(terminal.job_id, Some(42));
+        assert_eq!(terminal.phase, expected);
+        if expected == BackgroundJobEventPhase::Cancelled {
+            assert!(terminal.to_line().contains("#42 cancelled @"));
+            assert!(!terminal.to_line().contains("failed"));
+            assert!(app.app_status.contains("390/1201"));
+        } else {
+            assert!(terminal.to_line().contains("#42 failed @"));
+            assert!(app.app_status.contains("Missing file: cancelled.json"));
+        }
+    }
 }
 
 #[test]

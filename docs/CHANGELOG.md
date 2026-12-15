@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-15 - Distinguish Cancelled Tutorials And Clear Old Save Errors
+
+- Record cancelled tutorial opens as `cancelled`, including a cancellation
+  received just before opening the finished project. Keep actual failures
+  distinct from cancellation requests.
+- Clear the previous project's status on New, Close and successful Open,
+  not when saving is refused or a replacement cannot be loaded.
+
 ## 2026-12-15 - Reproduce The Frozen Codon Tutorials
 
 - Link [06.09](tutorial/06-09_fus_altfus_codon_usage.md) and 06.10 to the

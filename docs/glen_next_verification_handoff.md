@@ -56,6 +56,20 @@ Temporary app and synthetic data, not a candidate or integrated-main acceptance.
   was `failed`. This is not a latency measurement, a simultaneous preview
   test or a pass for all job types.
 
+**Focused retest (2026-12-15):** Both follow-ups passed on macOS 27.2.1
+(26B131), `desktop-gui` built from `96d8b7758ae02beffd212e83d63d8b4ab8f53d1b`
+plus local lifecycle changes, executable SHA-256
+`ac60db5e774f8ba8a76ecc78aab3ab69a7a2d92b36f825fc1d434a2bced61130`.
+
+- Save and **New Project → Save** both retained the refusal, dirty marker
+  and Undo 1 / Redo 0. **Don't Save** opened a blank project without the
+  stale error. The synthetic project file remained byte-identical.
+- Graph switched to Table at 60/1,201. Background Jobs recorded
+  `cancel-requested` then `cancelled` at 192/1,201, not `failed`. The blank
+  project stayed saved with zero sequences and Undo 0 / Redo 0.
+- Six focused lifecycle tests and the desktop check passed. No native
+  Windows run or wider job-type acceptance is implied.
+
 ### Nanostructure Inspection Return
 
 Glen reported 8/8 focused tests, documentation status and diff checks passing
