@@ -1,13 +1,11 @@
 # GENtle Roadmap
 
-Last session: 2026-12-07. Routine CI requires macOS and Windows. Glen runs
+Last session: 2026-12-15. Routine CI requires macOS and Windows. Glen runs
 Linux validation on selected release candidates only. Manual native Windows
 GUI acceptance remains non-blocking.
 See the [Glen handoff](glen_next_verification_handoff.md).
 
-Purpose: fast session orientation, followed by optional phase and parking-lot
-navigation. The opening release/priorities overview should take about two
-minutes; the whole file has an advisory 2,000-word budget. Completed work belongs
+Advisory budget: 2,000 words. Completed work belongs
 in [CHANGELOG.md](CHANGELOG.md), durable rules in [decisions.md](decisions.md),
 and contracts in [protocol.md](protocol.md).
 
@@ -51,10 +49,9 @@ remains source-bound, not a current-source pass.
 
 ## Next Session Priorities
 
-1. Verify the new routine CI wiring after push: both desktop jobs must run.
-   Reserve full Linux checks for the exact release candidate.
-   Carry the [egui 0.38 compiler repair](CHANGELOG.md#2026-12-05---restore-egui-038-desktop-compilation) into normal CI.
-   [Linux release handoff](glen_next_verification_handoff.md#linux-release-validation).
+1. Track both desktop suites continuously per pushed SHA, alongside development.
+   Reserve [Linux validation](glen_next_verification_handoff.md#linux-release-validation)
+   for the selected release candidate.
 2. Prepare A/B/C release evidence only when a candidate is selected; retain
    historical package and scientific receipts without reissuing completed work.
    [Acceptance ledger](release_notes/release_notes_v0.1.0-internal.14.md#acceptance-ledger).
@@ -63,9 +60,10 @@ remains source-bound, not a current-source pass.
    [Detailed boundaries](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
 4. Complete TSS/tutorial native inspection, source-coherent exports and
    live-host acceptance without treating synthetic geometry as scientific proof.
+   [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
-5. Verify responsive jobs, cancellation and lifecycle save/preview guards;
-   general queues and durable cross-process admission remain separate work.
+5. Investigate [snapshot latency with long journals](glen_next_verification_handoff.md#background-jobs-and-snapshot-cost).
+   Preserve cancellation and save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
 6. Review authentic-reference primer-PAIR studies and specificity imports,
    retaining ambiguity, source bindings and separate order readiness.
@@ -73,10 +71,12 @@ remains source-bound, not a current-source pass.
 7. Audit SIRV annotation-only resolvability first; approve bounded read acquisition
    and independent read truth separately before claiming isoform accuracy.
    [Prospective validation](observed_transcript_structures.md#independent-isoform-validation-design).
+8. Verify [UniProt feature windows](protein_domain_codon_profiles_plan.md)
+   against saved synthetic and authentic entries before family comparisons.
 
 ## .13 Priorities
 
-Owner-selected aim, 2026-10-15: minimal working paths, not feature breadth.
+Carryover from the 2026-10-15 owner priority: minimal working paths, not feature breadth.
 Retain the [.13 ledger](release_notes/release_notes_v0.1.0-internal.13.md#internal13-acceptance-ledger)
 for historical status; carry unresolved requirements into the next review.
 
@@ -235,8 +235,7 @@ Existing implementations retain their own verification ledgers.
   [descriptive codon-usage assessment](codon_optimization_plan.md).
 - Non-ATG initiation and explicit recoding evidence for
   [native genomic codon profiles](cli/protein-evidence.md#genomic-codon-profiles).
-- UniProt-to-CDS projection before
-  [Sherlocc-style domain/flank profiles](protein_domain_codon_profiles_plan.md).
+- [Sherlocc-style family comparisons](protein_domain_codon_profiles_plan.md#later-topology-and-family-level-questions).
 - TSS original-input rescoring, shared-scale/PDF checks and source acceptance:
   [profiles](tss_tfbs_profiles.md#rescoring-existing-reports).
 - A bounded representative Simple-PCR native smoke preset.

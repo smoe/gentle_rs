@@ -1,32 +1,87 @@
 # Glen: Next Verification And Return
 
-## Next Push: JavaScript qPCR And Selected Sequence-File Import
+## Next Push: Desktop Evidence
 
-After the owner pushes, use the exact published SHA containing `64a55f78`
-(Glen's Deno repair, merged in `3315fa83`) and `4972f896` (selected record
-import). Use an isolated checkout and `CARGO_TARGET_DIR`. Only these two
-changes are in scope:
+Follow routine macOS and Windows CI for each exact pushed SHA. Report the
+first failing step and distinguish skipped tests from failures. At or after
+`b3afc208`, check coverage of the four
+`main_area_dna::tests::synonymous_restriction_` preview regressions. Only
+after a push containing the new [feature windows](protein_domain_codon_profiles_plan.md)
+check the four additional `genomic_codon_profile_` regressions: saved-project
+round trip, shared flanks, refusal cases and opt-in compatibility. An inventory
+alone is not proof of execution. Do not request duplicate runs, new Linux
+builds, provider calls, publication or a release freeze. Native checks remain
+separate.
 
-- JavaScript: run the exact library test
-  `js_interface::tests::primer_inventory_js_vm_matches_engine_and_keeps_source_file`
-  with `--locked --no-default-features --features script-interfaces` and
-  `-- --exact --test-threads=1`. The repaired test includes both the stored
-  qPCR `assay` round trip and refusal of a changed probe without mutating
-  its input. Require 1/1 and an unchanged source project file.
-- Import: check `sequence_file_records_` and the current application preview
-  selection test `sequence_preview_review_follows_record_number_independently_of_import_selection`.
-  Use the shared [CLI preview/import operations](cli/projects.md#select-records-from-a-sequence-file)
-  on synthetic multi-record files. Confirm the preview is read-only, only
-  selected record numbers are imported, changed bytes cause refusal without
-  a partial edit, and one Undo removes the entire import. Preserve selected
-  annotation/topology and the separate legacy import route. On an available
-  GUI host, complete only the native cases still open below; otherwise mark
-  them `not_run`.
+### Nanostructure Inspection Return
 
-Report the exact SHA, lockfile identity, profile, counts and exit status or
-native observation. Do not repeat the completed Lua, parity, writer, or
-historical preview/workflow checks. Do not dispatch unrelated CI, push,
-publish, or use private data.
+Glen reported 8/8 focused tests, documentation status and diff checks passing
+at `5385f1f2744caf18d7a5e0eeda9f255ff97cd85d` (import `576b000f` rebased on
+`b3afc208`). This covers the bot branch, not the combined main tree. The broad
+suite was not repeated. Keep the routine desktop evidence revision-specific.
+
+### Automated Viewer Checks On macOS
+
+2026-12-15, macOS 27.2.1 (26B131), existing debug library test executable,
+embedded base `9564e2ecef715c0506bc7bf897f2e220b45bf2c3`, executable SHA-256
+`bbe32e66c76f80f5653cdf4ab7113bab23b493f89da1d405684898c151076b79`.
+This identifies the binary, not a clean build of the current checkout.
+
+- 23 distinct passes: five preview, three selected-import, four cut-to-cut
+  drag, six circular rendering/rotation/GC and five canvas, split, scrolling
+  or hit-testing cases. The first direct invocation passed two then aborted
+  with a test-thread stack overflow. Outside Cargo the repository's stack
+  setting was absent. The remaining 21 passed serially with
+  `RUST_MIN_STACK=16777216`, skipping the two completed tests.
+- No matching synonymous-preview GUI tests in this executable. Native
+  file selection, changed-file refusal and Undo, rotation, split interaction
+  and preview direction, coordinates and limits are not certified here.
+  Keep the [partial macOS smoke](#selected-import-partial-macos-smoke)
+  and [native preview checklist](#read-only-sequence-file-preview) separate.
+
+### Background Jobs And Snapshot Cost
+
+Same executable and stack setting, serial: 44/44 targeted library tests
+passed across held commands, cancellation, admission, stale results,
+rollback, preview and save controls. The separate ignored diagnostic
+`background_engine::tests::detached_execution_snapshot_cost_probe` passed
+1/1. With 1,000,000 synthetic bases and three samples per size:
+
+| Journal records | Median snapshot read-lock time (ms) |
+| ---: | ---: |
+| 0 | 0.178 |
+| 100 | 7.163 |
+| 1,000 | 36.090 |
+| 10,000 | 835.498 |
+
+Maximum observed commit-lock time was 0.881 ms. These are debug timings,
+not native frame latency or a release threshold. Investigate the journal
+copy in `GentleEngine::clone_without_history` before changing the queue or
+commit protocol. Native responsiveness with large histories remains open.
+
+Separate current-source check (working tree based on `b3afc208`): 13 distinct
+Python source checks in `scripts/test_operation_lifecycle_slice3.py` passed
+across slices 3-6. Initially 11 passed and two stopped at test-only Rust
+helpers before reaching production. Both failed checks passed after scoping
+the writer and policy inspections to production code. No runtime policy
+change; no same-source CLI/MCP process or native run is claimed.
+
+### Glen Return At d96b388f
+
+Glen reported an isolated clean run at
+`d96b388fd82411894db9519373319d5fee031ebd`, root lock SHA-256
+`ad7aefb8e2c3e88e3fa56cefef7a626042d938e9f47bc832bf4fafc9045f5103`.
+Archive `gentle-verification-d96b388f-20261208.tar.gz`, SHA-256
+`15e2f355f1e5dd3c1f4a266bf28820f0b7ad552c521dae36d0fa490d802390a1`
+(Glen-supplied receipt, not independently reverified here).
+
+- Deno repair `64a55f78`: 1/1. The stored qPCR assay survived; a changed
+  probe was rejected as stale without changing the input or project file.
+- Selected-file import `4972f896`: 3/3 for selected records only, changed
+  bytes rejected without partial import, and one Undo for two records.
+  Annotation and circular topology were retained. Independent preview
+  selection: 1/1. Native GUI-only checks: `not_run`. Do not repeat the
+  completed checks.
 
 ### Selected Import: Partial macOS Smoke
 
@@ -397,13 +452,8 @@ Rust/Cargo 1.99.1 and an isolated `CARGO_TARGET_DIR`. The compile gate
   the Windows default suite covers the GUI-gated cases. A ptrace-only stack
   overflow is excluded from the defect verdict.
 
-Glen's JavaScript/Deno repair is merged as described at the top. On the
-published repair SHA the remaining scoped checks are the exact
-`js_interface::tests::primer_inventory_js_vm_matches_engine_and_keeps_source_file`
-and a tampered-state refusal case, using the same profile in an isolated
-target. Keep the qPCR fixture and the shared `apply_operation` route. Report
-nonempty counts, exact source and lock identity, and exit status. Leave the Lua
-and already completed checks alone. Runtime acceptance of the repair is pending.
+The [later repair receipt](#glen-return-at-d96b388f) closes the JavaScript
+inventory and tamper checks on the repaired source, not on this older SHA.
 
 Evidence: `gentle-verification-91a0d6c5-20261208.tar.gz`; archive SHA-256
 `9b8e8261ea6c5f35ad982a8123d578d85d80e3b72604c0724b5a36eed5531ce7`, manifest
@@ -466,7 +516,8 @@ in this check.
 
 ## Primer Inventory
 
-For the current rerun scope, see [Glen's Linux return](#glens-linux-return-at-91a0d6c5).
+For the VM evidence, see [Lua](#glens-linux-return-at-91a0d6c5) and
+[the repaired JavaScript return](#glen-return-at-d96b388f).
 The synthetic `cargo test --locked --lib primer_inventory_` regressions
 cover the shared `op` result and mutation classification, equal-sequence
 roles, qPCR probe selection, draft/stock separation, all status transitions,
