@@ -1445,8 +1445,10 @@ Healthy absent/empty stores keep existing persistence/cleanup behavior. See
 ## Synonymous restriction report prototype
 
 The `PlanSynonymousRestriction` prototype checks only literal forward-strand
-motif matches within the CDS. It does not independently verify the final
-candidate's protein sequence. `digest_verification` is always `null`: no
+motif matches within the CDS. It also checks the translation of each final
+CDS against the declared protein using the requested local translation table.
+Each edit lists the final codon after all substitutions at that codon, and
+each changed base appears once. `digest_verification` is always `null`: no
 virtual digest or experimental validation was performed. Candidates do not
 include a codon-rarity field. The `original_codon_is_rare: false` emitted
 by earlier prototype builds meant "not assessed", not "not rare".

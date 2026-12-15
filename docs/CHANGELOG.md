@@ -8,6 +8,13 @@
   missing evidence and zero counts. Report both amino-acid-conditioned
   and composition-sensitive log frequencies, not translation speed.
 
+## 2026-12-15 - Validate Combined Synonymous Restriction Edits
+
+- Check the final CDS translation before reporting a candidate. Reject
+  conflicting substitutions at one base and record the actual final codon
+  when multiple substitutions share a codon. The preview remains read-only;
+  motif evidence is not virtual digest verification.
+
 ## 2026-12-15 - Keep Synonymous Restriction Previews Current
 
 - The sequence-window preview discards old reports when controls change or a

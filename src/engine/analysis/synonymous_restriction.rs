@@ -123,6 +123,11 @@ impl GentleEngine {
         // --- Build the translation table ---
         let amino_acids = crate::amino_acids::AminoAcids::default();
         let genetic_code = request.genetic_code;
+        if !amino_acids.codon_tables.contains_key(&genetic_code) {
+            return Err(EngineError::invalid_input(format!(
+                "Translation table {genetic_code} is not available",
+            )));
+        }
 
         // --- Verify protein matches original CDS ---
         let num_codons = cds_length / 3;
@@ -201,30 +206,18 @@ impl GentleEngine {
                     break 'outer;
                 }
 
-                // Apply edits to get modified CDS
+                // Alternatives at the same base cannot both be applied.
+                if combination
+                    .windows(2)
+                    .any(|pair| pair[0].0 == pair[1].0 && pair[0].1 == pair[1].1)
+                {
+                    continue;
+                }
+
                 let mut modified_cds = original_cds.clone();
-                let mut edits = Vec::new();
-                for &(codon_idx, pos_in_codon, old_base, new_base) in &combination {
-                    let codon_start = codon_idx * 3;
-                    let original_codon = &original_cds[codon_start..codon_start + 3];
-                    let mut modified_codon = original_codon.to_string();
-                    modified_codon.replace_range(pos_in_codon..pos_in_codon + 1, &new_base.to_string());
-                    let aa = request.protein.chars().nth(codon_idx).unwrap();
-
-                    edits.push(CodonEdit {
-                        cds_position_0based: codon_idx * 3 + pos_in_codon,
-                        before: old_base,
-                        after: new_base,
-                        codon_index: codon_idx,
-                        original_codon: original_codon.to_string(),
-                        modified_codon: modified_codon.clone(),
-                        amino_acid: aa,
-                    });
-
-                    modified_cds.replace_range(
-                        codon_start + pos_in_codon..codon_start + pos_in_codon + 1,
-                        &new_base.to_string(),
-                    );
+                for &(codon_idx, pos_in_codon, _, new_base) in &combination {
+                    let position = codon_idx * 3 + pos_in_codon;
+                    modified_cds.replace_range(position..position + 1, &new_base.to_string());
                 }
 
                 // Check if the modification achieves the goal
@@ -240,11 +233,34 @@ impl GentleEngine {
                     continue;
                 }
 
-                // Skip duplicates
-                if seen_modified.contains(&modified_cds) {
+                // Individually synonymous edits in the same codon need not compose.
+                let translation_preserved = modified_cds
+                    .as_bytes()
+                    .chunks_exact(3)
+                    .zip(request.protein.chars())
+                    .all(|(codon, expected)| {
+                        amino_acids.codon2aa([codon[0], codon[1], codon[2]], Some(genetic_code))
+                            == expected
+                    });
+                if !translation_preserved || !seen_modified.insert(modified_cds.clone()) {
                     continue;
                 }
-                seen_modified.insert(modified_cds.clone());
+
+                let edits = combination
+                    .iter()
+                    .map(|&(codon_idx, pos_in_codon, old_base, new_base)| {
+                        let start = codon_idx * 3;
+                        CodonEdit {
+                            cds_position_0based: start + pos_in_codon,
+                            before: old_base,
+                            after: new_base,
+                            codon_index: codon_idx,
+                            original_codon: original_cds[start..start + 3].to_string(),
+                            modified_codon: modified_cds[start..start + 3].to_string(),
+                            amino_acid: request.protein.chars().nth(codon_idx).unwrap(),
+                        }
+                    })
+                    .collect();
 
                 // A removed motif only has a position in the original CDS.
                 let site_position = match request.change {
@@ -345,8 +361,6 @@ fn generate_substitution_combinations(
             if result.len() >= max_combinations {
                 return;
             }
-            // Avoid multiple edits in the same codon (would be a different codon's edit)
-            // Actually, allow it — different positions in the same codon are valid
             current.push(source[i]);
             combine(source, i + 1, count - 1, current, result, max_combinations);
             current.pop();

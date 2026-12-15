@@ -40,7 +40,7 @@ pub struct CodonEdit {
     pub codon_index: usize,
     /// The original codon.
     pub original_codon: String,
-    /// The modified codon.
+    /// The codon in the final candidate, after all edits in this codon.
     pub modified_codon: String,
     /// The amino acid this codon encodes (must be unchanged).
     pub amino_acid: char,
@@ -170,9 +170,7 @@ impl SynonymousRestrictionReport {
             search_limits: vec![],
             digest_verification: None,
             nonclaims: vec![
-                "The final candidate's protein sequence is not independently verified. \
-                 Expression, folding, stability and function are not assessed."
-                    .to_string(),
+                "Expression, folding, stability and function are not assessed.".to_string(),
                 "Codon-usage rarity is not assessed."
                     .to_string(),
                 "The candidate check scans only literal forward-strand motif matches within \

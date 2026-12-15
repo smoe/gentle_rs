@@ -70841,6 +70841,80 @@ fn synonymous_restriction_create_site() {
 }
 
 #[test]
+fn synonymous_restriction_checks_the_combined_codon_and_reports_each_base_once() {
+    let engine = GentleEngine::default();
+    // Synthetic 2-codon CDS. Single-base alternatives to CTA can preserve L
+    // individually but encode F when combined.
+    let report = engine
+        .plan_synonymous_restriction(SynonymousRestrictionRequest {
+            source_sequence: "CTAGGT".into(),
+            inline_source: true,
+            cds: CdsInterval {
+                start_0based: 0,
+                end_0based_exclusive: 6,
+            },
+            protein: "LG".into(),
+            enzyme_name: "MaeI".into(),
+            change: SiteChange::Destroy,
+            max_edits: 2,
+            max_candidates: 100,
+            ..SynonymousRestrictionRequest::default()
+        })
+        .unwrap();
+
+    assert!(report.candidates.iter().all(|candidate| {
+        !candidate.modified_cds.starts_with("TTT") && !candidate.modified_cds.starts_with("TTC")
+    }));
+    let retained = report
+        .candidates
+        .iter()
+        .find(|candidate| candidate.modified_cds == "TTGGGT")
+        .expect("a two-base edit that preserves L must remain eligible");
+    assert_eq!(retained.edit_count, 2);
+    assert_eq!(retained.edits.len(), 2);
+    for edit in &retained.edits {
+        assert_eq!(edit.original_codon, "CTA");
+        assert_eq!(edit.modified_codon, "TTG");
+        assert_eq!(edit.amino_acid, 'L');
+    }
+    for candidate in &report.candidates {
+        let changed_positions: Vec<_> = report
+            .original_cds
+            .bytes()
+            .zip(candidate.modified_cds.bytes())
+            .enumerate()
+            .filter_map(|(i, (before, after))| (before != after).then_some(i))
+            .collect();
+        let reported_positions: Vec<_> = candidate
+            .edits
+            .iter()
+            .map(|edit| edit.cds_position_0based)
+            .collect();
+        assert_eq!(changed_positions, reported_positions);
+        assert_eq!(candidate.edit_count, changed_positions.len());
+    }
+}
+
+#[test]
+fn synonymous_restriction_rejects_an_unavailable_translation_table() {
+    let error = GentleEngine::default()
+        .plan_synonymous_restriction(SynonymousRestrictionRequest {
+            source_sequence: "CTA".into(),
+            inline_source: true,
+            cds: CdsInterval {
+                start_0based: 0,
+                end_0based_exclusive: 3,
+            },
+            protein: "?".into(),
+            enzyme_name: "MaeI".into(),
+            genetic_code: 9999,
+            ..SynonymousRestrictionRequest::default()
+        })
+        .unwrap_err();
+    assert!(error.to_string().contains("Translation table 9999"));
+}
+
+#[test]
 fn synonymous_restriction_operation_through_op_route() {
     let mut engine = GentleEngine::default();
     let before = serde_json::to_value(engine.state()).unwrap();
@@ -70945,9 +71019,6 @@ fn synonymous_restriction_report_has_nonclaims() {
 
     let report = engine.plan_synonymous_restriction(request).unwrap();
     assert!(!report.nonclaims.is_empty());
-    assert!(report.nonclaims.iter().any(|n| {
-        n.contains("protein sequence is not independently verified")
-    }));
     assert!(report.nonclaims.iter().any(|n| n.contains("Expression")));
     assert!(report.nonclaims.iter().any(|n| n.contains("forward-strand")));
     assert!(report.nonclaims.iter().any(|n| n.contains("rarity is not assessed")));
