@@ -70736,6 +70736,9 @@ fn synonymous_restriction_destroy_site_reports_unverified_candidates() {
     assert_eq!(report.codons_scanned, 4);
     assert!(report.has_solutions);
     assert!(!report.candidates.is_empty());
+    assert!(report.candidates.iter().all(|candidate| {
+        candidate.site_position_0based == Some(3) && !candidate.modified_cds.contains("GAATTC")
+    }));
     assert!(report.digest_verification.is_none());
 }
 
@@ -70838,6 +70841,65 @@ fn synonymous_restriction_create_site() {
         assert_eq!(edit.original_codon, "GAG");
         assert_eq!(edit.modified_codon, "GAA");
     }
+}
+
+#[test]
+fn synonymous_restriction_create_requires_a_new_motif_position() {
+    let engine = GentleEngine::default();
+    let request = SynonymousRestrictionRequest {
+        // Synthetic CDS with a pre-existing motif. The first three bases
+        // are outside the CDS, so the reported start must include the offset.
+        source_sequence: "AGCATGGAATTCCCA".into(),
+        inline_source: true,
+        cds: CdsInterval {
+            start_0based: 3,
+            end_0based_exclusive: 15,
+        },
+        protein: "MEFP".into(),
+        enzyme_name: "EcoRI".into(),
+        max_edits: 1,
+        ..SynonymousRestrictionRequest::default()
+    };
+    let unchanged = engine.plan_synonymous_restriction(request.clone()).unwrap();
+    assert!(!unchanged.has_solutions);
+    assert!(unchanged.candidates.is_empty());
+    assert!(unchanged.search_limits.is_empty());
+
+    let report = engine
+        .plan_synonymous_restriction(SynonymousRestrictionRequest {
+            source_sequence: "AGCATGGAATTCGAGTTCCCA".into(),
+            cds: CdsInterval {
+                start_0based: 3,
+                end_0based_exclusive: 21,
+            },
+            protein: "MEFEFP".into(),
+            ..request
+        })
+        .unwrap();
+    assert_eq!(report.candidates.len(), 1);
+    assert_eq!(report.candidates[0].site_position_0based, Some(12));
+}
+
+#[test]
+fn synonymous_restriction_destroy_requires_an_original_motif() {
+    let report = GentleEngine::default()
+        .plan_synonymous_restriction(SynonymousRestrictionRequest {
+            source_sequence: "ATGGAGTTCCCA".into(),
+            inline_source: true,
+            cds: CdsInterval {
+                start_0based: 0,
+                end_0based_exclusive: 12,
+            },
+            protein: "MEFP".into(),
+            enzyme_name: "EcoRI".into(),
+            change: SiteChange::Destroy,
+            ..SynonymousRestrictionRequest::default()
+        })
+        .unwrap();
+    assert_eq!(report.codons_scanned, 4);
+    assert!(!report.has_solutions);
+    assert!(report.candidates.is_empty());
+    assert!(report.search_limits.is_empty());
 }
 
 #[test]

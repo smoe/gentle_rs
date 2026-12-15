@@ -26873,9 +26873,9 @@ impl MainAreaDna {
             return;
         };
         ui.separator();
-        let (change, outcome, position_source) = match report.change {
-            SiteChange::Create => ("Create", "present", "modified"),
-            SiteChange::Destroy => ("Destroy", "absent", "original"),
+        let (change, outcome, position_change) = match report.change {
+            SiteChange::Create => ("Create", "present", "new"),
+            SiteChange::Destroy => ("Destroy", "absent", "removed"),
         };
         ui.strong(format!("{change} motif: {}", report.enzyme_recognition));
         let (summary, limits) = Self::synonymous_restriction_report_text(report);
@@ -26905,7 +26905,7 @@ impl MainAreaDna {
                 }
                 if let Some(pos) = candidate.site_position_0based {
                     ui.label(format!(
-                        "First {position_source} motif start (0-based in full sequence): {pos}"
+                        "First {position_change} motif start (0-based in full sequence): {pos}"
                     ));
                 }
                 ui.label(format!("Modified CDS: {}", candidate.modified_cds));

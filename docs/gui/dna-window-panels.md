@@ -44,14 +44,14 @@ report, even if the new search fails.
 
 Read the result heading before interpreting a position:
 
-- **Create:** the motif is present in the modified CDS. The position refers
-  to its first match in that version.
-- **Destroy:** the motif is absent from the modified CDS. The position refers
-  to the first match in the **original** CDS, not a remaining match.
+- **Create:** there is a new motif start in the modified CDS. The position
+  refers to the first new match, not one already present in the original.
+- **Destroy:** at least one original motif existed and none remains in the
+  modified CDS. The position refers to the first removed match.
 
 Motif starts are zero-based in the **full sequence**. Base and codon indices
-on each edit line are zero-based **within the CDS**. The amino acid is from
-the original record, not an independent check of the final protein.
+on each edit line are zero-based **within the CDS**. GENtle checks that the
+final CDS translates to the same declared protein.
 
 A limit warning means the results may be incomplete, even with hits. The
 panel displays at most five candidates and reports how many more were returned.

@@ -153,6 +153,12 @@ impl GentleEngine {
 
         // This prototype scans literal forward-strand motif matches only.
         let original_sites = find_motif_positions(&original_cds, &recognition);
+        if request.change == SiteChange::Destroy && original_sites.is_empty() {
+            let mut report =
+                SynonymousRestrictionReport::empty(&original_cds, &recognition, request.change);
+            report.codons_scanned = num_codons;
+            return Ok(report);
+        }
 
         // --- Search for candidates ---
         let mut candidates: Vec<RestrictionSiteCandidate> = Vec::new();
@@ -220,18 +226,20 @@ impl GentleEngine {
                     modified_cds.replace_range(position..position + 1, &new_base.to_string());
                 }
 
-                // Check if the modification achieves the goal
                 let modified_sites = find_motif_positions(&modified_cds, &recognition);
-                let modified_has_site = !modified_sites.is_empty();
-
-                let site_present = match request.change {
-                    SiteChange::Create => modified_has_site,
-                    SiteChange::Destroy => !modified_has_site,
+                let affected_position = match request.change {
+                    SiteChange::Create => modified_sites
+                        .iter()
+                        .copied()
+                        .find(|position| original_sites.binary_search(position).is_err()),
+                    SiteChange::Destroy if modified_sites.is_empty() => {
+                        original_sites.first().copied()
+                    }
+                    SiteChange::Destroy => None,
                 };
-
-                if !site_present {
+                let Some(affected_position) = affected_position else {
                     continue;
-                }
+                };
 
                 // Individually synonymous edits in the same codon need not compose.
                 let translation_preserved = modified_cds
@@ -262,18 +270,12 @@ impl GentleEngine {
                     })
                     .collect();
 
-                // A removed motif only has a position in the original CDS.
-                let site_position = match request.change {
-                    SiteChange::Create => modified_sites.first().copied(),
-                    SiteChange::Destroy => original_sites.first().copied(),
-                };
-
                 candidates.push(RestrictionSiteCandidate {
                     edit_count,
                     edits,
                     modified_cds,
-                    site_position_0based: site_position.map(|p| p + request.cds.start_0based),
-                    site_present,
+                    site_position_0based: Some(affected_position + request.cds.start_0based),
+                    site_present: true,
                 });
             }
         }

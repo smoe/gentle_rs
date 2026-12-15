@@ -8,6 +8,12 @@
   missing evidence and zero counts. Report both amino-acid-conditioned
   and composition-sensitive log frequencies, not translation speed.
 
+## 2026-12-15 - Report Actual Changes In Restriction Motifs
+
+- Require a new CDS motif position for introduction and an original site for
+  removal. Report the first affected full-sequence coordinate rather than an
+  unchanged motif, and name it explicitly in the read-only preview.
+
 ## 2026-12-15 - Validate Combined Synonymous Restriction Edits
 
 - Check the final CDS translation before reporting a candidate. Reject

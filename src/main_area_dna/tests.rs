@@ -71,9 +71,9 @@ fn synonymous_restriction_panel_labels_report_context_and_visible_caveats() {
     let dna = DNAsequence::from_sequence("ACGTACGTACGT").unwrap();
     let engine = Arc::new(RwLock::new(GentleEngine::default()));
     let mut area = MainAreaDna::new(dna, Some("demo".into()), Some(engine));
-    for (change, heading, outcome, source) in [
-        (SiteChange::Create, "Create", "present", "modified"),
-        (SiteChange::Destroy, "Destroy", "absent", "original"),
+    for (change, heading, outcome, position_change) in [
+        (SiteChange::Create, "Create", "present", "new"),
+        (SiteChange::Destroy, "Destroy", "absent", "removed"),
     ] {
         area.update_synonymous_restriction_inputs(SynonymousRestrictionInputs {
             cds_start: "3".into(),
@@ -128,7 +128,7 @@ fn synonymous_restriction_panel_labels_report_context_and_visible_caveats() {
         assert!(texts.contains(&format!("{heading} motif: MOTIF")));
         assert!(texts.contains(&format!("Motif {outcome} in the modified CDS.")));
         assert!(texts.contains(&format!(
-            "First {source} motif start (0-based in full sequence): 7"
+            "First {position_change} motif start (0-based in full sequence): 7"
         )));
         for label in [
             "Original CDS: SOURCE",

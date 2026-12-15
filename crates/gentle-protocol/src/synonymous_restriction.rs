@@ -56,11 +56,11 @@ pub struct RestrictionSiteCandidate {
     pub edits: Vec<CodonEdit>,
     /// The resulting CDS sequence after all edits.
     pub modified_cds: String,
-    /// First match in the modified CDS (Create) or original CDS (Destroy),
-    /// expressed as a zero-based offset in the full sequence.
+    /// Full-sequence 0-based start of the first new motif (Create) or first
+    /// removed original motif (Destroy).
     pub site_position_0based: Option<usize>,
-    /// Whether the requested condition holds, not literal presence:
-    /// true means present for Create and absent for Destroy in the modified CDS.
+    /// Legacy field: true when the requested motif change was satisfied.
+    /// For Destroy this means the motif is absent from the modified CDS.
     pub site_present: bool,
 }
 

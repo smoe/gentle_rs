@@ -1445,7 +1445,12 @@ Healthy absent/empty stores keep existing persistence/cleanup behavior. See
 ## Synonymous restriction report prototype
 
 The `PlanSynonymousRestriction` prototype checks only literal forward-strand
-motif matches within the CDS. It also checks the translation of each final
+motif matches within the CDS. Create requires a motif start absent from the
+original CDS. Destroy requires at least one original motif and none left in
+the modified CDS. `site_position_0based` is the full-sequence start of the
+first new or removed motif, respectively. The legacy `site_present` field
+means the requested change was satisfied, not that a Destroy candidate still
+contains the motif. The engine also checks the translation of each final
 CDS against the declared protein using the requested local translation table.
 Each edit lists the final codon after all substitutions at that codon, and
 each changed base appears once. `digest_verification` is always `null`: no
@@ -1458,12 +1463,9 @@ is separate and does not rank these candidates. The sequence window exposes a
 Editing the inputs clears the old report; limits remain visible whether or not
 candidates were found. A dedicated CLI command is deferred.
 
-In v1, `site_present` means **the requested motif condition was met**.
-For `create` this means presence in the modified CDS; for `destroy` it means
-absence there. `site_position_0based` is the first match in the modified CDS
-for `create` or the original CDS for `destroy`, expressed as an offset in the
-full sequence. In contrast, `cds_position_0based` and `codon_index` count
-bases and codons respectively from the CDS start, both from zero.
+Unlike the full-sequence `site_position_0based`, `cds_position_0based` and
+`codon_index` count bases and codons respectively from the CDS start, both
+from zero.
 
 `search_limits` records existing limits reached during the search:
 `combination_limit` records the affected `edit_count` and the per-count
