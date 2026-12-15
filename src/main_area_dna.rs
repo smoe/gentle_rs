@@ -1319,6 +1319,38 @@ struct RestrictionDigestGelPreview {
     output: Result<(RestrictionDigestGelReport, crate::pool_gel::PoolGelLayout), String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SynonymousRestrictionInputs {
+    cds_start: String,
+    cds_end: String,
+    protein: String,
+    enzyme: String,
+    create: bool,
+    max_edits: usize,
+    max_candidates: usize,
+}
+
+impl Default for SynonymousRestrictionInputs {
+    fn default() -> Self {
+        Self {
+            cds_start: "0".into(),
+            cds_end: "12".into(),
+            protein: "MEFP".into(),
+            enzyme: "EcoRI".into(),
+            create: true,
+            max_edits: 2,
+            max_candidates: 10,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SynonymousRestrictionPreview {
+    seq_id: String,
+    project_stamp: (u64, u64),
+    report: Box<gentle_protocol::synonymous_restriction::SynonymousRestrictionReport>,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct SplitSequenceView {
     panel_scope: u64,
@@ -1543,6 +1575,8 @@ pub struct MainAreaDna {
     restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs,
     restriction_digest_map_fragment: usize,
     restriction_digest_drilldown: restriction_digest_drilldown_ui::DigestDrilldown,
+    synonymous_restriction_inputs: SynonymousRestrictionInputs,
+    synonymous_restriction_preview: Option<SynonymousRestrictionPreview>,
     merge_inputs_text: String,
     ligation_inputs_text: String,
     ligation_output_prefix: String,
@@ -2495,6 +2529,8 @@ impl MainAreaDna {
             restriction_digest_quantity_inputs: RestrictionDigestQuantityInputs::default(),
             restriction_digest_map_fragment: 0,
             restriction_digest_drilldown: restriction_digest_drilldown_ui::DigestDrilldown::default(),
+            synonymous_restriction_inputs: SynonymousRestrictionInputs::default(),
+            synonymous_restriction_preview: None,
             merge_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_inputs_text: seq_id_for_defaults.clone().unwrap_or_default(),
             ligation_output_prefix: "ligation".to_string(),
@@ -3405,6 +3441,7 @@ impl MainAreaDna {
         }
         *self.dna.write().expect("DNA lock poisoned") = dna;
         self.gibson_origins.invalidate();
+        self.synonymous_restriction_preview = None;
         self.plasmid_presentation.clear_draft();
         self.tss_ui = tss_view::TssUiState::default();
         self.invalidate_engine_display_sync();
@@ -7619,6 +7656,12 @@ impl MainAreaDna {
                     .default_open(true)
                     .show(ui, |ui| {
                         self.render_primer_design_ops(ui, true);
+                    });
+
+                egui::CollapsingHeader::new("Synonymous restriction-site engineering")
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        self.render_synonymous_restriction_ui(ui);
                     });
 
                 egui::CollapsingHeader::new("Region extraction and engine settings")
@@ -26644,6 +26687,210 @@ impl MainAreaDna {
         if keep && let Some(operation) = self.selected_restriction_digest_operation() {
             self.apply_operation_with_feedback(operation);
             ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
+    fn update_synonymous_restriction_inputs(&mut self, inputs: SynonymousRestrictionInputs) {
+        if self.synonymous_restriction_inputs != inputs {
+            self.synonymous_restriction_inputs = inputs;
+            self.synonymous_restriction_preview = None;
+        }
+    }
+
+    fn synonymous_restriction_project_stamp(&self) -> Option<(u64, u64)> {
+        let engine = self.engine.as_ref()?.try_read().ok()?;
+        Some((engine.instance_id(), engine.mutation_revision()))
+    }
+
+    fn current_synonymous_restriction_report(
+        &self,
+    ) -> Option<&gentle_protocol::synonymous_restriction::SynonymousRestrictionReport> {
+        let preview = self.synonymous_restriction_preview.as_ref()?;
+        (self.seq_id.as_deref() == Some(preview.seq_id.as_str())
+            && self.synonymous_restriction_project_stamp()? == preview.project_stamp)
+            .then_some(preview.report.as_ref())
+    }
+
+    fn search_synonymous_restriction(&mut self) {
+        use gentle_protocol::synonymous_restriction::{
+            CdsInterval, SiteChange, SynonymousRestrictionRequest,
+        };
+
+        self.synonymous_restriction_preview = None;
+        let inputs = &self.synonymous_restriction_inputs;
+        let (Ok(cds_start), Ok(cds_end)) = (inputs.cds_start.parse(), inputs.cds_end.parse())
+        else {
+            self.op_status = "Invalid CDS bounds".into();
+            return;
+        };
+        let Some(seq_id) = self.seq_id.clone().filter(|id| !id.is_empty()) else {
+            return;
+        };
+        // Bind before dispatch so a concurrent project change cannot make an old report current.
+        let Some(project_stamp) = self.synonymous_restriction_project_stamp() else {
+            self.op_status = "Could not read the project for synonymous restriction preview".into();
+            return;
+        };
+        let request = SynonymousRestrictionRequest {
+            source_sequence: seq_id.clone(),
+            cds: CdsInterval {
+                start_0based: cds_start,
+                end_0based_exclusive: cds_end,
+            },
+            protein: inputs.protein.clone(),
+            enzyme_name: inputs.enzyme.clone(),
+            change: if inputs.create {
+                SiteChange::Create
+            } else {
+                SiteChange::Destroy
+            },
+            max_edits: inputs.max_edits,
+            max_candidates: inputs.max_candidates,
+            ..SynonymousRestrictionRequest::default()
+        };
+        if let Some(report) = self
+            .apply_operation_with_feedback_and_result(Operation::PlanSynonymousRestriction {
+                request: Box::new(request),
+            })
+            .and_then(|result| result.synonymous_restriction)
+        {
+            self.synonymous_restriction_preview = Some(SynonymousRestrictionPreview {
+                seq_id,
+                project_stamp,
+                report,
+            });
+        }
+    }
+
+    fn synonymous_restriction_report_text(
+        report: &gentle_protocol::synonymous_restriction::SynonymousRestrictionReport,
+    ) -> (String, Vec<String>) {
+        use gentle_protocol::synonymous_restriction::SynonymousRestrictionSearchLimit;
+
+        let summary = if !report.candidates.is_empty() {
+            format!(
+                "Found {} candidate(s), scanned {} codons",
+                report.candidates.len(),
+                report.codons_scanned
+            )
+        } else if report.search_limits.is_empty() {
+            format!(
+                "No candidates found (scanned {} codons)",
+                report.codons_scanned
+            )
+        } else {
+            format!(
+                "No candidates found within the search limits (scanned {} codons)",
+                report.codons_scanned
+            )
+        };
+        let limits = report
+            .search_limits
+            .iter()
+            .map(|limit| match limit {
+                SynonymousRestrictionSearchLimit::CombinationLimit { edit_count, limit } => {
+                    format!("Combination limit reached for {edit_count} edits (max {limit})")
+                }
+                SynonymousRestrictionSearchLimit::CandidateLimit { limit } => {
+                    format!("Candidate limit reached (max {limit})")
+                }
+            })
+            .collect();
+        (summary, limits)
+    }
+
+    fn render_synonymous_restriction_ui(&mut self, ui: &mut egui::Ui) {
+        let mut inputs = self.synonymous_restriction_inputs.clone();
+        ui.horizontal(|ui| {
+            ui.label("CDS start:");
+            ui.add(egui::TextEdit::singleline(&mut inputs.cds_start).desired_width(50.0));
+            ui.label("end:");
+            ui.add(egui::TextEdit::singleline(&mut inputs.cds_end).desired_width(50.0));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Protein:");
+            ui.add(egui::TextEdit::singleline(&mut inputs.protein).desired_width(120.0));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Enzyme:");
+            ui.add(egui::TextEdit::singleline(&mut inputs.enzyme).desired_width(100.0));
+            ui.checkbox(&mut inputs.create, "Create");
+        });
+        ui.horizontal(|ui| {
+            ui.label("Max edits:");
+            ui.add(egui::DragValue::new(&mut inputs.max_edits).range(1..=6));
+            ui.label("Max candidates:");
+            ui.add(egui::DragValue::new(&mut inputs.max_candidates).range(1..=100));
+        });
+        self.update_synonymous_restriction_inputs(inputs);
+
+        let search_enabled =
+            self.seq_id.as_ref().is_some_and(|id| !id.is_empty()) && self.engine.is_some();
+        if ui
+            .add_enabled(
+                search_enabled,
+                egui::Button::new("Search synonymous changes"),
+            )
+            .on_hover_text("Preview changes to recognition motifs; this does not verify a digest.")
+            .clicked()
+        {
+            self.search_synonymous_restriction();
+        }
+
+        let Some(report) = self.current_synonymous_restriction_report() else {
+            return;
+        };
+        ui.separator();
+        ui.strong("Results:");
+        let (summary, limits) = Self::synonymous_restriction_report_text(report);
+        ui.label(summary);
+        if !limits.is_empty() {
+            ui.colored_label(
+                egui::Color32::YELLOW,
+                "Search limits reached; results may be incomplete:",
+            );
+            for limit in limits {
+                ui.label(limit);
+            }
+        }
+        for (i, candidate) in report.candidates.iter().enumerate().take(5) {
+            ui.group(|ui| {
+                ui.strong(format!(
+                    "Candidate {} ({} edit(s))",
+                    i + 1,
+                    candidate.edit_count
+                ));
+                ui.label(format!("Site present: {}", candidate.site_present));
+                if let Some(pos) = candidate.site_position_0based {
+                    ui.label(format!("Site position: {}", pos));
+                }
+                ui.label(format!("Modified CDS: {}", candidate.modified_cds));
+                for edit in &candidate.edits {
+                    ui.label(format!(
+                        "CDS position {}: {} -> {}; codon {}: {} -> {}",
+                        edit.cds_position_0based,
+                        edit.before,
+                        edit.after,
+                        edit.codon_index,
+                        edit.original_codon,
+                        edit.modified_codon
+                    ));
+                }
+            });
+        }
+        if report.candidates.len() > 5 {
+            ui.label(format!(
+                "... and {} more candidates",
+                report.candidates.len() - 5
+            ));
+        }
+        if !report.nonclaims.is_empty() {
+            ui.separator();
+            ui.collapsing("Caveats", |ui| {
+                for nonclaim in &report.nonclaims {
+                    ui.label(nonclaim.as_str());
+                }
+            });
         }
     }
 

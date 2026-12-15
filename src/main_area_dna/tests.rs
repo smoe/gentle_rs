@@ -1,6 +1,86 @@
 //! Sequence-window controller regressions, including in-memory GUI history fixtures.
 
 #[test]
+fn synonymous_restriction_preview_is_discarded_when_any_input_changes() {
+    use super::{SynonymousRestrictionInputs, SynonymousRestrictionPreview};
+    use gentle_protocol::synonymous_restriction::{SiteChange, SynonymousRestrictionReport};
+
+    let dna = DNAsequence::from_sequence("ATG").expect("synthetic template");
+    let engine = Arc::new(RwLock::new(GentleEngine::default()));
+    let mut area = MainAreaDna::new(dna, Some("demo".into()), Some(engine));
+    let baseline = area.synonymous_restriction_inputs.clone();
+    let cases: [fn(&mut SynonymousRestrictionInputs); 7] = [
+        |inputs| inputs.cds_start = "3".into(),
+        |inputs| inputs.cds_end = "invalid".into(),
+        |inputs| inputs.protein = "M".into(),
+        |inputs| inputs.enzyme = "other".into(),
+        |inputs| inputs.create = !inputs.create,
+        |inputs| inputs.max_edits += 1,
+        |inputs| inputs.max_candidates += 1,
+    ];
+    for edit in cases {
+        area.synonymous_restriction_preview = Some(SynonymousRestrictionPreview {
+            seq_id: "demo".into(),
+            project_stamp: area.synonymous_restriction_project_stamp().unwrap(),
+            report: Box::new(SynonymousRestrictionReport::empty(
+                "",
+                "",
+                SiteChange::Create,
+            )),
+        });
+        area.update_synonymous_restriction_inputs(baseline.clone());
+        assert!(area.current_synonymous_restriction_report().is_some());
+        let mut changed = baseline.clone();
+        edit(&mut changed);
+        area.update_synonymous_restriction_inputs(changed);
+        assert!(area.current_synonymous_restriction_report().is_none());
+        area.update_synonymous_restriction_inputs(baseline.clone());
+        assert!(area.current_synonymous_restriction_report().is_none());
+    }
+}
+
+#[test]
+fn synonymous_restriction_report_text_preserves_limits_with_and_without_hits() {
+    use gentle_protocol::synonymous_restriction::{
+        RestrictionSiteCandidate, SiteChange, SynonymousRestrictionReport,
+        SynonymousRestrictionSearchLimit,
+    };
+
+    let mut report = SynonymousRestrictionReport::empty("", "", SiteChange::Create);
+    let (summary, limits) = MainAreaDna::synonymous_restriction_report_text(&report);
+    assert_eq!(summary, "No candidates found (scanned 0 codons)");
+    assert!(limits.is_empty());
+
+    report.search_limits = vec![
+        SynonymousRestrictionSearchLimit::CombinationLimit {
+            edit_count: 2,
+            limit: 10_000,
+        },
+        SynonymousRestrictionSearchLimit::CandidateLimit { limit: 1 },
+    ];
+    let (summary, limited_without_hits) = MainAreaDna::synonymous_restriction_report_text(&report);
+    assert!(summary.starts_with("No candidates found within the search limits"));
+    report.candidates.push(RestrictionSiteCandidate {
+        edit_count: 0,
+        edits: vec![],
+        modified_cds: String::new(),
+        site_position_0based: None,
+        site_present: true,
+    });
+    report.has_solutions = true;
+    let (summary, limited_with_hits) = MainAreaDna::synonymous_restriction_report_text(&report);
+    assert_eq!(summary, "Found 1 candidate(s), scanned 0 codons");
+    assert_eq!(limited_with_hits, limited_without_hits);
+    assert_eq!(
+        limited_with_hits,
+        [
+            "Combination limit reached for 2 edits (max 10000)",
+            "Candidate limit reached (max 1)",
+        ]
+    );
+}
+
+#[test]
 fn restriction_digest_gel_preview_follows_the_current_template_and_controls() {
     let dna = DNAsequence::from_sequence("AAGAATTCCCGG").expect("synthetic template");
     let mut state = ProjectState::default();

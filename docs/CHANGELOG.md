@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-15 - Keep Synonymous Restriction Previews Current
+
+- The sequence-window preview discards old reports when controls change or a
+  new search starts. Show reached search limits even when candidates were
+  found. The motif-only engine operation and its search bounds are unchanged.
+
 ## 2026-12-15 - Annotate Plasmid Comparison Introspection
 
 - Share the external-write fact and confirmation requirement between
