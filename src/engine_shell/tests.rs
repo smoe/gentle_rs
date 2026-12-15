@@ -33893,6 +33893,26 @@ fn execute_introspect_capabilities_projects_full_registry_with_fact_annotations(
     let out = execute_shell_command(&mut engine, &cmd).expect("execute introspect capabilities");
 
     let capabilities = out.output["capabilities"].as_array().expect("capabilities");
+    for (id, request_arg) in [
+        ("render-plasmid-comparison", "REQUEST_JSON_OR_@FILE"),
+        ("RenderPlasmidComparisonFigures", "REQUEST"),
+    ] {
+        let descriptor = capabilities.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(descriptor["annotation_status"], "fact_annotated", "{id}");
+        assert_eq!(descriptor["mutating"], "external", "{id}");
+        assert_eq!(descriptor["requires_confirmation"], true, "{id}");
+        assert_eq!(descriptor["args"][0]["name"], request_arg, "{id}");
+        assert_eq!(descriptor["args"][1]["name"], "OUTPUT_DIR", "{id}");
+        assert_eq!(
+            descriptor["effects"],
+            serde_json::json!([{
+                "fact": "artifact.written",
+                "subject": {"arg": "OUTPUT_DIR"},
+                "effect_kind": "external_handoff"
+            }]),
+            "{id}"
+        );
+    }
     for id in [
         "features tss-tfbs-profiles",
         "ComputeTssTfbsProfiles",

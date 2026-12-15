@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-15 - Annotate Plasmid Comparison Introspection
+
+- Share the external-write fact and confirmation requirement between
+  `render-plasmid-comparison` and `RenderPlasmidComparisonFigures`.
+  The engine still validates the request and its destination before export.
+
 ## 2026-12-14 - Correct Tutorial Scientific Contracts
 
 - Preserve CDS nucleotide phase when a UniProt feature begins or ends in a

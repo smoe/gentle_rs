@@ -22000,6 +22000,26 @@ fn gel_image_capability_descriptor(id: &str) -> Value {
     })
 }
 
+fn plasmid_comparison_export_descriptor(id: &str, request_arg: &str) -> Value {
+    json!({
+        "id": id, "kind": "operation",
+        "mutating": "external", "requires_confirmation": true,
+        "args": [
+            {"name": request_arg, "required": true, "subject_kind": "other", "detail": "typed request with 2-3 distinct loaded nonempty circular DNA maps, 1-8 regions per map, export-only labels/colors, format and a new output directory"},
+            {"name": "OUTPUT_DIR", "required": true, "subject_kind": "other", "detail": "request.output_dir field, not a separate command argument"}
+        ],
+        "reads": [],
+        "effects": [{
+            "fact": "artifact.written", "subject": {"arg": "OUTPUT_DIR"},
+            "effect_kind": "external_handoff"
+        }],
+        "precondition_expr": {"all": []},
+        "description": "Atomically publish same-scale plasmid cards, a 16:9 comparison slide and a checksum receipt without changing the project. The engine validates the request's map IDs and destination at execution; catalog readiness is not request validation or approval.",
+        "annotation_status": "fact_annotated",
+        "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn tss_profile_capability_descriptor(id: &str, compute: bool) -> Value {
     json!({
         "id": id, "kind": "operation", "mutating": "external",
@@ -26488,22 +26508,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("RenderPlasmidFigureSvg")
         }),
-        json!({
-            "id": "RenderPlasmidComparisonFigures", "kind": "operation",
-            "mutating": "external", "requires_confirmation": true,
-            "args": [
-                {"name": "REQUEST", "required": true, "detail": "typed request with 2-3 loaded circular DNA maps, 1-8 regions per map, export-only labels/colors, format and a new output directory"}
-            ],
-            "reads": [],
-            "effects": [{
-                "fact": "artifact.written", "subject": {"literal": "request.output_dir"},
-                "effect_kind": "external_handoff"
-            }],
-            "precondition_expr": {"all": []},
-            "description": "Atomically publish same-scale plasmid cards, a 16:9 comparison slide and a checksum receipt without changing the project.",
-            "annotation_status": "fact_annotated",
-            "registry": registry_metadata_for_introspection("RenderPlasmidComparisonFigures")
-        }),
+        plasmid_comparison_export_descriptor("render-plasmid-comparison", "REQUEST_JSON_OR_@FILE"),
+        plasmid_comparison_export_descriptor("RenderPlasmidComparisonFigures", "REQUEST"),
         json!({
             "id": "RenderFeatureExpertSvg",
             "kind": "operation",
