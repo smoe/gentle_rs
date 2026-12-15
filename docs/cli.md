@@ -34,6 +34,23 @@ For a worked first example, follow
 It explains input records, derived sequences and the matching GUI/CLI steps.
 The [task index](#commands) leads to primer, evidence, design and storage routes.
 
+
+## Inspect A DNA Nanostructure
+
+Inspect a scadnano `.sc` design or cadnano-v2 JSON without adding it to the
+project:
+
+```sh
+gentle_cli nanostructures inspect design.sc
+gentle_cli nanostructures inspect design.json --format cadnano-v2
+```
+
+The JSON result reports helices, 5′→3′ domains, crossovers, insertions,
+deletions, assigned-sequence status, exact source checksum, and explicit
+conversion losses. In particular, cadnano-v2 does not preserve scadnano strand
+names or assigned sequences; GENtle reports them as unavailable rather than
+guessing. The inspection is not a folding or stability simulation.
+
 ## Work With A Saved Project
 
 Replace the filename below with an existing saved project or a disposable

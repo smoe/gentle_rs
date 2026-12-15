@@ -17962,3 +17962,29 @@ pub(super) fn parse_taxonomy_command(tokens: &[String]) -> Result<ShellCommand, 
     };
     Ok(ShellCommand::Op { payload: serde_json::to_string(&op).map_err(|e| e.to_string())? })
 }
+
+
+pub(super) fn parse_nanostructure_command(tokens: &[String]) -> Result<ShellCommand, String> {
+    use gentle_protocol::nanostructure::{NanostructureFormatHint, NanostructureInspectionRequest};
+    if tokens.len() < 3 || tokens[1] != "inspect" {
+        return Err("Use nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]".into());
+    }
+    let path = tokens[2].trim();
+    if path.is_empty() { return Err("nanostructures inspect requires non-empty PATH".into()); }
+    let mut format = NanostructureFormatHint::Auto;
+    let mut idx = 3;
+    while idx < tokens.len() {
+        if tokens[idx] != "--format" || idx + 1 >= tokens.len() {
+            return Err("Use nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]".into());
+        }
+        format = match tokens[idx + 1].to_ascii_lowercase().as_str() {
+            "auto" => NanostructureFormatHint::Auto,
+            "scadnano" | "sc" => NanostructureFormatHint::Scadnano,
+            "cadnano-v2" | "cadnano_v2" | "cadnano" => NanostructureFormatHint::CadnanoV2,
+            other => return Err(format!("Unknown nanostructure format '{other}' (expected auto|scadnano|cadnano-v2)")),
+        };
+        idx += 2;
+    }
+    let op = Operation::InspectNanostructureDesign { request: Box::new(NanostructureInspectionRequest { path: path.into(), format }) };
+    Ok(ShellCommand::Op { payload: serde_json::to_string(&op).map_err(|e| e.to_string())? })
+}

@@ -536,6 +536,7 @@ const SHELL_FORWARDED_COMMANDS: &[&str] = &[
     "gene-groups",
     "gene-sets",
     "gene-locus",
+    "nanostructures",
     "gel-image",
     "promoters",
     "terminators",
@@ -1945,6 +1946,15 @@ mod tests {
         assert!(whitespace_state.metadata.is_empty());
         assert!(whitespace_state.container_state.containers.is_empty());
         assert!(whitespace_state.container_state.arrangements.is_empty());
+    }
+
+    #[test]
+    fn test_parse_forwarded_shell_command_routes_nanostructure_inspection() {
+        let args = vec!["gentle_cli".to_string(), "nanostructures".to_string(), "inspect".to_string(), "design.sc".to_string(), "--format".to_string(), "scadnano".to_string()];
+        let command = parse_forwarded_shell_command(&args, 1).unwrap().unwrap();
+        let ShellCommand::Op { payload } = command else { panic!("expected shared op") };
+        let operation: Operation = serde_json::from_str(&payload).unwrap();
+        assert!(matches!(operation, Operation::InspectNanostructureDesign { .. }));
     }
 
     #[test]

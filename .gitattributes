@@ -285,3 +285,6 @@ test_files/fixtures/transcript_assay_panel/patz1/patz1_assay_isoform_evidence.js
 test_files/fixtures/transcript_assay_panel/patz1/patz1_assay_minus_strand.gb text eol=lf
 test_files/pGEX-3X.gb text eol=lf
 test_files/tp73.ncbi.gb text eol=lf
+
+# Nanostructure fixtures are byte-bound provenance inputs on every platform.
+test_files/fixtures/nanostructures/** text eol=lf

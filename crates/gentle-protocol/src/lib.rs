@@ -29,6 +29,8 @@ pub mod genomic_codon_profile;
 pub mod genomic_motif_evidence;
 pub mod genomic_regions;
 pub mod isoform_evidence;
+/// Portable, loss-aware read-only DNA nanostructure inspection contracts.
+pub mod nanostructure;
 pub mod primer_inventory;
 pub mod primer_library;
 pub mod sequence_map_comparison;

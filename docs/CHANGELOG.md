@@ -15,6 +15,15 @@
   `render-plasmid-comparison` and `RenderPlasmidComparisonFigures`.
   The engine still validates the request and its destination before export.
 
+## 2026-12-15 - Inspect DNA Nanostructure Designs Without Inventing Lost Data
+
+- Inspect bounded scadnano `.sc` and cadnano-v2 JSON through one read-only
+  engine operation shared by CLI, GUI shell, JavaScript, Lua and MCP.
+- Preserve topology, indels, coordinates, source-byte and semantic identities;
+  report cadnano-v2 name/sequence loss and unsupported constructs explicitly.
+- Add a provenance-bound two-helix fixture and cross-platform byte checks. The
+  report is design evidence, not a claim that the structure folds or is stable.
+
 ## 2026-12-14 - Correct Tutorial Scientific Contracts
 
 - Preserve CDS nucleotide phase when a UniProt feature begins or ends in a

@@ -273,16 +273,18 @@ Existing implementations retain their own verification ledgers.
   provenance-bound, read-only report import),
   macro packaging and separately approved base/prime S2:
   [editing preparation](base_prime_editing_preparation.md).
-- Lifecycle extensions beyond remaining Slice 3-6 verification: opaque wrappers,
-  queues, durability and broader exporter safety remain outside those slices.
+- Lifecycle extensions beyond Slice 3-6: opaque wrappers, queues, durability
+  and broader exporter safety.
 - Cross-tool comparison and separately assessed JS plain-JSON ingress.
 - Measured gels: remaining native checks, coefficients/masks, scaled references,
   vendor traces, D5000, ratios and replicate inference; no enrichment claim.
   [Cross-ladder permission](decisions.md#cross-ladder-residual-policy) does not
   approve real coefficients or masks; see [gel boundaries](gel_workbench.md).
-- Weekly/monthly maintenance automation, without creating a release treadmill.
-- Local-first server/browser ownership; WebAssembly portability separately.
-- More collection BLAST/arrangement/storage adapters over shared policies:
+- Maintenance automation.
+- Local server/browser ownership; WebAssembly later.
+- DNA nanostructures: add GUI inspection, scaffold binding, order sheets
+  and provenance-bound simulation handoffs.
+- More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
 - Gene-set enrichment with explicit universe, mappings, context, provenance,
   multiple-testing correction and unresolved counts; no causal claim.

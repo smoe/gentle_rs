@@ -23741,6 +23741,16 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "registry": registry_metadata_for_introspection("PreviewSequenceFileRecords")
         }),
         json!({
+            "id": "InspectNanostructureDesign", "kind": "operation",
+            "mutating": "external", "requires_confirmation": true,
+            "args": [{"name": "REQUEST", "subject_kind": "other", "required": true,
+                "detail": "Local scadnano .sc or cadnano-v2 JSON path plus an optional explicit format hint. Reads at most 16 MiB."}],
+            "reads": [], "effects": [], "precondition_expr": {"all": []},
+            "description": "Inspect topology, assigned sequences and explicit conversion losses without editing project state or claiming physical folding.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("InspectNanostructureDesign")
+        }),
+        json!({
             "id": "ImportSequenceFileRecords", "kind": "operation",
             "mutating": "external", "requires_confirmation": true,
             "args": [{"name": "REQUEST", "subject_kind": "other", "required": true,
@@ -32898,7 +32908,8 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect verify-effects"
         | "introspect all" => Some(vec![]),
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
-        | "SearchProject" | "PreviewSequenceFileRecords" | "ImportSequenceFileRecords" => Some(vec![]),
+        | "SearchProject" | "PreviewSequenceFileRecords" | "InspectNanostructureDesign"
+        | "ImportSequenceFileRecords" => Some(vec![]),
         "SuggestVendorPlasmidAnnotations" | "ApplyVendorPlasmidAnnotations"
         | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
@@ -46525,6 +46536,7 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
             }
         }
         "sequence" | "sequences" => parse_sequence_command(tokens),
+        "nanostructure" | "nanostructures" => parse_nanostructure_command(tokens),
         "regions" | "region-sets" => parse_genomic_regions_command(tokens),
         "gel-image" => parse_gel_image_command(tokens),
         "splicing" => parse_splicing_command(tokens),
@@ -67758,6 +67770,7 @@ fn execute_op_command(
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
+            | Operation::InspectNanostructureDesign { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }
             | Operation::PlanDnaSequenceDesign { .. }

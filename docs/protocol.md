@@ -16228,6 +16228,29 @@ rewrites the input file, and does not change legacy `LoadFile` behavior.
 GenBank anchor inference for the selected import uses the selected record's
 parsed fields, not another record's header or a second read of the input file.
 
+
+## Read-only DNA nanostructure inspection
+
+`InspectNanostructureDesign { request: { path, format } }` reads one local regular
+file up to 16 MiB and returns `OpResult.nanostructure_design`, schema
+`gentle.nanostructure_design.v1`. `format` is `auto`, `scadnano`, or `cadnano_v2`.
+The shared shell route is
+`nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]`; generic
+`op` exposes the same operation to CLI, GUI shell, JavaScript, Lua and MCP.
+MCP retains its normal confirmation gate for local file access.
+
+Coordinates are 0-based/end-exclusive and domains are reported 5′→3′. The
+report binds the exact input bytes, a path-independent semantic digest, and a
+geometry-only digest. scadnano strand names and assigned sequences are kept.
+cadnano-v2 lacks both, so they remain unavailable and appear as explicit loss
+rows; GENtle never reconstructs them from topology. Unsupported loopouts,
+extensions or chemical modifications make the report partial rather than
+silently disappearing. Invalid or non-reciprocal cadnano links reject the
+whole inspection without project changes or a history checkpoint.
+
+The report describes a design and its file-level provenance. It does not claim
+that the structure folds, is stable, assembles at useful yield, or is safe.
+
 ## Loaded project search
 
 `SearchProject` takes `request: { action: "search", query, kind? }` or

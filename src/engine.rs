@@ -3574,6 +3574,10 @@ pub enum Operation {
     PreviewSequenceFileRecords {
         path: String,
     },
+    /// Inspect a local scadnano or cadnano-v2 design without changing project state.
+    InspectNanostructureDesign {
+        request: Box<gentle_protocol::nanostructure::NanostructureInspectionRequest>,
+    },
     ImportSequenceFileRecords {
         request: gentle_protocol::sequence_file_records::ImportSequenceFileRecordsRequest,
     },
@@ -10781,6 +10785,7 @@ impl GentleEngine {
                 | Operation::InspectProductPrimerPair { .. }
                 | Operation::InspectSequenceMapComparison { .. }
                 | Operation::PreviewSequenceFileRecords { .. }
+                | Operation::InspectNanostructureDesign { .. }
                 | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }
                 | Operation::ReviewLocalAnnotationReference { .. }
