@@ -757,6 +757,15 @@ Both job logs name only the two capability-annotation guards: each reported
 the older CI run green or replace the full platform suites in the
 [post-fix CI run for `18e71377`](https://github.com/smoe/gentle_rs/actions/runs/49536503326).
 
+On 2026-12-15, the post-fix
+[Windows job](https://github.com/smoe/gentle_rs/actions/runs/49536503326/job/152514083491)
+finished successfully on `18e71377d4b4ef598af55c6643efea3a888d33dd`.
+`cargo test -q --locked --workspace` passed, with 5,339 passed, zero failed
+and 18 ignored in the main library suite. The release-safety job also passed;
+the macOS job was still running when this was recorded. This covers the
+published revision only, not the later local virtual digest changes or manual
+GUI and Viewer acceptance.
+
 ## Two-Fragment Cloning Workspace
 
 On the exact pushed revision, use the `fragment_ligation_workspace_`,
