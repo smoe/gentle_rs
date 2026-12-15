@@ -46,11 +46,11 @@ Each step pairs GUI instructions with related terminal commands or guidance and 
 
 In the **GUI Shell**, enter only the shared command inside `gentle_cli shell '...'`, without the executable prefix or outer quotes. Run UI-opening commands there to open windows: a headless CLI returns the UI intent but does not open a GUI. Other terminal commands are not automatically GUI Shell commands. Inner-agent examples request a proposal for review; they are not executed during tutorial generation.
 
-### Step 1: Open File -> Prepare Reference Genome..., set catalog to assets/genomes.json, choose LocalProject, and prepare it
+### Step 1: Open Genome -> Prepare Reference Genome..., set catalog to assets/genomes.json, choose LocalProject, and prepare it
 
 **GUI**
 
-Open `File -> Prepare Reference Genome...`, set catalog to `assets/genomes.json`, choose `LocalProject`, and prepare it.
+Open `Genome -> Prepare Reference Genome...`, set catalog to `assets/genomes.json`, choose `LocalProject`, and prepare it.
 
 **CLI (terminal)**
 
@@ -66,11 +66,11 @@ gentle_cli genomes prepare LocalProject --catalog assets/genomes.json --cache-di
 
 > The offline `LocalProject` reference is prepared into `cache/localproject` without network access.
 
-### Step 2: Open File -> Retrieve Genome Sequence..., use Gene filter (regex) to narrow annotation hits, pick one gene match, and extract it
+### Step 2: Open Genome -> Retrieve Genomic Sequence..., use Gene filter (regex) to narrow annotation hits, pick one gene match, and extract it
 
 **GUI**
 
-Open `File -> Retrieve Genome Sequence...`, use `Gene filter` (regex) to narrow annotation hits, pick one gene match, and extract it.
+Open `Genome -> Retrieve Genomic Sequence...`, use `Gene filter` (regex) to narrow annotation hits, pick one gene match, and extract it.
 
 **CLI (terminal)**
 

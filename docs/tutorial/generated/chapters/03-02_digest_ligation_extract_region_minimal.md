@@ -22,7 +22,7 @@ generated_artifact_dir: "docs/tutorial/generated/artifacts/digest_ligation_extra
 
 Run a full mini-loop from fragment production to assembled product extraction.
 
-This chapter models a compact molecular cloning routine in one chain: digest source material, produce a ligation product, and extract a target segment for subsequent validation or design. It is the smallest end-to-end routine that still reflects real bench-side reasoning.
+This chapter models a compact molecular cloning routine as one real dependency chain: BamHI/EcoRI digestion creates three fragments, the compatible `d_1` and `d_2` sticky-end products are ligated into `lig_1`, and a 120-base target segment is extracted as `lig_extract` for subsequent validation or design. The selected pair demonstrates fragment lineage and end compatibility; it does not reconstruct the complete source plasmid.
 
 ## What You Will Accomplish
 
@@ -46,11 +46,11 @@ Each step pairs GUI instructions with related terminal commands or guidance and 
 
 In the **GUI Shell**, enter only the shared command inside `gentle_cli shell '...'`, without the executable prefix or outer quotes. Run UI-opening commands there to open windows: a headless CLI returns the UI intent but does not open a GUI. Other terminal commands are not automatically GUI Shell commands. Inner-agent examples request a proposal for review; they are not executed during tutorial generation.
 
-### Step 1: Start from the loaded FASTA/plasmid sequence in the GUI
+### Step 1: Start from the loaded FASTA sequence in the GUI
 
 **GUI**
 
-Start from the loaded FASTA/plasmid sequence in the GUI.
+Start from the loaded FASTA sequence in the GUI.
 
 **CLI (terminal)**
 
@@ -60,17 +60,17 @@ gentle_cli op '{"LoadFile":{"path":"test_files/pGEX_3X.fa","as_id":"pgex_fasta"}
 
 **Ask the inner agent**
 
-> In the current GENtle project, help me perform this tutorial step: Start from the loaded FASTA/plasmid sequence in the GUI. Show the exact GENtle operation or command and its expected result for my review. State any missing input. Do not execute it until I approve.
+> In the current GENtle project, help me perform this tutorial step: Start from the loaded FASTA sequence in the GUI. Show the exact GENtle operation or command and its expected result for my review. State any missing input. Do not execute it until I approve.
 
 **Expected**
 
 > The source sequence is loaded as `pgex_fasta`, ready to feed cloning operations.
 
-### Step 2: Run digest with selected enzymes and inspect available products
+### Step 2: Digest with BamHI and EcoRI; inspect the three products and the complementary sticky ends on d_1 and d_2
 
 **GUI**
 
-Run digest with selected enzymes and inspect available products.
+Digest with BamHI and EcoRI; inspect the three products and the complementary sticky ends on `d_1` and `d_2`.
 
 **CLI (terminal)**
 
@@ -80,17 +80,17 @@ gentle_cli op '{"Digest":{"input":"pgex_fasta","enzymes":["BamHI","EcoRI"],"outp
 
 **Ask the inner agent**
 
-> In the current GENtle project, help me perform this tutorial step: Run digest with selected enzymes and inspect available products. Show the exact GENtle operation or command and its expected result for my review. State any missing input. Do not execute it until I approve.
+> In the current GENtle project, help me perform this tutorial step: Digest with BamHI and EcoRI; inspect the three products and the complementary sticky ends on `d_1` and `d_2`. Show the exact GENtle operation or command and its expected result for my review. State any missing input. Do not execute it until I approve.
 
 **Expected**
 
-> The digest step creates deterministic fragment IDs with the `d` prefix.
+> BamHI/EcoRI digestion creates `d_1`, `d_2`, and `d_3`; `d_1` and `d_2` expose compatible GATC/CTAG sticky ends.
 
-### Step 3: Run ligation with the intended inputs, then extract a focused region from the ligation result
+### Step 3: Ligate d_1 and d_2 with the sticky-end protocol, then extract bases 0..120 from lig_1
 
 **GUI**
 
-Run ligation with the intended inputs, then extract a focused region from the ligation result.
+Ligate `d_1` and `d_2` with the sticky-end protocol, then extract bases 0..120 from `lig_1`.
 
 **CLI (terminal)**
 
@@ -100,11 +100,11 @@ gentle_cli workflow @docs/examples/workflows/digest_ligation_extract_region_mini
 
 **Ask the inner agent**
 
-> In the current GENtle project, help me perform this tutorial step: Run ligation with the intended inputs, then extract a focused region from the ligation result. Show the exact GENtle operation or command and its expected result for my review. State any missing input. Do not execute it until I approve.
+> In the current GENtle project, help me perform this tutorial step: Ligate `d_1` and `d_2` with the sticky-end protocol, then extract bases 0..120 from `lig_1`. Show the exact GENtle operation or command and its expected result for my review. State any missing input. Do not execute it until I approve.
 
 **Expected**
 
-> The full workflow creates ligation product `lig_1` and extracted handoff sequence `lig_extract`.
+> Sticky-end ligation consumes `d_1` and `d_2` to create `lig_1`; extraction then consumes `lig_1` to create the 120-base `lig_extract`.
 
 
 ## Ask an Outer Agent (MCP or ClawBio/OpenClaw)
@@ -145,9 +145,9 @@ Submitting a direct structured request is an explicit wrapper invocation. If nat
 
 ## Checkpoints
 
-- Digest creates at least two fragments for ligation input.
-- Ligation creates deterministic output IDs.
-- ExtractRegion creates `lig_extract`.
+- Digest creates exactly `d_1`, `d_2`, and `d_3` from `pgex_fasta`.
+- Lineage records both `d_1` and `d_2` as parents of `lig_1`; `pgex_fasta` is not a direct ligation input.
+- ExtractRegion creates the 120-base `lig_extract` from `lig_1`.
 
 ## Tutorial Provenance
 

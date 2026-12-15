@@ -22,7 +22,7 @@ generated_artifact_dir: "docs/tutorial/generated/artifacts/promoter_reporter_pan
 
 Build a read-only, content-addressed promoter-reporter panel proposal from one synthetic motif-anchored fragment and an exactly validated synthetic vector, inspect its evidence and non-claims, then materialize only the exact approved digest.
 
-A reporter-panel design is not one opaque cloning command. GENtle first binds the selected promoter candidate, source sequence, exact vector identity, explicit mutation policy, request-specific scientific caveats, shared cloning strategy, primers, predicted circular products, and export paths into one proposal digest. Planning runs the full workflow on a detached project state and writes no constructs. A separate materialization request must repeat that exact digest; any changed project sequence, candidate file, helper catalog, policy, caveat, or proposal field makes the approval stale.
+A reporter-panel design is not one opaque cloning command. GENtle first binds the selected promoter candidate, source sequence, exact vector identity, explicit mutation policy, request-specific scientific caveats, shared cloning strategy, primers, predicted circular products, and export paths into one proposal digest. Planning runs the full workflow on a detached project state and writes no constructs. The digest proves which bytes were reviewed but is not itself evidence that a person reviewed them. After a separate human review, a materialization request must repeat the independently supplied approved digest; any changed project sequence, candidate file, helper catalog, policy, caveat, or proposal field makes the approval stale.
 
 This chapter stays offline by using a repository-owned 240 bp synthetic MCS-layout vector and a 151 bp synthetic promoter fragment. The vector is deliberately not pGL4.10 and the fragment is not real TP73 regulatory DNA. V1 requires the explicit `p53_family_core_disruption_v1` policy rather than silently applying p53-family substitutions to a generic promoter request. The candidate response element is sequence-motif evidence only, and its stated-rule mutant is a testable sequence proposal rather than proof of lost occupancy or reporter function.
 
@@ -184,7 +184,10 @@ Type the displayed full proposal digest into the approval field. The materializa
 **CLI (terminal)**
 
 ```bash
-DIGEST=$(jq -r .proposal_digest /tmp/gentle-promoter-panel-proposal.json); gentle_cli --state /tmp/gentle-promoter-panel-state.json shell "promoters panel-materialize @/tmp/gentle-promoter-panel-proposal.json --approve $DIGEST"
+# Separate human review from integrity checking. After reviewing the proposal above, paste its exact digest here; do not derive it in the materialization command.
+APPROVED_PANEL_DIGEST='<paste reviewed proposal_digest>'
+test "$APPROVED_PANEL_DIGEST" != '<paste reviewed proposal_digest>'
+gentle_cli --state /tmp/gentle-promoter-panel-state.json shell "promoters panel-materialize @/tmp/gentle-promoter-panel-proposal.json --approve $APPROVED_PANEL_DIGEST"
 ```
 
 **Ask the inner agent**
@@ -193,7 +196,7 @@ DIGEST=$(jq -r .proposal_digest /tmp/gentle-promoter-panel-proposal.json); gentl
 
 **Expected**
 
-> Materialization succeeds only when the supplied digest exactly matches a freshly recomputed proposal; it then writes GenBank/SVG files and a tabular construct/primer manifest.
+> Materialization succeeds only when a separately supplied, human-reviewed digest exactly matches a freshly recomputed proposal; it then writes GenBank/SVG files and a tabular construct/primer manifest.
 
 7. Click `Materialize approved panel` only after review; confirm the receipt lists project sequence IDs, GenBank/SVG outputs, and the construct/primer manifest.
 8. Change a bound candidate or vector input and confirm the old digest is rejected as stale rather than silently reused.
@@ -232,8 +235,8 @@ Submitting a direct structured request is an explicit wrapper invocation. If nat
 ## Parameters That Matter
 
 - `approval digest` (where used: promoters panel-materialize --approve)
-  - Why it matters: It binds the complete normalized plan rather than merely recording a yes/no confirmation.
-  - How to derive it: Copy the exact `proposal_digest` emitted by `promoters panel-plan` after reviewing the proposal.
+  - Why it matters: The digest binds the complete normalized plan and detects drift. Supplying it proves byte identity, not that a human actually reviewed or approved the plan.
+  - How to derive it: After independently reviewing the proposal, paste its exact `proposal_digest` into `APPROVED_PANEL_DIGEST`. Do not extract it automatically in the same command that materializes the panel.
 - `candidate interval 0..151; motif interval 88..108` (where used: fragment extraction and stated-rule motif mutation)
   - Why it matters: The motif interval must remain inside the selected fragment and is reported in source and fragment coordinates.
   - How to derive it: Use the pinned synthetic candidate set; real panels should consume already-reviewed promoter candidate reports.
@@ -264,6 +267,7 @@ cat /tmp/gentle-promoter-reporter-panel-demo-products/synthetic_tp73_demo_panel.
 - The planned proposal contains two products for the one selected member: wild type and stated-rule motif mutant.
 - The proposal carries a non-empty primer list and preserves the synthetic luc2_demo annotation in both circular predicted products.
 - A wrong digest and a changed candidate file are rejected before state or output files change.
+- The CLI materialization example requires a separately pasted reviewed digest; it never pipes or assigns the proposal digest directly into the mutating command.
 
 ## What This Chapter Produces
 

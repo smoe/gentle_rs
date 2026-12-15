@@ -121,7 +121,7 @@ Initial state:
 
 ### Step 2: Prepare and retrieve TP73 genomic context (reference)
 
-1. Open `File -> Prepare Reference Genome...`
+1. Open `Genome -> Prepare Reference Genome...`
 2. Select `Human GRCh38 Ensembl 116`
 3. Click `Prepare`
 4. Open `File -> Retrieve Genomic Sequence...`

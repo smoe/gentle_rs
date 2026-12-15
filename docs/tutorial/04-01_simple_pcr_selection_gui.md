@@ -46,16 +46,18 @@ sequence as `simple_pcr_source_locus` for provenance. Open the compact extract
 for this walkthrough, not the full source. The scripted PCR oracle uses the
 same bases under the name `simple_pcr_template`.
 
-The fixed smoke selection is `=201 .. 600` in the selection formula field
-(1-based inclusive), which becomes engine ROI [200, 600). This leaves 200 bases
-on each side for primer search. It is a real TP73 interval used for teaching,
-not a validated assay or evidence of whole-genome specificity.
+The fixed biological selection is bases 201..600 (1-based inclusive), which is
+engine ROI `[200, 600)`. The selection-formula field itself uses 0-based,
+end-exclusive coordinates, so enter `=200 .. 600`. This leaves 200 bases on
+each side for primer search. It is a real TP73 interval used for teaching, not
+a validated assay or evidence of whole-genome specificity.
 
 ## Fastest Path
 
 1. open `File -> Open Tutorial Project... -> Core -> Simple PCR From a Selected Core Region`
 2. open the 800-base `tp73_locus` extract and keep its map in linear mode
-3. enter `=201 .. 600` in the selection formula field and apply it, or drag-select that core
+3. enter `=200 .. 600` in the 0-based, end-exclusive selection formula field
+   and apply it, or drag-select biological bases 201..600
 4. right-click that selection
 5. choose `Simple PCR from selection`
 6. in `PCR Designer`, adjust:
@@ -108,7 +110,8 @@ Ask the inner agent:
 GUI:
 
 1. switch the DNA view to `Linear` if needed
-2. apply `=201 .. 600` in the selection formula field, or drag over those bases
+2. apply `=200 .. 600` in the 0-based, end-exclusive selection formula field,
+   or drag over biological bases 201..600
 
 This selection is your **core ROI**.
 
@@ -121,8 +124,9 @@ bases 51..200       bases 201..600          bases 601..750
 ```
 
 GENtle stores those same half-open engine coordinates as `[50, 200)`,
-`[200, 600)`, and `[600, 750)`. The GUI keeps the human-facing 1-based ranges
-visible; the report preserves the engine coordinates for reproducibility.
+`[200, 600)`, and `[600, 750)`. The diagram above uses human-facing 1-based
+ranges; the formula status and report explicitly preserve 0-based,
+end-exclusive engine coordinates for reproducibility.
 
 CLI / GUI Shell guidance:
 
@@ -132,9 +136,10 @@ primer-design request.
 
 Ask the inner agent:
 
-> For the open `tp73_locus` tutorial sequence, explain how to select bases 201
-> through 600 as the required core ROI. Show the exact operation for review;
-> do not execute it.
+> For the open `tp73_locus` tutorial sequence, explain how biological bases 201
+> through 600 (1-based inclusive) are entered as `=200 .. 600` in GENtle's
+> 0-based, end-exclusive selection-formula field. Show the exact operation for
+> review; do not execute it.
 
 Keep it simple:
 
@@ -301,7 +306,9 @@ fixture. It does not merely test that the button can be clicked. It requires a
 persisted `gentle.primer_design_report.v1` report, a non-empty pair list, a
 visible report-preview panel, and an explicit recorded scroll to its result
 rows. It verifies that the first forward primer ends at or before the core
-while the first reverse primer begins at or after it.
+while the first reverse primer begins at or after it. It also pins the saved
+ROI itself to `roi_start_0based=200` and `roi_end_0based=600`, so a 399-base
+coordinate drift cannot pass merely because flanking primers still exist.
 
 That establishes tutorial consistency and flanking geometry for this fixture;
 it does **not** establish whole-genome specificity or validate a wet-lab assay.

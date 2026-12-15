@@ -36,11 +36,11 @@
       {
         "Ligation": {
           "inputs": [
-            "pgex_fasta",
-            "pgex_fasta"
+            "d_1",
+            "d_2"
           ],
           "circularize_if_possible": false,
-          "protocol": "Blunt",
+          "protocol": "Sticky",
           "output_prefix": "lig",
           "unique": false
         }

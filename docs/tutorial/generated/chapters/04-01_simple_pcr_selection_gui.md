@@ -22,7 +22,7 @@ generated_artifact_dir: "docs/tutorial/generated/artifacts/simple_pcr_selection_
 
 Open an 800-base local TP73 extract and walk through the smallest useful PCR story: select the must-cover core ROI, derive bounded primer-search windows, and verify the saved result.
 
-This chapter uses the 800-base interval [61520, 62320) of the committed TP73 locus, shared with the scripted PCR oracle. Open `tp73_locus`, the compact extract; `simple_pcr_source_locus` retains the full input for provenance. The fixed smoke core is extract bases 201..600 (1-based inclusive), or [200, 600) in engine coordinates. With the default 150-base distance, GENtle searches bases 51..200 for the forward primer and 601..750 for the reverse primer. This bounds template and flank search sizes without relaxing primer rules or precomputing a GUI result.
+This chapter uses the 800-base interval [61520, 62320) of the committed TP73 locus, shared with the scripted PCR oracle. Open `tp73_locus`, the compact extract; `simple_pcr_source_locus` retains the full input for provenance. The fixed smoke core is extract bases 201..600 (1-based inclusive), or `[200, 600)` in engine coordinates. Because the selection-formula field uses 0-based, end-exclusive coordinates, enter `=200 .. 600`. With the default 150-base distance, GENtle searches bases 51..200 for the forward primer and 601..750 for the reverse primer. This bounds template and flank search sizes without relaxing primer rules or precomputing a GUI result.
 
 See also: guided walkthrough [docs/tutorial/04-01_simple_pcr_selection_gui.md](../../04-01_simple_pcr_selection_gui.md). Use that page first when you want a human-led path; this chapter is the executable reference.
 
@@ -44,8 +44,8 @@ See also: guided walkthrough [docs/tutorial/04-01_simple_pcr_selection_gui.md](.
 
 ## At a Glance
 
-1. Open File -> Open Tutorial Project... -> Core -> 18. Simple PCR From a Selected Core Region.
-2. Open tp73_locus (800 bases) and select =201 .. 600 in linear mode.
+1. Open File -> Open Tutorial Project..., then choose Simple PCR From a Selected Core Region.
+2. Open tp73_locus (800 bases) and enter =200 .. 600 in the 0-based, end-exclusive selection-formula field; this selects biological bases 201..600.
 3. Right-click the selection and choose Simple PCR from selection.
 4. In PCR Designer, read the seeded core and flank windows before adjusting max primer distance from core or max amplicon; click Apply simple flank windows after changing the distance.
 5. Set report ID simple_pcr_demo_primers, run Design Primer Pairs, and inspect the in-panel saved-report preview for a non-empty pair list, left/right distance from the core ROI, and clean flanking.
@@ -60,7 +60,7 @@ In the **GUI Shell**, enter only the shared command inside `gentle_cli shell '..
 
 **GUI**
 
-Open `File -> Open Tutorial Project... -> Core -> 18. Simple PCR From a Selected Core Region`.
+Open `File -> Open Tutorial Project..., then choose Simple PCR From a Selected Core Region`.
 
 **CLI (terminal)**
 
@@ -84,7 +84,7 @@ The compact 800-base extract keeps the beginner exercise bounded while the full 
 
 **GUI**
 
-Open `tp73_locus` (800 bases) and select `=201 .. 600` in linear mode.
+Open `tp73_locus` (800 bases) and enter `=200 .. 600` in the 0-based, end-exclusive selection-formula field; this selects biological bases 201..600.
 
 **CLI (terminal)**
 
@@ -94,11 +94,11 @@ Open `tp73_locus` (800 bases) and select `=201 .. 600` in linear mode.
 
 **Ask the inner agent**
 
-> For the open `tp73_locus` tutorial sequence, explain how to select bases 201 through 600 as the required core ROI. Show the exact operation for review; do not execute it.
+> For the open `tp73_locus` tutorial sequence, explain how the 1-based inclusive biological interval 201..600 is entered as `=200 .. 600` in GENtle's 0-based, end-exclusive selection-formula field. Show the exact operation for review; do not execute it.
 
 **Expected**
 
-> The selected core ROI is the biological interval that must be included; scripted users should encode the same interval explicitly in a primer-design request.
+> The formula `=200 .. 600` selects the 400-base engine ROI `[200, 600)`, corresponding to biological bases 201..600 (1-based inclusive).
 
 **Why it matters**
 
@@ -128,10 +128,6 @@ gentle_cli shell 'ui open pcr-design'
 
 GUI, shell and agent callers converge on the same engine-owned PCR Designer intent.
 
-![The selected core region's context menu. Choose Simple PCR from selection; the surrounding advanced map actions are unrelated to this walkthrough.](../../../screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/open_selection_context.context.svg)
-
-*Figure: The selected core region's context menu. Choose Simple PCR from selection; the surrounding advanced map actions are unrelated to this walkthrough. Screenshot captured 2026-09-08.*
-
 ### Step 4: Set the flank and amplicon limits
 
 **GUI**
@@ -150,15 +146,11 @@ In `PCR Designer`, read the seeded core and flank windows before adjusting `max 
 
 **Expected**
 
-> The default 150-base distance maps the 1-based core 201..600 to forward search bases 51..200 and reverse search bases 601..750; a changed distance must be applied before design.
+> The default 150-base distance maps engine core `[200, 600)` to forward search `[50, 200)` and reverse search `[600, 750)`; a changed distance must be applied before design.
 
 **Why it matters**
 
 These two limits control where primers may move and how long the product may become before detailed thermodynamic tuning is attempted.
-
-![PCR Designer starter controls after seeding the selected core region.](../../../screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/seed_simple_pcr.context.svg)
-
-*Figure: PCR Designer starter controls after seeding the selected core region. Screenshot captured 2026-09-08.*
 
 ### Step 5: Design and review primer pairs
 
@@ -183,10 +175,6 @@ gentle_cli shell 'primers list-reports'
 **Why it matters**
 
 The report makes the design auditable by exposing product length, core-flanking geometry and primer properties.
-
-![The saved primer-report preview after design. The automated check requires at least one pair and verifies that the first pair flanks the core ROI.](../../../screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/inspect_primer_report.context.svg)
-
-*Figure: The saved primer-report preview after design. The automated check requires at least one pair and verifies that the first pair flanks the core ROI. Screenshot captured 2026-09-28.*
 
 
 ## Ask an Outer Agent (MCP or ClawBio/OpenClaw)

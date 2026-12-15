@@ -1,5 +1,18 @@
 # GENtle Changelog
 
+## 2026-12-14 - Correct Tutorial Scientific Contracts
+
+- Preserve CDS nucleotide phase when a UniProt feature begins or ends in a
+  codon split across exons, including reverse-strand projections. Verify the
+  reconstructed feature DNA end to end rather than inferring it from rounded
+  amino-acid spans.
+- Make the digest/ligation tutorial consume the retained digest fragments,
+  pin the PCR selection to the documented 0-based half-open interval, and
+  distinguish a content digest from independent human approval.
+- Correct current Genome-menu routes and restore the active native viewport
+  after the GUI acceptance harness saves a dirty project before a scientific
+  action.
+
 ## 2026-12-14 - Migrate SVG Rasterization To resvg 0.51
 
 - Use explicit font resolvers for PNG exports, raster-backed PDF, and native

@@ -2084,10 +2084,21 @@ class TutorialAcceptanceRun:
             step_record["before_generation"] = before_snapshot["generation"]
             step_record["resolved_target"] = target
             if should_flush_pending_save_before_step(pending_project_save, step):
+                # Ctrl+S is deliberately sent to the main project window. If
+                # the next scientific action lives in another native viewport,
+                # restore that viewport before waiting for its semantic target;
+                # otherwise the harness itself can leave an intact control
+                # hidden behind the main window and report a product failure.
+                pre_save_target_binding = self.native_target_binding(
+                    before_snapshot, target
+                )
                 step_record["pre_scientific_save"] = self.save_project(
                     before_snapshot, self.args.timeouts["io"]
                 )
                 pending_project_save = False
+                step_record["post_save_target_refocus"] = self.ensure_native_window_active(
+                    pre_save_target_binding["x11_client_window_id"]
+                )
                 before_snapshot = self.wait_snapshot(
                     lambda snapshot: self.target_ready(snapshot, step, scope),
                     timeout,

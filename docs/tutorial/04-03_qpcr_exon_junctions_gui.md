@@ -60,7 +60,7 @@ from Splicing Expert so the qPCR request carries transcript identity.
 
 ## Fastest Path
 
-1. Open `File -> Open Tutorial Project... -> Core -> 18. Simple PCR From a Selected Core Region`.
+1. Open `File -> Open Tutorial Project..., then choose Simple PCR From a Selected Core Region`.
 2. Open the retained full locus `simple_pcr_source_locus`, **not** the compact
    800-base `tp73_locus` PCR extract.
 3. In the feature tree, select the TP73 gene or one TP73 transcript feature.

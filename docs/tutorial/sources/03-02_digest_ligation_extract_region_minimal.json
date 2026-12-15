@@ -22,16 +22,16 @@
     "example_id": "digest_ligation_extract_region_minimal",
     "tier": "core",
     "summary": "Run a full mini-loop from fragment production to assembled product extraction.",
-    "narrative": "This chapter models a compact molecular cloning routine in one chain: digest source material, produce a ligation product, and extract a target segment for subsequent validation or design. It is the smallest end-to-end routine that still reflects real bench-side reasoning.",
+    "narrative": "This chapter models a compact molecular cloning routine as one real dependency chain: BamHI/EcoRI digestion creates three fragments, the compatible `d_1` and `d_2` sticky-end products are ligated into `lig_1`, and a 120-base target segment is extracted as `lig_extract` for subsequent validation or design. The selected pair demonstrates fragment lineage and end compatibility; it does not reconstruct the complete source plasmid.",
     "use_cases": [
       "You want to test whether your planned digest/ligation sequence is internally consistent.",
       "You need a deterministic extracted segment for primer design or annotation checks.",
       "You want a regression slice that exercises core cloning operations together."
     ],
     "gui_steps": [
-      "Start from the loaded FASTA/plasmid sequence in the GUI.",
-      "Run digest with selected enzymes and inspect available products.",
-      "Run ligation with the intended inputs, then extract a focused region from the ligation result."
+      "Start from the loaded FASTA sequence in the GUI.",
+      "Digest with BamHI and EcoRI; inspect the three products and the complementary sticky ends on `d_1` and `d_2`.",
+      "Ligate `d_1` and `d_2` with the sticky-end protocol, then extract bases 0..120 from `lig_1`."
     ],
     "cli_steps": [
       "cargo run --bin gentle_cli -- op '{\"LoadFile\":{\"path\":\"test_files/pGEX_3X.fa\",\"as_id\":\"pgex_fasta\"}}'",
@@ -40,8 +40,8 @@
     ],
     "step_expectations": [
       "The source sequence is loaded as `pgex_fasta`, ready to feed cloning operations.",
-      "The digest step creates deterministic fragment IDs with the `d` prefix.",
-      "The full workflow creates ligation product `lig_1` and extracted handoff sequence `lig_extract`."
+      "BamHI/EcoRI digestion creates `d_1`, `d_2`, and `d_3`; `d_1` and `d_2` expose compatible GATC/CTAG sticky ends.",
+      "Sticky-end ligation consumes `d_1` and `d_2` to create `lig_1`; extraction then consumes `lig_1` to create the 120-base `lig_extract`."
     ],
     "prerequisites": [
       "load_and_digest_pgex"
@@ -72,9 +72,9 @@
     "follow_up_commands": [],
     "retain_outputs": [],
     "checkpoints": [
-      "Digest creates at least two fragments for ligation input.",
-      "Ligation creates deterministic output IDs.",
-      "ExtractRegion creates `lig_extract`."
+      "Digest creates exactly `d_1`, `d_2`, and `d_3` from `pgex_fasta`.",
+      "Lineage records both `d_1` and `d_2` as parents of `lig_1`; `pgex_fasta` is not a direct ligation input.",
+      "ExtractRegion creates the 120-base `lig_extract` from `lig_1`."
     ]
   }
 }

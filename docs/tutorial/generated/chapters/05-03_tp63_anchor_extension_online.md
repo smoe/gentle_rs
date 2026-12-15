@@ -49,11 +49,11 @@ Each step pairs GUI instructions with related terminal commands or guidance and 
 
 In the **GUI Shell**, enter only the shared command inside `gentle_cli shell '...'`, without the executable prefix or outer quotes. Run UI-opening commands there to open windows: a headless CLI returns the UI intent but does not open a GUI. Other terminal commands are not automatically GUI Shell commands. Inner-agent examples request a proposal for review; they are not executed during tutorial generation.
 
-### Step 1: Confirm that chapter 05.02 completed for exactly Human GRCh38 Ensembl 116; in File -> Prepare Reference Genome..., inspect the prepared status and effective cache without starting another download
+### Step 1: Confirm that chapter 05.02 completed for exactly Human GRCh38 Ensembl 116; in Genome -> Prepare Reference Genome..., inspect the prepared status and effective cache without starting another download
 
 **GUI**
 
-Confirm that chapter 05.02 completed for exactly `Human GRCh38 Ensembl 116`; in `File -> Prepare Reference Genome...`, inspect the prepared status and effective cache without starting another download.
+Confirm that chapter 05.02 completed for exactly `Human GRCh38 Ensembl 116`; in `Genome -> Prepare Reference Genome...`, inspect the prepared status and effective cache without starting another download.
 
 **CLI (terminal)**
 
@@ -69,11 +69,11 @@ gentle_cli genomes status "Human GRCh38 Ensembl 116" --catalog assets/genomes.js
 
 > The exact Ensembl-116 reference is already prepared in the reported effective cache; this chapter does not hide preparation inside retrieval.
 
-### Step 2: Open File -> Retrieve Genome Sequence..., filter to exact symbol TP63, and bind the candidate before extraction: ENSG00000073282, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding
+### Step 2: Open Genome -> Retrieve Genomic Sequence..., filter to exact symbol TP63, and bind the candidate before extraction: ENSG00000073282, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding
 
 **GUI**
 
-Open `File -> Retrieve Genome Sequence...`, filter to exact symbol `TP63`, and bind the candidate before extraction: `ENSG00000073282`, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding.
+Open `Genome -> Retrieve Genomic Sequence...`, filter to exact symbol `TP63`, and bind the candidate before extraction: `ENSG00000073282`, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding.
 
 **CLI (terminal)**
 
@@ -136,7 +136,7 @@ Submitting a direct structured request is an explicit wrapper invocation. If nat
 
 ## Parameters That Matter
 
-- `ExtractGenomeGene.gene_query / occurrence` (where used: operation 2 and Retrieve Genome Sequence dialog)
+- `ExtractGenomeGene.gene_query / occurrence` (where used: operation 2 and Retrieve Genomic Sequence dialog)
   - Why it matters: Controls which TP63 transcript/gene match is selected when multiple annotation entries exist.
   - How to derive it: Require the reviewed Ensembl-116 gene row `ENSG00000073282`, chromosome 3, plus strand, 189631252..189897276. Treat `occurrence=1` as a replay selector only after those fields match; never use row order as biological identity.
 - `ExtendGenomeAnchor.side / length_bp` (where used: operations 3 and 4 + DNA window Extend controls)

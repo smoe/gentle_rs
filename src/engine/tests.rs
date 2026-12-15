@@ -28033,6 +28033,123 @@ SQ   SEQUENCE   48 AA;  5000 MW;  0000000000000000 CRC64;
 }
 
 #[test]
+fn test_query_uniprot_feature_coding_dna_preserves_split_codon_phase_on_both_strands() {
+    let dir = tempfile::tempdir().unwrap();
+    let swiss_path = dir.path().join("toy_uniprot_split_codon_query.txt");
+    let swiss_text = r#"ID   TOYSPLIT_HUMAN          Reviewed;          4 AA.
+AC   PSPLIT1;
+DE   RecName: Full=Toy split-codon protein;
+GN   Name=TOYSPLIT;
+OS   Homo sapiens (Human).
+DR   Ensembl; TXPLUS; ENSPPLUS; ENSGPLUS.
+DR   Ensembl; TXREV; ENSPREV; ENSGREV.
+FT   REGION          2..3
+FT                   /note="split-codon feature"
+SQ   SEQUENCE   4 AA;  500 MW;  0000000000000000 CRC64;
+     MEPF
+//
+"#;
+    std::fs::write(&swiss_path, swiss_text).unwrap();
+
+    fn split_codon_record(transcript_id: &str, reverse: bool) -> DNAsequence {
+        let mut sequence = vec![b'A'; 300];
+        if reverse {
+            // Transcript order after reverse-complementing the two CDS ranges:
+            // 200..203 -> ATGG, then 100..107 -> AACCTTTT.
+            sequence[199..203].copy_from_slice(b"CCAT");
+            sequence[99..107].copy_from_slice(b"AAAAGGTT");
+        } else {
+            sequence[99..103].copy_from_slice(b"ATGG");
+            sequence[199..207].copy_from_slice(b"AACCTTTT");
+        }
+        let sequence = String::from_utf8(sequence).unwrap();
+        let mut dna = DNAsequence::from_sequence(&sequence).expect("valid DNA");
+        let joined = gb_io::seq::Location::Join(vec![
+            gb_io::seq::Location::Range(
+                (99, gb_io::seq::Before(false)),
+                (if reverse { 107 } else { 103 }, gb_io::seq::After(false)),
+            ),
+            gb_io::seq::Location::Range(
+                (199, gb_io::seq::Before(false)),
+                (if reverse { 203 } else { 207 }, gb_io::seq::After(false)),
+            ),
+        ]);
+        dna.features_mut().push(gb_io::seq::Feature {
+            kind: "mRNA".into(),
+            location: if reverse {
+                gb_io::seq::Location::Complement(Box::new(joined))
+            } else {
+                joined
+            },
+            qualifiers: vec![
+                ("gene".into(), Some("TOYSPLIT".to_string())),
+                ("transcript_id".into(), Some(transcript_id.to_string())),
+                ("label".into(), Some(transcript_id.to_string())),
+                (
+                    "cds_ranges_1based".into(),
+                    Some(if reverse {
+                        "100-107,200-203".to_string()
+                    } else {
+                        "100-103,200-207".to_string()
+                    }),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        });
+        dna
+    }
+
+    let mut state = ProjectState::default();
+    state.sequences.insert(
+        "toy_split_plus".to_string(),
+        split_codon_record("TXPLUS", false),
+    );
+    state.sequences.insert(
+        "toy_split_reverse".to_string(),
+        split_codon_record("TXREV", true),
+    );
+    let mut engine = GentleEngine::from_state(state);
+    engine
+        .apply(Operation::ImportUniprotSwissProt {
+            path: swiss_path.display().to_string(),
+            entry_id: None,
+        })
+        .expect("import split-codon UniProt fixture");
+
+    for (seq_id, transcript_id) in [
+        ("toy_split_plus", "TXPLUS"),
+        ("toy_split_reverse", "TXREV"),
+    ] {
+        let projection_id = format!("PSPLIT1@{seq_id}");
+        engine
+            .apply(Operation::ProjectUniprotToGenome {
+                seq_id: seq_id.to_string(),
+                entry_id: "PSPLIT1".to_string(),
+                projection_id: Some(projection_id.clone()),
+                transcript_id: Some(transcript_id.to_string()),
+            })
+            .expect("project split-codon UniProt feature");
+        let report = engine
+            .query_uniprot_feature_coding_dna(
+                &projection_id,
+                "split-codon",
+                Some(transcript_id),
+                UniprotFeatureCodingDnaQueryMode::GenomicAsEncoded,
+                None,
+            )
+            .expect("query split-codon feature coding DNA");
+        assert_eq!(report.match_count, 1);
+        let matched = &report.matches[0];
+        assert_eq!(matched.genomic_coding_dna, "GAACCT");
+        assert_eq!(matched.genomic_coding_dna.len(), 6);
+        assert_eq!(matched.genomic_segments.len(), 2);
+        assert_eq!(matched.exon_spans.len(), 2);
+        assert!(matched.crosses_exon_junction);
+    }
+}
+
+#[test]
 fn test_import_uniprot_entry_sequence_creates_protein_sequence() {
     let dir = tempfile::tempdir().unwrap();
     let swiss_path = dir.path().join("toy_uniprot_use.txt");
@@ -33303,6 +33420,78 @@ fn test_cds_ranges_to_reference_aa_segments_respects_reverse_transcript_order() 
     assert_eq!(segments[1].genomic_end_1based, 112);
     assert_eq!(segments[1].aa_start, 166);
     assert_eq!(segments[1].aa_end, 169);
+}
+
+#[test]
+fn test_cds_ranges_to_reference_aa_segments_retain_split_codon_phase() {
+    let segments = GentleEngine::cds_ranges_to_reference_aa_segments(
+        vec![(99, 103), (199, 207)],
+        false,
+        Some(1),
+    );
+
+    assert_eq!(segments.len(), 2);
+    assert_eq!((segments[0].aa_start, segments[0].aa_end), (1, 2));
+    assert_eq!((segments[1].aa_start, segments[1].aa_end), (2, 4));
+}
+
+#[test]
+fn test_aa_interval_to_cds_genomic_segments_preserves_split_codon_on_both_strands() {
+    let forward = GentleEngine::aa_interval_to_cds_genomic_segments(
+        2,
+        3,
+        &[(99, 103), (199, 207)],
+        false,
+    );
+    assert_eq!(forward.len(), 2);
+    assert_eq!(
+        (
+            forward[0].aa_start,
+            forward[0].aa_end,
+            forward[0].genomic_start_1based,
+            forward[0].genomic_end_1based,
+            forward[0].strand.as_str(),
+        ),
+        (2, 2, 103, 103, "+")
+    );
+    assert_eq!(
+        (
+            forward[1].aa_start,
+            forward[1].aa_end,
+            forward[1].genomic_start_1based,
+            forward[1].genomic_end_1based,
+            forward[1].strand.as_str(),
+        ),
+        (2, 3, 200, 204, "+")
+    );
+
+    let reverse = GentleEngine::aa_interval_to_cds_genomic_segments(
+        2,
+        3,
+        &[(99, 107), (199, 203)],
+        true,
+    );
+    assert_eq!(reverse.len(), 2);
+    assert_eq!(
+        (
+            reverse[0].aa_start,
+            reverse[0].aa_end,
+            reverse[0].genomic_start_1based,
+            reverse[0].genomic_end_1based,
+            reverse[0].strand.as_str(),
+        ),
+        (2, 2, 200, 200, "-")
+    );
+    assert_eq!(
+        (
+            reverse[1].aa_start,
+            reverse[1].aa_end,
+            reverse[1].genomic_start_1based,
+            reverse[1].genomic_end_1based,
+            reverse[1].strand.as_str(),
+        ),
+        (2, 3, 103, 107, "-")
+    );
 }
 
 #[test]

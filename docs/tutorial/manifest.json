@@ -352,8 +352,8 @@
         "You need to add upstream/downstream bases iteratively while preserving deterministic provenance."
       ],
       "gui_steps": [
-        "Open `File -> Prepare Reference Genome...`, set catalog to `assets/genomes.json`, choose `LocalProject`, and prepare it.",
-        "Open `File -> Retrieve Genome Sequence...`, use `Gene filter` (regex) to narrow annotation hits, pick one gene match, and extract it.",
+        "Open `Genome -> Prepare Reference Genome...`, set catalog to `assets/genomes.json`, choose `LocalProject`, and prepare it.",
+        "Open `Genome -> Retrieve Genomic Sequence...`, use `Gene filter` (regex) to narrow annotation hits, pick one gene match, and extract it.",
         "In the resulting DNA window, use the `Extend 5'` / `Extend 3'` anchor controls (next to `Genome anchor`) to add flanking context."
       ],
       "cli_steps": [
@@ -889,16 +889,16 @@
       "tier": "core",
       "guide_path": null,
       "summary": "Run a full mini-loop from fragment production to assembled product extraction.",
-      "narrative": "This chapter models a compact molecular cloning routine in one chain: digest source material, produce a ligation product, and extract a target segment for subsequent validation or design. It is the smallest end-to-end routine that still reflects real bench-side reasoning.",
+      "narrative": "This chapter models a compact molecular cloning routine as one real dependency chain: BamHI/EcoRI digestion creates three fragments, the compatible `d_1` and `d_2` sticky-end products are ligated into `lig_1`, and a 120-base target segment is extracted as `lig_extract` for subsequent validation or design. The selected pair demonstrates fragment lineage and end compatibility; it does not reconstruct the complete source plasmid.",
       "use_cases": [
         "You want to test whether your planned digest/ligation sequence is internally consistent.",
         "You need a deterministic extracted segment for primer design or annotation checks.",
         "You want a regression slice that exercises core cloning operations together."
       ],
       "gui_steps": [
-        "Start from the loaded FASTA/plasmid sequence in the GUI.",
-        "Run digest with selected enzymes and inspect available products.",
-        "Run ligation with the intended inputs, then extract a focused region from the ligation result."
+        "Start from the loaded FASTA sequence in the GUI.",
+        "Digest with BamHI and EcoRI; inspect the three products and the complementary sticky ends on `d_1` and `d_2`.",
+        "Ligate `d_1` and `d_2` with the sticky-end protocol, then extract bases 0..120 from `lig_1`."
       ],
       "cli_steps": [
         "cargo run --bin gentle_cli -- op '{\"LoadFile\":{\"path\":\"test_files/pGEX_3X.fa\",\"as_id\":\"pgex_fasta\"}}'",
@@ -907,8 +907,8 @@
       ],
       "step_expectations": [
         "The source sequence is loaded as `pgex_fasta`, ready to feed cloning operations.",
-        "The digest step creates deterministic fragment IDs with the `d` prefix.",
-        "The full workflow creates ligation product `lig_1` and extracted handoff sequence `lig_extract`."
+        "BamHI/EcoRI digestion creates `d_1`, `d_2`, and `d_3`; `d_1` and `d_2` expose compatible GATC/CTAG sticky ends.",
+        "Sticky-end ligation consumes `d_1` and `d_2` to create `lig_1`; extraction then consumes `lig_1` to create the 120-base `lig_extract`."
       ],
       "prerequisites": [
         "load_and_digest_pgex"
@@ -941,9 +941,9 @@
       "follow_up_commands": [],
       "retain_outputs": [],
       "checkpoints": [
-        "Digest creates at least two fragments for ligation input.",
-        "Ligation creates deterministic output IDs.",
-        "ExtractRegion creates `lig_extract`."
+        "Digest creates exactly `d_1`, `d_2`, and `d_3` from `pgex_fasta`.",
+        "Lineage records both `d_1` and `d_2` as parents of `lig_1`; `pgex_fasta` is not a direct ligation input.",
+        "ExtractRegion creates the 120-base `lig_extract` from `lig_1`."
       ]
     },
     {
@@ -1115,7 +1115,7 @@
         "You need to understand which routines are intentionally online-only in CI defaults."
       ],
       "gui_steps": [
-        "Open `File -> Prepare Reference Genome...`, select catalog `assets/genomes.json` and inspect the status for `Human GRCh38 Ensembl 116`, including both remote sources and the effective cache directory.",
+        "Open `Genome -> Prepare Reference Genome...`, select catalog `assets/genomes.json` and inspect the status for `Human GRCh38 Ensembl 116`, including both remote sources and the effective cache directory.",
         "After explicit approval for network transfer, disk use and cache writes, prepare exactly `Human GRCh38 Ensembl 116` with the reviewed catalog/cache settings.",
         "Query status again and confirm prepared component metadata before attempting extraction workflows."
       ],
@@ -1307,8 +1307,8 @@
         "You want a reproducible +/-2 kb extension workflow that can be replayed by GUI and CLI users."
       ],
       "gui_steps": [
-        "Confirm that chapter 05.02 completed for exactly `Human GRCh38 Ensembl 116`; in `File -> Prepare Reference Genome...`, inspect the prepared status and effective cache without starting another download.",
-        "Open `File -> Retrieve Genome Sequence...`, filter to exact symbol `TP63`, and bind the candidate before extraction: `ENSG00000073282`, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding.",
+        "Confirm that chapter 05.02 completed for exactly `Human GRCh38 Ensembl 116`; in `Genome -> Prepare Reference Genome...`, inspect the prepared status and effective cache without starting another download.",
+        "Open `Genome -> Retrieve Genomic Sequence...`, filter to exact symbol `TP63`, and bind the candidate before extraction: `ENSG00000073282`, GRCh38 chromosome 3, plus strand, 189631252..189897276 (1-based inclusive), protein coding.",
         "In the resulting DNA sequence window (`grch38_tp63`), use `Extend 5'` with `2000 bp`, verify start 189629252, then use `Extend 3'` with `2000 bp` and verify final anchor 3:189629252..189899276 with length 270025 bp."
       ],
       "cli_steps": [
@@ -1344,7 +1344,7 @@
       "parameter_notes": [
         {
           "parameter": "ExtractGenomeGene.gene_query / occurrence",
-          "where_used": "operation 2 and Retrieve Genome Sequence dialog",
+          "where_used": "operation 2 and Retrieve Genomic Sequence dialog",
           "why_it_matters": "Controls which TP63 transcript/gene match is selected when multiple annotation entries exist.",
           "how_to_derive": "Require the reviewed Ensembl-116 gene row `ENSG00000073282`, chromosome 3, plus strand, 189631252..189897276. Treat `occurrence=1` as a replay selector only after those fields match; never use row order as biological identity.",
           "omit_when": ""
@@ -1900,17 +1900,17 @@
       "tier": "online",
       "guide_path": null,
       "summary": "Build a TP53 locus project, fetch UniProt P04637, map its domains onto the locus, and query which genomic DNA plus exon or exon pair encode one mapped feature.",
-      "narrative": "This chapter demonstrates the UniProt projection workflow as an inspectable bridge from protein annotation back to genomic DNA. Instead of importing a curated protein panel JSON, you fetch the reviewed UniProt TP53 entry, project its reference-protein intervals onto one extracted TP53 locus, inspect the mapped domains through the shared expert canvas, and then query one mapped feature such as `DNA-binding` to recover the exact spliced genomic coding DNA, exon attribution, and an optional translation-speed-oriented coding alternative.",
+      "narrative": "This chapter demonstrates the UniProt projection workflow as an inspectable bridge from protein annotation back to genomic DNA. Instead of importing a curated protein panel JSON, you fetch the reviewed UniProt TP53 entry, project its reference-protein intervals onto one extracted TP53 locus, inspect the mapped domains and regions through the shared expert canvas, and then query one mapped feature note such as `DNA-binding` to recover the exact spliced genomic coding DNA, exon attribution, and an optional translation-speed-oriented coding alternative. In this example the text match is the UniProt basic region annotated `repression of DNA-binding`, not TP53's central DNA-binding domain.",
       "use_cases": [
         "You want to compare one gene locus against reviewed UniProt domains or regions without opening a first-class protein sequence window.",
-        "You want to know which spliced genomic DNA and which exon or exon pair encode one mapped feature such as TP53 DNA-binding.",
+        "You want to know which spliced genomic DNA and which exon or exon pair encode a mapped protein feature or region; here `DNA-binding` deliberately matches the UniProt note `Basic (repression of DNA-binding)`.",
         "You want a deterministic TP53 example that keeps one persisted projection record reusable for expert rendering, audit, and follow-up DNA queries."
       ],
       "gui_steps": [
         "Prepare `Human GRCh38 Ensembl 116` and extract gene `TP53` into `grch38_tp53`.",
         "Open `File -> Protein Evidence...`, fetch `P04637`, keep `entry_id=P04637`, choose sequence `grch38_tp53`, and run `Project To Sequence`.",
         "Inspect the stored projection with `Open Protein Expert` or export it with `Render Protein Mapping SVG...` so you can verify how UniProt domains/regions landed on the TP53 transcripts.",
-        "When resuming a saved project, click `Use` on `tp53_uniprot_p04637` and `Select` on imported entry `P04637` so both contexts are active. In `Feature coding DNA query`, enter `DNA-binding`, leave `feature transcript` empty unless you want to pin one isoform, choose `mode=both`, and press `Query Coding DNA`.",
+        "When resuming a saved project, click `Use` on `tp53_uniprot_p04637` and `Select` on imported entry `P04637` so both contexts are active. In `Feature coding DNA query`, enter `DNA-binding`, leave `feature transcript` empty unless you want to pin one isoform, choose `mode=both`, and press `Query Coding DNA`. Read the returned feature key and note before interpreting the match: this query selects the basic region annotated `repression of DNA-binding`, not the central DNA-binding domain.",
         "Read the result panel to see the amino-acid span, genomic coding DNA, optional translation-speed optimized DNA, and the reported exon or exon pair for each matching transcript feature span."
       ],
       "cli_steps": [
@@ -1924,14 +1924,14 @@
         "Read `assets/genomes.json` and preflight exactly `Human GRCh38 Ensembl 116`. Propose reference preparation and the separate TP53 occurrence-1 extraction as `grch38_tp53`, exposing both Ensembl URLs, cache writes, timeout and output id. Treat network access, cache mutation and project mutation as separately reviewable; do not claim completion from the retained acceptance fixture.",
         "Verify that `grch38_tp53` contains real A/C/G/T reference bases and transcript/CDS annotations before proposing the live UniProt fetch of `P04637` and projection id `tp53_uniprot_p04637`. After approval, report the fetched source URL, mapped-transcript count and every unmapped transcript warning; partial mapping is not full isoform coverage.",
         "Inspect the stored projection before proposing the project-relative SVG write. Distinguish transcript-native rows from UniProt-consistent, low-confidence-external and derived-only rows, and return the artifact path/hash separately from any native screenshot.",
-        "Resolve the exact stored projection and its imported P04637 entry (the native resume path uses `Use` on the projection row and `Select` on the entry row), query `DNA-binding` with `mode=both`, and report transcript, amino-acid span, exon attribution, strand and genomic DNA. Label the preferred-codon sequence as a designed alternative, never as observed genomic evidence; refuse sequence-specific interpretation when the locus contains only placeholder or ambiguous bases.",
+        "Resolve the exact stored projection and its imported P04637 entry (the native resume path uses `Use` on the projection row and `Select` on the entry row), query `DNA-binding` with `mode=both`, and report the matched feature key/note, transcript, amino-acid span, exon attribution, strand and genomic DNA. State that this text match is the basic region annotated `repression of DNA-binding`, not the central DNA-binding domain. Label the preferred-codon sequence as a designed alternative, never as observed genomic evidence; refuse sequence-specific interpretation when the locus contains only placeholder or ambiguous bases.",
         "Read back the persisted projection and query result without mutation. Preserve the 16 missing-transcript warnings from the reviewed P04637/Ensembl-116 pairing and explain that the result is one feature match, not a claim that every TP53 isoform is covered."
       ],
       "step_expectations": [
         "The reference is prepared if needed and TP53 is extracted into the anchored sequence id `grch38_tp53`.",
         "The reviewed UniProt entry is stored as `P04637`, then projected onto TP53 as `tp53_uniprot_p04637`.",
         "The shared expert inspection and SVG export expose the same projected domain geometry used by the GUI Protein Expert.",
-        "The coding-DNA query reports genomic-as-encoded and optimized alternatives for mapped `DNA-binding` feature spans.",
+        "The coding-DNA query reports genomic-as-encoded and optimized alternatives for the matched UniProt basic region whose note contains `DNA-binding`; it does not relabel that region as TP53's central DNA-binding domain.",
         "Projection inspection keeps the transcript, feature, and evidence metadata available for audit after the GUI panel is closed."
       ],
       "prerequisites": [
@@ -1978,7 +1978,7 @@
           "parameter": "query_uniprot_feature_coding_dna.feature_query / transcript_id",
           "where_used": "GUI follow-up or shell follow-up after projection",
           "why_it_matters": "The feature query chooses which mapped UniProt interval you want to trace back to coding DNA, while `transcript_id` narrows the report to one isoform when the projection stored multiple TP53 transcripts.",
-          "how_to_derive": "Use a case-insensitive mapped feature substring such as `DNA-binding`, `activation`, or `DOMAIN`. Leave `transcript_id` empty until you need to pin one transcript.",
+          "how_to_derive": "Use a case-insensitive mapped feature substring such as `DNA-binding`, `activation`, or `DOMAIN`, then inspect the returned feature key and note. In this fixture, `DNA-binding` matches `Basic (repression of DNA-binding)`. Leave `transcript_id` empty until you need to pin one transcript.",
           "omit_when": ""
         },
         {
@@ -2002,7 +2002,7 @@
         "UniProt fetch/import reports reviewed TP53 entry P04637 and its exact source URL; projection stores `tp53_uniprot_p04637`, reports six mapped transcripts for the reviewed Ensembl-116 fixture and preserves all 16 missing-transcript warnings.",
         "Open Protein Expert shows the transcript-native TP53 rows and clearly distinguishes UniProt-consistent, low-confidence-external and derived-only protein rows rather than implying complete external coverage.",
         "Protein-mapping SVG export succeeds directly from the UniProt specialist without requiring a separate protein sequence window.",
-        "The feature-coding DNA query reports one P04637 `DNA-binding` match on ENST00000269305.9 at amino acids 368-387: 60 coding-strand bases from exon 11 plus a separately labelled 60-base optimized alternative. Ambiguous placeholder bases remain `N`, never invisible spaces or interpretable genomic evidence."
+        "The feature-coding DNA query reports one P04637 text match on ENST00000269305.9 at amino acids 368-387 for the UniProt basic region annotated `repression of DNA-binding`; its coding-strand DNA must translate to that amino-acid interval across the retained CDS phase. The optimized alternative remains separately labelled, and ambiguous placeholder bases remain `N`, never invisible spaces or interpretable genomic evidence."
       ],
       "graphics": [
         {
@@ -2010,13 +2010,6 @@
           "path": "docs/screenshots/tp53_uniprot_projection_online/01-protein-expert.png",
           "caption": "The native Protein Expert on the provenance-bound GRCh38/Ensembl-116 acceptance locus. Six UniProt-linked transcript projections are stored; the expert also keeps the broader transcript-native architecture and 16 missing UniProt transcript references explicit instead of hiding partial coverage.",
           "illustrates_step": 3,
-          "capture_date": "2026-10-01"
-        },
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tp53_uniprot_projection_online/02-feature-coding-dna.png",
-          "caption": "The expanded native coding-DNA result for the P04637 DNA-binding match on ENST00000269305.9: amino acids 368-387, exon 11, 60 bases of exact genomic coding DNA and a separately labelled translation-speed-oriented alternative.",
-          "illustrates_step": 4,
           "capture_date": "2026-10-01"
         }
       ]
@@ -2034,15 +2027,15 @@
       "tier": "core",
       "guide_path": "docs/tutorial/04-01_simple_pcr_selection_gui.md",
       "summary": "Open an 800-base local TP73 extract and walk through the smallest useful PCR story: select the must-cover core ROI, derive bounded primer-search windows, and verify the saved result.",
-      "narrative": "This chapter uses the 800-base interval [61520, 62320) of the committed TP73 locus, shared with the scripted PCR oracle. Open `tp73_locus`, the compact extract; `simple_pcr_source_locus` retains the full input for provenance. The fixed smoke core is extract bases 201..600 (1-based inclusive), or [200, 600) in engine coordinates. With the default 150-base distance, GENtle searches bases 51..200 for the forward primer and 601..750 for the reverse primer. This bounds template and flank search sizes without relaxing primer rules or precomputing a GUI result.",
+      "narrative": "This chapter uses the 800-base interval [61520, 62320) of the committed TP73 locus, shared with the scripted PCR oracle. Open `tp73_locus`, the compact extract; `simple_pcr_source_locus` retains the full input for provenance. The fixed smoke core is extract bases 201..600 (1-based inclusive), or `[200, 600)` in engine coordinates. Because the selection-formula field uses 0-based, end-exclusive coordinates, enter `=200 .. 600`. With the default 150-base distance, GENtle searches bases 51..200 for the forward primer and 601..750 for the reverse primer. This bounds template and flank search sizes without relaxing primer rules or precomputing a GUI result.",
       "use_cases": [
         "You want the shortest possible path from one selected region to one PCR design attempt.",
         "You want to learn the meaning of core ROI, maximum primer distance from the core, and maximum amplicon length without queueing or painting multiple regions.",
         "You want one offline tutorial project that opens directly into local TP73 context before using the PCR Designer."
       ],
       "gui_steps": [
-        "Open `File -> Open Tutorial Project... -> Core -> 18. Simple PCR From a Selected Core Region`.",
-        "Open `tp73_locus` (800 bases) and select `=201 .. 600` in linear mode.",
+        "Open `File -> Open Tutorial Project..., then choose Simple PCR From a Selected Core Region`.",
+        "Open `tp73_locus` (800 bases) and enter `=200 .. 600` in the 0-based, end-exclusive selection-formula field; this selects biological bases 201..600.",
         "Right-click the selection and choose `Simple PCR from selection`.",
         "In `PCR Designer`, read the seeded core and flank windows before adjusting `max primer distance from core` or `max amplicon`; click `Apply simple flank windows` after changing the distance.",
         "Set report ID `simple_pcr_demo_primers`, run `Design Primer Pairs`, and inspect the in-panel saved-report preview for a non-empty pair list, left/right distance from the core ROI, and clean flanking."
@@ -2063,16 +2056,16 @@
       ],
       "agent_steps": [
         "Open the Simple PCR tutorial project and tell me which compact sequence I should inspect. Show the exact GENtle operation for review; do not execute it until I approve.",
-        "For the open `tp73_locus` tutorial sequence, explain how to select bases 201 through 600 as the required core ROI. Show the exact operation for review; do not execute it.",
+        "For the open `tp73_locus` tutorial sequence, explain how the 1-based inclusive biological interval 201..600 is entered as `=200 .. 600` in GENtle's 0-based, end-exclusive selection-formula field. Show the exact operation for review; do not execute it.",
         "Propose the GENtle operation that opens Simple PCR from my current selection. Explain which shared UI-intent route it uses; do not execute it.",
         "Using the selected core ROI, propose practical flank-window and maximum-amplicon settings. Show the resulting GENtle request for review; do not run primer design.",
         "Propose the command that designs the primer pairs and the command that lists the saved reports. State the expected report fields; do not execute either command."
       ],
       "step_expectations": [
         "The starter project contains the 800-base TP73 extract `tp73_locus` and its full source locus; open the extract. The primer backend is pinned to the deterministic internal implementation.",
-        "The selected core ROI is the biological interval that must be included; scripted users should encode the same interval explicitly in a primer-design request.",
+        "The formula `=200 .. 600` selects the 400-base engine ROI `[200, 600)`, corresponding to biological bases 201..600 (1-based inclusive).",
         "The PCR Designer opens from the same shared UI-intent route used by agent and shell callers.",
-        "The default 150-base distance maps the 1-based core 201..600 to forward search bases 51..200 and reverse search bases 601..750; a changed distance must be applied before design.",
+        "The default 150-base distance maps engine core `[200, 600)` to forward search `[50, 200)` and reverse search `[600, 750)`; a changed distance must be applied before design.",
         "After primer design, the visible `simple_pcr_demo_primers` preview contains at least one pair and report rows expose amplicon length plus left/right distance from the core ROI."
       ],
       "step_rationales": [
@@ -2128,29 +2121,6 @@
         "A non-empty selection exposes `Simple PCR from selection` in the DNA-window context menu.",
         "The PCR Designer shows the `Simple PCR starter` block.",
         "After primer design, the report preview shows left/right distance from the core ROI and whether the pair cleanly flanks the core."
-      ],
-      "graphics": [
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/open_selection_context.context.svg",
-          "caption": "The selected core region's context menu. Choose Simple PCR from selection; the surrounding advanced map actions are unrelated to this walkthrough.",
-          "illustrates_step": 3,
-          "capture_date": "2026-09-08"
-        },
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/seed_simple_pcr.context.svg",
-          "caption": "PCR Designer starter controls after seeding the selected core region.",
-          "illustrates_step": 4,
-          "capture_date": "2026-09-08"
-        },
-        {
-          "kind": "screenshot",
-          "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/inspect_primer_report.context.svg",
-          "caption": "The saved primer-report preview after design. The automated check requires at least one pair and verifies that the first pair flanks the core ROI.",
-          "illustrates_step": 5,
-          "capture_date": "2026-09-28"
-        }
       ],
       "gui_acceptance": {
         "schema": "gentle.tutorial_gui_acceptance.v1",
@@ -2211,7 +2181,7 @@
             },
             "interaction": {
               "kind": "replace_text",
-              "text": "=201 .. 600"
+              "text": "=200 .. 600"
             },
             "timeout_class": "interactive",
             "persists_project_state": true,
@@ -2457,6 +2427,16 @@
                     "kind": "value",
                     "path": "report_id",
                     "equals": "simple_pcr_demo_primers"
+                  },
+                  {
+                    "kind": "value",
+                    "path": "roi_start_0based",
+                    "equals": 200
+                  },
+                  {
+                    "kind": "value",
+                    "path": "roi_end_0based",
+                    "equals": 600
                   },
                   {
                     "kind": "value",
@@ -3383,7 +3363,7 @@
       "tier": "core",
       "guide_path": null,
       "summary": "Build a read-only, content-addressed promoter-reporter panel proposal from one synthetic motif-anchored fragment and an exactly validated synthetic vector, inspect its evidence and non-claims, then materialize only the exact approved digest.",
-      "narrative": "A reporter-panel design is not one opaque cloning command. GENtle first binds the selected promoter candidate, source sequence, exact vector identity, explicit mutation policy, request-specific scientific caveats, shared cloning strategy, primers, predicted circular products, and export paths into one proposal digest. Planning runs the full workflow on a detached project state and writes no constructs. A separate materialization request must repeat that exact digest; any changed project sequence, candidate file, helper catalog, policy, caveat, or proposal field makes the approval stale.\n\nThis chapter stays offline by using a repository-owned 240 bp synthetic MCS-layout vector and a 151 bp synthetic promoter fragment. The vector is deliberately not pGL4.10 and the fragment is not real TP73 regulatory DNA. V1 requires the explicit `p53_family_core_disruption_v1` policy rather than silently applying p53-family substitutions to a generic promoter request. The candidate response element is sequence-motif evidence only, and its stated-rule mutant is a testable sequence proposal rather than proof of lost occupancy or reporter function.",
+      "narrative": "A reporter-panel design is not one opaque cloning command. GENtle first binds the selected promoter candidate, source sequence, exact vector identity, explicit mutation policy, request-specific scientific caveats, shared cloning strategy, primers, predicted circular products, and export paths into one proposal digest. Planning runs the full workflow on a detached project state and writes no constructs. The digest proves which bytes were reviewed but is not itself evidence that a person reviewed them. After a separate human review, a materialization request must repeat the independently supplied approved digest; any changed project sequence, candidate file, helper catalog, policy, caveat, or proposal field makes the approval stale.\n\nThis chapter stays offline by using a repository-owned 240 bp synthetic MCS-layout vector and a 151 bp synthetic promoter fragment. The vector is deliberately not pGL4.10 and the fragment is not real TP73 regulatory DNA. V1 requires the explicit `p53_family_core_disruption_v1` policy rather than silently applying p53-family substitutions to a generic promoter request. The candidate response element is sequence-motif evidence only, and its stated-rule mutant is a testable sequence proposal rather than proof of lost occupancy or reporter function.",
       "use_cases": [
         "You want to inspect every construct, primer, warning, and output path before a panel changes project state.",
         "You want a deterministic offline example of exact-vector validation and shared panel cloning strategy selection.",
@@ -3406,7 +3386,7 @@
         "cargo run --bin gentle_cli -- --state /tmp/gentle-promoter-panel-state.json op '{\"LoadFile\":{\"path\":\"docs/examples/assets/promoter_reporter_panel_demo_source.fasta\",\"as_id\":\"synthetic_panel_source\"}}'",
         "cargo run --bin gentle_cli -- --state /tmp/gentle-promoter-panel-state.json shell 'promoters panel-plan @docs/examples/assets/promoter_reporter_panel_demo_request.json --path /tmp/gentle-promoter-panel-proposal.json'",
         "jq '{proposal_id,proposal_digest,vector_validation,cloning_strategy,members,products,artifacts,warnings,nonclaims}' /tmp/gentle-promoter-panel-proposal.json",
-        "DIGEST=$(jq -r .proposal_digest /tmp/gentle-promoter-panel-proposal.json); cargo run --bin gentle_cli -- --state /tmp/gentle-promoter-panel-state.json shell \"promoters panel-materialize @/tmp/gentle-promoter-panel-proposal.json --approve $DIGEST\""
+        "# Separate human review from integrity checking. After reviewing the proposal above, paste its exact digest here; do not derive it in the materialization command.\nAPPROVED_PANEL_DIGEST='<paste reviewed proposal_digest>'\ntest \"$APPROVED_PANEL_DIGEST\" != '<paste reviewed proposal_digest>'\ncargo run --bin gentle_cli -- --state /tmp/gentle-promoter-panel-state.json shell \"promoters panel-materialize @/tmp/gentle-promoter-panel-proposal.json --approve $APPROVED_PANEL_DIGEST\""
       ],
       "step_expectations": [
         "The canonical workflow executes entirely offline and completes the read-only panel plan.",
@@ -3414,7 +3394,7 @@
         "The 151 bp candidate source is loaded under the candidate set's pinned sequence ID.",
         "Planning writes one proposal JSON but does not add the proposed fragments, primers, or constructs to project state.",
         "The proposal exposes the vector hash/validation, candidate binding, stated-rule mutation audit, shared strategy, primers, circular product hashes, artifact paths, warnings, and non-claims.",
-        "Materialization succeeds only when the supplied digest exactly matches a freshly recomputed proposal; it then writes GenBank/SVG files and a tabular construct/primer manifest."
+        "Materialization succeeds only when a separately supplied, human-reviewed digest exactly matches a freshly recomputed proposal; it then writes GenBank/SVG files and a tabular construct/primer manifest."
       ],
       "prerequisites": [
         "promoter_design_artifact_slice_offline"
@@ -3438,8 +3418,8 @@
         {
           "parameter": "approval digest",
           "where_used": "promoters panel-materialize --approve",
-          "why_it_matters": "It binds the complete normalized plan rather than merely recording a yes/no confirmation.",
-          "how_to_derive": "Copy the exact `proposal_digest` emitted by `promoters panel-plan` after reviewing the proposal.",
+          "why_it_matters": "The digest binds the complete normalized plan and detects drift. Supplying it proves byte identity, not that a human actually reviewed or approved the plan.",
+          "how_to_derive": "After independently reviewing the proposal, paste its exact `proposal_digest` into `APPROVED_PANEL_DIGEST`. Do not extract it automatically in the same command that materializes the panel.",
           "omit_when": ""
         },
         {
@@ -3471,7 +3451,8 @@
         "Both retained SVGs are deterministic renderings of explicitly synthetic sequences.",
         "The planned proposal contains two products for the one selected member: wild type and stated-rule motif mutant.",
         "The proposal carries a non-empty primer list and preserves the synthetic luc2_demo annotation in both circular predicted products.",
-        "A wrong digest and a changed candidate file are rejected before state or output files change."
+        "A wrong digest and a changed candidate file are rejected before state or output files change.",
+        "The CLI materialization example requires a separately pasted reviewed digest; it never pipes or assigns the proposal digest directly into the mutating command."
       ],
       "graphics": [
         {

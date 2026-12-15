@@ -2,29 +2,7 @@
   "schema": "gentle.tutorial_source.v4",
   "id": "simple_pcr_selection_gui",
   "title": "Simple PCR From a Selected Core Region",
-  "graphics": [
-    {
-      "kind": "screenshot",
-      "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/open_selection_context.context.svg",
-      "caption": "The selected core region's context menu. Choose Simple PCR from selection; the surrounding advanced map actions are unrelated to this walkthrough.",
-      "illustrates_step": 3,
-      "capture_date": "2026-09-08"
-    },
-    {
-      "kind": "screenshot",
-      "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/seed_simple_pcr.context.svg",
-      "caption": "PCR Designer starter controls after seeding the selected core region.",
-      "illustrates_step": 4,
-      "capture_date": "2026-09-08"
-    },
-    {
-      "kind": "screenshot",
-      "path": "docs/screenshots/tutorial_gui_acceptance/simple_pcr_selection_gui/inspect_primer_report.context.svg",
-      "caption": "The saved primer-report preview after design. The automated check requires at least one pair and verifies that the first pair flanks the core ROI.",
-      "illustrates_step": 5,
-      "capture_date": "2026-09-28"
-    }
-  ],
+  "graphics": [],
   "catalog": {
     "order": 18,
     "path": "docs/tutorial/04-01_simple_pcr_selection_gui.md",
@@ -36,7 +14,7 @@
       "new_users",
       "primer_design"
     ],
-    "notes": "Beginner-friendly selection-first PCR walkthrough centered on the must-cover core ROI, deterministic left/right primer-search windows, and a visibly verified saved report. The typed GUI path is acceptance-tested; the canonical outer-agent workflow prepares only the starter sequence and backend, not a primer-design result.",
+    "notes": "Beginner-friendly selection-first PCR walkthrough centered on the must-cover core ROI, deterministic left/right primer-search windows, and a visibly verified saved report. The typed GUI path is acceptance-tested; the canonical outer-agent workflow prepares only the starter sequence and backend, not a primer-design result. Historical teaching captures from the former 399-base coordinate contract are intentionally not embedded after the 400-base correction; replacement images require a separately reviewed, revision-bound native run.",
     "estimated_minutes": 20,
     "difficulty": "beginner",
     "network": "offline",
@@ -47,7 +25,9 @@
       "ClawBio / outer agent (starter preparation only)"
     ],
     "starting_state": "Bundled TP73 tutorial project with an 800-base extract",
-    "produces": ["primer-pair report"],
+    "produces": [
+      "primer-pair report"
+    ],
     "group": "04",
     "group_position": 1,
     "next_steps": [
@@ -61,15 +41,15 @@
     "tier": "core",
     "guide_path": "docs/tutorial/04-01_simple_pcr_selection_gui.md",
     "summary": "Open an 800-base local TP73 extract and walk through the smallest useful PCR story: select the must-cover core ROI, derive bounded primer-search windows, and verify the saved result.",
-    "narrative": "This chapter uses the 800-base interval [61520, 62320) of the committed TP73 locus, shared with the scripted PCR oracle. Open `tp73_locus`, the compact extract; `simple_pcr_source_locus` retains the full input for provenance. The fixed smoke core is extract bases 201..600 (1-based inclusive), or [200, 600) in engine coordinates. With the default 150-base distance, GENtle searches bases 51..200 for the forward primer and 601..750 for the reverse primer. This bounds template and flank search sizes without relaxing primer rules or precomputing a GUI result.",
+    "narrative": "This chapter uses the 800-base interval [61520, 62320) of the committed TP73 locus, shared with the scripted PCR oracle. Open `tp73_locus`, the compact extract; `simple_pcr_source_locus` retains the full input for provenance. The fixed smoke core is extract bases 201..600 (1-based inclusive), or `[200, 600)` in engine coordinates. Because the selection-formula field uses 0-based, end-exclusive coordinates, enter `=200 .. 600`. With the default 150-base distance, GENtle searches bases 51..200 for the forward primer and 601..750 for the reverse primer. This bounds template and flank search sizes without relaxing primer rules or precomputing a GUI result.",
     "use_cases": [
       "You want the shortest possible path from one selected region to one PCR design attempt.",
       "You want to learn the meaning of core ROI, maximum primer distance from the core, and maximum amplicon length without queueing or painting multiple regions.",
       "You want one offline tutorial project that opens directly into local TP73 context before using the PCR Designer."
     ],
     "gui_steps": [
-      "Open `File -> Open Tutorial Project... -> Core -> 18. Simple PCR From a Selected Core Region`.",
-      "Open `tp73_locus` (800 bases) and select `=201 .. 600` in linear mode.",
+      "Open `File -> Open Tutorial Project..., then choose Simple PCR From a Selected Core Region`.",
+      "Open `tp73_locus` (800 bases) and enter `=200 .. 600` in the 0-based, end-exclusive selection-formula field; this selects biological bases 201..600.",
       "Right-click the selection and choose `Simple PCR from selection`.",
       "In `PCR Designer`, read the seeded core and flank windows before adjusting `max primer distance from core` or `max amplicon`; click `Apply simple flank windows` after changing the distance.",
       "Set report ID `simple_pcr_demo_primers`, run `Design Primer Pairs`, and inspect the in-panel saved-report preview for a non-empty pair list, left/right distance from the core ROI, and clean flanking."
@@ -90,16 +70,16 @@
     ],
     "agent_steps": [
       "Open the Simple PCR tutorial project and tell me which compact sequence I should inspect. Show the exact GENtle operation for review; do not execute it until I approve.",
-      "For the open `tp73_locus` tutorial sequence, explain how to select bases 201 through 600 as the required core ROI. Show the exact operation for review; do not execute it.",
+      "For the open `tp73_locus` tutorial sequence, explain how the 1-based inclusive biological interval 201..600 is entered as `=200 .. 600` in GENtle's 0-based, end-exclusive selection-formula field. Show the exact operation for review; do not execute it.",
       "Propose the GENtle operation that opens Simple PCR from my current selection. Explain which shared UI-intent route it uses; do not execute it.",
       "Using the selected core ROI, propose practical flank-window and maximum-amplicon settings. Show the resulting GENtle request for review; do not run primer design.",
       "Propose the command that designs the primer pairs and the command that lists the saved reports. State the expected report fields; do not execute either command."
     ],
     "step_expectations": [
       "The starter project contains the 800-base TP73 extract `tp73_locus` and its full source locus; open the extract. The primer backend is pinned to the deterministic internal implementation.",
-      "The selected core ROI is the biological interval that must be included; scripted users should encode the same interval explicitly in a primer-design request.",
+      "The formula `=200 .. 600` selects the 400-base engine ROI `[200, 600)`, corresponding to biological bases 201..600 (1-based inclusive).",
       "The PCR Designer opens from the same shared UI-intent route used by agent and shell callers.",
-      "The default 150-base distance maps the 1-based core 201..600 to forward search bases 51..200 and reverse search bases 601..750; a changed distance must be applied before design.",
+      "The default 150-base distance maps engine core `[200, 600)` to forward search `[50, 200)` and reverse search `[600, 750)`; a changed distance must be applied before design.",
       "After primer design, the visible `simple_pcr_demo_primers` preview contains at least one pair and report rows expose amplicon length plus left/right distance from the core ROI."
     ],
     "step_rationales": [
@@ -212,7 +192,7 @@
           },
           "interaction": {
             "kind": "replace_text",
-            "text": "=201 .. 600"
+            "text": "=200 .. 600"
           },
           "timeout_class": "interactive",
           "persists_project_state": true,
@@ -458,6 +438,16 @@
                   "kind": "value",
                   "path": "report_id",
                   "equals": "simple_pcr_demo_primers"
+                },
+                {
+                  "kind": "value",
+                  "path": "roi_start_0based",
+                  "equals": 200
+                },
+                {
+                  "kind": "value",
+                  "path": "roi_end_0based",
+                  "equals": 600
                 },
                 {
                   "kind": "value",

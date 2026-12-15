@@ -1079,7 +1079,8 @@ selection context action, and proves creation of the closed-world
 of the typed contract; a harness must not rely on an unrecorded setup click.
 
 The Simple-PCR GUI starter now designs on the same 800-base TP73 extract as
-the oracle, not the full locus. Its fixed formula `=201 .. 600` creates a
+the oracle, not the full locus. Its fixed 0-based half-open formula
+`=200 .. 600` selects biological bases 201..600 and creates a
 400-base core with 200-base flanks. The full locus remains only as provenance.
 `max pairs = 5` bounds report size, not search effort. The ten-minute compute
 budget is unchanged: all three smoke chapters (branch/reverse complement,

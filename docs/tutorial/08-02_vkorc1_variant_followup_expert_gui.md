@@ -60,7 +60,7 @@ This is a human-cell reporter-design story, not a bacterial-expression story.
 
 1. GENtle desktop app is running.
 2. `Human GRCh38 Ensembl 116` is already prepared, or can be prepared from
-   `File -> Prepare Reference Genome...`
+   `Genome -> Prepare Reference Genome...`
 3. dbSNP fetch is reachable for `rs9923231`.
 4. The pinned local backbone is present:
    [data/tutorial_inputs/gentle_mammalian_luciferase_backbone_v1.gb](../../data/tutorial_inputs/gentle_mammalian_luciferase_backbone_v1.gb)

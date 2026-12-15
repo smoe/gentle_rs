@@ -158,7 +158,7 @@ variant materialize-allele vkorc1_rs9923231_promoter_fragment --variant rs992323
 
 GUI:
 
-1. `File -> Prepare Reference Genome...`
+1. `Genome -> Prepare Reference Genome...`
 2. choose `Human GRCh38 Ensembl 116`
 3. prepare it if needed
 4. `File -> Fetch GenBank / dbSNP...`
