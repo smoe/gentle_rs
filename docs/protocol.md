@@ -16240,13 +16240,25 @@ The shared shell route is
 MCP retains its normal confirmation gate for local file access.
 
 Coordinates are 0-based/end-exclusive and domains are reported 5′→3′. The
-report binds the exact input bytes, a path-independent semantic digest, and a
-geometry-only digest. scadnano strand names and assigned sequences are kept.
-cadnano-v2 lacks both, so they remain unavailable and appear as explicit loss
-rows; GENtle never reconstructs them from topology. Unsupported loopouts,
-extensions or chemical modifications make the report partial rather than
-silently disappearing. Invalid or non-reciprocal cadnano links reject the
-whole inspection without project changes or a history checkpoint.
+report binds the exact input bytes and a path-independent semantic digest.
+`topology_sha256` covers strand roles, ordered helix domains, indels and whether
+each strand is open or closed. Circular domain order is rotation-canonicalized.
+`geometry_sha256` additionally covers exact helix grid positions and is present
+only when every helix has one distinct, comparable position. cadnano-v2
+`row, col` addresses are normalized to scadnano `[column, row]`; otherwise the
+report warns and makes only the topology digest available. scadnano strand names
+and assigned sequences are kept. cadnano-v2 lacks both, so they remain
+unavailable and appear as explicit loss rows; GENtle never reconstructs them
+from topology.
+
+Domain and strand lengths use checked arithmetic; invalid or overflowing input
+is rejected rather than panicking. Unsupported loopouts, extensions or chemical
+modifications make the report partial rather than silently disappearing. For a
+sequenced strand containing such omitted non-helix domains, the retained full
+sequence is not compared with the shorter supported-helix length. Every omitted
+domain remains an explicit issue row, and separated supported domains do not
+create an inferred crossover. Invalid or non-reciprocal cadnano links reject
+the whole inspection without project changes or a history checkpoint.
 
 The report describes a design and its file-level provenance. It does not claim
 that the structure folds, is stable, assembles at useful yield, or is safe.

@@ -155,7 +155,11 @@ pub struct NanostructureDesignReport {
     pub strands: Vec<NanostructureStrand>,
     pub summary: NanostructureSummary,
     pub semantic_sha256: String,
-    pub geometry_sha256: String,
+    /// Path-independent strand topology, including whether each strand is closed.
+    pub topology_sha256: String,
+    /// Topology plus exact helix grid positions, when every position is available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry_sha256: Option<String>,
     pub completeness: NanostructureCompleteness,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub losses: Vec<NanostructureIssue>,

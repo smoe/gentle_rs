@@ -126,7 +126,8 @@ fn blank_report(format: NanostructureSourceFormat) -> NanostructureDesignReport 
             assigned_sequence_count: 0,
         },
         semantic_sha256: String::new(),
-        geometry_sha256: String::new(),
+        topology_sha256: String::new(),
+        geometry_sha256: None,
         completeness: NanostructureCompleteness::Complete,
         losses: vec![],
         unsupported_features: vec![],
@@ -192,13 +193,43 @@ fn parse_scadnano(root: &Value) -> Result<NanostructureDesignReport, String> {
             .and_then(Value::as_array)
             .ok_or_else(|| format!("strands[{ordinal}].domains must be an array"))?;
         let mut parsed = Vec::new();
+        let mut omitted_non_helix = false;
+        let mut previous_supported_helix = None;
+        let mut crossover_count = 0usize;
         for (di, domain) in domains.iter().enumerate() {
             let path = format!("strands[{ordinal}].domains[{di}]");
             let d = domain
                 .as_object()
                 .ok_or_else(|| format!("{path} must be an object"))?;
             if !d.contains_key("helix") {
-                out.unsupported_features.push(NanostructureIssue { code: "unsupported_non_helix_domain".into(), path, detail: "Loopouts and extensions remain explicit and are not converted into helix domains".into() });
+                omitted_non_helix = true;
+                previous_supported_helix = None;
+                let (code, detail) = if let Some(length) = d.get("loopout").and_then(Value::as_i64)
+                {
+                    (
+                        "unsupported_loopout_domain",
+                        format!("Loopout of {length} nt remains only in the source file"),
+                    )
+                } else if let Some(length) = d
+                    .get("extension_num_bases")
+                    .or_else(|| d.get("extension"))
+                    .and_then(Value::as_i64)
+                {
+                    (
+                        "unsupported_extension_domain",
+                        format!("Extension of {length} nt remains only in the source file"),
+                    )
+                } else {
+                    (
+                        "unsupported_non_helix_domain",
+                        "Non-helix domain remains only in the source file".into(),
+                    )
+                };
+                out.unsupported_features.push(NanostructureIssue {
+                    code: code.into(),
+                    path,
+                    detail,
+                });
                 continue;
             }
             let helix = req_i64(d.get("helix"), &format!("{path}.helix"))?;
@@ -218,6 +249,12 @@ fn parse_scadnano(root: &Value) -> Result<NanostructureDesignReport, String> {
             let insertions = parse_insertions(d.get("insertions"), &format!("{path}.insertions"))?;
             validate_indels(start, end, &deletions, &insertions, &path)?;
             update_helix(&mut out.helices, helix, start, end);
+            if previous_supported_helix.is_some_and(|previous| previous != helix) {
+                crossover_count = crossover_count
+                    .checked_add(1)
+                    .ok_or("Nanostructure strand has too many crossovers")?;
+            }
+            previous_supported_helix = Some(helix);
             parsed.push(NanostructureDomain {
                 helix,
                 forward,
@@ -227,13 +264,14 @@ fn parse_scadnano(root: &Value) -> Result<NanostructureDesignReport, String> {
                 insertions,
             });
         }
-        if parsed.is_empty() {
+        if parsed.is_empty() && !omitted_non_helix {
             return Err(format!("strands[{ordinal}] has no supported helix domains"));
         }
         let geometry_length = geometry_length(&parsed)?;
         let sequence = s.get("sequence").and_then(Value::as_str);
         let (state, sequence_length_nt, sequence_sha256) = sequence_state(sequence)?;
-        if state == NanostructureSequenceState::Assigned
+        if !omitted_non_helix
+            && state == NanostructureSequenceState::Assigned
             && sequence_length_nt != Some(geometry_length)
         {
             return Err(format!(
@@ -251,7 +289,7 @@ fn parse_scadnano(root: &Value) -> Result<NanostructureDesignReport, String> {
             sequence_state: state,
             sequence_length_nt,
             sequence_sha256,
-            crossover_count: parsed.len().saturating_sub(1),
+            crossover_count,
             domains_5prime_to_3prime: parsed,
         });
         for key in ["modification_5p", "modification_3p", "modifications_int"] {
@@ -321,9 +359,11 @@ fn parse_cadnano_v2(root: &Value) -> Result<NanostructureDesignReport, String> {
             num,
             Vstrand {
                 num,
+                // scadnano grid_position is [column, row], while cadnano-v2
+                // stores the same lattice address as separate row/col fields.
                 pos: [
-                    req_i64(v.get("row"), "vstrand.row")?,
                     req_i64(v.get("col"), "vstrand.col")?,
+                    req_i64(v.get("row"), "vstrand.row")?,
                 ],
                 scaf,
                 stap,
@@ -505,7 +545,10 @@ fn nodes_to_domains(
             (helix % 2 == 0) == (role == NanostructureStrandRole::Scaffold)
         };
         let start = first.min(last);
-        let end = first.max(last) + 1;
+        let end = first
+            .max(last)
+            .checked_add(1)
+            .ok_or("cadnano domain endpoint exceeds the supported integer range")?;
         let v = &data[&helix];
         let mut deletions = Vec::new();
         let mut insertions = Vec::new();
@@ -647,13 +690,32 @@ fn validate_indels(
     Ok(())
 }
 fn geometry_length(ds: &[NanostructureDomain]) -> Result<usize, String> {
-    let mut n = 0i64;
-    for d in ds {
-        n += d.end_0based_exclusive - d.start_0based - d.deletions_0based.len() as i64
-            + d.insertions.iter().map(|x| x.length).sum::<i64>();
+    let mut strand_length = 0usize;
+    for (ordinal, d) in ds.iter().enumerate() {
+        let span_i64 = d
+            .end_0based_exclusive
+            .checked_sub(d.start_0based)
+            .ok_or_else(|| format!("Domain {ordinal} coordinate span overflows"))?;
+        let span = usize::try_from(span_i64)
+            .map_err(|_| format!("Domain {ordinal} has an invalid coordinate span"))?;
+        let retained = span.checked_sub(d.deletions_0based.len()).ok_or_else(|| {
+            format!("Domain {ordinal} contains more deletions than lattice bases")
+        })?;
+        let insertion_length = d.insertions.iter().try_fold(0usize, |total, insertion| {
+            let length = usize::try_from(insertion.length)
+                .map_err(|_| format!("Domain {ordinal} has an invalid insertion length"))?;
+            total
+                .checked_add(length)
+                .ok_or_else(|| format!("Domain {ordinal} insertion lengths overflow"))
+        })?;
+        let domain_length = retained
+            .checked_add(insertion_length)
+            .ok_or_else(|| format!("Domain {ordinal} geometry length overflows"))?;
+        strand_length = strand_length
+            .checked_add(domain_length)
+            .ok_or("Nanostructure strand geometry length overflows")?;
     }
-    usize::try_from(n)
-        .map_err(|_| "Nanostructure strand has invalid negative/oversized geometry length".into())
+    Ok(strand_length)
 }
 fn sequence_state(
     seq: Option<&str>,
@@ -693,7 +755,7 @@ struct Semantic<'a> {
     losses: &'a [NanostructureIssue],
     unsupported: &'a [NanostructureIssue],
 }
-#[derive(Serialize, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Serialize, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct GeoDomain {
     helix: i64,
     forward: bool,
@@ -702,13 +764,34 @@ struct GeoDomain {
     deletions: Vec<i64>,
     insertions: Vec<(i64, i64)>,
 }
-#[derive(Serialize, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Serialize, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct GeoStrand {
     role: NanostructureStrandRole,
+    circular: bool,
     domains: Vec<GeoDomain>,
 }
+
+fn minimal_rotation_index<T: Ord>(values: &[T]) -> usize {
+    let mut best = 0;
+    for candidate in 1..values.len() {
+        for offset in 0..values.len() {
+            let candidate_value = &values[(candidate + offset) % values.len()];
+            let best_value = &values[(best + offset) % values.len()];
+            match candidate_value.cmp(best_value) {
+                std::cmp::Ordering::Less => {
+                    best = candidate;
+                    break;
+                }
+                std::cmp::Ordering::Greater => break,
+                std::cmp::Ordering::Equal => {}
+            }
+        }
+    }
+    best
+}
+
 fn canonical_geo_strand(s: &NanostructureStrand) -> GeoStrand {
-    let ds: Vec<GeoDomain> = s
+    let mut domains: Vec<GeoDomain> = s
         .domains_5prime_to_3prime
         .iter()
         .map(|d| GeoDomain {
@@ -724,22 +807,13 @@ fn canonical_geo_strand(s: &NanostructureStrand) -> GeoStrand {
                 .collect(),
         })
         .collect();
-    let domains = if s.circular && !ds.is_empty() {
-        (0..ds.len())
-            .map(|i| {
-                ds[i..]
-                    .iter()
-                    .chain(ds[..i].iter())
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .min()
-            .unwrap()
-    } else {
-        ds
-    };
+    if s.circular && !domains.is_empty() {
+        let rotation = minimal_rotation_index(&domains);
+        domains.rotate_left(rotation);
+    }
     GeoStrand {
         role: s.role,
+        circular: s.circular,
         domains,
     }
 }
@@ -806,22 +880,59 @@ fn finish_report(out: &mut NanostructureDesignReport) -> Result<(), String> {
     };
     out.semantic_sha256 =
         sha256_prefixed_str(&canonical_json_string(&semantic).map_err(|e| e.to_string())?);
-    let mut gs: Vec<_> = out.strands.iter().map(canonical_geo_strand).collect();
-    gs.sort();
-    out.geometry_sha256 =
-        sha256_prefixed_str(&canonical_json_string(&gs).map_err(|e| e.to_string())?);
+    let mut topology: Vec<_> = out.strands.iter().map(canonical_geo_strand).collect();
+    topology.sort();
+    out.topology_sha256 =
+        sha256_prefixed_str(&canonical_json_string(&topology).map_err(|e| e.to_string())?);
+
+    let mut positions = Vec::with_capacity(out.helices.len());
+    let mut seen_positions = BTreeSet::new();
+    let mut comparable_positions = true;
+    for helix in &out.helices {
+        match helix.grid_position {
+            Some(position) if seen_positions.insert(position) => {
+                positions.push((helix.helix_id, position));
+            }
+            _ => comparable_positions = false,
+        }
+    }
+    if comparable_positions {
+        positions.sort();
+        out.geometry_sha256 = Some(sha256_prefixed_str(
+            &canonical_json_string(&(positions, topology)).map_err(|e| e.to_string())?,
+        ));
+    } else {
+        out.geometry_sha256 = None;
+        out.warnings.push(NanostructureIssue {
+            code: "geometry_digest_unavailable".into(),
+            path: "helices[*].grid_position".into(),
+            detail: "A geometry digest requires one distinct grid position for every helix; topology_sha256 remains available".into(),
+        });
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     fn fixture(name: &str) -> String {
         format!(
             "{}/test_files/fixtures/nanostructures/two_helix/{name}",
             env!("CARGO_MANIFEST_DIR")
         )
     }
+
+    fn inspect_value(value: &Value) -> Result<NanostructureDesignReport, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("design.sc");
+        std::fs::write(&path, serde_json::to_vec(value).unwrap()).unwrap();
+        inspect(&NanostructureInspectionRequest {
+            path: path.display().to_string(),
+            format: NanostructureFormatHint::Auto,
+        })
+    }
+
     #[test]
     fn scadnano_and_cadnano_preserve_geometry_but_report_losses() {
         let sc = inspect(&NanostructureInspectionRequest {
@@ -846,13 +957,118 @@ mod tests {
         assert_eq!(sc.summary.strand_count, 3);
         assert_eq!(sc.summary.assigned_sequence_count, 3);
         assert_eq!(ca.summary.assigned_sequence_count, 0);
+        assert_eq!(sc.topology_sha256, ca.topology_sha256);
         assert_eq!(sc.geometry_sha256, ca.geometry_sha256);
+        assert!(sc.geometry_sha256.is_some());
         assert_ne!(sc.semantic_sha256, ca.semantic_sha256);
         assert!(
             ca.losses
                 .iter()
                 .any(|x| x.code == "cadnano_v2_sequences_unavailable")
         );
+    }
+
+    #[test]
+    fn topology_distinguishes_closure_and_geometry_binds_helix_positions() {
+        let base_value: Value = serde_json::from_str(include_str!(
+            "../test_files/fixtures/nanostructures/two_helix/two-helix.sc"
+        ))
+        .unwrap();
+        let base = inspect_value(&base_value).unwrap();
+
+        let mut closed_value = base_value.clone();
+        closed_value["strands"][0]["circular"] = Value::Bool(true);
+        let closed = inspect_value(&closed_value).unwrap();
+        assert_ne!(base.topology_sha256, closed.topology_sha256);
+        assert_ne!(base.geometry_sha256, closed.geometry_sha256);
+
+        let mut moved_value = base_value.clone();
+        moved_value["helices"][1]["grid_position"] = serde_json::json!([4, 7]);
+        let moved = inspect_value(&moved_value).unwrap();
+        assert_eq!(base.topology_sha256, moved.topology_sha256);
+        assert_ne!(base.geometry_sha256, moved.geometry_sha256);
+
+        let mut unpositioned_value = base_value.clone();
+        unpositioned_value["helices"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("grid_position");
+        let unpositioned = inspect_value(&unpositioned_value).unwrap();
+        assert_eq!(base.topology_sha256, unpositioned.topology_sha256);
+        assert_eq!(unpositioned.geometry_sha256, None);
+        assert!(
+            unpositioned
+                .warnings
+                .iter()
+                .any(|issue| issue.code == "geometry_digest_unavailable")
+        );
+
+        let mut rotated = closed.strands[0].clone();
+        rotated.domains_5prime_to_3prime.rotate_left(1);
+        assert_eq!(
+            canonical_geo_strand(&closed.strands[0]),
+            canonical_geo_strand(&rotated)
+        );
+    }
+
+    #[test]
+    fn geometry_length_overflow_is_an_input_error() {
+        let value = serde_json::json!({
+            "version": "0.21.1",
+            "grid": "square",
+            "helices": [{"idx": 0, "grid_position": [0, 0]}],
+            "strands": [{
+                "domains": [{
+                    "helix": 0,
+                    "forward": true,
+                    "start": 0,
+                    "end": i64::MAX,
+                    "insertions": [[0, i64::MAX], [1, i64::MAX]]
+                }]
+            }]
+        });
+        let error = inspect_value(&value).unwrap_err();
+        assert!(error.contains("overflow"), "{error}");
+    }
+
+    #[test]
+    fn sequenced_loopouts_and_extensions_return_an_explicit_partial_report() {
+        let value = serde_json::json!({
+            "version": "0.21.1",
+            "grid": "square",
+            "helices": [
+                {"idx": 0, "grid_position": [0, 0]},
+                {"idx": 1, "grid_position": [0, 1]}
+            ],
+            "strands": [{
+                "name": "partial-with-sequence",
+                "sequence": "ACGTAAACGTTTT",
+                "domains": [
+                    {"helix": 0, "forward": true, "start": 0, "end": 4},
+                    {"loopout": 2},
+                    {"helix": 1, "forward": false, "start": 0, "end": 4},
+                    {"extension_num_bases": 3}
+                ]
+            }]
+        });
+        let report = inspect_value(&value).unwrap();
+        let strand = &report.strands[0];
+        assert_eq!(
+            report.completeness,
+            NanostructureCompleteness::PartialUnsupported
+        );
+        assert_eq!(strand.sequence_state, NanostructureSequenceState::Assigned);
+        assert_eq!(strand.sequence_length_nt, Some(13));
+        assert_eq!(strand.geometry_length_nt, 8);
+        assert_eq!(strand.domains_5prime_to_3prime.len(), 2);
+        assert_eq!(strand.crossover_count, 0);
+        let codes: BTreeSet<_> = report
+            .unsupported_features
+            .iter()
+            .map(|issue| issue.code.as_str())
+            .collect();
+        assert!(codes.contains("unsupported_loopout_domain"));
+        assert!(codes.contains("unsupported_extension_domain"));
     }
     #[test]
     fn oversized_regular_file_is_rejected_before_json_decode() {
