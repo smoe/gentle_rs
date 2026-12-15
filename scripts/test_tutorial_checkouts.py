@@ -806,6 +806,40 @@ class TutorialCheckoutTests(unittest.TestCase):
         self.assertEqual((fixed / "evidence.json").read_bytes(), self.payload)
         self.assertEqual((self.root / ".gitattributes").read_bytes(), b"# No protection\n")
 
+    def test_nanostructure_fixtures_survive_lf_crlf_checkouts(self):
+        relative = Path("test_files/fixtures/nanostructures/two_helix")
+        origin = checker.ROOT / relative
+        destination = self.root / relative
+        destination.mkdir(parents=True)
+        names = ("two-helix.sc", "two-helix.cadnano-v2.json", "SHA256SUMS")
+        for name in names:
+            (destination / name).write_bytes((origin / name).read_bytes())
+        attributes = (checker.ROOT / ".gitattributes").read_bytes()
+        (self.root / ".gitattributes").write_bytes(attributes)
+        expected = {}
+        for line in (origin / "SHA256SUMS").read_text().splitlines():
+            digest, name = line.split("  ", 1)
+            if name in names:
+                expected[name] = digest
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "synthetic nanostructure fixtures")
+        for mode in checker.MODES:
+            target = Path(self.tmp.name) / f"nanostructure-{mode[0]}"
+            checker.prepare_checkout(self.root, target, mode)
+            for name in names:
+                self.assertEqual((target / relative / name).read_bytes(),
+                                 (origin / name).read_bytes())
+            for name, digest in expected.items():
+                self.assertEqual(hashlib.sha256((target / relative / name).read_bytes()).hexdigest(), digest)
+        rule = b"test_files/fixtures/nanostructures/** text eol=lf"
+        unprotected = b"\n".join(line for line in attributes.split(b"\n") if line != rule)
+        self.assertNotEqual(unprotected, attributes)
+        target = Path(self.tmp.name) / "nanostructure-unprotected"
+        prepare_unprotected_checkout(self.root, target, unprotected)
+        self.assertNotEqual((target / relative / "two-helix.sc").read_bytes(),
+                            (origin / "two-helix.sc").read_bytes())
+
     def test_primer_specificity_frozen_identities_survive_lf_crlf_checkouts(self):
         relative = Path("test_files/fixtures/primer_specificity_identity")
         origin = checker.ROOT / relative

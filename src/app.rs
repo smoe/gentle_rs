@@ -12781,6 +12781,7 @@ Error: `{err}`"
                 primer_library_preview: None,
                 project_search: None,
                 sequence_file_records_preview: None,
+            nanostructure_design: None,
                 vendor_annotation_review: None,
                 local_annotation_review: None,
                 tss_inventory: None,

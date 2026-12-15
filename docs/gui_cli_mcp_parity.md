@@ -19,11 +19,11 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 
 | Adapter | prominent | shell-only | gap |
 |---|---:|---:|---:|
-| GUI | 65 | 861 | 0 |
-| gentle_cli | 519 | 419 | 0 |
-| MCP | 230 | 585 | 41 |
-| JS | 41 | 701 | 59 |
-| Lua | 40 | 702 | 59 |
+| GUI | 65 | 862 | 0 |
+| gentle_cli | 520 | 419 | 0 |
+| MCP | 231 | 585 | 41 |
+| JS | 41 | 702 | 59 |
+| Lua | 40 | 703 | 59 |
 | ClawBio | 0 | 0 | 0 |
 
 ## Glossary Commands
@@ -622,6 +622,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | sync_jaspar | glossary-command | n/a | n/a | n/a | prominent | prominent | n/a | GUI: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>gentle_cli: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>MCP: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | sync_rebase | glossary-command | n/a | n/a | n/a | prominent | prominent | n/a | GUI: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>gentle_cli: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>MCP: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | write_gb | glossary-command | n/a | n/a | n/a | prominent | prominent | n/a | GUI: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>gentle_cli: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>MCP: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
+| nanostructures inspect | glossary-command | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 
 ## Engine Operations
 

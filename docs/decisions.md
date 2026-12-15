@@ -3018,3 +3018,26 @@ are explicit visualization assumptions, not filled-in drawing dimensions.
 Keep those unknown profile fields null and retain individual-tube refusal
 rules. Cut count does not change per-tube nominal capacity, create inventory,
 qualify fit, or establish manufacturer support for cut-end geometry.
+
+## DNA nanostructure import is read-only and loss-aware
+
+Status: active (2026-12-15)
+
+GENtle may inspect scadnano `.sc` and cadnano-v2 JSON through one shared engine
+operation, but the imported report is not a second geometry editor or a physical
+simulation. Keep exact source-byte identity separate from path-independent
+semantic, topology and geometry identities. Topology includes strand closure;
+geometry additionally requires distinct positions for every helix and remains
+unavailable when those positions cannot be compared. Coordinates are
+0-based/end-exclusive and strand domains are ordered 5′→3′.
+
+Never reconstruct information that the source format cannot represent.
+cadnano-v2 does not preserve scadnano strand names or assigned sequences; keep
+both unavailable and emit explicit loss rows. Reject malformed or
+non-reciprocal topology atomically. Unsupported loopouts, extensions and
+chemical modifications make a report partial rather than disappearing. Full
+strand sequence remains source evidence in such a partial report and is not
+miscompared with the shorter supported-helix span. A matching topology digest
+is not evidence of folding, stability, yield, safety, or successful assembly.
+Scaffold binding, staple ordering, simulation and GUI editing require separate
+reviewed contracts.

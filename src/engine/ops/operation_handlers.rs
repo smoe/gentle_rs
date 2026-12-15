@@ -40942,6 +40942,7 @@ impl GentleEngine {
             primer_library_preview: None,
             project_search: None,
             sequence_file_records_preview: None,
+            nanostructure_design: None,
             vendor_annotation_review: None,
             local_annotation_review: None,
             gel_image: None,
@@ -41234,6 +41235,11 @@ impl GentleEngine {
                     let preview = crate::dna_sequence::preview::SequenceFilePreview::load(path.into())
                         .map_err(|error| EngineError::invalid_input(format!("{error:#}")))?;
                     result.sequence_file_records_preview = Some(Box::new(preview.summary()));
+                }
+                Operation::InspectNanostructureDesign { request } => {
+                    let report = crate::nanostructure::inspect(&request)
+                        .map_err(EngineError::invalid_input)?;
+                    result.nanostructure_design = Some(Box::new(report));
                 }
                 Operation::ImportSequenceFileRecords { request } => {
                     let numbers = request.record_numbers.iter().copied().collect::<BTreeSet<_>>();

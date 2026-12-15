@@ -22,6 +22,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
+            | Operation::InspectNanostructureDesign { .. }
             | Operation::SearchProject { .. }
             | Operation::SuggestVendorPlasmidAnnotations { .. }
             | Operation::ReviewLocalAnnotationReference { .. }

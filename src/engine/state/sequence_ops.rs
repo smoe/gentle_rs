@@ -2710,6 +2710,9 @@ impl GentleEngine {
             Operation::LoadFile { path, .. } | Operation::PreviewSequenceFileRecords { path } => {
                 Self::push_unique_token(&mut summary.file_paths, path);
             }
+            Operation::InspectNanostructureDesign { request } => {
+                Self::push_unique_token(&mut summary.file_paths, &request.path);
+            }
             Operation::ImportSequenceFileRecords { request } => {
                 Self::push_unique_token(&mut summary.file_paths, &request.path);
             }

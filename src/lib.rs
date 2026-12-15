@@ -138,6 +138,8 @@ pub mod methylation_sites;
 pub mod microarray_setup;
 /// microRNA seed-site scanning reports over annotated sequence records.
 pub mod mirna;
+/// Read-only scadnano and cadnano-v2 inspection with explicit conversion losses.
+pub mod nanostructure;
 /// NCBI sequence XML (`GBSet/GBSeq`, `INSDSet/INSDSeq`) parsing helpers.
 pub mod ncbi_genbank_xml;
 /// Pure, source-bound observed junction geometry and reference compatibility.

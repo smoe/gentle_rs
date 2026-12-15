@@ -8000,6 +8000,13 @@
          "path": "write_gb",
          "summary": "Write a DNAsequence object to GenBank format.",
          "usage": "write_gb(seq, filename)"
+      },
+      {
+         "aliases": ["nanostructure inspect"], "engine_operations": ["InspectNanostructureDesign"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "nanostructures inspect",
+         "summary": "Inspect scadnano or cadnano-v2 topology, sequence availability and explicit conversion losses without editing the project.",
+         "usage": "nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]"
       }
    ],
    "description": "Structured shell/CLI command glossary for GENtle interfaces.",
