@@ -57,9 +57,9 @@ Tabs:
     map overlays and SVG export.
   - Configure optional `Window Styling (experimental)`:
     - enable subtle themed backdrops
-    - per-window tint color picker (`main`, `sequence`, `splicing`, `pool`, `configuration`, `help`, `agent assistant`)
-    - optional per-window image watermark paths (`main`, `sequence`, `splicing`, `pool`, `configuration`, `help`, `agent assistant`)
-    - styling editor is a table (`Window`, `Tint`, `Path`, `Actions`)
+    - two-color gradient picker per window role (`main`, `sequence`, `splicing`, `pool`, `configuration`, `help`, `agent assistant`, `synthetic biology`)
+    - optional image watermark paths for the same window roles
+    - styling editor is a table (`Window`, `Gradient`, `Path`, `Actions`)
     - row actions include `Browse...`, `Clear`, and `Reset Color`
     - tint/image opacity controls
     - backdrop compositing keeps a warm/yellow visual tone by default even
@@ -70,6 +70,8 @@ Tabs:
       Rostock and IEGT motifs, including an IEGT atrium-at-night photograph
     - user choices override those defaults and are persisted in the local
       `.gentle_gui_settings.json`; editing the bundled TSV is not required
+    - when an image path is empty, missing, or unresolvable, every role uses the
+      same generated green-gradient placeholder and no external file is needed
     - content controls in dialog-style windows (main/help/configuration) render
       with a small inset margin (`8 px`) while the backdrop image still spans
       the full window/panel area

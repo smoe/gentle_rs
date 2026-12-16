@@ -21908,54 +21908,75 @@ Error: `{err}`"
     fn window_backdrop_row_mut(
         settings: &mut WindowBackdropSettings,
         row_index: usize,
-    ) -> (WindowBackdropKind, &'static str, &mut [u8; 3], &mut String) {
+    ) -> (
+        WindowBackdropKind,
+        &'static str,
+        &mut [u8; 3],
+        &mut [u8; 3],
+        &mut String,
+    ) {
         match row_index {
             0 => (
                 WindowBackdropKind::Main,
                 "Main",
                 &mut settings.main_tint_rgb,
+                &mut settings.main_gradient_end_rgb,
                 &mut settings.main_image_path,
             ),
             1 => (
                 WindowBackdropKind::Sequence,
                 "Sequence",
                 &mut settings.sequence_tint_rgb,
+                &mut settings.sequence_gradient_end_rgb,
                 &mut settings.sequence_image_path,
             ),
             2 => (
                 WindowBackdropKind::Splicing,
                 "Splicing",
                 &mut settings.splicing_tint_rgb,
+                &mut settings.splicing_gradient_end_rgb,
                 &mut settings.splicing_image_path,
             ),
             3 => (
                 WindowBackdropKind::Pool,
                 "Pool",
                 &mut settings.pool_tint_rgb,
+                &mut settings.pool_gradient_end_rgb,
                 &mut settings.pool_image_path,
             ),
             4 => (
                 WindowBackdropKind::Configuration,
                 "Configuration",
                 &mut settings.configuration_tint_rgb,
+                &mut settings.configuration_gradient_end_rgb,
                 &mut settings.configuration_image_path,
             ),
             5 => (
                 WindowBackdropKind::Help,
                 "Help",
                 &mut settings.help_tint_rgb,
+                &mut settings.help_gradient_end_rgb,
                 &mut settings.help_image_path,
             ),
             6 => (
                 WindowBackdropKind::AgentAssistant,
                 "Agent Assistant",
                 &mut settings.agent_assistant_tint_rgb,
+                &mut settings.agent_assistant_gradient_end_rgb,
                 &mut settings.agent_assistant_image_path,
+            ),
+            7 => (
+                WindowBackdropKind::SyntheticBiology,
+                "Synthetic Biology",
+                &mut settings.synthetic_biology_tint_rgb,
+                &mut settings.synthetic_biology_gradient_end_rgb,
+                &mut settings.synthetic_biology_image_path,
             ),
             _ => (
                 WindowBackdropKind::Main,
                 "Unknown",
                 &mut settings.main_tint_rgb,
+                &mut settings.main_gradient_end_rgb,
                 &mut settings.main_image_path,
             ),
         }
@@ -21998,7 +22019,7 @@ Error: `{err}`"
         changed: &mut bool,
         path_status_cache: &mut HashMap<String, (egui::Color32, String)>,
     ) {
-        const ROW_COUNT: usize = 7;
+        const ROW_COUNT: usize = 8;
         ui.label(crate::i18n::tr("configuration.window_styling.table_title"));
         egui::Grid::new("window_backdrop_path_grid")
             .num_columns(4)
@@ -22012,20 +22033,42 @@ Error: `{err}`"
                 ui.end_row();
 
                 for row_index in 0..ROW_COUNT {
-                    let (kind, label, tint_rgb, value) =
+                    let (kind, label, gradient_start_rgb, gradient_end_rgb, value) =
                         Self::window_backdrop_row_mut(settings, row_index);
                     ui.label(label);
 
                     ui.horizontal(|ui| {
-                        let mut color = egui::Color32::from_rgb(tint_rgb[0], tint_rgb[1], tint_rgb[2]);
-                        let response = ui
-                            .color_edit_button_srgba(&mut color)
-                            .on_hover_text("Pick tint color for this window type");
-                        if response.changed() {
-                            *tint_rgb = [color.r(), color.g(), color.b()];
+                        let mut start = egui::Color32::from_rgb(
+                            gradient_start_rgb[0],
+                            gradient_start_rgb[1],
+                            gradient_start_rgb[2],
+                        );
+                        let mut end = egui::Color32::from_rgb(
+                            gradient_end_rgb[0],
+                            gradient_end_rgb[1],
+                            gradient_end_rgb[2],
+                        );
+                        if ui
+                            .color_edit_button_srgba(&mut start)
+                            .on_hover_text("Pick the first gradient color")
+                            .changed()
+                        {
+                            *gradient_start_rgb = [start.r(), start.g(), start.b()];
                             *changed = true;
                         }
-                        ui.monospace(format!("#{:02X}{:02X}{:02X}", color.r(), color.g(), color.b()));
+                        ui.label("→");
+                        if ui
+                            .color_edit_button_srgba(&mut end)
+                            .on_hover_text("Pick the second gradient color")
+                            .changed()
+                        {
+                            *gradient_end_rgb = [end.r(), end.g(), end.b()];
+                            *changed = true;
+                        }
+                        ui.monospace(format!(
+                            "#{:02X}{:02X}{:02X}→#{:02X}{:02X}{:02X}",
+                            start.r(), start.g(), start.b(), end.r(), end.g(), end.b()
+                        ));
                     });
 
                     ui.horizontal(|ui| {
@@ -22052,7 +22095,14 @@ Error: `{err}`"
                     });
 
                     ui.horizontal(|ui| {
-                        let default_tint = window_backdrop::default_tint_rgb_for_kind(kind);
+                        let default_settings = WindowBackdropSettings::default();
+                        let default_start = window_backdrop::default_tint_rgb_for_kind(kind);
+                        let (_, default_end_color) = default_settings.gradient_colors_for_kind(kind);
+                        let default_end = [
+                            default_end_color.r(),
+                            default_end_color.g(),
+                            default_end_color.b(),
+                        ];
                         if ui
                             .small_button(crate::i18n::tr("button.browse"))
                             .on_hover_text("Pick an image file for this window backdrop")
@@ -22079,13 +22129,15 @@ Error: `{err}`"
                         }
                         if ui
                             .add_enabled(
-                                *tint_rgb != default_tint,
+                                *gradient_start_rgb != default_start
+                                    || *gradient_end_rgb != default_end,
                                 egui::Button::new(crate::i18n::tr("button.reset_color")),
                             )
-                            .on_hover_text("Reset tint color for this window type")
+                            .on_hover_text("Reset both gradient colors for this window role")
                             .clicked()
                         {
-                            *tint_rgb = default_tint;
+                            *gradient_start_rgb = default_start;
+                            *gradient_end_rgb = default_end;
                             *changed = true;
                         }
                     });

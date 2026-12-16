@@ -563,8 +563,9 @@ Window visual identity rule:
 
 - Backdrop styling is decorative and optional; it must never reduce readability
   of sequence/map labels, controls, or quantitative overlays.
-- Window-type coloring must remain stable (`main`, `sequence`, `splicing`,
-  `pool`, `configuration`, `help`) and should not encode scientific semantics.
+- Window-role gradients must remain stable (`main`, `sequence`, `splicing`,
+  `pool`, `configuration`, `help`, `agent assistant`, `synthetic biology`) and
+  should not encode scientific semantics.
 - GUI theme tokens must keep decorative window-surface colors separate from
   biological/analysis colors such as strand, feature, node, warning, and
   success semantics.
@@ -573,6 +574,8 @@ Window visual identity rule:
   theme.
 - Backdrop images are expected to be monochrome or monochrome-tinted in
   rendering, with low opacity and a fast global disable path.
+- Missing or unresolvable images use one generated green-gradient placeholder;
+  fallback rendering must not depend on network or local asset availability.
 
 Discoverability rule:
 

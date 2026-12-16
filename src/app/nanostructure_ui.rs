@@ -60,6 +60,17 @@ impl GENtleApp {
     }
 
     fn render_nanostructure_inspector_contents(&mut self, ui: &mut Ui) {
+        window_backdrop::paint_window_backdrop(
+            ui,
+            WindowBackdropKind::SyntheticBiology,
+            &self.window_backdrops,
+        );
+        with_window_content_inset(ui, |ui| {
+            self.render_nanostructure_inspector_inner(ui);
+        });
+    }
+
+    fn render_nanostructure_inspector_inner(&mut self, ui: &mut Ui) {
         if self.render_specialist_window_nav_with_close(
             ui,
             HelpTopic::Nanostructure,

@@ -18,6 +18,7 @@ const DEFAULT_POOL_IMAGE_PATH: &str = "assets/backgrounds/Lab_Plates_Piles.jpg";
 const DEFAULT_CONFIGURATION_IMAGE_PATH: &str = "assets/backgrounds/Lab_Glas_Dry.jpg";
 const DEFAULT_HELP_IMAGE_PATH: &str = "assets/backgrounds/iegt-atrium-interior-at-night.jpg";
 const DEFAULT_AGENT_ASSISTANT_IMAGE_PATH: &str = "assets/backgrounds/AI_AgentInterface.png";
+const DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH: &str = "assets/backgrounds/Synthetic_Biology.png";
 
 const DEFAULT_MAIN_TINT_RGB: [u8; 3] = [158, 108, 66];
 const DEFAULT_SEQUENCE_TINT_RGB: [u8; 3] = [176, 116, 72];
@@ -26,6 +27,17 @@ const DEFAULT_POOL_TINT_RGB: [u8; 3] = [148, 95, 58];
 const DEFAULT_CONFIGURATION_TINT_RGB: [u8; 3] = [169, 118, 79];
 const DEFAULT_HELP_TINT_RGB: [u8; 3] = [141, 92, 56];
 const DEFAULT_AGENT_ASSISTANT_TINT_RGB: [u8; 3] = [158, 122, 83];
+const DEFAULT_SYNTHETIC_BIOLOGY_TINT_RGB: [u8; 3] = [72, 132, 91];
+const DEFAULT_MAIN_GRADIENT_END_RGB: [u8; 3] = [230, 190, 132];
+const DEFAULT_SEQUENCE_GRADIENT_END_RGB: [u8; 3] = [238, 201, 145];
+const DEFAULT_SPLICING_GRADIENT_END_RGB: [u8; 3] = [181, 203, 151];
+const DEFAULT_POOL_GRADIENT_END_RGB: [u8; 3] = [224, 172, 119];
+const DEFAULT_CONFIGURATION_GRADIENT_END_RGB: [u8; 3] = [231, 195, 153];
+const DEFAULT_HELP_GRADIENT_END_RGB: [u8; 3] = [216, 174, 127];
+const DEFAULT_AGENT_ASSISTANT_GRADIENT_END_RGB: [u8; 3] = [224, 196, 146];
+const DEFAULT_SYNTHETIC_BIOLOGY_GRADIENT_END_RGB: [u8; 3] = [151, 207, 142];
+const MISSING_IMAGE_GRADIENT_START_RGB: [u8; 3] = [28, 102, 70];
+const MISSING_IMAGE_GRADIENT_END_RGB: [u8; 3] = [139, 198, 118];
 const BACKDROP_TEXTURE_HINT_PX: f32 = 1024.0;
 const BACKDROP_IMAGE_TINT_RGB: [u8; 3] = [255, 252, 214];
 const BACKDROP_TINT_BRIGHTEN_GAMMA: f32 = 1.18;
@@ -84,6 +96,10 @@ fn default_agent_assistant_image_path() -> String {
     manifest_image_path("agent_assistant", DEFAULT_AGENT_ASSISTANT_IMAGE_PATH)
 }
 
+fn default_synthetic_biology_image_path() -> String {
+    manifest_image_path("synthetic_biology", DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH)
+}
+
 fn default_main_tint_rgb() -> [u8; 3] {
     DEFAULT_MAIN_TINT_RGB
 }
@@ -112,6 +128,42 @@ fn default_agent_assistant_tint_rgb() -> [u8; 3] {
     DEFAULT_AGENT_ASSISTANT_TINT_RGB
 }
 
+fn default_synthetic_biology_tint_rgb() -> [u8; 3] {
+    DEFAULT_SYNTHETIC_BIOLOGY_TINT_RGB
+}
+
+macro_rules! gradient_end_default {
+    ($name:ident, $value:ident) => {
+        fn $name() -> [u8; 3] {
+            $value
+        }
+    };
+}
+
+gradient_end_default!(default_main_gradient_end_rgb, DEFAULT_MAIN_GRADIENT_END_RGB);
+gradient_end_default!(
+    default_sequence_gradient_end_rgb,
+    DEFAULT_SEQUENCE_GRADIENT_END_RGB
+);
+gradient_end_default!(
+    default_splicing_gradient_end_rgb,
+    DEFAULT_SPLICING_GRADIENT_END_RGB
+);
+gradient_end_default!(default_pool_gradient_end_rgb, DEFAULT_POOL_GRADIENT_END_RGB);
+gradient_end_default!(
+    default_configuration_gradient_end_rgb,
+    DEFAULT_CONFIGURATION_GRADIENT_END_RGB
+);
+gradient_end_default!(default_help_gradient_end_rgb, DEFAULT_HELP_GRADIENT_END_RGB);
+gradient_end_default!(
+    default_agent_assistant_gradient_end_rgb,
+    DEFAULT_AGENT_ASSISTANT_GRADIENT_END_RGB
+);
+gradient_end_default!(
+    default_synthetic_biology_gradient_end_rgb,
+    DEFAULT_SYNTHETIC_BIOLOGY_GRADIENT_END_RGB
+);
+
 pub fn default_tint_rgb_for_kind(kind: WindowBackdropKind) -> [u8; 3] {
     match kind {
         WindowBackdropKind::Main => DEFAULT_MAIN_TINT_RGB,
@@ -121,6 +173,7 @@ pub fn default_tint_rgb_for_kind(kind: WindowBackdropKind) -> [u8; 3] {
         WindowBackdropKind::Configuration => DEFAULT_CONFIGURATION_TINT_RGB,
         WindowBackdropKind::Help => DEFAULT_HELP_TINT_RGB,
         WindowBackdropKind::AgentAssistant => DEFAULT_AGENT_ASSISTANT_TINT_RGB,
+        WindowBackdropKind::SyntheticBiology => DEFAULT_SYNTHETIC_BIOLOGY_TINT_RGB,
     }
 }
 
@@ -141,6 +194,7 @@ pub enum WindowBackdropKind {
     Configuration,
     Help,
     AgentAssistant,
+    SyntheticBiology,
 }
 
 impl WindowBackdropKind {
@@ -153,6 +207,7 @@ impl WindowBackdropKind {
             Self::Configuration => "SETTINGS",
             Self::Help => "HELP",
             Self::AgentAssistant => "AGENT",
+            Self::SyntheticBiology => "SYNTHETIC BIOLOGY",
         }
     }
 }
@@ -179,6 +234,8 @@ pub struct WindowBackdropSettings {
     pub help_image_path: String,
     #[serde(default = "default_agent_assistant_image_path")]
     pub agent_assistant_image_path: String,
+    #[serde(default = "default_synthetic_biology_image_path")]
+    pub synthetic_biology_image_path: String,
     #[serde(default = "default_main_tint_rgb")]
     pub main_tint_rgb: [u8; 3],
     #[serde(default = "default_sequence_tint_rgb")]
@@ -193,6 +250,24 @@ pub struct WindowBackdropSettings {
     pub help_tint_rgb: [u8; 3],
     #[serde(default = "default_agent_assistant_tint_rgb")]
     pub agent_assistant_tint_rgb: [u8; 3],
+    #[serde(default = "default_synthetic_biology_tint_rgb")]
+    pub synthetic_biology_tint_rgb: [u8; 3],
+    #[serde(default = "default_main_gradient_end_rgb")]
+    pub main_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_sequence_gradient_end_rgb")]
+    pub sequence_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_splicing_gradient_end_rgb")]
+    pub splicing_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_pool_gradient_end_rgb")]
+    pub pool_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_configuration_gradient_end_rgb")]
+    pub configuration_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_help_gradient_end_rgb")]
+    pub help_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_agent_assistant_gradient_end_rgb")]
+    pub agent_assistant_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_synthetic_biology_gradient_end_rgb")]
+    pub synthetic_biology_gradient_end_rgb: [u8; 3],
 }
 
 impl Default for WindowBackdropSettings {
@@ -210,6 +285,7 @@ impl Default for WindowBackdropSettings {
             configuration_image_path: default_configuration_image_path(),
             help_image_path: default_help_image_path(),
             agent_assistant_image_path: default_agent_assistant_image_path(),
+            synthetic_biology_image_path: default_synthetic_biology_image_path(),
             main_tint_rgb: default_main_tint_rgb(),
             sequence_tint_rgb: default_sequence_tint_rgb(),
             splicing_tint_rgb: default_splicing_tint_rgb(),
@@ -217,6 +293,15 @@ impl Default for WindowBackdropSettings {
             configuration_tint_rgb: default_configuration_tint_rgb(),
             help_tint_rgb: default_help_tint_rgb(),
             agent_assistant_tint_rgb: default_agent_assistant_tint_rgb(),
+            synthetic_biology_tint_rgb: default_synthetic_biology_tint_rgb(),
+            main_gradient_end_rgb: default_main_gradient_end_rgb(),
+            sequence_gradient_end_rgb: default_sequence_gradient_end_rgb(),
+            splicing_gradient_end_rgb: default_splicing_gradient_end_rgb(),
+            pool_gradient_end_rgb: default_pool_gradient_end_rgb(),
+            configuration_gradient_end_rgb: default_configuration_gradient_end_rgb(),
+            help_gradient_end_rgb: default_help_gradient_end_rgb(),
+            agent_assistant_gradient_end_rgb: default_agent_assistant_gradient_end_rgb(),
+            synthetic_biology_gradient_end_rgb: default_synthetic_biology_gradient_end_rgb(),
         }
     }
 }
@@ -231,6 +316,7 @@ impl WindowBackdropSettings {
             WindowBackdropKind::Configuration => self.configuration_image_path.as_str(),
             WindowBackdropKind::Help => self.help_image_path.as_str(),
             WindowBackdropKind::AgentAssistant => self.agent_assistant_image_path.as_str(),
+            WindowBackdropKind::SyntheticBiology => self.synthetic_biology_image_path.as_str(),
         }
     }
 
@@ -243,8 +329,24 @@ impl WindowBackdropSettings {
             WindowBackdropKind::Configuration => self.configuration_tint_rgb,
             WindowBackdropKind::Help => self.help_tint_rgb,
             WindowBackdropKind::AgentAssistant => self.agent_assistant_tint_rgb,
+            WindowBackdropKind::SyntheticBiology => self.synthetic_biology_tint_rgb,
         };
         Color32::from_rgb(r, g, b)
+    }
+
+    pub fn gradient_colors_for_kind(&self, kind: WindowBackdropKind) -> (Color32, Color32) {
+        let start = self.tint_color_for_kind(kind);
+        let [r, g, b] = match kind {
+            WindowBackdropKind::Main => self.main_gradient_end_rgb,
+            WindowBackdropKind::Sequence => self.sequence_gradient_end_rgb,
+            WindowBackdropKind::Splicing => self.splicing_gradient_end_rgb,
+            WindowBackdropKind::Pool => self.pool_gradient_end_rgb,
+            WindowBackdropKind::Configuration => self.configuration_gradient_end_rgb,
+            WindowBackdropKind::Help => self.help_gradient_end_rgb,
+            WindowBackdropKind::AgentAssistant => self.agent_assistant_gradient_end_rgb,
+            WindowBackdropKind::SyntheticBiology => self.synthetic_biology_gradient_end_rgb,
+        };
+        (start, Color32::from_rgb(r, g, b))
     }
 
     pub fn apply_runtime_defaults_if_legacy(&mut self) {
@@ -256,6 +358,8 @@ impl WindowBackdropSettings {
         self.help_image_path = migrate_legacy_image_path(&self.help_image_path);
         self.agent_assistant_image_path =
             migrate_legacy_image_path(&self.agent_assistant_image_path);
+        self.synthetic_biology_image_path =
+            migrate_legacy_image_path(&self.synthetic_biology_image_path);
 
         self.tint_opacity = sanitize_opacity(self.tint_opacity, 0.16);
         self.image_opacity = sanitize_opacity(self.image_opacity, 0.22);
@@ -275,6 +379,7 @@ impl WindowBackdropSettings {
             self.configuration_image_path = default_configuration_image_path();
             self.help_image_path = default_help_image_path();
             self.agent_assistant_image_path = default_agent_assistant_image_path();
+            self.synthetic_biology_image_path = default_synthetic_biology_image_path();
         }
 
         if legacy_rows_empty && !self.enabled {
@@ -335,6 +440,7 @@ fn kind_image_opacity_scale(kind: WindowBackdropKind) -> f32 {
         WindowBackdropKind::Configuration => 0.48,
         WindowBackdropKind::Help => 0.44,
         WindowBackdropKind::AgentAssistant => 0.50,
+        WindowBackdropKind::SyntheticBiology => 0.54,
     }
 }
 
@@ -347,6 +453,7 @@ fn kind_tint_opacity_scale(kind: WindowBackdropKind) -> f32 {
         WindowBackdropKind::Configuration => 0.50,
         WindowBackdropKind::Help => 0.46,
         WindowBackdropKind::AgentAssistant => 0.48,
+        WindowBackdropKind::SyntheticBiology => 0.52,
     }
 }
 
@@ -359,6 +466,7 @@ fn kind_content_veil_opacity(kind: WindowBackdropKind) -> f32 {
         WindowBackdropKind::Configuration => 0.40,
         WindowBackdropKind::Help => 0.38,
         WindowBackdropKind::AgentAssistant => 0.42,
+        WindowBackdropKind::SyntheticBiology => 0.40,
     }
 }
 
@@ -454,6 +562,7 @@ pub fn preload_window_backdrop_images(ctx: &egui::Context, settings: &WindowBack
         WindowBackdropKind::Configuration,
         WindowBackdropKind::Help,
         WindowBackdropKind::AgentAssistant,
+        WindowBackdropKind::SyntheticBiology,
     ] {
         let Some(resolved_uri) = resolve_runtime_asset_uri(settings.image_path_for_kind(kind))
         else {
@@ -512,6 +621,7 @@ pub fn window_backdrop_preload_status(
         WindowBackdropKind::Configuration,
         WindowBackdropKind::Help,
         WindowBackdropKind::AgentAssistant,
+        WindowBackdropKind::SyntheticBiology,
     ] {
         if let Some(uri) = resolve_runtime_asset_uri(settings.image_path_for_kind(kind)) {
             configured_uris.insert(uri);
@@ -575,6 +685,44 @@ pub fn validate_window_backdrop_image_path(path: &str) -> Result<String, String>
     })
 }
 
+fn color_with_alpha(color: Color32, alpha: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+}
+
+fn paint_vertical_gradient(painter: &egui::Painter, rect: Rect, top: Color32, bottom: Color32) {
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 3, 2);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+fn backdrop_gradient_colors(
+    settings: &WindowBackdropSettings,
+    kind: WindowBackdropKind,
+    image_available: bool,
+) -> (Color32, Color32) {
+    if image_available {
+        settings.gradient_colors_for_kind(kind)
+    } else {
+        (
+            Color32::from_rgb(
+                MISSING_IMAGE_GRADIENT_START_RGB[0],
+                MISSING_IMAGE_GRADIENT_START_RGB[1],
+                MISSING_IMAGE_GRADIENT_START_RGB[2],
+            ),
+            Color32::from_rgb(
+                MISSING_IMAGE_GRADIENT_END_RGB[0],
+                MISSING_IMAGE_GRADIENT_END_RGB[1],
+                MISSING_IMAGE_GRADIENT_END_RGB[2],
+            ),
+        )
+    }
+}
+
 pub fn paint_window_backdrop(
     ui: &mut Ui,
     kind: WindowBackdropKind,
@@ -588,23 +736,34 @@ pub fn paint_window_backdrop(
     // backdrop does not visually spill beyond the hosted shell.
     let rect = resolve_window_backdrop_paint_rect(ui.clip_rect(), ui.max_rect())
         .expand(BACKDROP_OVERDRAW_PX);
-    // Keep a warm, low-contrast palette even when backend color management changes.
-    let base_accent = settings.tint_color_for_kind(kind);
-    let blend = BACKDROP_WARM_ACCENT_BLEND.clamp(0.0, 1.0);
-    let mixed_r = ((base_accent.r() as f32 * (1.0 - blend))
-        + (BACKDROP_WARM_ACCENT_RGB[0] as f32 * blend))
-        .round()
-        .clamp(0.0, 255.0) as u8;
-    let mixed_g = ((base_accent.g() as f32 * (1.0 - blend))
-        + (BACKDROP_WARM_ACCENT_RGB[1] as f32 * blend))
-        .round()
-        .clamp(0.0, 255.0) as u8;
-    let mixed_b = ((base_accent.b() as f32 * (1.0 - blend))
-        + (BACKDROP_WARM_ACCENT_RGB[2] as f32 * blend))
-        .round()
-        .clamp(0.0, 255.0) as u8;
-    let accent =
-        Color32::from_rgb(mixed_r, mixed_g, mixed_b).gamma_multiply(BACKDROP_TINT_BRIGHTEN_GAMMA);
+    let image_requested = settings.draw_images && settings.image_opacity > 0.0;
+    let resolved_image = image_requested
+        .then(|| resolve_runtime_asset_uri(settings.image_path_for_kind(kind).trim()))
+        .flatten();
+    let image_missing = image_requested && resolved_image.is_none();
+
+    // Keep a warm, low-contrast palette for configured imagery. A missing or
+    // unreadable image deliberately switches to the same green placeholder on
+    // every window role, so absent local assets never produce a blank panel.
+    let (base_accent, gradient_end) = backdrop_gradient_colors(settings, kind, !image_missing);
+    let accent = if image_missing {
+        base_accent
+    } else {
+        let blend = BACKDROP_WARM_ACCENT_BLEND.clamp(0.0, 1.0);
+        let mixed_r = ((base_accent.r() as f32 * (1.0 - blend))
+            + (BACKDROP_WARM_ACCENT_RGB[0] as f32 * blend))
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        let mixed_g = ((base_accent.g() as f32 * (1.0 - blend))
+            + (BACKDROP_WARM_ACCENT_RGB[1] as f32 * blend))
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        let mixed_b = ((base_accent.b() as f32 * (1.0 - blend))
+            + (BACKDROP_WARM_ACCENT_RGB[2] as f32 * blend))
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        Color32::from_rgb(mixed_r, mixed_g, mixed_b).gamma_multiply(BACKDROP_TINT_BRIGHTEN_GAMMA)
+    };
     let tint_alpha = alpha_to_u8(
         settings.tint_opacity * BACKDROP_TINT_OPACITY_SCALE * kind_tint_opacity_scale(kind),
     );
@@ -629,9 +788,8 @@ pub fn paint_window_backdrop(
         .clamp(0.0, 255.0) as u8;
     painter.rect_filled(rect, 0.0, Color32::from_rgb(base_r, base_g, base_b));
 
-    if settings.draw_images && image_alpha > 0 {
-        let path = settings.image_path_for_kind(kind).trim();
-        if let Some(resolved_uri) = resolve_runtime_asset_uri(path) {
+    if image_alpha > 0 {
+        if let Some(resolved_uri) = resolved_image {
             let image_tint = Color32::from_rgba_unmultiplied(
                 BACKDROP_IMAGE_TINT_RGB[0],
                 BACKDROP_IMAGE_TINT_RGB[1],
@@ -660,11 +818,24 @@ pub fn paint_window_backdrop(
         }
     }
 
-    if tint_alpha > 0 {
-        painter.rect_filled(
+    let gradient_alpha = if image_missing {
+        alpha_to_u8(0.58)
+    } else {
+        tint_alpha
+    };
+    if gradient_alpha > 0 {
+        paint_vertical_gradient(
+            &painter,
             rect,
-            0.0,
-            Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), tint_alpha),
+            color_with_alpha(accent, gradient_alpha),
+            color_with_alpha(
+                if image_missing {
+                    gradient_end
+                } else {
+                    gradient_end.gamma_multiply(BACKDROP_TINT_BRIGHTEN_GAMMA)
+                },
+                gradient_alpha,
+            ),
         );
     }
 
@@ -682,13 +853,16 @@ pub fn paint_window_backdrop(
         );
     }
 
-    if settings.show_text_watermark {
-        let text_color =
-            Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), alpha_to_u8(0.08));
+    if image_missing || settings.show_text_watermark {
+        let text_color = Color32::from_rgba_unmultiplied(244, 255, 242, alpha_to_u8(0.13));
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            kind.label(),
+            if image_missing {
+                format!("GENtle · {}", kind.label())
+            } else {
+                kind.label().to_string()
+            },
             egui::FontId::proportional((rect.height() * 0.12).clamp(32.0, 128.0)),
             text_color,
         );
@@ -758,8 +932,10 @@ pub fn with_window_content_inset<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut 
 mod tests {
     use super::{
         DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_BACKDROP_MANIFEST, DEFAULT_HELP_IMAGE_PATH,
-        DEFAULT_SEQUENCE_IMAGE_PATH, DEFAULT_SPLICING_IMAGE_PATH, WindowBackdropKind,
-        WindowBackdropSettings, cover_uv_rect, default_tint_rgb_for_kind,
+        DEFAULT_SEQUENCE_IMAGE_PATH, DEFAULT_SPLICING_IMAGE_PATH,
+        DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH, MISSING_IMAGE_GRADIENT_END_RGB,
+        MISSING_IMAGE_GRADIENT_START_RGB, WindowBackdropKind, WindowBackdropSettings,
+        backdrop_gradient_colors, cover_uv_rect, default_tint_rgb_for_kind,
         kind_content_veil_opacity, kind_image_opacity_scale, kind_tint_opacity_scale,
         manifest_image_path_from, protein_evidence_logo_rect, resolve_runtime_asset_uri,
         resolve_window_backdrop_paint_rect,
@@ -863,6 +1039,58 @@ mod tests {
     }
 
     #[test]
+    fn default_settings_include_synthetic_biology_backdrop_and_gradient() {
+        let settings = WindowBackdropSettings::default();
+        assert_eq!(
+            settings.image_path_for_kind(WindowBackdropKind::SyntheticBiology),
+            DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH
+        );
+        let (start, end) = settings.gradient_colors_for_kind(WindowBackdropKind::SyntheticBiology);
+        assert_ne!(start, end);
+    }
+
+    #[test]
+    fn missing_images_use_one_green_placeholder_gradient_for_every_kind() {
+        let mut settings = WindowBackdropSettings::default();
+        settings.main_tint_rgb = [255, 0, 0];
+        settings.sequence_tint_rgb = [0, 0, 255];
+        let expected = (
+            egui::Color32::from_rgb(
+                MISSING_IMAGE_GRADIENT_START_RGB[0],
+                MISSING_IMAGE_GRADIENT_START_RGB[1],
+                MISSING_IMAGE_GRADIENT_START_RGB[2],
+            ),
+            egui::Color32::from_rgb(
+                MISSING_IMAGE_GRADIENT_END_RGB[0],
+                MISSING_IMAGE_GRADIENT_END_RGB[1],
+                MISSING_IMAGE_GRADIENT_END_RGB[2],
+            ),
+        );
+        assert_eq!(
+            backdrop_gradient_colors(&settings, WindowBackdropKind::Main, false),
+            expected
+        );
+        assert_eq!(
+            backdrop_gradient_colors(&settings, WindowBackdropKind::Sequence, false),
+            expected
+        );
+    }
+
+    #[test]
+    fn available_images_use_the_configured_two_color_gradient() {
+        let mut settings = WindowBackdropSettings::default();
+        settings.main_tint_rgb = [12, 34, 56];
+        settings.main_gradient_end_rgb = [78, 90, 123];
+        assert_eq!(
+            backdrop_gradient_colors(&settings, WindowBackdropKind::Main, true),
+            (
+                egui::Color32::from_rgb(12, 34, 56),
+                egui::Color32::from_rgb(78, 90, 123)
+            )
+        );
+    }
+
+    #[test]
     fn bundled_manifest_declares_each_window_once_and_drives_defaults() {
         let rows = DEFAULT_BACKDROP_MANIFEST
             .lines()
@@ -873,7 +1101,7 @@ mod tests {
             .iter()
             .map(|line| line.split('\t').next().unwrap())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(rows.len(), 7);
+        assert_eq!(rows.len(), 8);
         assert_eq!(ids.len(), rows.len());
         assert_eq!(
             ids,
@@ -885,6 +1113,7 @@ mod tests {
                 "pool",
                 "sequence",
                 "splicing",
+                "synthetic_biology",
             ]
             .into_iter()
             .collect()
@@ -945,10 +1174,19 @@ mod tests {
         assert_eq!(parsed.main_image_path, "assets/backgrounds/legacy_main.jpg");
         assert_eq!(parsed.sequence_image_path, DEFAULT_SEQUENCE_IMAGE_PATH);
         assert_eq!(parsed.splicing_image_path, DEFAULT_SPLICING_IMAGE_PATH);
+        assert_eq!(
+            parsed.synthetic_biology_image_path,
+            DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH
+        );
         let main_tint = parsed.tint_color_for_kind(WindowBackdropKind::Main);
         let sequence_tint = parsed.tint_color_for_kind(WindowBackdropKind::Sequence);
         assert_ne!(main_tint, egui::Color32::BLACK);
         assert_ne!(sequence_tint, egui::Color32::BLACK);
+        let (_, main_end) = parsed.gradient_colors_for_kind(WindowBackdropKind::Main);
+        let (_, synthetic_end) =
+            parsed.gradient_colors_for_kind(WindowBackdropKind::SyntheticBiology);
+        assert_ne!(main_end, egui::Color32::BLACK);
+        assert_ne!(synthetic_end, egui::Color32::BLACK);
     }
 
     #[test]
@@ -962,6 +1200,7 @@ mod tests {
             WindowBackdropKind::Configuration,
             WindowBackdropKind::Help,
             WindowBackdropKind::AgentAssistant,
+            WindowBackdropKind::SyntheticBiology,
         ] {
             let expected = default_tint_rgb_for_kind(kind);
             let actual = settings.tint_color_for_kind(kind);

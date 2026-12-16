@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-16 - Prioritise Synthetic-Biology Assemblies And Configure Window Gradients
+
+- Make sequence-bound DNA-origami scaffold/staple materialisation, typed cargo
+  attachments, measured 2D protein/aptamer demonstrators and evidence-gated
+  enzyme-cascade studies the staged synthetic-biology priority. Keep geometry,
+  simulation and experimental claims with their proper owners.
+- Configure a separate image path and two-colour gradient for each stable window
+  role. Give the DNA Nanostructure Inspector its synthetic-biology profile and
+  render one automatic green-gradient placeholder when a configured image is
+  absent or cannot be resolved. Existing saved settings migrate through defaults.
+
 ## 2026-12-16 - Align Nanostructure Inspector Discovery
 
 - Open the existing read-only inspector from the command palette as well as
