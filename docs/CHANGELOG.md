@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-16 - Show the Tutorial Map in Help
+
+- The [tutorial overview](tutorial/landscape_overview.md) now embeds a local
+  SVG instead of showing Mermaid source. The links below the map use the
+  same chapter numbers and open the corresponding pages in Help.
+
 ## 2026-12-16 - Size The Tutorial Project Worker Explicitly
 
 - Open tutorial projects on a dedicated 16 MiB stack even when launched

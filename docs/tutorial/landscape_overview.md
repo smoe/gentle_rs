@@ -6,142 +6,45 @@
 > with roadmap-grounded proposed additions. The feedback-loop intensity labels
 > are heuristic, not measured telemetry.
 
-This page is a graphical overview of:
-
-- the tutorial surfaces we already have,
-- the strongest current dependencies between them,
-- the roadmap-grounded tutorial additions we are likely to want next, and
-- how intensively each route appears to have been shaped by direct human
-  feedback versus mostly generated/automated drift checks.
-
-## How to Read the Map
-
-- Solid arrows: current dependency or strong onboarding handoff
-- Dotted arrows: softer parity/companion relationship
-- Dashed-outline nodes: proposed additions, not committed tutorial pages yet
-- Node color:
-  - red/orange: high human feedback-loop intensity
-  - amber: medium human feedback-loop intensity
-  - blue/gray: lower direct human feedback-loop intensity
-  - pale gray: planned / not yet established
-
-The feedback-loop intensity is a practical editorial heuristic:
-
-- High: manual/hybrid tutorials with explicit checkpoints, parity checks, or
-  recent user-driven iteration
-- Medium: manual/hybrid tutorials with real operational grounding, but fewer
-  explicit human checkpoints
-- Low: generated/reference/tutorial-hub material where the stronger safety net
-  is automated generation/checking rather than repeated human walkthroughs
-- Planned: roadmap-grounded proposal only
-
 ## Dependency and Maturity Map
 
-```mermaid
-flowchart LR
-  classDef high fill:#fb923c,stroke:#9a3412,color:#111827,stroke-width:2px;
-  classDef medium fill:#fcd34d,stroke:#92400e,color:#111827,stroke-width:2px;
-  classDef low fill:#cbd5e1,stroke:#475569,color:#111827,stroke-width:2px;
-  classDef planned fill:#f8fafc,stroke:#94a3b8,color:#334155,stroke-width:2px,stroke-dasharray: 6 4;
+Start at the [tutorial catalog](./README.md) or the
+[generated tutorial hub](./generated/README.md). Follow **solid arrows** for
+a direct handoff or **dotted arrows** for a companion example. Dashed boxes
+are proposals. Colors describe editorial feedback, not scientific confidence.
 
-  subgraph Hubs["Discovery / hub pages"]
-    TH["Tutorial README / catalog"]
-    GH["Generated tutorial hub"]
-  end
+![Tutorial routes from the catalog and starter projects to guided chapters, with proposed follow-ups below](../figures/tutorial_landscape.svg)
 
-  subgraph Existing["Existing hand-written tutorial pages"]
-    VK["VKORC1 PGx -> reporter GUI"]
-    TP73["TP73 cDNA vs genomic GUI"]
-    GS["Gibson specialist testing GUI"]
-    GA["Gibson arrangements GUI"]
-    SQG["Sequencing confirmation GUI"]
-    SQC["Sequencing trace CLI"]
-    RNA["RNA batch gene-support CLI"]
-    AI["Agent interfaces reference"]
-  end
+## Follow a Route
 
-  subgraph Exec["Key generated chapters / starter projects"]
-    C12["Ch12 TP53 sparse mapping"]
-    C13["Ch13 PCR selection-first"]
-    C14["Ch14 TP73 cDNA dotplot online"]
-    C15["Ch15 Gibson specialist starter"]
-    C16["Ch16 Gibson arrangements starter"]
-  end
+Use the chapter links below to open a page in Help. The numbers match the map.
 
-  subgraph Planned["Roadmap-grounded proposed additions"]
-    P2["Planned: RNA batch sample-metadata tutorial"]
-    P3["Planned: seed-capture workflow tutorial"]
-    P4["Planned: warfarin / Factor X follow-up"]
-  end
+- **Agent interfaces:** [01.01 Agent interfaces](./01-01_agent_interfaces.md)
+  explains how to replay examples from the [generated hub](./generated/README.md).
+- **TP73:** Compare the [02.04 online dotplot](./generated/chapters/02-04_tp73_cdna_genomic_dotplot_online.md)
+  with the [02.03 cDNA and genome walkthrough](./02-03_tp73_cdna_genomic_dotplot_gui.md).
+- **Gibson:** Open the [03.04 specialist starter](./generated/chapters/03-04_gibson_specialist_testing_baseline.md)
+  for [03.05 specialist testing](./03-05_gibson_specialist_testing_gui.md)
+  or [03.07 arrangements](./03-07_gibson_arrangements_gui.md). To start with
+  an arrangement already prepared, use the [03.06 arrangement starter](./generated/chapters/03-06_gibson_arrangements_baseline.md).
+- **PCR:** Compare the queue in [04.02 primer pairs](./generated/chapters/04-02_pcr_selection_batch_primer_pairs_offline.md)
+  with the handoff in [08.04 VKORC1 reporter](./08-04_vkorc1_warfarin_promoter_luciferase_gui.md).
+- **RNA reads:** Follow [07.02 TP53 sparse mapping](./generated/chapters/07-02_tp53_multi_gene_sparse_mapping_online.md)
+  with [07.01 batch gene support](./07-01_rna_read_batch_gene_support_cli.md).
+- **Sequencing:** Inspect the same trace in the [10.01 CLI tutorial](./10-01_sequencing_confirmation_trace_cli.md)
+  and the [10.02 GUI tutorial](./10-02_sequencing_confirmation_gui.md).
 
-  TH --> GH
-  TH --> VK
-  TH --> TP73
-  TH --> GS
-  TH --> GA
-  TH --> SQG
-  TH --> SQC
-  TH --> RNA
-  TH --> AI
+## How to Read the Colors
 
-  GH --> C12
-  GH --> C13
-  GH --> C14
-  GH --> C15
-  GH --> C16
+- **Orange (high):** manual or hybrid tutorials with explicit checkpoints,
+  interface comparisons or repeated user feedback.
+- **Amber (medium):** practical walkthroughs and starter projects with fewer
+  explicit human checkpoints.
+- **Blue-gray (low):** hubs, references and examples that rely mainly on
+  automated checks rather than repeated walkthroughs.
 
-  C15 --> GS
-  C15 --> GA
-  C16 --> GA
-  C12 --> RNA
-  C14 -. visual / parity companion .-> TP73
-  C13 -. shared PCR queue / handoff ideas .-> VK
-  SQC -. shared-engine parity .-> SQG
-  AI -. points users back to executable routes .-> GH
-
-  VK -. companion follow-up .-> P4
-  RNA -. next cohort layer .-> P2
-  RNA -. future abstraction track .-> P3
-
-  class GS,SQG,SQC,RNA high;
-  class VK,GA,C15,C16 medium;
-  class TH,GH,TP73,AI,C12,C13,C14 low;
-  class P2,P3,P4 planned;
-```
-
-## Current Tutorial Bands
-
-### High human feedback-loop intensity
-
-- [`docs/tutorial/03-05_gibson_specialist_testing_gui.md`](./03-05_gibson_specialist_testing_gui.md)
-  - explicit GUI checkpoints and shared CLI parity check
-- [`docs/tutorial/10-02_sequencing_confirmation_gui.md`](./10-02_sequencing_confirmation_gui.md)
-  - specialist-driven GUI workflow with concrete review checkpoints
-- [`docs/tutorial/10-01_sequencing_confirmation_trace_cli.md`](./10-01_sequencing_confirmation_trace_cli.md)
-  - CLI/shared-shell parity route around one deterministic real trace fixture
-- [`docs/tutorial/07-01_rna_read_batch_gene_support_cli.md`](./07-01_rna_read_batch_gene_support_cli.md)
-  - recent workflow shaped directly around a real batch-analysis need
-
-### Medium human feedback-loop intensity
-
-- [`docs/tutorial/08-04_vkorc1_warfarin_promoter_luciferase_gui.md`](./08-04_vkorc1_warfarin_promoter_luciferase_gui.md)
-  - long-form manual walkthrough with explicit engine/CLI mapping
-- [`docs/tutorial/03-07_gibson_arrangements_gui.md`](./03-07_gibson_arrangements_gui.md)
-  - deterministic starter-project grounding plus arrangement export flow
-- generated starter chapters:
-  - [`docs/tutorial/generated/chapters/03-04_gibson_specialist_testing_baseline.md`](./generated/chapters/03-04_gibson_specialist_testing_baseline.md)
-  - [`docs/tutorial/generated/chapters/03-06_gibson_arrangements_baseline.md`](./generated/chapters/03-06_gibson_arrangements_baseline.md)
-
-### Lower direct human feedback-loop intensity
-
-- [`docs/tutorial/generated/README.md`](./generated/README.md)
-  - strong automation and drift checks, but less direct human narrative shaping
-- [`docs/tutorial/02-03_tp73_cdna_genomic_dotplot_gui.md`](./02-03_tp73_cdna_genomic_dotplot_gui.md)
-  - screenshot-backed and useful, but still awaiting fuller screenshot/checklist
-    completion
-- [`docs/tutorial/01-01_agent_interfaces.md`](./01-01_agent_interfaces.md)
-  - operational/reference value is high, but it is less of a bench workflow
-    feedback loop than the specialist tutorials
+The proposed follow-ups are a warfarin / Factor X example after 08.04 and
+sample metadata or seed capture after 07.01.
 
 ## Proposed Next Tutorial Additions
 

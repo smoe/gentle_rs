@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1488" viewBox="0 0 900 930"
+     role="img" aria-labelledby="title description" font-family="sans-serif" fill="#192f44">
+  <title id="title">GENtle tutorial routes and editorial feedback</title>
+  <desc id="description">The catalog links to the guided pages and to the generated hub.
+    Follow the horizontal arrows from a starter to a walkthrough. Dotted arrows
+    connect companions. The three dashed boxes are proposals, not chapters.</desc>
+  <defs>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12"
+            viewBox="0 0 12 12" refX="10" refY="6" orient="auto">
+      <path d="M1 1L11 6 1 11Z" fill="#395874"/>
+    </marker>
+    <style>
+      .high { fill:#ffb579; stroke:#b6531b }
+      .medium { fill:#ffe291; stroke:#af7914 }
+      .low { fill:#dce7f1; stroke:#68849f }
+      .planned { fill:#fff; stroke:#718399; stroke-dasharray:7 5 }
+      .route { fill:none; stroke:#395874; stroke-width:2.5; marker-end:url(#arrow) }
+      .companion { stroke-dasharray:2 7; stroke-linecap:round }
+      .note { fill:#395874; font-size:17px }
+    </style>
+  </defs>
+
+  <rect width="900" height="930" rx="20" fill="#f7fafc"/>
+  <g font-size="18" font-weight="bold">
+    <text x="32" y="46" font-size="28">Tutorial routes</text>
+    <text x="334" y="45" font-weight="normal">Human feedback</text>
+    <circle cx="523" cy="39" r="9" class="high"/>
+    <text x="541" y="45">High</text>
+    <circle cx="632" cy="39" r="9" class="medium"/>
+    <text x="650" y="45">Medium</text>
+    <circle cx="776" cy="39" r="9" class="low"/>
+    <text x="794" y="45">Low</text>
+  </g>
+
+  <!-- The outer rails connect the hub to its chapters and the catalog to the guides. -->
+  <g class="route">
+    <path d="M320 110H234Q222 110 222 122V166"/>
+    <path d="M580 110H860Q872 110 872 122V184Q872 196 860 196H846"/>
+    <path d="M58 196H40Q28 196 28 208V585Q28 597 40 597H54"/>
+    <path d="M28 277H54"/><path d="M28 357H54"/>
+    <path d="M28 437H54"/><path d="M28 517H54"/>
+    <path d="M872 180V714Q872 726 860 726H234Q222 726 222 714V707"/>
+    <path d="M872 277H846"/><path d="M872 357H846"/><path d="M872 437H846"/>
+    <path d="M872 517H846"/><path d="M872 597H846"/><path d="M872 677H846"/>
+    <path d="M385 357H511"/><path d="M385 437H511"/>
+    <path d="M413 357C452 357 448 437 487 437" marker-end="none"/>
+    <path d="M385 597H511"/>
+    <g class="companion">
+      <path d="M515 196H389"/><path d="M385 277H511"/>
+      <path d="M385 517H511"/><path d="M385 677H511"/>
+    </g>
+  </g>
+  <g stroke-width="2">
+    <rect class="low" x="320" y="84" width="260" height="52" rx="12"/>
+    <rect class="low" x="58" y="170" width="327" height="52" rx="12"/>
+    <rect class="low" x="515" y="170" width="327" height="52" rx="12"/>
+    <rect class="low" x="58" y="251" width="327" height="52" rx="12"/>
+    <rect class="low" x="515" y="251" width="327" height="52" rx="12"/>
+    <rect class="medium" x="58" y="331" width="327" height="52" rx="12"/>
+    <rect class="high" x="515" y="331" width="327" height="52" rx="12"/>
+    <rect class="medium" x="58" y="411" width="327" height="52" rx="12"/>
+    <rect class="medium" x="515" y="411" width="327" height="52" rx="12"/>
+    <rect class="low" x="58" y="491" width="327" height="52" rx="12"/>
+    <rect class="medium" x="515" y="491" width="327" height="52" rx="12"/>
+    <rect class="low" x="58" y="571" width="327" height="52" rx="12"/>
+    <rect class="high" x="515" y="571" width="327" height="52" rx="12"/>
+    <rect class="high" x="58" y="651" width="327" height="52" rx="12"/>
+    <rect class="high" x="515" y="651" width="327" height="52" rx="12"/>
+  </g>
+  <g text-anchor="middle" font-size="20">
+    <text x="450" y="117" font-weight="bold">Tutorial catalog</text>
+    <text x="222" y="203" font-weight="bold">Generated tutorial hub</text>
+    <text x="678" y="203">01.01  Agent interfaces</text>
+    <text x="222" y="284">02.04  TP73 dotplot online</text>
+    <text x="678" y="284">02.03  TP73 cDNA vs genome</text>
+    <text x="222" y="364">03.04  Gibson specialist start</text>
+    <text x="678" y="364">03.05  Gibson specialist GUI</text>
+    <text x="222" y="444">03.06  Arrangement starter</text>
+    <text x="678" y="444">03.07  Gibson arrangements</text>
+    <text x="222" y="524">04.02  PCR primer pairs</text>
+    <text x="678" y="524">08.04  VKORC1 reporter</text>
+    <text x="222" y="604">07.02  TP53 sparse mapping</text>
+    <text x="678" y="604">07.01  RNA batch support</text>
+    <text x="222" y="684">10.01  Sequencing trace CLI</text>
+    <text x="678" y="684">10.02  Trace confirmation GUI</text>
+    <g class="note">
+      <text x="450" y="183">Replay</text>
+      <text x="450" y="264">Compare</text>
+      <text x="450" y="504">PCR queue</text>
+      <text x="450" y="664">Same trace</text>
+    </g>
+  </g>
+
+  <path d="M32 756H868" stroke="#bccbd7" stroke-width="2"/>
+  <text x="32" y="796" font-size="23" font-weight="bold">Proposed follow-ups</text>
+  <text x="868" y="796" text-anchor="end" class="note">Not available as chapters</text>
+  <g class="planned" stroke-width="2">
+    <rect x="32" y="820" width="268" height="82" rx="12"/>
+    <rect x="316" y="820" width="268" height="82" rx="12"/>
+    <rect x="600" y="820" width="268" height="82" rx="12"/>
+  </g>
+  <g text-anchor="middle" font-size="20">
+    <text x="166" y="850" class="note">From 08.04</text>
+    <text x="166" y="881">Warfarin / Factor X</text>
+    <text x="450" y="850" class="note">From 07.01</text>
+    <text x="450" y="881">Sample metadata</text>
+    <text x="734" y="850" class="note">From 07.01</text>
+    <text x="734" y="881">Seed capture</text>
+  </g>
+</svg>

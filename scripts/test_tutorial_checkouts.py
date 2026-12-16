@@ -2390,6 +2390,26 @@ class TutorialVisualContractTests(unittest.TestCase):
                          "deterministic_figure_not_capture")
         self.assertIn("not current-candidate", report["non_claim"])
 
+    def test_tutorial_landscape_embeds_a_local_map_instead_of_diagram_source(self):
+        page = checker.ROOT / "docs/tutorial/landscape_overview.md"
+        markdown = page.read_text(encoding="utf-8")
+        self.assertNotIn("```mermaid", markdown)
+        images = [a or b for a, b in checker.markdown_visuals(markdown)]
+        self.assertEqual(images.count("../figures/tutorial_landscape.svg"), 1)
+        svg = ET.parse(page.parent / "../figures/tutorial_landscape.svg")
+        labels = {node.text.split()[0] for node in svg.iter("{http://www.w3.org/2000/svg}text")
+                  if node.text and re.match(r"^\d{2}\.\d{2}\s", node.text)}
+        links = dict(re.findall(r"\[(\d{2}\.\d{2}) [^\]]+\]\(([^)]+)\)", markdown))
+        catalog = json.loads((page.parent / "catalog.json").read_bytes())
+        paths = {entry["decimal_id"]: entry["path"] for entry in catalog["entries"]
+                 if entry.get("decimal_id")}
+        self.assertTrue(labels)
+        self.assertEqual(labels, set(links))
+        for chapter, target in links.items():
+            with self.subTest(chapter=chapter):
+                self.assertEqual(page.parent / target, checker.ROOT / paths[chapter])
+                self.assertTrue((page.parent / target).is_file())
+
     def test_glen_visual_forward_port_keeps_semantic_placements_and_exclusions(self):
         # Existing assets proposed by d70bf25d, not new biological test fixtures.
         report = checker.check_tutorial_visuals(checker.ROOT)
