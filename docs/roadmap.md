@@ -303,7 +303,8 @@ Existing implementations retain their own verification ledgers.
 - Observed-structure/J1 affected-source verification; J2/J3 stay owner-gated:
   [junction plan](observed_junction_consequences_plan.md).
 - [Synonymous motif and digest preview](protocol.md#synonymous-restriction-report-prototype):
-  verify direction, coordinates and limits natively. Revisit `site_present` in v2; dedicated CLI deferred.
+  [macOS motif preview verified](glen_next_verification_handoff.md#native-synonymous-restriction-preview-at-77c207cc).
+  Revisit `site_present` in v2; dedicated CLI deferred.
 - Catalog annotations: [macOS cache batch/Undo at `c7a8c84a`](glen_next_verification_handoff.md#native-macos-catalog-batch-and-undo-at-c7a8c84a)
   needs no rerun. Native Windows, adopted class/color, the added/unchanged
   row display and explicit multi-record GenBank/EMBL selection remain open.

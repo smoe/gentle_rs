@@ -62,7 +62,7 @@ project file was byte-identical after closing.
 | Compare DNA map spans | Passed. Linear 1..15 vs circular 1..24: global 15 matches and 9 gap columns; local 15 matches without gaps, coverage 100% and 62.5%. Mode change cleared the result; Undo 1 / Redo 0 unchanged. |
 | Digest gel to fragment map | Passed. One 12 bp band represented two linear fragments. The second opened its predicted map across the origin; none kept. Five sequences and containers, Undo 0 / Redo 0. |
 | Saved pair to product check | Passed. Open Primer Report on `toy_saved` carried pair #1, with checking disabled until product selection. Explicit check on `primer_product`: one match per side, one 9 bp interval (1..9). Changing target cleared the result; Undo 0 / Redo 0. |
-| Synonymous preview | Partial. Empty input disabled preview with explanation. Four synthetic hits showed no virtual digest performed. Clearing the end hid the old result and disabled preview; Undo 0 / Redo 0. Direction, coordinates and limit display remain unverified: the follow-up test window was inaccessible (`cgWindowNotFound`), not a negative result. |
+| Synonymous preview | Partial at this build. Empty input disabled preview with explanation. Four synthetic hits showed no virtual digest performed. Clearing the end hid the old result and disabled preview; Undo 0 / Redo 0. The follow-up test window was inaccessible (`cgWindowNotFound`); see the [later native check](#native-synonymous-restriction-preview-at-77c207cc). |
 
 **SnapGene 9.0.1, Viewer mode:** compared ordinary GenBank, GenBank for
 SnapGene and binary DNA from one synthetic circular copy of
@@ -90,6 +90,32 @@ overlap gave 170/170 and 169/169 scored codons (means 0.848 and 0.802).
 Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
 usage. The local helper message change produced byte-identical files; three
 focused Python tests passed. No provider tables were added to the repository.
+
+### Native Synonymous Restriction Preview At `77c207cc`
+
+2026-12-16, macOS 27.2.1 (26B131), arm64, existing internal.14 executable
+`77c207cc80b7360989477d14e9b3392c46f66004`, build `1797430288269`, SHA-256
+`704247d9a6a5956d340195a675d37b4fd87f933152c4a7af9e32d72683419578`.
+Used a temporary app bundle with embedded child windows and two disposable
+projects. Created only synthetic linear sequences with the existing CLI.
+In **Sequence tools > Engine operations > Synonymous restriction-site
+engineering**, all runs used EcoRI, two maximum edits, ten maximum candidates
+and virtual digest candidate zero.
+
+| GUI case | Synthetic input and observed result |
+| --- | --- |
+| Create | `TCAATGGAGTTCCCATAA`, CDS `[3, 15)`, `MEFP`: four candidates. The first marked the motif present and the new motif start as full-sequence base 6. The edit was CDS base 5, codon 1 (`GAG` to `GAA`, amino acid `E`). |
+| Destroy | `TCAATGGAATTCCCATAA`, CDS `[3, 15)`, `MEFP`: nine candidates. The first marked the motif absent and the removed motif start as full-sequence base 6. The edit was CDS base 5, codon 1 (`GAA` to `GAG`, amino acid `E`). |
+| Limit with hits | `TCAATGGAGTTC` + four `CCA` codons + `TAA`, CDS `[3, 24)`, `MEFPPPP`: ten candidates and `Candidate limit reached (max 10)`. |
+| Limit without hits | `TCA` + 49 `CCA` codons + `TAA`, CDS `[3, 150)`, 49 `P` residues: `No candidates found within the search limits` and `Combination limit reached for 2 edits (max 10000)`. |
+
+Both limit cases warned that results may be incomplete. Source unchanged was
+reported, Undo/Redo stayed 0/0, and both saved test projects had identical
+SHA-256 hashes before and after the session. Opening the sequence windows
+marked view state unsaved before any preview; no Save was performed.
+This closes the earlier direction, coordinate and limit-display gap on the
+tested build. No rebuild, screenshots, selected virtual digest, native
+Windows interaction or tutorial-worker direct-start test was performed.
 
 ### Tutorial Drift And Reader Inputs (2026-12-15)
 
