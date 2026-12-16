@@ -1,6 +1,10 @@
 # Background Assets
 
 This directory contains optional background images used by GENtle windows.
+`window_backdrops.tsv` records the reviewable built-in image assignment. Users
+override image paths and both gradient colours in the local GUI settings; a
+missing or unresolvable image is replaced automatically by GENtle's uniform green
+gradient placeholder rather than a blank or broken surface.
 
 - `Synthetic_Biology.png` is a generated bitmap added on 2026-06-05 for a
   future synthetic-biology window. Prompt summary: a legally distinct,

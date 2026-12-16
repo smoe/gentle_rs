@@ -7085,6 +7085,38 @@ fn configuration_backdrop_path_field_width_is_clamped() {
 }
 
 #[test]
+fn configuration_exposes_each_stable_window_backdrop_role() {
+    let mut settings = gentle_gui::window_backdrop::WindowBackdropSettings::default();
+    let mut labels = Vec::new();
+    for row_index in 0..8 {
+        let (kind, label, start, end, path) =
+            GENtleApp::window_backdrop_row_mut(&mut settings, row_index);
+        labels.push(label);
+        assert_ne!(*start, *end, "{label} should default to a visible gradient");
+        assert!(!path.trim().is_empty(), "{label} should have a default image");
+        if row_index == 7 {
+            assert_eq!(
+                kind,
+                gentle_gui::window_backdrop::WindowBackdropKind::SyntheticBiology
+            );
+        }
+    }
+    assert_eq!(
+        labels,
+        [
+            "Main",
+            "Sequence",
+            "Splicing",
+            "Pool",
+            "Configuration",
+            "Help",
+            "Agent Assistant",
+            "Synthetic Biology",
+        ]
+    );
+}
+
+#[test]
 fn embedded_window_open_state_respects_internal_close_actions() {
     assert!(GENtleApp::reconcile_embedded_window_open_state(true, true));
     assert!(!GENtleApp::reconcile_embedded_window_open_state(

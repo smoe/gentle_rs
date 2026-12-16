@@ -1,8 +1,7 @@
 # GENtle Roadmap
 
-Last session: 2026-12-15. Routine CI requires macOS and Windows. Glen runs
-Linux validation on selected release candidates only. Manual native Windows
-GUI acceptance remains non-blocking.
+Last session: 2026-12-16. Routine CI requires macOS/Windows. Glen validates
+Linux only for selected candidates; native Windows GUI acceptance is non-blocking.
 See the [Glen handoff](glen_next_verification_handoff.md).
 
 Advisory budget: 2,000 words. Completed work belongs
@@ -72,8 +71,9 @@ remains source-bound, not a current-source pass.
 7. Audit SIRV annotation-only resolvability first; approve bounded read acquisition
    and independent read truth separately before claiming isoform accuracy.
    [Prospective validation](observed_transcript_structures.md#independent-isoform-validation-design).
-8. Verify [UniProt feature windows](protein_domain_codon_profiles_plan.md)
-   against saved synthetic and authentic entries before family comparisons.
+8. Advance the [synthetic-biology plan](synthetic_biology_integration_plan.md):
+   bind scaffold/staples, then measure a 2D aptamer/protein demonstrator before
+   any enzyme-channeling claim.
 
 ## .13 Priorities
 
@@ -114,6 +114,12 @@ chassis/vector/provider ranking; execute actual JS/Lua VMs rather than infer
 acceptance from compilation. Check catalog imports and tutorial 09.04 without
 inventing commercial offers or calibrated timing.
 See [external-service contracts](catalog_updates.md).
+
+## Synthetic Biology Integration Priority
+
+Use DNA origami as the first substrate for a broader typed molecular-assembly
+model. Follow the [staged plan](synthetic_biology_integration_plan.md); keep
+geometry/simulation external and preserve evidence boundaries.
 
 ## Phase B: Cloning Routine Standardization
 
@@ -282,11 +288,6 @@ Existing implementations retain their own verification ledgers.
   approve real coefficients or masks; see [gel boundaries](gel_workbench.md).
 - Maintenance automation.
 - Local server/browser ownership; WebAssembly later.
-- DNA nanostructures: scaffold binding, order sheets and provenance-bound
-  simulation; then evidence-bound aptamer targeting: target/chemistry records,
-  staple-extension/handle placement, valency/accessibility
-  checks and assay handoffs. Never infer affinity, internalisation, delivery or
-  efficacy.
 - More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
 - Gene-set enrichment with explicit universe, mappings, context, provenance,
