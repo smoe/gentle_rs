@@ -901,6 +901,28 @@ the macOS job was still running when this was recorded. This covers the
 published revision only, not the later local virtual digest changes or manual
 GUI and Viewer acceptance.
 
+#### Post-UniProt-Fix CI At `7ce11beb`
+
+On 2026-12-16 GitHub Actions completed the
+[push run for `7ce11beb`](https://github.com/smoe/gentle_rs/actions/runs/49695090784)
+successfully. Both platform logs identify the tested revision as
+`7ce11bebde4364cb87b7d1c998a0db065f02c61a`. It includes the UniProt manual
+heading fix `ca054d3b` and the lifecycle receipt `96d8b775`; this is not a
+standalone CI result for either ancestor.
+
+- [Release safety](https://github.com/smoe/gentle_rs/actions/runs/49695090784/job/153078226105):
+  `python3 -m unittest scripts.test_tutorial_checkouts -v` passed, including
+  the handbook link check.
+- [Windows](https://github.com/smoe/gentle_rs/actions/runs/49695090784/job/153078226423):
+  tutorial schema/drift checks and `cargo test -q --locked --workspace` passed.
+  The main library reported 5,368 passed, zero failed and 18 ignored.
+- [macOS](https://github.com/smoe/gentle_rs/actions/runs/49695090784/job/153078226643):
+  tutorial schema/drift checks and `cargo test -q --locked --workspace` passed.
+  The main library reported 5,434 passed, zero failed and 18 ignored.
+
+This receipt records hosted CI only. No local build or manual GUI or SnapGene
+Viewer acceptance was run for it.
+
 #### Read-Only Digest Preview Lifecycle At `48ea2738`
 
 On 2026-12-15, the macOS arm64 test programs built from the working tree
