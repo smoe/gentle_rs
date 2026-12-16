@@ -16284,11 +16284,13 @@ parsed fields, not another record's header or a second read of the input file.
 
 ## Read-only DNA nanostructure inspection
 
-`InspectNanostructureDesign { request: { path, format } }` reads one local regular
+`InspectNanostructureDesign { request: { path, format, scaffold_binding? } }` reads one local regular
 file up to 16 MiB and returns `OpResult.nanostructure_design`, schema
 `gentle.nanostructure_design.v1`. `format` is `auto`, `scadnano`, or `cadnano_v2`.
 The shared shell route is
-`nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]`; generic
+`nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]
+[--scaffold PROJECT_SEQ_ID --orientation forward|reverse-complement
+[--start OFFSET_0BASED]]`; generic
 `op` exposes the same operation to CLI, GUI shell, JavaScript, Lua and MCP.
 MCP retains its normal confirmation gate for local file access.
 
@@ -16318,6 +16320,19 @@ that the structure folds, is stable, assembles at useful yield, or is safe.
 The native **DNA Nanostructure Inspector** is a presentation of this exact
 report, not a second parser or operation; it remains read-only and adds no
 project checkpoint.
+
+`scaffold_binding` is an optional read-only preview against one explicitly
+named sequence already in project state. It requires `project_sequence_id` and
+`orientation`; circular sequences additionally require `start_offset_0based`
+in the oriented sequence. No name, length or M13 heuristic selects a sequence,
+and the operation performs no download. The nested
+`gentle.nanostructure_scaffold_binding_preview.v1` records project sequence
+identity and source metadata, raw and oriented sequence checksums, exact
+orientation/start, domain-level comparisons, issues and a reproducible report
+checksum. Wrong length, same-length base differences, ambiguous bases,
+incomplete scaffold routes and unavailable cadnano sequence data remain
+distinct outcomes. The preview does not persist a binding, derive staples,
+order materials, simulate mechanics or claim folding.
 
 ## Loaded project search
 

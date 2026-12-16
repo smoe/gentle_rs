@@ -19,6 +19,14 @@ GUI Shell, CLI, JavaScript, Lua and MCP routes. It shows:
 - sequence availability, topology and geometry digests;
 - explicit conversion losses, unsupported domains and warnings.
 
+Optionally enable **Preview binding to a project scaffold sequence** and choose
+one project sequence explicitly. GENtle never chooses by name or length. Choose
+forward or reverse-complement orientation; for a circular sequence also enter
+the required zero-based start in the oriented sequence. The same shared
+operation then reports exact project identity and checksums, domain-level
+matches, ambiguity, contradictions and missing design information. The project
+remains unchanged.
+
 The drawing is a topology view. It is not a molecular rendering or a prediction
 of folding, stability, yield, kinetics or safety. A bridge says that a strand
 crosses from one designed helix to another; it does not show a relaxed 3D path.
@@ -58,10 +66,11 @@ every helix. If positions are unavailable, GENtle reports topology only.
 
 ## Current boundary
 
-The inspector is read-only. GENtle does not yet provide point-and-click routing,
-scaffold sequence assignment, staple-order sheets, or an oxView/oxDNA export.
-Those are separate future slices because each adds design decisions rather than
-mere presentation.
+The inspector is read-only. The optional scaffold-binding preview does not save
+a binding or derive staple sequences. GENtle does not yet provide point-and-
+click routing, staple-order sheets, or an oxView/oxDNA export. Those are
+separate future slices because each adds design decisions rather than mere
+presentation.
 
 <!-- manual-page-nav:start -->
 

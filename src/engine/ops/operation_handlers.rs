@@ -41237,7 +41237,34 @@ impl GentleEngine {
                     result.sequence_file_records_preview = Some(Box::new(preview.summary()));
                 }
                 Operation::InspectNanostructureDesign { request } => {
-                    let report = crate::nanostructure::inspect(&request)
+                    let scaffold = request
+                        .scaffold_binding
+                        .as_ref()
+                        .map(|binding| {
+                            let dna = self
+                                .state
+                                .sequences
+                                .get(&binding.project_sequence_id)
+                                .ok_or_else(|| {
+                                    EngineError::invalid_input(format!(
+                                        "Project scaffold sequence '{}' was not found",
+                                        binding.project_sequence_id
+                                    ))
+                                })?;
+                            Ok::<_, EngineError>(crate::nanostructure::ProjectScaffoldSequence {
+                                project_sequence_id: binding.project_sequence_id.as_str(),
+                                name: dna.name().as_deref(),
+                                accession: dna.accession(),
+                                version: dna.version(),
+                                circular: dna.is_circular(),
+                                sequence: dna.forward_bytes(),
+                            })
+                        })
+                        .transpose()?;
+                    let report = crate::nanostructure::inspect_with_project_scaffold(
+                        &request,
+                        scaffold,
+                    )
                         .map_err(EngineError::invalid_input)?;
                     result.nanostructure_design = Some(Box::new(report));
                 }

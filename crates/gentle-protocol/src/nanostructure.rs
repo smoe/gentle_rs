@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 pub const NANOSTRUCTURE_DESIGN_SCHEMA: &str = "gentle.nanostructure_design.v1";
+pub const NANOSTRUCTURE_SCAFFOLD_BINDING_SCHEMA: &str =
+    "gentle.nanostructure_scaffold_binding_preview.v1";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,6 +31,27 @@ pub struct NanostructureInspectionRequest {
     pub path: String,
     #[serde(default)]
     pub format: NanostructureFormatHint,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scaffold_binding: Option<NanostructureScaffoldBindingRequest>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NanostructureScaffoldOrientation {
+    #[default]
+    Forward,
+    ReverseComplement,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NanostructureScaffoldBindingRequest {
+    pub project_sequence_id: String,
+    pub orientation: NanostructureScaffoldOrientation,
+    /// Zero-based start in the explicitly oriented sequence. Required for a
+    /// circular project sequence and invalid when non-zero for a linear one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_offset_0based: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -145,6 +168,82 @@ pub struct NanostructureSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NanostructureProjectSequenceIdentity {
+    pub project_sequence_id: String,
+    pub source_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accession: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub circular: bool,
+    pub length_nt: usize,
+    pub sequence_sha256: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NanostructureScaffoldBindingStatus {
+    Compatible,
+    LengthMismatch,
+    SequenceMismatch,
+    AmbiguousSequence,
+    UnverifiableDesignSequence,
+    IncompleteRoute,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NanostructureScaffoldSegmentStatus {
+    Matched,
+    Mismatched,
+    Ambiguous,
+    Unverifiable,
+    Unmapped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NanostructureScaffoldSegmentPreview {
+    pub domain_ordinal: usize,
+    pub helix: i64,
+    pub forward: bool,
+    pub design_start_0based: i64,
+    pub design_end_0based_exclusive: i64,
+    pub scaffold_start_0based: usize,
+    pub scaffold_end_0based_exclusive: usize,
+    pub status: NanostructureScaffoldSegmentStatus,
+    pub matched_nt: usize,
+    pub mismatched_nt: usize,
+    pub ambiguous_nt: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NanostructureScaffoldBindingPreview {
+    pub schema: String,
+    pub design_raw_sha256: String,
+    pub source: NanostructureProjectSequenceIdentity,
+    pub orientation: NanostructureScaffoldOrientation,
+    pub start_offset_0based: usize,
+    pub oriented_sequence_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scaffold_strand_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub design_scaffold_length_nt: Option<usize>,
+    pub status: NanostructureScaffoldBindingStatus,
+    pub matched_nt: usize,
+    pub mismatched_nt: usize,
+    pub ambiguous_nt: usize,
+    pub unverifiable_nt: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<NanostructureScaffoldSegmentPreview>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub issues: Vec<NanostructureIssue>,
+    pub report_sha256: String,
+    pub interpretation_limit: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NanostructureDesignReport {
     pub schema: String,
     pub source: NanostructureSource,
@@ -167,5 +266,7 @@ pub struct NanostructureDesignReport {
     pub unsupported_features: Vec<NanostructureIssue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<NanostructureIssue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scaffold_binding_preview: Option<NanostructureScaffoldBindingPreview>,
     pub interpretation_limit: String,
 }
