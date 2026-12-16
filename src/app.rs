@@ -2642,6 +2642,7 @@ enum CommandPaletteAction {
     OpenGeneSetInspector,
     OpenGibson,
     OpenMirnaTargetScan,
+    OpenNanostructureInspector,
     OpenCrypticSplicingScreen,
     OpenTataBoxes,
     OpenTssInventory,
@@ -5819,6 +5820,14 @@ Error: `{err}`"
             },
             CommandPaletteEntry {
                 readiness: ActionReadiness::Ready,
+                title: "DNA Nanostructure Inspector".to_string(),
+                detail: "Inspect a local scadnano or cadnano-v2 design without editing the project."
+                    .to_string(),
+                keywords: "patterns nanostructures inspect scadnano cadnano origami".to_string(),
+                action: CommandPaletteAction::OpenNanostructureInspector,
+            },
+            CommandPaletteEntry {
+                readiness: ActionReadiness::Ready,
                 title: "Cryptic-splicing Structural Screen".to_string(),
                 detail: "Open structural-screen setup for selected DNA; inspect bounded GT-AG pseudo-intron candidates without changing annotations."
                     .to_string(),
@@ -6040,6 +6049,7 @@ Error: `{err}`"
             CommandPaletteAction::OpenGeneSetInspector => self.open_gene_set_inspector_dialog(),
             CommandPaletteAction::OpenGibson => self.open_gibson_dialog(),
             CommandPaletteAction::OpenMirnaTargetScan => self.open_mirna_target_scan_dialog(),
+            CommandPaletteAction::OpenNanostructureInspector => self.open_nanostructure_inspector(),
             CommandPaletteAction::OpenCrypticSplicingScreen => self.open_cryptic_splicing_screen(),
             CommandPaletteAction::OpenTataBoxes => self.open_tata_box_workspace(),
             CommandPaletteAction::OpenTssInventory => self.open_tss_inventory_workspace(),

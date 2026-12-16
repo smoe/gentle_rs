@@ -394,6 +394,12 @@ const GUI_PROMINENT_GLOSSARY_ENTRIES: &[GuiProminentGlossaryEntry] = &[
         ui_intent_target: None,
     },
     GuiProminentGlossaryEntry {
+        glossary_path: "nanostructures inspect",
+        menu_path: "Patterns > DNA Nanostructure Inspector...",
+        palette_title: "DNA Nanostructure Inspector",
+        ui_intent_target: None,
+    },
+    GuiProminentGlossaryEntry {
         glossary_path: "splicing cryptic-screen",
         menu_path: "DNA Sequence Viewer > Sequence Tools > Cryptic-splicing structural screen",
         palette_title: "Cryptic-splicing Structural Screen",

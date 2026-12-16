@@ -9273,14 +9273,16 @@ mod tests {
         let meta =
             load_tutorial_catalog_meta(&tutorial_catalog_meta_path()).expect("load catalog meta");
         assert_eq!(meta.schema, TUTORIAL_CATALOG_META_SCHEMA);
-        assert_eq!(meta.groups.len(), 10);
         let group_codes = meta
             .groups
             .iter()
             .map(|group| group.code.as_str())
-            .collect::<HashSet<_>>();
-        assert!(group_codes.contains("01"));
-        assert!(group_codes.contains("10"));
+            .collect::<Vec<_>>();
+        assert_eq!(
+            group_codes,
+            ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"]
+        );
+        assert_eq!(meta.groups[10].label, "DNA Nanotechnology");
     }
 
     #[test]

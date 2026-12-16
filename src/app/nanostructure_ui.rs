@@ -616,6 +616,25 @@ mod tests {
     }
 
     #[test]
+    fn command_palette_opens_nanostructure_inspector_without_loading_a_file() {
+        let mut app = GENtleApp::default();
+        let action = app
+            .collect_command_palette_entries()
+            .into_iter()
+            .find(|entry| entry.title == "DNA Nanostructure Inspector")
+            .expect("inspector palette entry")
+            .action;
+
+        app.execute_command_palette_action(&egui::Context::default(), action);
+
+        assert!(app.nanostructure_inspector.open);
+        assert!(app.nanostructure_inspector.path.is_empty());
+        assert!(app.nanostructure_inspector.report.is_none());
+        assert!(app.nanostructure_inspector.error.is_none());
+        assert!(!app.is_project_dirty());
+    }
+
+    #[test]
     fn inspector_registers_as_a_focusable_specialist_window() {
         let mut app = GENtleApp::default();
         app.open_nanostructure_inspector();

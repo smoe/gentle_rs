@@ -22000,6 +22000,18 @@ fn gel_image_capability_descriptor(id: &str) -> Value {
     })
 }
 
+fn nanostructure_inspection_descriptor(id: &str, args: Vec<Value>) -> Value {
+    json!({
+        "id": id, "kind": "operation",
+        "mutating": "external", "requires_confirmation": true,
+        "args": args,
+        "reads": [], "effects": [], "precondition_expr": {"all": []},
+        "description": "Inspect topology, assigned sequences and explicit conversion losses without editing project state or claiming physical folding.",
+        "annotation_status": "fact_annotated",
+        "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn plasmid_comparison_export_descriptor(id: &str, request_arg: &str) -> Value {
     json!({
         "id": id, "kind": "operation",
@@ -23740,16 +23752,20 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("PreviewSequenceFileRecords")
         }),
-        json!({
-            "id": "InspectNanostructureDesign", "kind": "operation",
-            "mutating": "external", "requires_confirmation": true,
-            "args": [{"name": "REQUEST", "subject_kind": "other", "required": true,
-                "detail": "Local scadnano .sc or cadnano-v2 JSON path plus an optional explicit format hint. Reads at most 16 MiB."}],
-            "reads": [], "effects": [], "precondition_expr": {"all": []},
-            "description": "Inspect topology, assigned sequences and explicit conversion losses without editing project state or claiming physical folding.",
-            "annotation_status": "fact_annotated",
-            "registry": registry_metadata_for_introspection("InspectNanostructureDesign")
-        }),
+        nanostructure_inspection_descriptor(
+            "InspectNanostructureDesign",
+            vec![json!({"name": "REQUEST", "subject_kind": "other", "required": true,
+                "detail": "Local scadnano .sc or cadnano-v2 JSON path plus an optional explicit format hint. Reads at most 16 MiB."})],
+        ),
+        nanostructure_inspection_descriptor(
+            "nanostructures inspect",
+            vec![
+                json!({"name": "PATH", "subject_kind": "other", "required": true,
+                    "detail": "Local scadnano .sc or cadnano-v2 JSON file. Reads at most 16 MiB."}),
+                json!({"name": "FORMAT", "subject_kind": "other", "required": false,
+                    "detail": "--format auto|scadnano|cadnano-v2 (default: auto)"}),
+            ],
+        ),
         json!({
             "id": "ImportSequenceFileRecords", "kind": "operation",
             "mutating": "external", "requires_confirmation": true,
@@ -32909,7 +32925,7 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect all" => Some(vec![]),
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
         | "SearchProject" | "PreviewSequenceFileRecords" | "InspectNanostructureDesign"
-        | "ImportSequenceFileRecords" => Some(vec![]),
+        | "nanostructures inspect" | "ImportSequenceFileRecords" => Some(vec![]),
         "SuggestVendorPlasmidAnnotations" | "ApplyVendorPlasmidAnnotations"
         | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),

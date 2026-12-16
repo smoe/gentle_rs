@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-16 - Align Nanostructure Inspector Discovery
+
+- Open the existing read-only inspector from the command palette as well as
+  the Patterns menu. Advertise `nanostructures inspect` through MCP `op` and
+  describe both the command and its engine operation in introspection.
+  Local file access still requires confirmation and has no project effects.
+
 ## 2026-12-15 - Distinguish Cancelled Tutorials And Clear Old Save Errors
 
 - Record cancelled tutorial opens as `cancelled`, including a cancellation

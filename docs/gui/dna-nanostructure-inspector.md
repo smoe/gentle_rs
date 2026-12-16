@@ -4,8 +4,10 @@
 No direct CLI counterpart: The diagram is GUI-only. For the shared report, see [Inspect a DNA nanostructure](../cli.md#inspect-a-dna-nanostructure).
 <!-- manual-counterparts:end -->
 
-Open **Patterns → DNA Nanostructure Inspector...** to inspect a local scadnano
-`.sc` file or cadnano-v2 `.json` file without changing the open GENtle project.
+Open **Patterns → DNA Nanostructure Inspector...** or choose **DNA Nanostructure
+Inspector** in the command palette. Both open the same window. Choose a local
+scadnano `.sc` file or cadnano-v2 `.json` file to inspect it without changing
+the open GENtle project.
 
 The specialist view calls the same `InspectNanostructureDesign` operation as the
 GUI Shell, CLI, JavaScript, Lua and MCP routes. It shows:
@@ -40,9 +42,8 @@ one scaffold, two staples, four crossovers, one insertion, one deletion and an
 open scaffold nick. This is enough to teach the notation and detect parser or
 conversion errors without hiding them inside a large origami.
 
-Use the **Open tutorial** button for the guided walkthrough, design alternatives,
-and the boundary between human decisions, AI/software assistance and
-experimental evidence.
+Use **Open primer** for the introductory chapter (11.01), then follow the
+link to the two-helix walkthrough (11.02).
 
 ## Formats and losses
 

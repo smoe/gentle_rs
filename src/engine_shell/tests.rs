@@ -51063,6 +51063,30 @@ fn nanostructure_inspection_parser_and_capability_are_shared_and_read_only() {
 }
 
 #[test]
+fn nanostructure_inspection_routes_require_confirmation_without_project_effects() {
+    let rows = introspection_capability_descriptors(Some("operation"));
+    for (id, source, argument) in [
+        ("nanostructures inspect", "glossary_command", "PATH"),
+        ("InspectNanostructureDesign", "engine_operation", "REQUEST"),
+    ] {
+        let row = rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(row["registry"]["source"], source, "{id}");
+        assert_eq!(row["annotation_status"], "fact_annotated", "{id}");
+        assert_eq!(row["args"][0]["name"], argument, "{id}");
+        assert_eq!(row["args"][0]["required"], true, "{id}");
+        assert_eq!(row["mutating"], "external", "{id}");
+        assert_eq!(row["requires_confirmation"], true, "{id}");
+        assert_eq!(row["effects"], json!([]), "{id}");
+        assert_eq!(capability_precondition_atoms(id), Some(vec![]), "{id}");
+        let descriptor = gentle_protocol::capability_registry()
+            .iter()
+            .find(|descriptor| descriptor.name == id)
+            .unwrap();
+        assert_eq!(descriptor.mutating, gentle_protocol::CapabilityMutation::External);
+    }
+}
+
+#[test]
 fn nanostructure_inspection_rejects_bad_format_and_extra_arguments() {
     assert!(parse_shell_line("nanostructures inspect design.sc --format unknown").is_err());
     assert!(parse_shell_line("nanostructures inspect design.sc trailing").is_err());
