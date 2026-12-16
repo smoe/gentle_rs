@@ -259,7 +259,10 @@ Context** when reporting confusion or an execution failure.
 
 ### DNA Nanotechnology
 
-- `11.01` [Understand a two-helix DNA nanostructure](./11-01_two_helix_nanostructure_inspector.md) - offline read-only GUI/CLI walkthrough; status `manual/hybrid`. Learn why the tiny fixture is a parser and notation exercise rather than a useful finished object; follow scaffold, staples, crossovers, nick and indels; compare scaffolded, tile/brick and wireframe recipes; separate human intent, AI/software assistance, simulation and experimental evidence.
+- `11.01` [DNA origami: from scaffold and staples to a designed structure](./11-01_dna_origami_primer.md) - offline beginner primer; status `manual/hybrid`. Learn what scaffold, staples, domains, helices, crossovers, nicks, indels, loopouts and extensions mean, why designers use them, and where modelling and experimental evidence enter.
+- `11.02` [Understand a two-helix DNA nanostructure](./11-02_two_helix_nanostructure_inspector.md) - offline read-only GUI/CLI walkthrough; status `manual/hybrid`. Apply the vocabulary to the tiny parser and notation fixture; compare scaffolded, tile/brick and wireframe recipes; separate human intent, AI/software assistance, simulation and experimental evidence.
+- `11.03` [Read cadnano honeycomb geometry before reading its file](./11-03_read_cadnano_honeycomb_geometry.md) - offline read-only GUI/CLI lesson; status `manual/hybrid`. Relate helix phase to cadnano's three neighbour directions, 7-base candidate spacing and 21-base repeat, then inspect virtual helices, oligos, routing arrays and explicit format losses in the two-helix fixture.
+- `11.04` [Plan a cadnano shape, staples and sequence export](./11-04_plan_cadnano_staples_and_export.md) - offline read-only GUI/CLI lesson; status `manual/hybrid`. Follow the dependency chain from Slice selection and scaffold routing through staple partitioning and sequence derivation to a reviewed, provenance-bound order-table handoff; do not fabricate lost sequences or place an external order.
 
 ## Confidence Map
 

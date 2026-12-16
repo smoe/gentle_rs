@@ -1,0 +1,36 @@
+{
+  "schema": "gentle.tutorial_source.v4",
+  "id": "read_cadnano_honeycomb_geometry",
+  "title": "Read cadnano honeycomb geometry before reading its file",
+  "catalog": {
+    "order": 102,
+    "path": "docs/tutorial/11-03_read_cadnano_honeycomb_geometry.md",
+    "type": "gui_cli_walkthrough",
+    "status": "manual/hybrid",
+    "source": "hand_written_markdown",
+    "audiences": [
+      "gui_first",
+      "cli_first",
+      "agent_users",
+      "dna_nanotechnology_beginners"
+    ],
+    "notes": "Read-only conceptual and fixture-backed cadnano lesson. Relates B-DNA helix phase to the ideal honeycomb model's three neighbour directions, 7-bp candidate crossover spacing and 21-bp repeat; distinguishes slice/path views, virtual helices, physical oligos and cadnano-v2 routing arrays; compares the scadnano/cadnano-v2 fixture with explicit losses. Does not operate cadnano, validate lattice-specific crossovers, predict folding, or claim assembly, stability or yield.",
+    "estimated_minutes": 12,
+    "difficulty": "beginner",
+    "network": "offline",
+    "interfaces": [
+      "native GUI",
+      "CLI / shared shell",
+      "Agent Assistant (inner, review-first)",
+      "ClawBio / outer agent"
+    ],
+    "starting_state": "DNA-origami primer completed; no cadnano authoring experience required",
+    "produces": [
+      "mental model for cadnano honeycomb crossover geometry",
+      "ability to distinguish virtual helices, oligos and cadnano-v2 links",
+      "loss-aware comparison of cadnano-v2 and scadnano reports"
+    ],
+    "group": "11",
+    "group_position": 3
+  }
+}

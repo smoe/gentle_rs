@@ -2747,14 +2747,50 @@
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
     {
-      "id": "two_helix_nanostructure_inspector",
-      "title": "Understand a two-helix DNA nanostructure",
-      "path": "docs/tutorial/11-01_two_helix_nanostructure_inspector.md",
+      "id": "dna_origami_primer",
+      "title": "DNA origami: from scaffold and staples to a designed structure",
+      "path": "docs/tutorial/11-01_dna_origami_primer.md",
       "group": "11",
       "group_label": "DNA Nanotechnology",
       "group_order": 11,
       "group_position": 1,
       "decimal_id": "11.01",
+      "type": "manual/reference",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "agent_users",
+        "wet_lab_biologists",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Conceptual offline primer for scaffolded DNA origami and adjacent nucleic-acid nanotechnology. Defines why DNA is useful, scaffold, staples, strand polarity, domains, hairpins, sticky ends/pads, Holliday junctions, DX tiles, design helices and lattice coordinates, hybridisation, crossovers, strand ends, nicks, paired and one-sided indels, loopouts, extensions, topology, geometry and sequence. Separates structural from dynamic systems, supplies an experimental evidence ladder, and follows the workflow from human purpose through routing, staple partitioning, sequence checks, simulation and validation. Uses DNA-aptamer display for gene-therapy targeting as an evidence-gated IEGT application checkpoint; no affinity, delivery, folding, stability, yield or therapeutic claim.",
+      "estimated_minutes": 20,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI help",
+        "Agent Assistant",
+        "ClawBio / outer agent"
+      ],
+      "starting_state": "No project or prior DNA-nanotechnology experience required",
+      "produces": [
+        "DNA-origami vocabulary and design mental model",
+        "readiness for the two-helix inspector tutorial"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
+      "id": "two_helix_nanostructure_inspector",
+      "title": "Understand a two-helix DNA nanostructure",
+      "path": "docs/tutorial/11-02_two_helix_nanostructure_inspector.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 2,
+      "decimal_id": "11.02",
       "type": "gui_cli_walkthrough",
       "status": "manual/hybrid",
       "source": "hand_written_markdown",
@@ -2770,6 +2806,82 @@
         "CLI / shared shell",
         "Agent Assistant (inner, review-first)",
         "ClawBio / outer agent"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
+      "id": "read_cadnano_honeycomb_geometry",
+      "title": "Read cadnano honeycomb geometry before reading its file",
+      "path": "docs/tutorial/11-03_read_cadnano_honeycomb_geometry.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 3,
+      "decimal_id": "11.03",
+      "type": "gui_cli_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "cli_first",
+        "agent_users",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Read-only conceptual and fixture-backed cadnano lesson. Relates B-DNA helix phase to the ideal honeycomb model's three neighbour directions, 7-bp candidate crossover spacing and 21-bp repeat; distinguishes slice/path views, virtual helices, physical oligos and cadnano-v2 routing arrays; compares the scadnano/cadnano-v2 fixture with explicit losses. Does not operate cadnano, validate lattice-specific crossovers, predict folding, or claim assembly, stability or yield.",
+      "estimated_minutes": 12,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI",
+        "CLI / shared shell",
+        "Agent Assistant (inner, review-first)",
+        "ClawBio / outer agent"
+      ],
+      "starting_state": "DNA-origami primer completed; no cadnano authoring experience required",
+      "produces": [
+        "mental model for cadnano honeycomb crossover geometry",
+        "ability to distinguish virtual helices, oligos and cadnano-v2 links",
+        "loss-aware comparison of cadnano-v2 and scadnano reports"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
+      "id": "plan_cadnano_staples_and_export",
+      "title": "Plan a cadnano shape, staples and sequence export",
+      "path": "docs/tutorial/11-04_plan_cadnano_staples_and_export.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 4,
+      "decimal_id": "11.04",
+      "type": "gui_cli_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "cli_first",
+        "agent_users",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Read-only, tool-independent companion to the historical cadnano Tutorial 2. Separates Slice selection, scaffold routing, crossovers, staple partitioning, scaffold-sequence binding, staple derivation, grouping and CSV export; applies the checklist to the scadnano/cadnano-v2 fixture and refuses to fabricate an order table from a sequence-losing format. GENtle authoring, staple derivation and external ordering remain out of scope.",
+      "estimated_minutes": 15,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI",
+        "CLI / shared shell",
+        "Agent Assistant (inner, review-first)",
+        "ClawBio / outer agent"
+      ],
+      "starting_state": "cadnano honeycomb geometry lesson completed; no cadnano1 interface required",
+      "produces": [
+        "dependency-ordered cadnano design checklist",
+        "staple and sequence-export review checklist",
+        "loss-aware decision about whether an order table can be derived"
       ],
       "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",

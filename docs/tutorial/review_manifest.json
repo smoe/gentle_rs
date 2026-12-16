@@ -21,7 +21,34 @@
       "human_reviewer": null
     },
     {
+      "tutorial_id": "dna_origami_primer",
+      "tutorial_kind": "guided_walkthrough",
+      "tutorial_status": "active",
+      "replaced_by": null,
+      "codex_reviewed_at": null,
+      "human_reviewed_at": null,
+      "human_reviewer": null
+    },
+    {
       "tutorial_id": "two_helix_nanostructure_inspector",
+      "tutorial_kind": "guided_walkthrough",
+      "tutorial_status": "active",
+      "replaced_by": null,
+      "codex_reviewed_at": null,
+      "human_reviewed_at": null,
+      "human_reviewer": null
+    },
+    {
+      "tutorial_id": "read_cadnano_honeycomb_geometry",
+      "tutorial_kind": "guided_walkthrough",
+      "tutorial_status": "active",
+      "replaced_by": null,
+      "codex_reviewed_at": null,
+      "human_reviewed_at": null,
+      "human_reviewer": null
+    },
+    {
+      "tutorial_id": "plan_cadnano_staples_and_export",
       "tutorial_kind": "guided_walkthrough",
       "tutorial_status": "active",
       "replaced_by": null,

@@ -1,5 +1,9 @@
 # Understand a two-helix DNA nanostructure
 
+New to DNA origami? Read
+[11.01: DNA origami: from scaffold and staples to a designed structure](11-01_dna_origami_primer.md)
+first. It explains the vocabulary and why each design element is used.
+
 This tutorial is for a molecular biologist who has not designed DNA
 nanostructures before. It uses a deliberately small synthetic file to explain
 the notation, not to advertise the file as a useful finished object.
@@ -80,6 +84,17 @@ The blue path is the long **scaffold**. Orange and green paths are shorter
 the blue open endpoints therefore expose the scaffold nick rather than closing
 it into a ring.
 
+A nick is a missing covalent bond in one sugar-phosphate backbone, not
+necessarily a missing nucleotide or an open gap in the duplex. Adjacent bases
+may remain paired to their partners and stacked across the nick. The design
+therefore establishes strand continuity and endpoints, but not how strongly the
+helix frays, bends or remains assembled under a chosen condition.
+
+In this fixture the two scaffold ends meet at helix 1, offset 16. The left and
+right staples are also separate molecules whose ends meet at that boundary.
+Crossovers connect the surrounding domains into one network; they do not prove
+that the nicked region is stable.
+
 ### 3. Bridges are crossovers
 
 When one coloured path leaves one rail and continues on the other, the same
@@ -89,10 +104,24 @@ relaxed molecular trajectories or measured distances.
 
 ### 4. Local length adjustments are not new strands
 
-The `+1` insertion adds one nucleotide without advancing to another helix
-offset. The deletion marker skips one designed base position. Such changes can
-adjust local phasing, but this inspector does not claim that the chosen change
-relieves strain or improves assembly.
+An insertion or deletion is counted relative to the abstract helix-offset
+raster; it is not a genomic variant or accidental DNA damage. A `+1` means one
+extra nucleotide within the same coordinate span. A `−1` means that one design
+offset contributes no nucleotide. This is normally a deliberate mismatch to
+the ideal lattice: designers use indels to change local helix length and phase,
+redistribute torsional or bending strain, and thereby bias the relaxed structure
+towards a twist or curvature.
+
+The fixture places the `+1` on both complementary strands of helix 1 at offset
+6, so that span contains one additional paired position. Similarly, it places
+the `−1` on both complementary strands of helix 0 at offset 11, so that span
+contains one paired position fewer. These are therefore intentionally added or
+omitted complementary base pairs, **not Watson-Crick mismatches**. A one-sided
+insertion could instead form an unpaired loopout or bulge. In either case the
+design intentionally changes local structure; the schematic marker alone does
+not predict the direction or magnitude of the resulting deformation, nor
+whether it improves assembly. A geometric model and ultimately experiment are
+needed for that.
 
 ## Compare the cadnano-v2 representation
 
@@ -107,6 +136,12 @@ three questions:
 - **topology:** are the strands routed and opened/closed the same way?
 - **geometry:** are comparable helix positions also the same?
 - **sequence content:** which exact bases are actually available?
+
+For the geometric reason that cadnano exposes only particular candidate
+crossover offsets on a honeycomb lattice, continue with
+[11.03: Read cadnano honeycomb geometry before reading its file](11-03_read_cadnano_honeycomb_geometry.md).
+That lesson distinguishes a lattice-valid candidate from evidence that a
+complete design will assemble or relax as intended.
 
 ## Choose a recipe before optimising details
 

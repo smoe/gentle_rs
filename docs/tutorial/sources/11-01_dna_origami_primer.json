@@ -1,0 +1,34 @@
+{
+  "schema": "gentle.tutorial_source.v4",
+  "id": "dna_origami_primer",
+  "title": "DNA origami: from scaffold and staples to a designed structure",
+  "catalog": {
+    "order": 100,
+    "path": "docs/tutorial/11-01_dna_origami_primer.md",
+    "type": "manual/reference",
+    "status": "manual/hybrid",
+    "source": "hand_written_markdown",
+    "audiences": [
+      "gui_first",
+      "agent_users",
+      "wet_lab_biologists",
+      "dna_nanotechnology_beginners"
+    ],
+    "notes": "Conceptual offline primer for scaffolded DNA origami and adjacent nucleic-acid nanotechnology. Defines why DNA is useful, scaffold, staples, strand polarity, domains, hairpins, sticky ends/pads, Holliday junctions, DX tiles, design helices and lattice coordinates, hybridisation, crossovers, strand ends, nicks, paired and one-sided indels, loopouts, extensions, topology, geometry and sequence. Separates structural from dynamic systems, supplies an experimental evidence ladder, and follows the workflow from human purpose through routing, staple partitioning, sequence checks, simulation and validation. Uses DNA-aptamer display for gene-therapy targeting as an evidence-gated IEGT application checkpoint; no affinity, delivery, folding, stability, yield or therapeutic claim.",
+    "estimated_minutes": 20,
+    "difficulty": "beginner",
+    "network": "offline",
+    "interfaces": [
+      "native GUI help",
+      "Agent Assistant",
+      "ClawBio / outer agent"
+    ],
+    "starting_state": "No project or prior DNA-nanotechnology experience required",
+    "produces": [
+      "DNA-origami vocabulary and design mental model",
+      "readiness for the two-helix inspector tutorial"
+    ],
+    "group": "11",
+    "group_position": 1
+  }
+}
