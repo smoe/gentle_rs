@@ -5,6 +5,8 @@
 - The [FUS helper](tutorial/06-09_fus_altfus_codon_usage.md) reports ten
   verified archived inputs and names the two profiles restored and verified
   from reader-supplied tables. Standard output remains the prepared directory.
+- Record [fresh-checkout replay and native macOS checks](glen_next_verification_handoff.md#macos-verification-at-7ce11beb-2026-12-16),
+  including the default-stack failure and the separate Viewer display finding.
 
 ## 2026-12-16 - Prioritise Synthetic-Biology Assemblies And Configure Window Gradients
 

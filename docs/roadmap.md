@@ -12,8 +12,9 @@ and contracts in [protocol.md](protocol.md).
 
 Published baseline: `v0.1.0-internal.13`; retain its
 [publication ledger](release_notes/release_notes_v0.1.0-internal.13.md#publication-evidence).
-Current candidate: `v0.1.0-internal.14` (development version only), with **no
-selected release SHA or publication**. Development continues without interim freezes.
+Current candidate: `v0.1.0-internal.14` (development only). Verification at
+[`7ce11beb`](glen_next_verification_handoff.md#macos-verification-at-7ce11beb-2026-12-16)
+is on hold for a tutorial worker stack overflow. No release freeze or publication.
 
 At actual release preparation, complete the
 [acceptance ledger](release_notes/release_notes_v0.1.0-internal.14.md#acceptance-ledger):
@@ -57,12 +58,12 @@ remains source-bound, not a current-source pass.
 3. Carry only remaining read-end/exon-locus, C1-C4, RNA and native-platform gaps;
    do not repeat the completed reader, barcode, VM or bound-artifact campaigns.
    [Detailed boundaries](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
-4. Verify [codon exercise setup](tutorial/inputs/fus/README.md) from a fresh checkout.
-   Complete TSS/tutorial native inspection, source-coherent exports and
+4. Complete TSS/tutorial native inspection, source-coherent exports and
    live-host acceptance without treating synthetic geometry as scientific proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
-5. Investigate [snapshot latency with long journals](glen_next_verification_handoff.md#background-jobs-and-snapshot-cost).
+5. Fix the tutorial worker and retest outside Cargo without `RUST_MIN_STACK`.
+   Investigate [snapshot latency with long journals](glen_next_verification_handoff.md#background-jobs-and-snapshot-cost).
    Preserve save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
 6. Review authentic-reference primer-PAIR studies and specificity imports,
@@ -163,9 +164,8 @@ Local macOS reference: SnapGene 9.0.1 in [Viewer mode](https://support.snapgene.
 Use it for available views and interchange; locked features are documentation-only.
 Review existing workflows first; this is not a parity target or release gate.
 
-- Check the [circular presentation export](gui/toolbar-buttons.md) selection,
-  position-1 tick, restriction options and comparison PNG save flow on native
-  hosts; compare the [shared SVG/PNG preset](protocol.md#single-page-plasmid-figure).
+- Check remaining [presentation export](gui/toolbar-buttons.md) restriction
+  presets and [SVG/PNG parity](protocol.md#single-page-plasmid-figure).
 - Check [cut-to-cut label dragging](gui/map-interactions.md#select-between-restriction-cuts)
   on native linear and ring maps, including both arcs and cancellation.
 - Check the opt-in [Kozak context marker](gui/dna-window-panels.md) on native
@@ -173,16 +173,15 @@ Review existing workflows first; this is not a parity target or release gate.
 - Verify the [read-only preview](glen_next_verification_handoff.md#read-only-sequence-file-preview)
   on native hosts. A separate sharing step may export the selected map and
   annotated sequence using the [existing formats](sequence_format_parity.md).
-- Compare ordinary GenBank, [GenBank for SnapGene](sequence_format_parity.md#genbank-for-snapgene)
-  and [binary SnapGene DNA](sequence_format_parity.md#binary-snapgene-dna) in
-  SnapGene 9.0.1 in Viewer mode using one synthetic record. Keep 7.1.1 as a
-  fallback and older-version receipts separate.
+- Investigate blank [binary DNA](sequence_format_parity.md#binary-snapgene-dna)
+  names without explicit labels versus [GenBank](sequence_format_parity.md#genbank-for-snapgene).
+  Keep 7.1.1 as fallback only.
 - [Gibson comparison: macOS 5/5 at `0ea5ddf3`](glen_next_verification_handoff.md#native-macos-gibson-fragment-comparison-at-0ea5ddf3).
-  Native Windows remains unverified. Check the [two-map comparison](gui/map-interactions.md#compare-spans-on-two-dna-maps)
-  independently on native hosts.
+  Windows remains unverified. Check [two-map](gui/map-interactions.md#compare-spans-on-two-dna-maps)
+  reverse and origin-spanning selections.
 - Verify [two-fragment cloning](gui/gibson-workspace.md) on a native host:
   direct ligation, Gibson preview/apply, read-only In-Fusion preflight and
-  the [primer-pair check, including the saved-pair handoff](gui/gibson-workspace.md#check-an-existing-primer-pair-on-the-product).
+  the [direct product-map primer check](gui/gibson-workspace.md#check-an-existing-primer-pair-on-the-product).
 - Verify [primer inventory](glen_next_verification_handoff.md#primer-inventory)
   save/reopen, Undo/Redo and shared-operation parity without implying stock
   from a design or order draft.
@@ -235,7 +234,7 @@ Existing implementations retain their own verification ledgers.
 - Verify the [bench calculator](protocol.md#bench-calculator) natively, including
   A260 path length and composition-based molar mass. Keep mass-concentration
   dilution and [OD600 cell counts](vectorbuilder_bio_tools.md) separate.
-- Native smoke check for [digest bands, assembly origins and selective adoption](gui/serial-gel-ladder-view.md#preview-a-restriction-digest).
+- Verify [assembly origins and selective adoption](gui/serial-gel-ladder-view.md#preview-a-restriction-digest) natively.
 - Sequence-design GUI, codon objectives and a verified standalone compiler
   contract: [scope](dna_sequence_optimization_plan.md).
 - Full-taxdump indexing and separately reviewed objective selection beyond

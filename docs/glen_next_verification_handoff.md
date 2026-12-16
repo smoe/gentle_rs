@@ -13,6 +13,76 @@ alone is not proof of execution. Do not request duplicate runs, new Linux
 builds, provider calls, publication or a release freeze. Native checks remain
 separate.
 
+### macOS verification at 7ce11beb (2026-12-16)
+
+macOS 27.2.1 (26B131), arm64, existing internal.14 debug binaries reporting
+`7ce11bebde4364cb87b7d1c998a0db065f02c61a`, build `1797383174089`.
+GUI SHA-256 `d2a55f6fac3bbfe3e208d175a042840bd247fe51bc12b9b9e2bef0c94049059a`
+(identical in the isolated test app); CLI SHA-256
+`17c21bce65ddeedafb0d9e1e59411b916a391122259f7f02bf7590977bf315cd`.
+The [existing CI run](https://github.com/smoe/gentle_rs/actions/runs/49695090784)
+passed release safety and both desktop jobs, including tutorial checks and
+full suites. Do not rerun it. These results do not cover the later window
+gradient merge, a packaged app or native Windows GUI interaction.
+
+**Tutorial worker: failed on normal launch.** Launch the debug app outside
+Cargo without `RUST_MIN_STACK`, then open a temporary offline tutorial as a
+project (one inert 145,000-character circle and 8,000 repeated SVG renders).
+Two processes aborted in the worker, not during cancellation. Both crash
+reports put the fault in the stack guard next to a 2,080 KiB stack, in
+`apply_workflow_with_progress` via `run_example_workflow_for_project_state_with_progress`
+and `open_tutorial_project_chapter`. The latter uses plain `std::thread::spawn`
+in `src/app.rs`. Check the worker stack and repeat this case without an
+environment override before treating the default launch as accepted.
+
+**Diagnostic only:** With the same executable and `RUST_MIN_STACK=16777216`,
+Graph switched to Table at 503/8,001, the read-only preview of
+`toy.small.gb` opened and closed during the job (2,455), and Save worked
+at 3,189. Jobs showed `cancel-requested` then `cancelled` at 3,766 (86.7 s),
+not `failed`. No project replacement, sequences or lineage; saved, Undo 0 /
+Redo 0. Explicit Save wrote view/job metadata, not a byte-identical project.
+The preview source did not change. This does not clear the default-stack failure.
+
+**Native GUI cases:** isolated project, synthetic data, embedded child windows,
+no stack override. The extra import for the comparison was deliberate; the
+project file was byte-identical after closing.
+
+| Case | Result and boundary |
+| --- | --- |
+| Presentation export | Passed. SVG and transparent PNG (2328 x 1120) showed Toy map, 120 bp, toyA, toyB, position 1 and EcoRI 97. Inspected SVG text and rendered PNG. |
+| Comparison export | Passed. An unannotated map was refused. Two annotated maps saved separate PNGs and a 1920 x 1080 slide with equal ring sizes and distinct labels. |
+| Compare DNA map spans | Passed. Linear 1..15 vs circular 1..24: global 15 matches and 9 gap columns; local 15 matches without gaps, coverage 100% and 62.5%. Mode change cleared the result; Undo 1 / Redo 0 unchanged. |
+| Digest gel to fragment map | Passed. One 12 bp band represented two linear fragments. The second opened its predicted map across the origin; none kept. Five sequences and containers, Undo 0 / Redo 0. |
+| Saved pair to product check | Passed. Open Primer Report on `toy_saved` carried pair #1, with checking disabled until product selection. Explicit check on `primer_product`: one match per side, one 9 bp interval (1..9). Changing target cleared the result; Undo 0 / Redo 0. |
+| Synonymous preview | Partial. Empty input disabled preview with explanation. Four synthetic hits showed no virtual digest performed. Clearing the end hid the old result and disabled preview; Undo 0 / Redo 0. Direction, coordinates and limit display remain unverified: the follow-up test window was inaccessible (`cgWindowNotFound`), not a negative result. |
+
+**SnapGene 9.0.1, Viewer mode:** compared ordinary GenBank, GenBank for
+SnapGene and binary DNA from one synthetic circular copy of
+`test_files/fixtures/import_parity/toy.small.gb` with two labelled binding
+features and one joined feature. All three passed the requested display checks:
+`Toy_F` (9..14, forward) and `Toy_R` (74..79, reverse) appeared once each
+in Features. Primers showed no primer objects, as expected for
+[annotations](sequence_format_parity.md#binary-snapgene-dna). `Toy_joint`
+was one feature, two segments (33..36 and 40..45), 10 bases across a 13-base span.
+
+Separate issue: the binary view had blank names for toyA, toyB and barcode
+where only gene/locus-tag or note qualifiers were present; both GenBank views
+displayed them. The qualifiers remained in the binary. Inspect disposable
+copies: both GenBank hashes stayed fixed, but after inspection the binary
+copy had three extra blocks (13, 14, 28). A fresh export matched the original
+SHA-256 and the first 1,736 bytes of the 2,188-byte copy exactly.
+
+**FUS reader route: passed.** Fresh detached checkout of the SHA above,
+repository ZIP, newly retrieved human and mouse tables from the two
+[documented links](tutorial/06-09_fus_altfus_codon_usage.md), rendered as
+UTF-8 text. The committed helper reconstructed both pinned profiles. All
+12 checksums passed before and after the published 06.09/06.10 CLI examples,
+including the missing-reference case. All four SVGs parsed. The 513 bp
+overlap gave 170/170 and 169/169 scored codons (means 0.848 and 0.802).
+Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
+usage. The local helper message change produced byte-identical files; three
+focused Python tests passed. No provider tables were added to the repository.
+
 ### Tutorial Drift And Reader Inputs (2026-12-15)
 
 - Windows stopped at the LF `tutorial-check` on both

@@ -2,7 +2,7 @@
 
 Status: development draft after the published
 [.13 prerelease](release_notes_v0.1.0-internal.13.md#publication-evidence).
-No `.14` candidate SHA, tag, packages, publication or acceptance is claimed.
+No `.14` release freeze, tag, packages, publication or acceptance is claimed.
 The `.13` native installer recovery remains separate.
 
 ## Development Baseline
@@ -19,9 +19,18 @@ The `.13` native installer recovery remains separate.
 
 ## Acceptance Ledger
 
-All gates are pending. Once a candidate is selected, record the exact revision,
-lock hash, toolchain, profile and evidence for each gate. Earlier scoped results
-remain useful, but do not certify new binaries or artifacts.
+**Verification candidate only, on hold (2026-12-16).** Clean detached checkout
+of pushed `7ce11bebde4364cb87b7d1c998a0db065f02c61a`, root `Cargo.lock` SHA-256
+`e50b79f4e7def5df969a0dd62eb84f23c08d19549d53bc4bdb358e2c270534ab`.
+The [desktop CI run](https://github.com/smoe/gentle_rs/actions/runs/49695090784)
+passed, but the [native macOS debug check](../glen_next_verification_handoff.md#macos-verification-at-7ce11beb-2026-12-16)
+twice hit a tutorial worker stack overflow. A larger environment stack is not
+a fix. This is not a release selection or permission to start Linux validation.
+
+Release gates remain pending. The intended native profile is `package-opt2`
+with default features and stable Rust. Record the actual toolchain, revision,
+lock hash and evidence at owner selection. A repair needs a new revision;
+do not transfer passes to it or to the subsequent window-gradient merge.
 
 | Gate | Pending evidence |
 | --- | --- |
