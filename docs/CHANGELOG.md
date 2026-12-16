@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-16 - Clarify Frozen Tutorial Setup
+
+- The [FUS helper](tutorial/06-09_fus_altfus_codon_usage.md) reports ten
+  verified archived inputs and names the two profiles restored and verified
+  from reader-supplied tables. Standard output remains the prepared directory.
+
 ## 2026-12-16 - Prioritise Synthetic-Biology Assemblies And Configure Window Gradients
 
 - Make sequence-bound DNA-origami scaffold/staple materialisation, typed cargo

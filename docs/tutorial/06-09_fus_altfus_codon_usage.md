@@ -38,6 +38,12 @@ the alternative below.
 python3 scripts/prepare_fus_tutorial.py "$work" "$HOME/Downloads/human.txt" "$HOME/Downloads/mouse.txt"
 ```
 
+Expect `10 verified from archive + 2 restored by helper` and the names of
+both verified profiles. The helper prints the prepared directory to stdout.
+Run `shasum` **in that directory**, not on the unpacked ZIP: `SHA256SUMS`
+describes all twelve inputs, including the two profiles built from your
+tables. Both must pass the same check as the ten archived files.
+
 **Already have the original full pack?** Instead of the Python command,
 use the following with the same fresh `work` directory. This is the original
 local copy, not the repository ZIP.

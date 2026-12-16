@@ -854,9 +854,29 @@ class TutorialCheckoutTests(unittest.TestCase):
         source = self.root / "synthetic table.txt"
         source.write_text(table, encoding="utf-8")
         work = self.root / "output"
-        with self.assertRaisesRegex(ValueError, "counts do not match"):
-            fus.prepare(work, source, source)
+        with patch("builtins.print") as output:
+            with self.assertRaisesRegex(ValueError, "counts do not match"):
+                fus.prepare(work, source, source)
+            output.assert_not_called()
         self.assertFalse(work.exists())
+
+    def test_fus_setup_reports_only_verified_profiles_separately_from_archive(self):
+        # Synthetic counts exercise the success path without redistributing tables.
+        table = "\n".join(f"{''.join(c)} 1.0(1)" for c in itertools.product("ACGU", repeat=3))
+        source = self.root / "example table.txt"
+        source.write_text(table, encoding="utf-8")
+        profiles = {f"kazusa-{s}-profile.json": fus.profile(s, table) for s in fus.SOURCES}
+        inputs = {f"file-{i}": b"example" for i in range(10)}
+        hashes = {name: hashlib.sha256(data).hexdigest()
+                  for name, data in {**inputs, **profiles}.items()}
+        with patch.object(fus, "frozen_inputs", return_value=(inputs, hashes)), \
+                patch("builtins.print") as output:
+            target = fus.prepare(self.root / "new work", source, source)
+        output.assert_called_once_with(
+            "10 verified from archive + 2 restored by helper and verified: "
+            "kazusa-human-profile.json, kazusa-mouse-profile.json", file=sys.stderr)
+        for name, data in profiles.items():
+            self.assertEqual((target / name).read_bytes(), data)
 
     def test_nanostructure_fixtures_survive_lf_crlf_checkouts(self):
         relative = Path("test_files/fixtures/nanostructures/two_helix")

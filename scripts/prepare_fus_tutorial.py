@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import re
+import sys
 import zipfile
 
 
@@ -65,16 +66,21 @@ def profile(species, text):
 
 def prepare(work, human, mouse):
     files, hashes = frozen_inputs(PACK.read_bytes())
+    archived = len(hashes) - len(SOURCES)
+    restored = []
     for species, path in (("human", human), ("mouse", mouse)):
         name = f"kazusa-{species}-profile.json"
         data = profile(species, path.read_text(encoding="utf-8"))
         if hashlib.sha256(data).hexdigest() != hashes[name]:
             raise ValueError(f"{species} counts do not match the frozen example; do not change the pin")
         files[name] = data
+        restored.append(name)
     target = work / BUNDLE
     target.mkdir(parents=True, exist_ok=False)
     for name, data in files.items():
         (target / name).write_bytes(data)
+    print(f"{archived} verified from archive + {len(restored)} restored by helper "
+          f"and verified: {', '.join(restored)}", file=sys.stderr)
     return target
 
 
