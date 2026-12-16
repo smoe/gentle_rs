@@ -2293,6 +2293,12 @@ Meta-planning layer (time/cost/local-fit) and lab-management agent constraints:
   steps create no lineage nodes, engine operations or approvals. Existing
   molecular protocol cartoons remain separate until material identities are
   explicitly bound; computational macro scripts are not bench protocols.
+- Molecular workflow composition is an operation/product DAG. Products carry
+  dataflow between sequential transformations, parallel preparation branches
+  and later joins. Named recipes are collapsible graph views, not alternative
+  execution semantics. Expanded GUI and exported graphics must project the
+  same engine-owned records and retain whether each node is an executed
+  operation, an idealised computed state or only a planned mechanism step.
 - Ranking and `max_time_hours` keep the original family/base scalar plus
   summed delays, independently of that display model. The shared explanation
   records `time_policy` and all views label this legacy policy proxy. Merely
