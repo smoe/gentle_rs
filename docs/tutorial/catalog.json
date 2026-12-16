@@ -2448,7 +2448,7 @@
         "Native FUS locus and overlap SVGs",
         "Two checked genomic codon traces"
       ],
-      "review_status": "missing_review_manifest_entry",
+      "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
@@ -2484,7 +2484,7 @@
       "prerequisites": [
         "fus_altfus_codon_usage"
       ],
-      "review_status": "missing_review_manifest_entry",
+      "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
