@@ -47,15 +47,21 @@ which claim an assay addresses and what alternative explanation remains.
 
 ## Stage 1 — Sequence-Bound Origami
 
-Extend the existing read-only nanostructure report with an approval-bound,
-project-owned binding between one design and a concrete scaffold sequence.
-Deterministically derive staple sequences while preserving orientation,
-circular rotation, insertions/deletions, loopouts, extensions and unsupported
-format features. Never reconstruct information that cadnano-v2 discarded.
+First extend the existing read-only nanostructure report with a preview between
+one design and an explicitly selected project scaffold sequence. Record exact
+sequence identity, orientation, circular start and checksums; distinguish
+matching regions, contradictions, ambiguity, incomplete routes and information
+discarded by cadnano-v2. This first slice creates no project binding.
+
+Only a later approval-bound slice may persist the binding and deterministically
+derive staple sequences while preserving orientation, circular rotation,
+insertions/deletions, loopouts, extensions and unsupported format features.
+Never reconstruct information that cadnano-v2 discarded.
 
 Outputs:
 
-- scaffold/design binding with source and checksum;
+- read-only scaffold/design preview with source, checksums and unresolved rows;
+- later persisted scaffold/design binding;
 - physical 5′→3′ staple inventory;
 - unresolved/unsupported-domain report;
 - deterministic re-open, Undo/Redo and cross-interface tests;

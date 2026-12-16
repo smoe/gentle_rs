@@ -17965,26 +17965,52 @@ pub(super) fn parse_taxonomy_command(tokens: &[String]) -> Result<ShellCommand, 
 
 
 pub(super) fn parse_nanostructure_command(tokens: &[String]) -> Result<ShellCommand, String> {
-    use gentle_protocol::nanostructure::{NanostructureFormatHint, NanostructureInspectionRequest};
+    use gentle_protocol::nanostructure::{NanostructureFormatHint, NanostructureInspectionRequest,
+        NanostructureScaffoldBindingRequest, NanostructureScaffoldOrientation};
+    let usage = "Use nanostructures inspect PATH [--format auto|scadnano|cadnano-v2] [--scaffold PROJECT_SEQ_ID --orientation forward|reverse-complement [--start OFFSET_0BASED]]";
     if tokens.len() < 3 || tokens[1] != "inspect" {
-        return Err("Use nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]".into());
+        return Err(usage.into());
     }
     let path = tokens[2].trim();
     if path.is_empty() { return Err("nanostructures inspect requires non-empty PATH".into()); }
     let mut format = NanostructureFormatHint::Auto;
+    let mut scaffold_id = None;
+    let mut orientation = None;
+    let mut start_offset_0based = None;
     let mut idx = 3;
     while idx < tokens.len() {
-        if tokens[idx] != "--format" || idx + 1 >= tokens.len() {
-            return Err("Use nanostructures inspect PATH [--format auto|scadnano|cadnano-v2]".into());
+        if idx + 1 >= tokens.len() {
+            return Err(usage.into());
         }
-        format = match tokens[idx + 1].to_ascii_lowercase().as_str() {
-            "auto" => NanostructureFormatHint::Auto,
-            "scadnano" | "sc" => NanostructureFormatHint::Scadnano,
-            "cadnano-v2" | "cadnano_v2" | "cadnano" => NanostructureFormatHint::CadnanoV2,
-            other => return Err(format!("Unknown nanostructure format '{other}' (expected auto|scadnano|cadnano-v2)")),
-        };
+        let value = tokens[idx + 1].trim();
+        match tokens[idx].as_str() {
+            "--format" => format = match value.to_ascii_lowercase().as_str() {
+                "auto" => NanostructureFormatHint::Auto,
+                "scadnano" | "sc" => NanostructureFormatHint::Scadnano,
+                "cadnano-v2" | "cadnano_v2" | "cadnano" => NanostructureFormatHint::CadnanoV2,
+                other => return Err(format!("Unknown nanostructure format '{other}' (expected auto|scadnano|cadnano-v2)")),
+            },
+            "--scaffold" if !value.is_empty() && scaffold_id.is_none() => scaffold_id = Some(value.to_string()),
+            "--orientation" if orientation.is_none() => orientation = Some(match value.to_ascii_lowercase().as_str() {
+                "forward" => NanostructureScaffoldOrientation::Forward,
+                "reverse-complement" | "reverse_complement" | "revcomp" => NanostructureScaffoldOrientation::ReverseComplement,
+                other => return Err(format!("Unknown scaffold orientation '{other}' (expected forward|reverse-complement)")),
+            }),
+            "--start" if start_offset_0based.is_none() => start_offset_0based = Some(value.parse::<usize>()
+                .map_err(|_| "--start requires a non-negative zero-based integer".to_string())?),
+            _ => return Err(usage.into()),
+        }
         idx += 2;
     }
-    let op = Operation::InspectNanostructureDesign { request: Box::new(NanostructureInspectionRequest { path: path.into(), format }) };
+    let scaffold_binding = match (scaffold_id, orientation) {
+        (None, None) if start_offset_0based.is_none() => None,
+        (Some(project_sequence_id), Some(orientation)) => Some(NanostructureScaffoldBindingRequest {
+            project_sequence_id, orientation, start_offset_0based,
+        }),
+        _ => return Err("--scaffold and --orientation must be supplied together; --start is only valid with both".into()),
+    };
+    let op = Operation::InspectNanostructureDesign { request: Box::new(NanostructureInspectionRequest {
+        path: path.into(), format, scaffold_binding,
+    }) };
     Ok(ShellCommand::Op { payload: serde_json::to_string(&op).map_err(|e| e.to_string())? })
 }

@@ -16,9 +16,26 @@ use std::{
 
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 const LIMIT: &str = "Imported topology and sequences are design evidence only; they do not demonstrate folding, structural stability, assembly yield, or experimental safety.";
+const BINDING_LIMIT: &str = "This read-only preview checks sequence identity against the supported design route. It does not derive staples or demonstrate folding, occupancy, attachment, activity, or safety.";
+
+pub struct ProjectScaffoldSequence<'a> {
+    pub project_sequence_id: &'a str,
+    pub name: Option<&'a str>,
+    pub accession: Option<&'a str>,
+    pub version: Option<&'a str>,
+    pub circular: bool,
+    pub sequence: &'a [u8],
+}
 
 pub fn inspect(
     request: &NanostructureInspectionRequest,
+) -> Result<NanostructureDesignReport, String> {
+    inspect_with_project_scaffold(request, None)
+}
+
+pub fn inspect_with_project_scaffold(
+    request: &NanostructureInspectionRequest,
+    project_scaffold: Option<ProjectScaffoldSequence<'_>>,
 ) -> Result<NanostructureDesignReport, String> {
     let path = Path::new(&request.path);
     let bytes = read_bounded_file(path)
@@ -34,6 +51,23 @@ pub fn inspect(
     report.source.raw_sha256 = sha256_prefixed_bytes(&bytes);
     report.source.byte_length = bytes.len() as u64;
     finish_report(&mut report)?;
+    match (&request.scaffold_binding, project_scaffold) {
+        (Some(binding), Some(project_scaffold)) => {
+            report.scaffold_binding_preview = Some(preview_scaffold_binding(
+                &report,
+                &root,
+                binding,
+                project_scaffold,
+            )?);
+        }
+        (Some(_), None) => {
+            return Err(
+                "Scaffold binding requires an explicitly selected sequence from project state"
+                    .into(),
+            );
+        }
+        (None, _) => {}
+    }
     Ok(report)
 }
 
@@ -132,6 +166,7 @@ fn blank_report(format: NanostructureSourceFormat) -> NanostructureDesignReport 
         losses: vec![],
         unsupported_features: vec![],
         warnings: vec![],
+        scaffold_binding_preview: None,
         interpretation_limit: LIMIT.into(),
     }
 }
@@ -747,6 +782,339 @@ fn update_helix(hs: &mut [NanostructureHelix], id: i64, start: i64, end: i64) {
     }
 }
 
+fn normalize_project_scaffold(sequence: &[u8]) -> Result<Vec<u8>, String> {
+    let mut normalized = Vec::with_capacity(sequence.len());
+    for (offset, base) in sequence.iter().copied().enumerate() {
+        let base = base.to_ascii_uppercase();
+        if !matches!(
+            base,
+            b'A' | b'C'
+                | b'G'
+                | b'T'
+                | b'R'
+                | b'Y'
+                | b'S'
+                | b'W'
+                | b'K'
+                | b'M'
+                | b'B'
+                | b'D'
+                | b'H'
+                | b'V'
+                | b'N'
+        ) {
+            return Err(format!(
+                "Project scaffold contains unsupported base '{}' at offset {offset}",
+                base as char
+            ));
+        }
+        normalized.push(base);
+    }
+    if normalized.is_empty() {
+        return Err("Project scaffold sequence is empty".into());
+    }
+    Ok(normalized)
+}
+
+fn complement_iupac(base: u8) -> u8 {
+    match base {
+        b'A' => b'T',
+        b'C' => b'G',
+        b'G' => b'C',
+        b'T' => b'A',
+        b'R' => b'Y',
+        b'Y' => b'R',
+        b'S' => b'S',
+        b'W' => b'W',
+        b'K' => b'M',
+        b'M' => b'K',
+        b'B' => b'V',
+        b'D' => b'H',
+        b'H' => b'D',
+        b'V' => b'B',
+        b'N' => b'N',
+        _ => unreachable!("project scaffold normalization rejects unsupported bases"),
+    }
+}
+
+fn oriented_project_scaffold(
+    binding: &NanostructureScaffoldBindingRequest,
+    source: &ProjectScaffoldSequence<'_>,
+) -> Result<(Vec<u8>, usize), String> {
+    if binding.project_sequence_id.trim().is_empty() {
+        return Err("Scaffold binding requires a non-empty project_sequence_id".into());
+    }
+    if binding.project_sequence_id != source.project_sequence_id {
+        return Err("Selected project scaffold does not match the binding request".into());
+    }
+    let mut sequence = normalize_project_scaffold(source.sequence)?;
+    if binding.orientation == NanostructureScaffoldOrientation::ReverseComplement {
+        sequence = sequence.into_iter().rev().map(complement_iupac).collect();
+    }
+    let start = if source.circular {
+        binding.start_offset_0based.ok_or(
+            "Circular project scaffolds require an explicit start_offset_0based in the oriented sequence",
+        )?
+    } else {
+        binding.start_offset_0based.unwrap_or(0)
+    };
+    if start >= sequence.len() {
+        return Err(format!(
+            "Scaffold start offset {start} is outside the {}-nt selected sequence",
+            sequence.len()
+        ));
+    }
+    if !source.circular && start != 0 {
+        return Err("Linear project scaffolds require start_offset_0based 0 or omission".into());
+    }
+    if start != 0 {
+        sequence.rotate_left(start);
+    }
+    Ok((sequence, start))
+}
+
+fn assigned_scaffold_sequence(
+    root: &Value,
+    report: &NanostructureDesignReport,
+    scaffold: &NanostructureStrand,
+) -> Option<Vec<u8>> {
+    if report.source.format != NanostructureSourceFormat::Scadnano {
+        return None;
+    }
+    root.get("strands")?
+        .as_array()?
+        .get(scaffold.source_ordinal)?
+        .get("sequence")?
+        .as_str()
+        .map(|sequence| sequence.trim().to_ascii_uppercase().into_bytes())
+}
+
+fn scaffold_route_is_partial(
+    report: &NanostructureDesignReport,
+    scaffold: &NanostructureStrand,
+) -> bool {
+    let prefix = format!("strands[{}].", scaffold.source_ordinal);
+    report.unsupported_features.iter().any(|issue| {
+        issue.path.starts_with(&prefix)
+            && matches!(
+                issue.code.as_str(),
+                "unsupported_loopout_domain"
+                    | "unsupported_extension_domain"
+                    | "unsupported_non_helix_domain"
+            )
+    })
+}
+
+fn issue(code: &str, path: &str, detail: impl Into<String>) -> NanostructureIssue {
+    NanostructureIssue {
+        code: code.into(),
+        path: path.into(),
+        detail: detail.into(),
+    }
+}
+
+fn preview_scaffold_binding(
+    report: &NanostructureDesignReport,
+    root: &Value,
+    binding: &NanostructureScaffoldBindingRequest,
+    project_scaffold: ProjectScaffoldSequence<'_>,
+) -> Result<NanostructureScaffoldBindingPreview, String> {
+    let source_sequence = normalize_project_scaffold(project_scaffold.sequence)?;
+    let source_sequence_sha256 = sha256_prefixed_bytes(&source_sequence);
+    let (oriented_sequence, start_offset_0based) =
+        oriented_project_scaffold(binding, &project_scaffold)?;
+    let oriented_sequence_sha256 = sha256_prefixed_bytes(&oriented_sequence);
+    let source = NanostructureProjectSequenceIdentity {
+        project_sequence_id: project_scaffold.project_sequence_id.to_string(),
+        source_kind: "project_sequence".into(),
+        name: project_scaffold.name.map(str::to_owned),
+        accession: project_scaffold.accession.map(str::to_owned),
+        version: project_scaffold.version.map(str::to_owned),
+        circular: project_scaffold.circular,
+        length_nt: source_sequence.len(),
+        sequence_sha256: source_sequence_sha256,
+    };
+    let scaffolds = report
+        .strands
+        .iter()
+        .filter(|strand| strand.role == NanostructureStrandRole::Scaffold)
+        .collect::<Vec<_>>();
+    let mut preview = NanostructureScaffoldBindingPreview {
+        schema: NANOSTRUCTURE_SCAFFOLD_BINDING_SCHEMA.into(),
+        design_raw_sha256: report.source.raw_sha256.clone(),
+        source,
+        orientation: binding.orientation,
+        start_offset_0based,
+        oriented_sequence_sha256,
+        scaffold_strand_id: None,
+        design_scaffold_length_nt: None,
+        status: NanostructureScaffoldBindingStatus::IncompleteRoute,
+        matched_nt: 0,
+        mismatched_nt: 0,
+        ambiguous_nt: 0,
+        unverifiable_nt: 0,
+        segments: Vec::new(),
+        issues: Vec::new(),
+        report_sha256: String::new(),
+        interpretation_limit: BINDING_LIMIT.into(),
+    };
+    let [scaffold] = scaffolds.as_slice() else {
+        preview.issues.push(issue(
+            "expected_one_scaffold",
+            "strands",
+            format!(
+                "Binding requires exactly one scaffold strand; the design reports {}",
+                scaffolds.len()
+            ),
+        ));
+        finish_binding_preview(&mut preview)?;
+        return Ok(preview);
+    };
+    preview.scaffold_strand_id = Some(scaffold.strand_id.clone());
+    let assigned_sequence = assigned_scaffold_sequence(root, report, scaffold);
+    let route_partial = scaffold_route_is_partial(report, scaffold);
+    preview.design_scaffold_length_nt = if route_partial {
+        assigned_sequence.as_ref().map(Vec::len)
+    } else {
+        Some(scaffold.geometry_length_nt)
+    };
+    if route_partial {
+        preview.issues.push(issue(
+            "incomplete_scaffold_route",
+            &format!("strands[{}]", scaffold.source_ordinal),
+            "Unsupported or omitted scaffold domains prevent a complete base-to-domain mapping",
+        ));
+    }
+    if scaffold.circular != project_scaffold.circular {
+        preview.issues.push(issue(
+            "topology_difference",
+            "scaffold.circular",
+            format!(
+                "Design scaffold circular={} while the selected project sequence circular={}; this preview does not infer a nicking or ligation step",
+                scaffold.circular, project_scaffold.circular
+            ),
+        ));
+    }
+    let expected_length = preview
+        .design_scaffold_length_nt
+        .unwrap_or(scaffold.geometry_length_nt);
+    let length_matches = oriented_sequence.len() == expected_length;
+    if !length_matches {
+        preview.issues.push(issue(
+            "scaffold_length_mismatch",
+            "scaffold.length_nt",
+            format!(
+                "Selected project sequence has {} nt after orientation/rotation; the design scaffold requires {expected_length} nt",
+                oriented_sequence.len()
+            ),
+        ));
+    }
+    if assigned_sequence.is_none() {
+        preview.issues.push(issue(
+            "design_scaffold_sequence_unavailable",
+            "strands[scaffold].sequence",
+            "The design route is present, but this source format does not provide the scaffold bases needed to verify sequence identity",
+        ));
+    }
+
+    let mut scaffold_offset = 0usize;
+    for (domain_ordinal, domain) in scaffold.domains_5prime_to_3prime.iter().enumerate() {
+        let domain_length = geometry_length(std::slice::from_ref(domain))?;
+        let domain_end = scaffold_offset
+            .checked_add(domain_length)
+            .ok_or("Scaffold domain offsets overflow")?;
+        let mut segment = NanostructureScaffoldSegmentPreview {
+            domain_ordinal,
+            helix: domain.helix,
+            forward: domain.forward,
+            design_start_0based: domain.start_0based,
+            design_end_0based_exclusive: domain.end_0based_exclusive,
+            scaffold_start_0based: scaffold_offset,
+            scaffold_end_0based_exclusive: domain_end,
+            status: NanostructureScaffoldSegmentStatus::Unverifiable,
+            matched_nt: 0,
+            mismatched_nt: 0,
+            ambiguous_nt: 0,
+        };
+        if route_partial {
+            segment.status = NanostructureScaffoldSegmentStatus::Unverifiable;
+            preview.unverifiable_nt = preview
+                .unverifiable_nt
+                .checked_add(domain_length)
+                .ok_or("Scaffold preview counters overflow")?;
+        } else if scaffold_offset >= oriented_sequence.len() || domain_end > oriented_sequence.len()
+        {
+            segment.status = NanostructureScaffoldSegmentStatus::Unmapped;
+            preview.unverifiable_nt = preview
+                .unverifiable_nt
+                .checked_add(domain_length)
+                .ok_or("Scaffold preview counters overflow")?;
+        } else if let Some(design_sequence) = &assigned_sequence {
+            if domain_end > design_sequence.len() {
+                segment.status = NanostructureScaffoldSegmentStatus::Unmapped;
+                preview.unverifiable_nt = preview
+                    .unverifiable_nt
+                    .checked_add(domain_length)
+                    .ok_or("Scaffold preview counters overflow")?;
+            } else {
+                for (&selected, &designed) in oriented_sequence[scaffold_offset..domain_end]
+                    .iter()
+                    .zip(&design_sequence[scaffold_offset..domain_end])
+                {
+                    if !matches!(selected, b'A' | b'C' | b'G' | b'T')
+                        || !matches!(designed, b'A' | b'C' | b'G' | b'T')
+                    {
+                        segment.ambiguous_nt += 1;
+                    } else if selected == designed {
+                        segment.matched_nt += 1;
+                    } else {
+                        segment.mismatched_nt += 1;
+                    }
+                }
+                segment.status = if segment.mismatched_nt > 0 {
+                    NanostructureScaffoldSegmentStatus::Mismatched
+                } else if segment.ambiguous_nt > 0 {
+                    NanostructureScaffoldSegmentStatus::Ambiguous
+                } else {
+                    NanostructureScaffoldSegmentStatus::Matched
+                };
+                preview.matched_nt += segment.matched_nt;
+                preview.mismatched_nt += segment.mismatched_nt;
+                preview.ambiguous_nt += segment.ambiguous_nt;
+            }
+        } else {
+            preview.unverifiable_nt = preview
+                .unverifiable_nt
+                .checked_add(domain_length)
+                .ok_or("Scaffold preview counters overflow")?;
+        }
+        preview.segments.push(segment);
+        scaffold_offset = domain_end;
+    }
+    preview.status = if route_partial {
+        NanostructureScaffoldBindingStatus::IncompleteRoute
+    } else if !length_matches {
+        NanostructureScaffoldBindingStatus::LengthMismatch
+    } else if preview.mismatched_nt > 0 {
+        NanostructureScaffoldBindingStatus::SequenceMismatch
+    } else if preview.ambiguous_nt > 0 {
+        NanostructureScaffoldBindingStatus::AmbiguousSequence
+    } else if assigned_sequence.is_none() {
+        NanostructureScaffoldBindingStatus::UnverifiableDesignSequence
+    } else {
+        NanostructureScaffoldBindingStatus::Compatible
+    };
+    finish_binding_preview(&mut preview)?;
+    Ok(preview)
+}
+
+fn finish_binding_preview(preview: &mut NanostructureScaffoldBindingPreview) -> Result<(), String> {
+    preview.report_sha256.clear();
+    preview.report_sha256 =
+        sha256_prefixed_str(&canonical_json_string(preview).map_err(|error| error.to_string())?);
+    Ok(())
+}
+
 #[derive(Serialize)]
 struct Semantic<'a> {
     grid: &'a Option<String>,
@@ -930,7 +1298,34 @@ mod tests {
         inspect(&NanostructureInspectionRequest {
             path: path.display().to_string(),
             format: NanostructureFormatHint::Auto,
+            scaffold_binding: None,
         })
+    }
+
+    const FIXTURE_SCAFFOLD: &[u8] =
+        b"ACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGT";
+
+    fn inspect_binding(path: String, sequence: &[u8]) -> Result<NanostructureDesignReport, String> {
+        let request = NanostructureInspectionRequest {
+            path,
+            format: NanostructureFormatHint::Auto,
+            scaffold_binding: Some(NanostructureScaffoldBindingRequest {
+                project_sequence_id: "selected-scaffold".into(),
+                orientation: NanostructureScaffoldOrientation::Forward,
+                start_offset_0based: None,
+            }),
+        };
+        inspect_with_project_scaffold(
+            &request,
+            Some(ProjectScaffoldSequence {
+                project_sequence_id: "selected-scaffold",
+                name: Some("explicit synthetic scaffold"),
+                accession: Some("local:fixture"),
+                version: Some("1"),
+                circular: false,
+                sequence,
+            }),
+        )
     }
 
     #[test]
@@ -938,11 +1333,13 @@ mod tests {
         let sc = inspect(&NanostructureInspectionRequest {
             path: fixture("two-helix.sc"),
             format: NanostructureFormatHint::Auto,
+            scaffold_binding: None,
         })
         .unwrap();
         let ca = inspect(&NanostructureInspectionRequest {
             path: fixture("two-helix.cadnano-v2.json"),
             format: NanostructureFormatHint::Auto,
+            scaffold_binding: None,
         })
         .unwrap();
         assert_eq!(
@@ -966,6 +1363,150 @@ mod tests {
                 .iter()
                 .any(|x| x.code == "cadnano_v2_sequences_unavailable")
         );
+    }
+
+    #[test]
+    fn scaffold_binding_matches_explicit_project_sequence_reproducibly() {
+        let first = inspect_binding(fixture("two-helix.sc"), FIXTURE_SCAFFOLD).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let copied = dir.path().join("same-design-different-path.sc");
+        std::fs::copy(fixture("two-helix.sc"), &copied).unwrap();
+        let second = inspect_binding(copied.display().to_string(), FIXTURE_SCAFFOLD).unwrap();
+        let preview = first.scaffold_binding_preview.as_ref().unwrap();
+        assert_eq!(
+            preview.status,
+            NanostructureScaffoldBindingStatus::Compatible
+        );
+        assert_eq!(preview.source.project_sequence_id, "selected-scaffold");
+        assert_eq!(preview.source.accession.as_deref(), Some("local:fixture"));
+        assert_eq!(preview.source.version.as_deref(), Some("1"));
+        assert_eq!(
+            preview.source.sequence_sha256,
+            "sha256:b73c5e78f72d37eb8c61d66c794392adae0733330304f753605382417a1d5089"
+        );
+        assert_eq!(preview.matched_nt, 64);
+        assert_eq!(preview.mismatched_nt, 0);
+        assert_eq!(preview.segments.len(), 3);
+        assert_eq!(
+            preview.report_sha256,
+            second
+                .scaffold_binding_preview
+                .as_ref()
+                .unwrap()
+                .report_sha256
+        );
+    }
+
+    #[test]
+    fn scaffold_binding_reports_wrong_length_and_same_length_sequence_change() {
+        let short = inspect_binding(fixture("two-helix.sc"), &FIXTURE_SCAFFOLD[..63]).unwrap();
+        let short_preview = short.scaffold_binding_preview.as_ref().unwrap();
+        assert_eq!(
+            short_preview.status,
+            NanostructureScaffoldBindingStatus::LengthMismatch
+        );
+        assert!(
+            short_preview
+                .issues
+                .iter()
+                .any(|issue| issue.code == "scaffold_length_mismatch")
+        );
+
+        let mut changed = FIXTURE_SCAFFOLD.to_vec();
+        changed[19] = if changed[19] == b'A' { b'C' } else { b'A' };
+        let mismatch = inspect_binding(fixture("two-helix.sc"), &changed).unwrap();
+        let mismatch_preview = mismatch.scaffold_binding_preview.as_ref().unwrap();
+        assert_eq!(
+            mismatch_preview.status,
+            NanostructureScaffoldBindingStatus::SequenceMismatch
+        );
+        assert_eq!(mismatch_preview.mismatched_nt, 1);
+        assert_eq!(mismatch_preview.matched_nt, 63);
+    }
+
+    #[test]
+    fn scaffold_binding_marks_incomplete_routes_and_cadnano_sequence_loss() {
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../test_files/fixtures/nanostructures/two_helix/two-helix.sc"
+        ))
+        .unwrap();
+        let mut modified = value.clone();
+        modified["strands"][0]["modification_5p"] = Value::String("synthetic-tag".into());
+        let modified_dir = tempfile::tempdir().unwrap();
+        let modified_path = modified_dir.path().join("modified.sc");
+        std::fs::write(&modified_path, serde_json::to_vec(&modified).unwrap()).unwrap();
+        let modification_only =
+            inspect_binding(modified_path.display().to_string(), FIXTURE_SCAFFOLD).unwrap();
+        assert_eq!(
+            modification_only
+                .scaffold_binding_preview
+                .as_ref()
+                .unwrap()
+                .status,
+            NanostructureScaffoldBindingStatus::Compatible
+        );
+
+        value["strands"][0]["domains"]
+            .as_array_mut()
+            .unwrap()
+            .insert(1, serde_json::json!({"loopout": 2}));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("incomplete.sc");
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let incomplete = inspect_binding(path.display().to_string(), FIXTURE_SCAFFOLD).unwrap();
+        let incomplete_preview = incomplete.scaffold_binding_preview.as_ref().unwrap();
+        assert_eq!(
+            incomplete_preview.status,
+            NanostructureScaffoldBindingStatus::IncompleteRoute
+        );
+        assert!(
+            incomplete_preview
+                .issues
+                .iter()
+                .any(|issue| issue.code == "incomplete_scaffold_route")
+        );
+        assert!(incomplete_preview.mismatched_nt == 0);
+
+        let cadnano =
+            inspect_binding(fixture("two-helix.cadnano-v2.json"), FIXTURE_SCAFFOLD).unwrap();
+        let cadnano_preview = cadnano.scaffold_binding_preview.as_ref().unwrap();
+        assert_eq!(
+            cadnano_preview.status,
+            NanostructureScaffoldBindingStatus::UnverifiableDesignSequence
+        );
+        assert!(
+            cadnano_preview
+                .issues
+                .iter()
+                .any(|issue| issue.code == "design_scaffold_sequence_unavailable")
+        );
+        assert_eq!(cadnano_preview.mismatched_nt, 0);
+    }
+
+    #[test]
+    fn circular_scaffold_requires_explicit_orientation_start() {
+        let request = NanostructureInspectionRequest {
+            path: fixture("two-helix.sc"),
+            format: NanostructureFormatHint::Auto,
+            scaffold_binding: Some(NanostructureScaffoldBindingRequest {
+                project_sequence_id: "circle".into(),
+                orientation: NanostructureScaffoldOrientation::Forward,
+                start_offset_0based: None,
+            }),
+        };
+        let error = inspect_with_project_scaffold(
+            &request,
+            Some(ProjectScaffoldSequence {
+                project_sequence_id: "circle",
+                name: None,
+                accession: None,
+                version: None,
+                circular: true,
+                sequence: FIXTURE_SCAFFOLD,
+            }),
+        )
+        .unwrap_err();
+        assert!(error.contains("explicit start_offset_0based"), "{error}");
     }
 
     #[test]
@@ -1079,6 +1620,7 @@ mod tests {
         let error = inspect(&NanostructureInspectionRequest {
             path: path.display().to_string(),
             format: NanostructureFormatHint::Auto,
+            scaffold_binding: None,
         })
         .unwrap_err();
         assert!(error.contains("byte limit"), "{error}");
@@ -1097,6 +1639,7 @@ mod tests {
         let e = inspect(&NanostructureInspectionRequest {
             path: p.display().to_string(),
             format: NanostructureFormatHint::Auto,
+            scaffold_binding: None,
         })
         .unwrap_err();
         assert!(e.contains("missing next node"));

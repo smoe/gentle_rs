@@ -51042,20 +51042,31 @@ fn cdna_interpretation_discovery_parser_and_formats_keep_typed_observation_contr
 #[test]
 fn nanostructure_inspection_parser_and_capability_are_shared_and_read_only() {
     let path = format!("{}/test_files/fixtures/nanostructures/two_helix/two-helix.sc", env!("CARGO_MANIFEST_DIR"));
-    let command = parse_shell_line(&format!("nanostructures inspect {} --format scadnano", quote_shell_arg(&path))).unwrap();
+    let command = parse_shell_line(&format!("nanostructures inspect {} --format scadnano --scaffold explicit-scaffold --orientation forward", quote_shell_arg(&path))).unwrap();
     // Local file access remains confirmation-gated even though project state is preserved.
     assert!(command.is_state_mutating());
     let ShellCommand::Op { payload } = &command else { panic!("expected shared op") };
     let op: Operation = serde_json::from_str(payload).unwrap();
-    assert!(matches!(op, Operation::InspectNanostructureDesign { .. }));
+    let Operation::InspectNanostructureDesign { request } = op else { panic!("expected nanostructure inspection") };
+    let binding = request.scaffold_binding.as_ref().expect("binding request");
+    assert_eq!(binding.project_sequence_id, "explicit-scaffold");
+    assert_eq!(binding.orientation, gentle_protocol::nanostructure::NanostructureScaffoldOrientation::Forward);
+    assert_eq!(binding.start_offset_0based, None);
     assert!(capability_precondition_atoms("InspectNanostructureDesign").is_some());
-    let mut engine = GentleEngine::new();
+    let mut state = ProjectState::default();
+    state.sequences.insert(
+        "explicit-scaffold".into(),
+        DNAsequence::from_sequence("ACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGT").unwrap(),
+    );
+    let mut engine = GentleEngine::from_state(state);
     let before = serde_json::to_value(engine.state()).unwrap();
     let result = execute_shell_command(&mut engine, &command).unwrap();
     assert!(!result.state_changed);
     assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
     assert_eq!(result.output["result"]["nanostructure_design"]["schema"], gentle_protocol::nanostructure::NANOSTRUCTURE_DESIGN_SCHEMA);
     assert_eq!(result.output["result"]["nanostructure_design"]["summary"]["strand_count"], 3);
+    assert_eq!(result.output["result"]["nanostructure_design"]["scaffold_binding_preview"]["status"], "compatible");
+    assert_eq!(result.output["result"]["nanostructure_design"]["scaffold_binding_preview"]["matched_nt"], 64);
     let discovery = execute_shell_command(&mut engine, &parse_shell_line("introspect capabilities --kind operation").unwrap()).unwrap();
     let descriptor = discovery.output["capabilities"].as_array().unwrap().iter().find(|row| row["id"] == "InspectNanostructureDesign").unwrap();
     assert_eq!(descriptor["mutating"], "external");
@@ -51091,4 +51102,7 @@ fn nanostructure_inspection_rejects_bad_format_and_extra_arguments() {
     assert!(parse_shell_line("nanostructures inspect design.sc --format unknown").is_err());
     assert!(parse_shell_line("nanostructures inspect design.sc trailing").is_err());
     assert!(parse_shell_line("nanostructures inspect").is_err());
+    assert!(parse_shell_line("nanostructures inspect design.sc --scaffold scaffold").is_err());
+    assert!(parse_shell_line("nanostructures inspect design.sc --orientation forward").is_err());
+    assert!(parse_shell_line("nanostructures inspect design.sc --start 0").is_err());
 }

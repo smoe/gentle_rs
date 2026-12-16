@@ -43,6 +43,8 @@ project:
 ```sh
 gentle_cli nanostructures inspect design.sc
 gentle_cli nanostructures inspect design.json --format cadnano-v2
+gentle_cli --state project.gentle.json nanostructures inspect design.sc \
+  --scaffold scaffold-seq-id --orientation forward
 ```
 
 The JSON result reports helices, 5′→3′ domains, crossovers, insertions,
@@ -50,6 +52,15 @@ deletions, assigned-sequence status, exact source checksum, and explicit
 conversion losses. In particular, cadnano-v2 does not preserve scadnano strand
 names or assigned sequences; GENtle reports them as unavailable rather than
 guessing. The inspection is not a folding or stability simulation.
+
+With `--state`, `--scaffold` selects one existing project sequence explicitly.
+`--orientation forward|reverse-complement` is mandatory whenever a scaffold is
+selected. A circular sequence additionally requires `--start OFFSET_0BASED`,
+measured in the oriented sequence. The resulting
+`gentle.nanostructure_scaffold_binding_preview.v1` report records project
+identity, source metadata, checksums and domain-level matches without changing
+the project. It reports absent cadnano sequence data, incomplete routes, length
+differences and base differences rather than inferring them.
 
 The same report is available graphically from **Patterns → DNA Nanostructure
 Inspector...**. The specialist view draws topology and explains design recipes;

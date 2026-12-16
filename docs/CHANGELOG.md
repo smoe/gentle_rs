@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-16 - Preview Explicit Scaffold Binding
+
+- Extend the existing read-only nanostructure inspection operation with an
+  optional preview against one explicitly selected project sequence. Record
+  source identity, orientation, circular start and checksums; report matches,
+  contradictions, incomplete routes and unavailable cadnano sequence data
+  without choosing a scaffold heuristically or changing project state.
+- Expose the same preview through the DNA Nanostructure Inspector and shared
+  shell/CLI operation. Staple derivation, ordering, simulation and folding
+  claims remain outside this slice.
+
 ## 2026-12-16 - Size The Tutorial Project Worker Explicitly
 
 - Open tutorial projects on a dedicated 16 MiB stack even when launched

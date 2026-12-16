@@ -3,7 +3,9 @@
 use super::*;
 use gentle_protocol::nanostructure::{
     NanostructureCompleteness, NanostructureDesignReport, NanostructureDomain,
-    NanostructureFormatHint, NanostructureInspectionRequest, NanostructureStrandRole,
+    NanostructureFormatHint, NanostructureInspectionRequest, NanostructureScaffoldBindingRequest,
+    NanostructureScaffoldBindingStatus, NanostructureScaffoldOrientation,
+    NanostructureScaffoldSegmentStatus, NanostructureStrandRole,
 };
 
 #[derive(Clone)]
@@ -15,6 +17,10 @@ pub(super) struct NanostructureInspectorState {
     status: String,
     error: Option<String>,
     show_recipe_context: bool,
+    preview_scaffold_binding: bool,
+    scaffold_sequence_id: String,
+    scaffold_orientation: NanostructureScaffoldOrientation,
+    scaffold_start_offset_0based: String,
 }
 
 impl Default for NanostructureInspectorState {
@@ -27,6 +33,10 @@ impl Default for NanostructureInspectorState {
             status: String::new(),
             error: None,
             show_recipe_context: true,
+            preview_scaffold_binding: false,
+            scaffold_sequence_id: String::new(),
+            scaffold_orientation: NanostructureScaffoldOrientation::Forward,
+            scaffold_start_offset_0based: String::new(),
         }
     }
 }
@@ -94,6 +104,7 @@ impl GENtleApp {
         );
         ui.separator();
         self.render_nanostructure_file_controls(ui);
+        self.render_nanostructure_scaffold_controls(ui);
 
         if let Some(error) = &self.nanostructure_inspector.error {
             ui.colored_label(egui::Color32::RED, error);
@@ -107,6 +118,10 @@ impl GENtleApp {
             ui.separator();
             egui::ScrollArea::vertical().show(ui, |ui| {
                 self.render_nanostructure_summary(ui, &report);
+                if let Some(preview) = &report.scaffold_binding_preview {
+                    ui.add_space(6.0);
+                    render_nanostructure_scaffold_binding(ui, preview);
+                }
                 ui.add_space(6.0);
                 render_nanostructure_diagram(ui, &report);
                 ui.add_space(8.0);
@@ -167,15 +182,168 @@ impl GENtleApp {
         });
     }
 
+    fn render_nanostructure_scaffold_controls(&mut self, ui: &mut Ui) {
+        let sequence_choices = self
+            .engine
+            .read()
+            .map(|engine| {
+                let mut rows = engine
+                    .state()
+                    .sequences
+                    .iter()
+                    .map(|(seq_id, sequence)| {
+                        let name = sequence.name().as_deref().unwrap_or("unnamed");
+                        (
+                            seq_id.clone(),
+                            format!(
+                                "{name} — {seq_id} ({} nt, {})",
+                                sequence.len(),
+                                if sequence.is_circular() {
+                                    "circular"
+                                } else {
+                                    "linear"
+                                }
+                            ),
+                            sequence.is_circular(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                rows.sort_by(|left, right| left.1.cmp(&right.1));
+                rows
+            })
+            .unwrap_or_default();
+        let selected = sequence_choices
+            .iter()
+            .find(|(seq_id, _, _)| seq_id == &self.nanostructure_inspector.scaffold_sequence_id);
+        let selected_label = selected
+            .map(|(_, label, _)| label.as_str())
+            .unwrap_or("Choose a project sequence explicitly…");
+        let selected_is_circular = selected.map(|(_, _, circular)| *circular).unwrap_or(false);
+
+        ui.group(|ui| {
+            ui.checkbox(
+                &mut self.nanostructure_inspector.preview_scaffold_binding,
+                "Preview binding to a project scaffold sequence",
+            );
+            if !self.nanostructure_inspector.preview_scaffold_binding {
+                ui.small("Optional and read-only. No sequence is selected automatically.");
+                return;
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Project scaffold");
+                egui::ComboBox::from_id_salt("nanostructure_project_scaffold")
+                    .selected_text(selected_label)
+                    .width(460.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut self.nanostructure_inspector.scaffold_sequence_id,
+                            String::new(),
+                            "Choose a project sequence explicitly…",
+                        );
+                        for (seq_id, label, _) in &sequence_choices {
+                            ui.selectable_value(
+                                &mut self.nanostructure_inspector.scaffold_sequence_id,
+                                seq_id.clone(),
+                                label,
+                            );
+                        }
+                    });
+                ui.label("Orientation");
+                egui::ComboBox::from_id_salt("nanostructure_scaffold_orientation")
+                    .selected_text(scaffold_orientation_label(
+                        self.nanostructure_inspector.scaffold_orientation,
+                    ))
+                    .show_ui(ui, |ui| {
+                        for orientation in [
+                            NanostructureScaffoldOrientation::Forward,
+                            NanostructureScaffoldOrientation::ReverseComplement,
+                        ] {
+                            ui.selectable_value(
+                                &mut self.nanostructure_inspector.scaffold_orientation,
+                                orientation,
+                                scaffold_orientation_label(orientation),
+                            );
+                        }
+                    });
+            });
+            if selected_is_circular {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Circular start (0-based, required)");
+                    ui.add(
+                        egui::TextEdit::singleline(
+                            &mut self.nanostructure_inspector.scaffold_start_offset_0based,
+                        )
+                        .desired_width(90.0)
+                        .hint_text("e.g. 0"),
+                    );
+                    ui.small("Measured after applying the selected orientation.");
+                });
+            } else {
+                self.nanostructure_inspector.scaffold_start_offset_0based.clear();
+            }
+            ui.small("The preview records exact project identity and checksums; it does not derive staples or claim folding.");
+        });
+    }
+
     fn inspect_nanostructure_from_panel(&mut self) {
         let path = self.nanostructure_inspector.path.trim().to_string();
         if path.is_empty() {
             self.nanostructure_inspector.error = Some("Choose a design file first.".into());
             return;
         }
+        let scaffold_binding = if self.nanostructure_inspector.preview_scaffold_binding {
+            let project_sequence_id = self
+                .nanostructure_inspector
+                .scaffold_sequence_id
+                .trim()
+                .to_string();
+            if project_sequence_id.is_empty() {
+                self.nanostructure_inspector.error =
+                    Some("Choose the project scaffold sequence explicitly.".into());
+                return;
+            }
+            let circular = self
+                .engine
+                .read()
+                .ok()
+                .and_then(|engine| {
+                    engine
+                        .state()
+                        .sequences
+                        .get(&project_sequence_id)
+                        .map(|sequence| sequence.is_circular())
+                })
+                .unwrap_or(false);
+            let start_offset_0based = if circular {
+                let raw = self
+                    .nanostructure_inspector
+                    .scaffold_start_offset_0based
+                    .trim();
+                match raw.parse::<usize>() {
+                    Ok(value) => Some(value),
+                    Err(_) => {
+                        self.nanostructure_inspector.error = Some(
+                            "A circular scaffold requires an explicit non-negative 0-based start."
+                                .into(),
+                        );
+                        return;
+                    }
+                }
+            } else {
+                None
+            };
+            Some(NanostructureScaffoldBindingRequest {
+                project_sequence_id,
+                orientation: self.nanostructure_inspector.scaffold_orientation,
+                start_offset_0based,
+            })
+        } else {
+            None
+        };
         let request = NanostructureInspectionRequest {
             path,
             format: self.nanostructure_inspector.format,
+            scaffold_binding,
         };
         let result = self
             .engine
@@ -309,6 +477,118 @@ fn format_hint_label(format: NanostructureFormatHint) -> &'static str {
         NanostructureFormatHint::Scadnano => "scadnano",
         NanostructureFormatHint::CadnanoV2 => "cadnano v2",
     }
+}
+
+fn scaffold_orientation_label(orientation: NanostructureScaffoldOrientation) -> &'static str {
+    match orientation {
+        NanostructureScaffoldOrientation::Forward => "forward",
+        NanostructureScaffoldOrientation::ReverseComplement => "reverse complement",
+    }
+}
+
+fn scaffold_binding_status_label(status: NanostructureScaffoldBindingStatus) -> &'static str {
+    match status {
+        NanostructureScaffoldBindingStatus::Compatible => "compatible",
+        NanostructureScaffoldBindingStatus::LengthMismatch => "length mismatch",
+        NanostructureScaffoldBindingStatus::SequenceMismatch => "sequence mismatch",
+        NanostructureScaffoldBindingStatus::AmbiguousSequence => "ambiguous sequence",
+        NanostructureScaffoldBindingStatus::UnverifiableDesignSequence => {
+            "design sequence unavailable"
+        }
+        NanostructureScaffoldBindingStatus::IncompleteRoute => "incomplete route",
+    }
+}
+
+fn scaffold_segment_status_label(status: NanostructureScaffoldSegmentStatus) -> &'static str {
+    match status {
+        NanostructureScaffoldSegmentStatus::Matched => "matched",
+        NanostructureScaffoldSegmentStatus::Mismatched => "mismatched",
+        NanostructureScaffoldSegmentStatus::Ambiguous => "ambiguous",
+        NanostructureScaffoldSegmentStatus::Unverifiable => "unverifiable",
+        NanostructureScaffoldSegmentStatus::Unmapped => "unmapped",
+    }
+}
+
+fn render_nanostructure_scaffold_binding(
+    ui: &mut Ui,
+    preview: &gentle_protocol::nanostructure::NanostructureScaffoldBindingPreview,
+) {
+    ui.group(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Scaffold-binding preview");
+            summary_badge(ui, scaffold_binding_status_label(preview.status));
+        });
+        ui.label(format!(
+            "Project sequence: {}{} — {} nt, {}",
+            preview.source.project_sequence_id,
+            preview
+                .source
+                .name
+                .as_deref()
+                .map(|name| format!(" ({name})"))
+                .unwrap_or_default(),
+            preview.source.length_nt,
+            if preview.source.circular {
+                "circular"
+            } else {
+                "linear"
+            }
+        ));
+        ui.label(format!(
+            "Orientation: {}; start: {} (0-based in the oriented sequence)",
+            scaffold_orientation_label(preview.orientation),
+            preview.start_offset_0based
+        ));
+        ui.monospace(format!(
+            "project sequence SHA-256 {}",
+            preview.source.sequence_sha256
+        ));
+        ui.monospace(format!(
+            "oriented sequence SHA-256 {}",
+            preview.oriented_sequence_sha256
+        ));
+        ui.horizontal_wrapped(|ui| {
+            summary_badge(ui, format!("{} matched nt", preview.matched_nt));
+            summary_badge(ui, format!("{} mismatched nt", preview.mismatched_nt));
+            summary_badge(ui, format!("{} ambiguous nt", preview.ambiguous_nt));
+            summary_badge(ui, format!("{} unverifiable nt", preview.unverifiable_nt));
+        });
+        if !preview.segments.is_empty() {
+            egui::Grid::new("nanostructure_scaffold_binding_segments")
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.strong("Domain");
+                    ui.strong("Helix span");
+                    ui.strong("Scaffold span");
+                    ui.strong("Result");
+                    ui.end_row();
+                    for segment in &preview.segments {
+                        ui.label((segment.domain_ordinal + 1).to_string());
+                        ui.monospace(format!(
+                            "H{}:{}..{} {}",
+                            segment.helix,
+                            segment.design_start_0based,
+                            segment.design_end_0based_exclusive,
+                            if segment.forward { "→" } else { "←" }
+                        ));
+                        ui.monospace(format!(
+                            "{}..{}",
+                            segment.scaffold_start_0based, segment.scaffold_end_0based_exclusive
+                        ));
+                        ui.label(scaffold_segment_status_label(segment.status));
+                        ui.end_row();
+                    }
+                });
+        }
+        for issue in &preview.issues {
+            ui.label(format!(
+                "• {} — {} ({})",
+                issue.code, issue.detail, issue.path
+            ));
+        }
+        ui.monospace(format!("preview SHA-256 {}", preview.report_sha256));
+        ui.small(&preview.interpretation_limit);
+    });
 }
 
 fn summary_badge(ui: &mut Ui, text: impl ToString) {
@@ -592,11 +872,22 @@ mod tests {
     #[test]
     fn fixture_inspection_renders_without_mutating_project_state() {
         let mut app = GENtleApp::default();
+        app.engine.write().unwrap().state_mut().sequences.insert(
+            "explicit-scaffold".into(),
+            crate::dna_sequence::DNAsequence::from_sequence(
+                "ACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGT",
+            )
+            .unwrap(),
+        );
         let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
         app.nanostructure_inspector.path = format!(
             "{}/test_files/fixtures/nanostructures/two_helix/two-helix.sc",
             env!("CARGO_MANIFEST_DIR")
         );
+        app.nanostructure_inspector.preview_scaffold_binding = true;
+        app.nanostructure_inspector.scaffold_sequence_id = "explicit-scaffold".into();
+        app.nanostructure_inspector.scaffold_orientation =
+            NanostructureScaffoldOrientation::Forward;
         app.inspect_nanostructure_from_panel();
         let report = app
             .nanostructure_inspector
@@ -606,6 +897,12 @@ mod tests {
         assert_eq!(report.summary.helix_count, 2);
         assert_eq!(report.summary.strand_count, 3);
         assert_eq!(report.summary.crossover_count, 4);
+        let preview = report.scaffold_binding_preview.as_ref().unwrap();
+        assert_eq!(
+            preview.status,
+            NanostructureScaffoldBindingStatus::Compatible
+        );
+        assert_eq!(preview.matched_nt, 64);
         assert_eq!(
             before,
             serde_json::to_value(app.engine.read().unwrap().state()).unwrap()
@@ -624,6 +921,37 @@ mod tests {
         );
         assert!(!output.shapes.is_empty());
         output.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn scaffold_binding_never_selects_the_only_project_sequence_implicitly() {
+        let mut app = GENtleApp::default();
+        app.engine.write().unwrap().state_mut().sequences.insert(
+            "only-sequence".into(),
+            crate::dna_sequence::DNAsequence::from_sequence(
+                "ACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGT",
+            )
+            .unwrap(),
+        );
+        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        app.nanostructure_inspector.path = format!(
+            "{}/test_files/fixtures/nanostructures/two_helix/two-helix.sc",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        app.nanostructure_inspector.preview_scaffold_binding = true;
+
+        app.inspect_nanostructure_from_panel();
+
+        assert!(app.nanostructure_inspector.report.is_none());
+        assert_eq!(
+            app.nanostructure_inspector.error.as_deref(),
+            Some("Choose the project scaffold sequence explicitly.")
+        );
+        assert!(app.nanostructure_inspector.scaffold_sequence_id.is_empty());
+        assert_eq!(
+            before,
+            serde_json::to_value(app.engine.read().unwrap().state()).unwrap()
+        );
     }
 
     #[test]

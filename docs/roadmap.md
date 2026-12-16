@@ -73,8 +73,8 @@ remains source-bound, not a current-source pass.
    and independent read truth separately before claiming isoform accuracy.
    [Prospective validation](observed_transcript_structures.md#independent-isoform-validation-design).
 8. Advance the [synthetic-biology plan](synthetic_biology_integration_plan.md):
-   bind scaffold/staples, then measure a 2D aptamer/protein demonstrator before
-   any enzyme-channeling claim.
+   persist a reviewed scaffold binding and derive its staples, then measure a
+   2D aptamer/protein demonstrator before any enzyme-channeling claim.
 
 ## .13 Priorities
 
