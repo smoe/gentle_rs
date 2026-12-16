@@ -43,6 +43,14 @@ not `failed`. No project replacement, sequences or lineage; saved, Undo 0 /
 Redo 0. Explicit Save wrote view/job metadata, not a byte-identical project.
 The preview source did not change. This does not clear the default-stack failure.
 
+**Worker repair, verification pending:** The subsequent change gives
+`gentle-tutorial-project` its own 16 MiB stack. On a build containing the fix,
+check `app::tests::tutorial_project_worker_opens_offline_chapter_without_stack_override`.
+It opens offline chapter 02.01 through the GUI controller without inheriting
+Cargo's stack override. Separately repeat the long macOS case above with the
+app launched directly and no override. Record the new SHA and result;
+neither check has run on the repair yet.
+
 **Native GUI cases:** isolated project, synthetic data, embedded child windows,
 no stack override. The extra import for the comparison was deliberate; the
 project file was byte-identical after closing.

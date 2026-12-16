@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-16 - Size The Tutorial Project Worker Explicitly
+
+- Open tutorial projects on a dedicated 16 MiB stack even when launched
+  outside Cargo. If the worker cannot start, report the failure without
+  leaving a pending job or replacing the current project.
+
 ## 2026-12-16 - Clarify Frozen Tutorial Setup
 
 - The [FUS helper](tutorial/06-09_fus_altfus_codon_usage.md) reports ten

@@ -8142,6 +8142,28 @@ Error: `{err}`"
         let cancel_requested = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel::<TutorialProjectTaskMessage>();
         let chapter_id_owned = chapter_id.trim().to_string();
+        let started = Instant::now();
+        self.open_background_jobs_panel();
+        if let Err(error) = Self::spawn_tutorial_project_worker(
+            job_id,
+            chapter_id_owned.clone(),
+            cancel_requested.clone(),
+            tx,
+        ) {
+            self.tutorial_project_progress_fraction = None;
+            self.tutorial_project_progress_label.clear();
+            self.tutorial_project_status = format!(
+                "Could not start tutorial project worker for '{chapter_id_owned}': {error}"
+            );
+            self.app_status = self.tutorial_project_status.clone();
+            self.push_job_event(
+                BackgroundJobKind::OpenTutorialProject,
+                BackgroundJobEventPhase::Failed,
+                Some(job_id),
+                self.tutorial_project_status.clone(),
+            );
+            return;
+        }
         self.tutorial_project_progress_fraction = Some(0.0);
         self.tutorial_project_progress_label = "Queued tutorial build".to_string();
         self.tutorial_project_status = format!(
@@ -8149,7 +8171,6 @@ Error: `{err}`"
             chapter_id_owned
         );
         self.app_status = self.tutorial_project_status.clone();
-        self.open_background_jobs_panel();
         self.push_job_event(
             BackgroundJobKind::OpenTutorialProject,
             BackgroundJobEventPhase::Started,
@@ -8166,15 +8187,26 @@ Error: `{err}`"
         );
         self.tutorial_project_task = Some(TutorialProjectTask {
             job_id,
-            started: Instant::now(),
-            cancel_requested: cancel_requested.clone(),
+            started,
+            cancel_requested,
             runtime_frame,
             chapter_id: chapter_id_owned.clone(),
-            chapter_title: chapter_id_owned.clone(),
+            chapter_title: chapter_id_owned,
             receiver: rx,
         });
+    }
 
-        std::thread::spawn(move || {
+    fn spawn_tutorial_project_worker(
+        job_id: u64,
+        chapter_id_owned: String,
+        cancel_requested: Arc<AtomicBool>,
+        tx: mpsc::Sender<TutorialProjectTaskMessage>,
+    ) -> std::io::Result<std::thread::JoinHandle<()>> {
+        // The workflow dispatcher can exceed a default worker stack outside Cargo.
+        let worker = std::thread::Builder::new()
+            .name("gentle-tutorial-project".into())
+            .stack_size(16 * 1024 * 1024);
+        worker.spawn(move || {
             let send_progress = |progress: TutorialProjectTaskProgress| {
                 let _ = tx.send(TutorialProjectTaskMessage::Progress { job_id, progress });
             };
@@ -8372,7 +8404,7 @@ Error: `{err}`"
                     guide_summary,
                 }),
             });
-        });
+        })
     }
 
     fn prompt_open_sequence(&mut self) {

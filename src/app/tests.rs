@@ -12732,6 +12732,65 @@ fn tutorial_project_cache_roots_are_isolated_per_invocation() {
 }
 
 #[test]
+fn tutorial_project_worker_opens_offline_chapter_without_stack_override() {
+    // Cargo sets RUST_MIN_STACK for the whole test process, including nested workers.
+    if env::var_os("RUST_MIN_STACK").is_some() {
+        let qualified = concat!(
+            module_path!(),
+            "::tutorial_project_worker_opens_offline_chapter_without_stack_override"
+        );
+        let test = qualified.split_once("::").unwrap().1;
+        let cache = tempdir().unwrap();
+        let child = std::process::Command::new(env::current_exe().unwrap())
+            .args(["--exact", test])
+            .env_remove("RUST_MIN_STACK")
+            .env("TMPDIR", cache.path())
+            .env("TMP", cache.path())
+            .env("TEMP", cache.path())
+            .output()
+            .expect("run tutorial regression without Cargo's stack override");
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && stdout.contains("test result: ok. 1 passed;"),
+            "tutorial worker test exited {}\n{stdout}\n{}",
+            child.status,
+            String::from_utf8_lossy(&child.stderr),
+        );
+        return;
+    }
+
+    // Size only the GUI fixture here. The actual tutorial must start its own worker.
+    crate::test_support::run_heavy_test("tutorial-project-fixture", || {
+        let mut app = GENtleApp::default();
+        app.open_tutorial_project_chapter("load_branch_reverse_complement_pgex_fasta");
+        let job_id = app
+            .tutorial_project_task
+            .as_ref()
+            .unwrap_or_else(|| panic!("{}", app.app_status))
+            .job_id;
+        wait_for_tutorial_project_task(&mut app);
+
+        let event = app.job_event_log.last().expect("terminal tutorial event");
+        assert_eq!(event.job_id, Some(job_id));
+        assert_eq!(
+            event.phase,
+            BackgroundJobEventPhase::Completed,
+            "{}",
+            app.app_status
+        );
+        assert!(app.show_help_dialog);
+        assert_eq!(app.help_doc, HelpDoc::Tutorial);
+        let engine = app.engine.read().unwrap();
+        assert!(
+            engine
+                .state()
+                .sequences
+                .contains_key("pgex_fasta_branch_rc")
+        );
+    });
+}
+
+#[test]
 fn open_tutorial_project_chapter_opens_linked_guide() {
     let mut app = GENtleApp::default();
 
