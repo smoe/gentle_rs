@@ -20,6 +20,9 @@ CADNANO_WORKFLOW_SOURCE = (
     ROOT / "docs" / "tutorial" / "sources" / f"{CADNANO_WORKFLOW_STEM}.json"
 )
 CADNANO_WORKFLOW_GUIDE = ROOT / "docs" / "tutorial" / f"{CADNANO_WORKFLOW_STEM}.md"
+RECIPE_STEM = "11-05_choose_nanostructure_recipe"
+RECIPE_SOURCE = ROOT / "docs" / "tutorial" / "sources" / f"{RECIPE_STEM}.json"
+RECIPE_GUIDE = ROOT / "docs" / "tutorial" / f"{RECIPE_STEM}.md"
 FIXTURES = ROOT / "test_files" / "fixtures" / "nanostructures" / "two_helix"
 
 
@@ -111,6 +114,22 @@ class NanostructureTutorialTests(unittest.TestCase):
         )
         self.assertEqual(workflow_review["tutorial_status"], "active")
         self.assertIsNone(workflow_review["human_reviewed_at"])
+
+        recipe_source = json.loads(RECIPE_SOURCE.read_text(encoding="utf-8"))
+        self.assertEqual(recipe_source["id"], "choose_nanostructure_recipe")
+        self.assertEqual(
+            (recipe_source["catalog"]["group"], recipe_source["catalog"]["group_position"]),
+            ("11", 5),
+        )
+        recipe_entry = next(
+            row for row in catalog["entries"] if row["id"] == recipe_source["id"]
+        )
+        self.assertEqual(recipe_entry["path"], recipe_source["catalog"]["path"])
+        recipe_review = next(
+            row for row in reviews["entries"] if row["tutorial_id"] == recipe_source["id"]
+        )
+        self.assertEqual(recipe_review["tutorial_status"], "active")
+        self.assertIsNone(recipe_review["human_reviewed_at"])
 
     def test_guide_teaches_scope_recipes_and_decision_owners(self):
         text = GUIDE.read_text(encoding="utf-8")
@@ -205,6 +224,30 @@ class NanostructureTutorialTests(unittest.TestCase):
         glossary = json.loads((ROOT / "docs/glossary.json").read_text())
         command = next(row for row in glossary["commands"] if row["path"] == "nanostructures inspect")
         self.assertIn("gui-menu", command["interfaces"])
+
+    def test_recipe_lesson_separates_architecture_function_and_evidence(self):
+        text = RECIPE_GUIDE.read_text(encoding="utf-8")
+        for phrase in (
+            "Four layers of a design",
+            "Recipe 1: scaffolded DNA origami",
+            "Recipe 2: single-stranded DNA bricks",
+            "32-nt strands with four 8-nt binding domains",
+            "Recipe 3: hierarchical and periodic assembly",
+            "Shape is not yet a tool",
+            "Name the physical role of the nanostructure",
+            "Multivalent aptamer display",
+            "DNA aptamers for gene-therapy targeting",
+            "functional moiety—here a targeting ligand—not a staple",
+            "binding or create steric interference",
+            "uptake can occur without endosomal escape",
+            "Who decides what?",
+            "AI assistance",
+            "not validate an IEGT targeting construct",
+            "Part 2: Nanofabrication via DNA Single Stranded Bricks",
+            "Part 3: DNA-Nanostructure Tools",
+            "machine-readable captions were not",
+        ):
+            self.assertIn(phrase, text)
 
 
 if __name__ == "__main__":

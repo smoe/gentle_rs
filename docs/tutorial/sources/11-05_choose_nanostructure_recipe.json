@@ -1,0 +1,35 @@
+{
+  "schema": "gentle.tutorial_source.v4",
+  "id": "choose_nanostructure_recipe",
+  "title": "Choose a DNA nanostructure recipe from shape to function",
+  "catalog": {
+    "order": 104,
+    "path": "docs/tutorial/11-05_choose_nanostructure_recipe.md",
+    "type": "manual/reference",
+    "status": "manual/hybrid",
+    "source": "hand_written_markdown",
+    "audiences": [
+      "gui_first",
+      "agent_users",
+      "wet_lab_biologists",
+      "dna_nanotechnology_beginners"
+    ],
+    "notes": "Decision lesson joining William Shih's three-part nanofabrication overview to GENtle's primer and cadnano lessons. Compares scaffolded origami, single-stranded bricks and hierarchical/periodic assembly; separates shape, mechanics, functionalisation and experimental evidence; applies the choice to multivalent DNA-aptamer presentation for gene-therapy targeting without claiming affinity, uptake, delivery or efficacy.",
+    "estimated_minutes": 18,
+    "difficulty": "beginner",
+    "network": "offline",
+    "interfaces": [
+      "native GUI help",
+      "Agent Assistant",
+      "ClawBio / outer agent"
+    ],
+    "starting_state": "DNA-origami primer completed; cadnano lessons recommended but not required",
+    "produces": [
+      "architecture choice with explicit design rationale",
+      "human/software/experiment responsibility map",
+      "evidence plan for an aptamer-display concept"
+    ],
+    "group": "11",
+    "group_position": 5
+  }
+}

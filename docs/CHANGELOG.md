@@ -50,6 +50,11 @@
   scaffold-sequence binding, staple derivation and CSV review. Refuse to turn
   the sequence-losing cadnano-v2 fixture into a fabricated order sheet; external
   ordering remains separately authorised future work.
+- Add a recipe-selection lesson based on William Shih's three-part
+  nanofabrication overview. Compare scaffolded origami, single-stranded bricks
+  and hierarchical assembly; connect shape to mechanics and experimental roles;
+  and turn multivalent aptamer display into an evidence-gated IEGT design case
+  without claiming binding, uptake, delivery or efficacy.
 
 ## 2026-12-15 - Compare UniProt Feature Cores And Flanks
 

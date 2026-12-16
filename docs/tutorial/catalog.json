@@ -2888,6 +2888,43 @@
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     },
     {
+      "id": "choose_nanostructure_recipe",
+      "title": "Choose a DNA nanostructure recipe from shape to function",
+      "path": "docs/tutorial/11-05_choose_nanostructure_recipe.md",
+      "group": "11",
+      "group_label": "DNA Nanotechnology",
+      "group_order": 11,
+      "group_position": 5,
+      "decimal_id": "11.05",
+      "type": "manual/reference",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "agent_users",
+        "wet_lab_biologists",
+        "dna_nanotechnology_beginners"
+      ],
+      "notes": "Decision lesson joining William Shih's three-part nanofabrication overview to GENtle's primer and cadnano lessons. Compares scaffolded origami, single-stranded bricks and hierarchical/periodic assembly; separates shape, mechanics, functionalisation and experimental evidence; applies the choice to multivalent DNA-aptamer presentation for gene-therapy targeting without claiming affinity, uptake, delivery or efficacy.",
+      "estimated_minutes": 18,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI help",
+        "Agent Assistant",
+        "ClawBio / outer agent"
+      ],
+      "starting_state": "DNA-origami primer completed; cadnano lessons recommended but not required",
+      "produces": [
+        "architecture choice with explicit design rationale",
+        "human/software/experiment responsibility map",
+        "evidence plan for an aptamer-display concept"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
       "id": "measured_gel_sizing_gui_cli",
       "title": "Estimate a PCR Band's Size from a Gel Image",
       "path": "docs/tutorial/10-03_measured_gel_sizing_gui_cli.md",
