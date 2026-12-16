@@ -150,3 +150,7 @@ Current export semantics are cross-checked against the cadnano 2.5
 [main-window export guard](https://github.com/cadnano/cadnano2.5/blob/ce6ff019b88ee7728de947bd86b35861cf57848d/cadnano/views/cnmainwindow.py)
 and
 [oligo CSV construction](https://github.com/cadnano/cadnano2.5/blob/ce6ff019b88ee7728de947bd86b35861cf57848d/cadnano/part/nucleicacidpart.py).
+
+Continue with [11.05: Choose a DNA nanostructure recipe from shape to
+function](11-05_choose_nanostructure_recipe.md) before treating a routed shape
+as a functional tool.
