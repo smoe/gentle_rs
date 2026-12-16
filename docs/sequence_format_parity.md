@@ -82,6 +82,14 @@ state, additional GenBank record headers, or the original vendor file bytes.
 Standard GenBank and EMBL remain available for those annotated interchange
 workflows. Verification in SnapGene Viewer is a separate acceptance step.
 
+The binary feature name comes from an explicit `/label` qualifier. A `/gene`,
+`/locus_tag`, or `/note` without `/label` remains in the feature qualifiers but
+does not populate that name field. In the
+[SnapGene Viewer 9.0.1 check](glen_next_verification_handoff.md#macos-verification-at-7ce11beb-2026-12-16),
+the affected binary feature names appeared blank, while both GenBank exports
+displayed them. Use a GenBank export if those names matter for review, or add
+explicit labels to a disposable copy before exporting `.dna`.
+
 ## Reporter/TSS Exports
 
 Request either annotated format, or both, from the same bound TSS report:
