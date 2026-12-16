@@ -1,0 +1,23 @@
+reference	seqid	target_strand	feature	start_1based_inclusive	end_1based_inclusive	donor_exon_base_1based	acceptor_exon_base_1based	target_models	same_strand_models	opposite_strand_models	with_strand	without_strand
+lexogen-set4-20210507	SIRV1	-	exon_block	1001	1006			SIRV101,SIRV103	SIRV101,SIRV103,SIRV106		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	1007	1484			SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV106		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	6338	6449			SIRV101,SIRV103	SIRV101,SIRV102,SIRV103		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	6450	6473			SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV105		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	6561	6813			SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV105		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	7553	7808			SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV105,SIRV106		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	7809	7814			SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV105		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10283	10366			SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV105		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10445	10553			SIRV101	SIRV101		unique	unique
+lexogen-set4-20210507	SIRV1	-	exon_block	10554	10582			SIRV101	SIRV101,SIRV106		shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10583	10593			SIRV101	SIRV101,SIRV106	SIRV108	shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10594	10640			SIRV101	SIRV101,SIRV105,SIRV106	SIRV108	shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10641	10647			SIRV101	SIRV101,SIRV106	SIRV108	shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10648	10711			SIRV101,SIRV103	SIRV101,SIRV103,SIRV106,SIRV107	SIRV108	shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10712	10786			SIRV101,SIRV103	SIRV101,SIRV103,SIRV106,SIRV107	SIRV108,SIRV109	shared	shared
+lexogen-set4-20210507	SIRV1	-	exon_block	10787	10791			SIRV103	SIRV103,SIRV107	SIRV108,SIRV109	shared	shared
+lexogen-set4-20210507	SIRV1	-	junction	1485	6337	6338	1484	SIRV101,SIRV103	SIRV101,SIRV102,SIRV103		shared	shared
+lexogen-set4-20210507	SIRV1	-	junction	6474	6560	6561	6473	SIRV101,SIRV103	SIRV101,SIRV103,SIRV105		shared	shared
+lexogen-set4-20210507	SIRV1	-	junction	6814	7552	7553	6813	SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV105		shared	shared
+lexogen-set4-20210507	SIRV1	-	junction	7815	10282	10283	7814	SIRV101,SIRV103	SIRV101,SIRV102,SIRV103,SIRV105		shared	shared
+lexogen-set4-20210507	SIRV1	-	junction	10367	10444	10445	10366	SIRV101	SIRV101		unique	unique
+lexogen-set4-20210507	SIRV1	-	junction	10367	10647	10648	10366	SIRV103	SIRV103		unique	unique

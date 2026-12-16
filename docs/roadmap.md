@@ -69,9 +69,8 @@ remains source-bound, not a current-source pass.
 6. Review authentic-reference primer-PAIR studies and specificity imports,
    retaining ambiguity, source bindings and separate order readiness.
    [Specialist scope](primer_design_specialist_plan.md).
-7. Audit SIRV annotation-only resolvability first; approve bounded read acquisition
-   and independent read truth separately before claiming isoform accuracy.
-   [Prospective validation](observed_transcript_structures.md#independent-isoform-validation-design).
+7. Check the exact IsoQuant SIRV annotation before approving bounded read
+   acquisition and independent read truth. [Vendor audit](observed_transcript_structures.md#sirv-annotation-only-audit).
 8. Advance the [synthetic-biology plan](synthetic_biology_integration_plan.md):
    persist a reviewed scaffold binding and derive its staples, then measure a
    2D aptamer/protein demonstrator before any enzyme-channeling claim.
