@@ -10,6 +10,9 @@
 - Keep parser-only glossary command and per-flag smoke generation faithful to
   parenthesized mutually exclusive operands, including the stored-sequence and
   inline-sequence forms of `render-svg` and `render-rna-svg`.
+- Stabilize the PCR-designer specialist-viewport worker regression around the
+  real asynchronous completion boundary: repeated specialist frames, rather
+  than a concurrent engine mutation, now determine when publication finished.
 
 ## 2026-12-17 - Draft Laboratory Language And Evidence Design Note
 
