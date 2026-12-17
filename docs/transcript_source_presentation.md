@@ -147,7 +147,10 @@ the other provider was not supplied. All supplied Ensembl x RefSeq start pairs
 have a typed delta: `(RefSeq - Ensembl) * strand`. Thus +10 genomic bp is -10 bp
 on a minus-strand gene. No nearest/preferred start is chosen. Comparisons
 touching the view are printed (first 16, explicitly labelled); all remain in
-JSON/hover. Ticks use the same base-centre axis as CUT&RUN and TFBS.
+JSON/hover. Ticks use the same base-centre axis as CUT&RUN and TFBS. Close
+status symbols stagger without moving the ticks. If both text rows are full,
+the lane reports how many symbols were omitted; each tick retains its hover
+details.
 
 ## Coverage And Mapping Limits
 
@@ -200,6 +203,17 @@ Public PATZ1 source parsing and strand/sequence equality are tested against pinn
 Ensembl/RefSeq files, alongside hand-crafted plus/minus and corruption tests.
 Live GUI screenshots and scientific acceptance remain Glen's task; no private
 sample data is included.
+
+For the local PATZ1 export check, the archived `locus.report.json` and
+`patz1-source-comparison.svg` matched their `locus.receipt.json` hashes (producer
+`5d310958`). All six start ticks agreed with the report, including both
+providers' exact start at chr22:31346346 on the minus strand. The SVG binding
+validator rejected a different presentation digest. The archived SVG printed
+the two Ensembl symbols for 31346579 and 31346605 less than one pixel apart on
+the same baseline. The shared renderer fix does not rewrite the archive.
+Matching PATZ1 TSS detail exports were unavailable locally, so this is not an
+end-to-end dossier acceptance. The new renderer regression can be run with
+`cargo test --locked --offline -p gentle-render transcript_presentation::tests`.
 
 ## Standalone Comparison Review
 

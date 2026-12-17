@@ -8,6 +8,8 @@ use svg::{
 };
 
 const PITCH: f64 = 26.0;
+const TSS_STATUS_MIN_GAP: f64 = 10.0;
+const TSS_STATUS_Y_OFFSETS: [f64; 2] = [-4.0, 8.0];
 
 /// A genomic frame, always oriented in the transcript direction.
 #[derive(Clone, Copy)]
@@ -215,6 +217,9 @@ pub fn render(report: &TranscriptStructurePresentation, frame: Frame, top: f64) 
             frame.label_left,
             y,
         ));
+        // Canonical ticks are genomic-order, so x is monotonic on either strand.
+        let mut last_label_x = [None::<f64>; TSS_STATUS_Y_OFFSETS.len()];
+        let mut omitted_labels = 0;
         for tick in report.tss_ticks.iter().filter(|t| {
             t.provider == provider
                 && t.strand == frame.strand
@@ -271,20 +276,35 @@ pub fn render(report: &TranscriptStructurePresentation, frame: Frame, top: f64) 
                     .set("stroke", color)
                     .set("stroke-width", 2),
             );
-            marker.append(
-                Text::new(if tick.exact_cross_source_agreement {
-                    "="
-                } else if report.sources.iter().any(|s| s.provider != provider) {
-                    "s"
-                } else {
-                    "?"
-                })
-                .set("x", x + 3.0)
-                .set("y", y - 4.0)
-                .set("font-size", 10)
-                .set("fill", color),
-            );
+            if let Some(row) = last_label_x
+                .iter()
+                .position(|last| last.is_none_or(|last| (x - last).abs() >= TSS_STATUS_MIN_GAP))
+            {
+                last_label_x[row] = Some(x);
+                marker.append(
+                    Text::new(if tick.exact_cross_source_agreement {
+                        "="
+                    } else if report.sources.iter().any(|s| s.provider != provider) {
+                        "s"
+                    } else {
+                        "?"
+                    })
+                    .set("x", x + 3.0)
+                    .set("y", y + TSS_STATUS_Y_OFFSETS[row])
+                    .set("font-size", 10)
+                    .set("fill", color),
+                );
+            } else {
+                omitted_labels += 1;
+            }
             group.append(marker);
+        }
+        if omitted_labels != 0 {
+            group.append(label(
+                format!("Labels omitted: {omitted_labels} (see hover)"),
+                frame.label_left,
+                y + 12.0,
+            ));
         }
         y += PITCH;
     }
@@ -611,6 +631,56 @@ mod tests {
         let svg = render(&one, frame, 10.0).to_string();
         assert!(svg.contains("data-source-membership=\"Ensembl (?)\""));
         assert!(!svg.contains("data-source-membership=\"Ensembl only\""));
+        assert!(svg.contains("data-agreement=\"other source unassessed\""));
+        assert!(!svg.contains("data-agreement=\"source-only start in supplied annotations\""));
+    }
+    #[test]
+    fn dense_minus_strand_tss_symbols_stagger_without_moving_ticks() {
+        let p = fixture(-1);
+        let mut records: Vec<_> = p.records.iter().map(|r| r.structure.clone()).collect();
+        for offset in 1..=2 {
+            let mut alternative = records[0].clone();
+            alternative.transcript_id = format!("e.{}", offset + 1);
+            alternative.exons[0].interval.end_1based += offset;
+            records.push(alternative);
+        }
+        let p = gentle_engine::transcript_presentation::build(
+            "test",
+            "1",
+            &p.locus_sequence_sha256,
+            p.sources,
+            records,
+        )
+        .unwrap();
+        let frame = Frame {
+            start: 100,
+            end: 800,
+            strand: -1,
+            left: 255.0,
+            right: 1050.0,
+            label_left: 34.0,
+        };
+        let svg = render(&p, frame, 10.0).to_string();
+        for (coordinate, label_y) in [(700, Some(6)), (701, Some(18)), (702, None)] {
+            let tick = svg
+                .split("<g data-agreement=")
+                .skip(1)
+                .filter_map(|part| part.split_once("</g>").map(|(marker, _)| marker))
+                .find(|marker| {
+                    marker.contains("data-provider=\"Ensembl\"")
+                        && marker.contains(&format!("data-genomic-position=\"{coordinate}\""))
+                })
+                .unwrap();
+            assert!(tick.contains(&format!("x1=\"{}\"", frame.x(coordinate))));
+            assert!(tick.contains(&format!("<title>Ensembl TSSs: g {coordinate}")));
+            if let Some(y) = label_y {
+                assert!(tick.contains("<text "));
+                assert!(tick.contains(&format!("y=\"{y}\"")));
+            } else {
+                assert!(!tick.contains("<text "));
+            }
+        }
+        assert!(svg.contains("Labels omitted: 1 (see hover)"));
     }
     #[test]
     fn shared_renderer_uses_existing_tss_base_center_axis_including_minus() {

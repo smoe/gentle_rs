@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-17 - Separate Overlapping Source TSS Status Labels
+
+- Stagger crowded status symbols on the shared locus and TSS-detail SVG lanes
+  without moving the genomic start ticks. On denser lanes disclose omitted
+  symbols while retaining the exact starts and their hover details.
+
 ## 2026-12-17 - Share Operation Journal Records Across Snapshots
 
 - Background snapshots and undo checkpoints share journal records instead of
