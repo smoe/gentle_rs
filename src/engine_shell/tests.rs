@@ -1918,6 +1918,7 @@ fn split_required_usage_tokens(usage: &str) -> Vec<String> {
     let mut required = String::new();
     let mut bracket_depth = 0usize;
     let mut paren_depth = 0usize;
+    let mut skipped_alternative_depth = None;
     let chars = usage.chars().collect::<Vec<_>>();
     for (idx, ch) in chars.iter().copied().enumerate() {
         match ch {
@@ -1925,10 +1926,28 @@ fn split_required_usage_tokens(usage: &str) -> Vec<String> {
             ']' => bracket_depth = bracket_depth.saturating_sub(1),
             '(' if bracket_depth == 0 => {
                 paren_depth += 1;
-                required.push(' ');
+                if skipped_alternative_depth.is_none() {
+                    required.push(' ');
+                }
             }
             ')' if bracket_depth == 0 => {
                 paren_depth = paren_depth.saturating_sub(1);
+                if skipped_alternative_depth.is_some_and(|depth| paren_depth < depth) {
+                    skipped_alternative_depth = None;
+                    required.push(' ');
+                } else if skipped_alternative_depth.is_none() {
+                    required.push(' ');
+                }
+            }
+            '|' if bracket_depth == 0
+                && paren_depth > 0
+                && skipped_alternative_depth.is_none()
+                && chars
+                    .get(idx.wrapping_sub(1))
+                    .is_some_and(|prev| prev.is_whitespace())
+                && chars.get(idx + 1).is_some_and(|next| next.is_whitespace()) =>
+            {
+                skipped_alternative_depth = Some(paren_depth);
                 required.push(' ');
             }
             '|' if bracket_depth == 0
@@ -1940,7 +1959,7 @@ fn split_required_usage_tokens(usage: &str) -> Vec<String> {
             {
                 break;
             }
-            _ if bracket_depth == 0 => required.push(ch),
+            _ if bracket_depth == 0 && skipped_alternative_depth.is_none() => required.push(ch),
             _ => {}
         }
     }
@@ -2447,6 +2466,67 @@ fn shell_command_line_with_option(base: &str, flag: &str, value: Option<&str>) -
     )
 }
 
+fn shell_command_line_with_glossary_option(
+    command: &GlossaryCommandFixture,
+    base: &str,
+    flag: &str,
+    value: Option<&str>,
+) -> Option<String> {
+    let mut tokens = split_shell_words(base).expect("split smoke base command");
+    if tokens.iter().any(|token| token == flag) {
+        return None;
+    }
+    let mut insertion_index = tokens.len();
+    let alternative_marker = format!(" | {flag}");
+    if let Some(flag_offset) = command.usage.find(&alternative_marker) {
+        if let Some(group_offset) = command.usage[..flag_offset].rfind('(') {
+            let selected_alternative = &command.usage[group_offset + 1..flag_offset];
+            let selected_tokens = split_required_usage_tokens(selected_alternative);
+            if let Some(selected_flag) = selected_tokens
+                .first()
+                .filter(|token| token.starts_with("--"))
+            {
+                if let Some(start) = tokens.iter().position(|token| token == selected_flag) {
+                    let value_count = selected_tokens[1..]
+                        .iter()
+                        .take_while(|token| !token.starts_with("--"))
+                        .count();
+                    let end = (start + 1 + value_count).min(tokens.len());
+                    tokens.drain(start..end);
+                    insertion_index = start;
+                }
+            } else {
+                let selected_values = selected_tokens
+                    .into_iter()
+                    .map(|token| sample_value_for_usage_token("", &token))
+                    .collect::<Vec<_>>();
+                let path_len = command.path.split_whitespace().count();
+                if !selected_values.is_empty() {
+                    if let Some(offset) = tokens[path_len..]
+                        .windows(selected_values.len())
+                        .position(|window| window == selected_values)
+                    {
+                        let start = path_len + offset;
+                        tokens.drain(start..start + selected_values.len());
+                        insertion_index = start;
+                    }
+                }
+            }
+        }
+    }
+    tokens.insert(insertion_index, flag.to_string());
+    if let Some(value) = value {
+        tokens.insert(insertion_index + 1, value.to_string());
+    }
+    Some(
+        tokens
+            .iter()
+            .map(|token| quote_shell_arg(token))
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
 #[test]
 fn glossary_flag_smoke_preserves_quoted_file_paths() {
     let base =
@@ -2455,6 +2535,27 @@ fn glossary_flag_smoke_preserves_quoted_file_paths() {
     let mut expected = split_shell_words(base).unwrap();
     expected.extend(["--formats".into(), "svg,pdf".into()]);
     assert_eq!(split_shell_words(&line).unwrap(), expected);
+}
+
+#[test]
+fn glossary_flag_smoke_replaces_parenthesized_positional_alternative() {
+    let command = GlossaryCommandFixture {
+        path: "render-svg".to_string(),
+        usage: "render-svg (SEQ_ID | --sequence-text DNA) linear|circular OUTPUT.svg".to_string(),
+        interfaces: vec!["cli-shell".to_string()],
+    };
+    let base = "render-svg demo linear out.svg";
+    let line = shell_command_line_with_glossary_option(
+        &command,
+        base,
+        "--sequence-text",
+        Some("ACGT"),
+    )
+    .unwrap();
+    assert_eq!(
+        split_shell_words(&line).unwrap(),
+        ["render-svg", "--sequence-text", "ACGT", "linear", "out.svg"]
+    );
 }
 
 #[test]
@@ -3209,6 +3310,20 @@ fn glossary_rt_contract_requests_keep_typed_templates_and_read_only_admission() 
 }
 
 #[test]
+fn glossary_required_tokens_choose_one_parenthesized_alternative() {
+    assert_eq!(
+        split_required_usage_tokens(
+            "render-svg (SEQ_ID | --sequence-text DNA) linear|circular OUTPUT.svg"
+        ),
+        ["render-svg", "SEQ_ID", "linear|circular", "OUTPUT.svg"]
+    );
+    assert_eq!(
+        split_required_usage_tokens("first (A | nested (B C)) tail | second D"),
+        ["first", "A", "tail"]
+    );
+}
+
+#[test]
 fn glossary_cli_usage_smoke_commands_parse() {
     let glossary = glossary_fixture();
     let scratch = tempdir().expect("parser fixture directory");
@@ -3308,8 +3423,12 @@ fn glossary_cli_usage_flags_parse_one_by_one() {
                 }
                 _ => &base,
             };
-            let Some(mut line) = shell_command_line_with_option(flag_base, &flag, value.as_deref())
-            else {
+            let Some(mut line) = shell_command_line_with_glossary_option(
+                command,
+                flag_base,
+                &flag,
+                value.as_deref(),
+            ) else {
                 continue;
             };
             add_required_glossary_flag_companion(&command.path, &flag, &mut line);

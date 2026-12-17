@@ -7,6 +7,9 @@
 - Keep the RNA-panel command-admission source regression aligned with the
   shared project-or-preview instance guard. No execution or publication
   semantics change.
+- Keep parser-only glossary command and per-flag smoke generation faithful to
+  parenthesized mutually exclusive operands, including the stored-sequence and
+  inline-sequence forms of `render-svg` and `render-rna-svg`.
 
 ## 2026-12-17 - Draft Laboratory Language And Evidence Design Note
 
