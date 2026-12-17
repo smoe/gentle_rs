@@ -89,7 +89,10 @@ Before choosing files or types, describe the request under these headings:
     missing annotations, empty results, stale evidence, and repeated execution?
 
 This contract should be understandable by a wet-lab biologist before it is
-translated into Rust types.
+translated into Rust types. The non-binding
+[laboratory-language design note](laboratory_language_design_note.md) offers
+additional vocabulary and claim/evidence framing; it defines neither a schema
+nor scientific defaults.
 
 ## 3. Find the Existing Composition Seams
 

@@ -1,5 +1,15 @@
 # GENtle Changelog
 
+## 2026-12-17 - Draft Laboratory Language And Evidence Design Note
+
+- Add a non-binding design note derived from one historical methods chapter as
+  language evidence, not a modern protocol specification. It proposes natural
+  verb–object–context labels while keeping intent, material, operation, assay,
+  observation, claim, uncertainty and provenance distinct.
+- Outline controlled vocabulary, inspector lanes, evidence-chain examples and
+  a staged discussion path. No product behavior, schema, execution route or
+  scientific default changes.
+
 ## 2026-12-17 - Render TFBS Score-Track Correlations From Inline DNA
 
 - Add `features tfbs-score-track-correlation-svg --sequence-text DNA --output OUTPUT.svg`
