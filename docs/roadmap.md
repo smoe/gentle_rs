@@ -124,12 +124,13 @@ geometry/simulation external and preserve evidence boundaries.
 
 ## Phase B: Cloning Routine Standardization
 
-Extend routine-family preflight, replayable macros and protocol packs only
-within the selected story. Preserve portable records and candidate auditability;
-do not add biology in adapters or silently optimize constructs.
-Require mechanism-first operation/product graphs from shared engine records:
-collapsed recipes and expanded sequential/parallel views.
-See [routine catalog plan](cloning_routine_catalog_plan.md).
+Scope routine preflight, replayable macros and protocol packs to selected workflows.
+Keep portable records, auditable candidates and engine-owned biology; never
+silently optimize constructs.
+Link project lineage, molecular workflows and mechanism cartoons bidirectionally,
+starting with [restriction cloning](glen_molecular_navigation_prompt.md).
+Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
+and expanded sequential/parallel branches.
 
 ## Phase C: Engine And Protocol Parity Hardening
 
