@@ -15,6 +15,15 @@ use super::*;
 #[path = "help_docs/tests.rs"]
 mod tests;
 
+// Page indices stay stable until a book or the tutorial catalog is reloaded.
+#[derive(Clone, Copy)]
+pub(super) struct HelpVisit {
+    doc: HelpDoc,
+    page: usize,
+    interface: ShellHelpInterface,
+    scroll_y: f32,
+}
+
 pub(super) const AGENT_INTERFACES_TUTORIAL_PATH: &str = "docs/tutorial/01-01_agent_interfaces.md";
 pub(super) const AGENT_INTERFACES_TUTORIAL_TITLE: &str =
     "GENtle Agent Assistant and Agent Interfaces Tutorial";
@@ -98,8 +107,8 @@ impl GENtleApp {
         self.help_manual_load_notice = (!notices.is_empty()).then(|| notices.join("\n"));
         self.help_gui_pages = None;
         self.help_cli_pages = None;
-        self.help_manual_back.clear();
-        self.help_manual_forward.clear();
+        self.help_back.clear();
+        self.help_forward.clear();
         self.help_rendered_markdown_cache.retain(|key, _| !key.starts_with("gui:") && !key.starts_with("cli:"));
         self.help_markdown_cache = CommonMarkCache::default();
     }
@@ -176,7 +185,7 @@ impl GENtleApp {
             let doc = self.help_doc;
             let pages = self.ensure_manual_pages(doc);
             let mut selected = self.manual_page(doc);
-            let reveal = self.help_scroll_to_top;
+            let reveal = self.help_restore_scroll;
             if size.x >= 720.0 {
                 let (_, bounds) = ui.allocate_space(size);
                 let tree_width = (bounds.width() * 0.28).clamp(180.0, 280.0);
@@ -201,7 +210,7 @@ impl GENtleApp {
                     .max_height(tree_bounds.height()).show(&mut tree, |ui| {
                         Self::render_manual_groups(ui, &pages, &mut selected, reveal);
                     });
-                self.select_manual_location(doc, selected, true);
+                self.select_help_page(doc, selected);
                 let mut body = ui.new_child(egui::UiBuilder::new()
                     .id_salt("manual_body_pane")
                     .max_rect(body_bounds)
@@ -215,7 +224,7 @@ impl GENtleApp {
                     Self::render_manual_groups(ui, &pages, &mut selected, reveal);
                 });
             });
-            self.select_manual_location(doc, selected, true);
+            self.select_help_page(doc, selected);
         }
         let height = ui.available_height().min(size.y).max(40.0);
         self.render_help_page(ui, Vec2::new(ui.available_width(), height));
@@ -232,12 +241,12 @@ impl GENtleApp {
         let scroll_source_id = ("help_body_scroll", self.help_render_cache_key(active_doc), source_hash);
         let mut scroll = egui::ScrollArea::vertical().id_salt(scroll_source_id)
             .auto_shrink([false, false]).max_height(size.y);
-        if std::mem::take(&mut self.help_scroll_to_top) {
-            scroll = scroll.vertical_scroll_offset(0.0);
+        if std::mem::take(&mut self.help_restore_scroll) {
+            scroll = scroll.vertical_scroll_offset(self.help_scroll_y);
         }
         ui.set_width(content_width);
         ui.set_max_width(content_width);
-        scroll.show(ui, |ui| {
+        let output = scroll.show(ui, |ui| {
             scroll_input_policy::apply_scrollarea_keyboard_navigation(
                 ui, scroll_input_policy::DEFAULT_SCROLLAREA_KEYBOARD_STEP,
             );
@@ -245,15 +254,21 @@ impl GENtleApp {
                 let mut text = self.help_source_markdown(active_doc).to_string();
                 ui.add(egui::TextEdit::multiline(&mut text).font(egui::TextStyle::Monospace)
                     .desired_width(content_width).lock_focus(true));
+                None
             } else {
                 let rendered = self.rendered_help_markdown_for(active_doc);
                 let command_start = ui.ctx().output(|output| output.commands.len());
                 CommonMarkViewer::new()
                     .max_image_width(Some(Self::help_markdown_max_image_width(content_width)))
                     .show(ui, &mut self.help_markdown_cache, rendered.as_ref());
-                self.follow_help_markdown_links(ui.ctx(), command_start);
+                Some(command_start)
             }
         });
+        // Save the departing page's offset before a link switches the document.
+        self.help_scroll_y = output.state.clamped_offset().y;
+        if let Some(command_start) = output.inner {
+            self.follow_help_markdown_links(ui.ctx(), command_start);
+        }
     }
 
     #[cfg(test)]
@@ -285,8 +300,8 @@ impl GENtleApp {
             *selected = (*selected).min(index.pages.len() - 1);
             *pages = Some(Arc::new(index));
             if changed {
-                self.help_manual_back.clear();
-                self.help_manual_forward.clear();
+                self.help_back.clear();
+                self.help_forward.clear();
             }
             self.help_rendered_markdown_cache
                 .retain(|key, _| !key.starts_with(if doc == HelpDoc::Gui { "gui:" } else { "cli:" }));
@@ -297,55 +312,115 @@ impl GENtleApp {
 
     #[cfg(test)]
     pub(super) fn select_gui_manual_page(&mut self, index: usize) {
-        self.select_manual_location(HelpDoc::Gui, index, true);
+        self.select_help_page(HelpDoc::Gui, index);
     }
 
     pub(super) fn manual_page(&self, doc: HelpDoc) -> usize {
         if doc == HelpDoc::Cli { self.help_cli_page } else { self.help_gui_page }
     }
 
-    pub(super) fn select_manual_location(&mut self, doc: HelpDoc, index: usize, record_history: bool) {
-        let pages = self.ensure_manual_pages(doc);
-        let index = index.min(pages.pages.len() - 1);
-        if self.help_doc != doc || self.manual_page(doc) != index {
-            if record_history && matches!(self.help_doc, HelpDoc::Gui | HelpDoc::Cli) {
-                self.help_manual_back.push((self.help_doc, self.manual_page(self.help_doc)));
-                if self.help_manual_back.len() > 128 {
-                    self.help_manual_back.remove(0);
-                }
-                self.help_manual_forward.clear();
-            }
-            let changed_doc = self.help_doc != doc;
-            self.help_doc = doc;
-            if doc == HelpDoc::Cli {
-                self.help_cli_page = index;
-            } else {
-                self.help_gui_page = index;
-            }
-            if changed_doc {
-                self.update_help_search_matches();
-            }
-            self.help_markdown_cache = CommonMarkCache::default();
-            self.help_last_content_width = 0.0;
-            self.help_scroll_to_top = true;
+    fn help_page(&self, doc: HelpDoc) -> usize {
+        match doc {
+            HelpDoc::Gui | HelpDoc::Cli => self.manual_page(doc),
+            HelpDoc::Tutorial => self.help_tutorial_selected,
+            _ => 0,
         }
     }
 
-    pub(super) fn navigate_manual_history(&mut self, forward: bool) {
-        self.ensure_manual_pages(self.help_doc);
-        let target = if forward {
-            self.help_manual_forward.pop()
-        } else {
-            self.help_manual_back.pop()
-        };
-        if let Some((doc, target)) = target {
-            let current = (self.help_doc, self.manual_page(self.help_doc));
-            if forward {
-                self.help_manual_back.push(current);
-            } else {
-                self.help_manual_forward.push(current);
+    fn current_help_visit(&self) -> HelpVisit {
+        HelpVisit {
+            doc: self.help_doc,
+            page: self.help_page(self.help_doc),
+            interface: self.help_shell_interface,
+            scroll_y: self.help_scroll_y,
+        }
+    }
+
+    pub(super) fn select_help_tab(&mut self, doc: HelpDoc) {
+        self.select_help_page(doc, self.help_page(doc));
+    }
+
+    pub(super) fn select_help_page(&mut self, doc: HelpDoc, page: usize) {
+        let page = match doc {
+            HelpDoc::Gui | HelpDoc::Cli => page.min(self.ensure_manual_pages(doc).pages.len() - 1),
+            HelpDoc::Tutorial => {
+                if self.help_tutorial_entries.is_empty() {
+                    self.help_tutorial_entries = Self::discover_help_tutorial_entries();
+                }
+                page.min(self.help_tutorial_entries.len().saturating_sub(1))
             }
-            self.select_manual_location(doc, target, false);
+            _ => 0,
+        };
+        self.visit_help(HelpVisit {
+            doc,
+            page,
+            interface: self.help_shell_interface,
+            scroll_y: 0.0,
+        });
+    }
+
+    pub(super) fn select_help_interface(&mut self, interface: ShellHelpInterface) {
+        self.visit_help(HelpVisit {
+            doc: HelpDoc::Shell,
+            page: 0,
+            interface,
+            scroll_y: 0.0,
+        });
+    }
+
+    fn visit_help(&mut self, target: HelpVisit) {
+        let current = self.current_help_visit();
+        if current.doc == target.doc
+            && current.page == target.page
+            && current.interface == target.interface
+        {
+            return;
+        }
+        if self.show_help_dialog {
+            self.help_back.push(current);
+            if self.help_back.len() > 128 {
+                self.help_back.remove(0);
+            }
+        } else {
+            self.help_back.clear();
+        }
+        self.help_forward.clear();
+        self.display_help_visit(target);
+    }
+
+    fn display_help_visit(&mut self, target: HelpVisit) {
+        self.help_doc = target.doc;
+        match target.doc {
+            HelpDoc::Gui => self.help_gui_page = target.page,
+            HelpDoc::Cli => self.help_cli_page = target.page,
+            HelpDoc::Tutorial => {
+                self.set_help_tutorial_selected(target.page);
+            }
+            HelpDoc::Shell if self.help_shell_interface != target.interface => {
+                self.help_shell_interface = target.interface;
+                self.help_shell_markdown = Self::generate_shell_help_markdown_for(target.interface);
+            }
+            _ => {}
+        }
+        self.help_link_notice = None;
+        self.help_markdown_cache = CommonMarkCache::default();
+        self.help_last_content_width = 0.0;
+        self.help_scroll_y = target.scroll_y;
+        self.help_restore_scroll = true;
+        // Recompute matches but don't let an old query redirect the reader.
+        self.update_help_search_matches();
+    }
+
+    pub(super) fn navigate_help_history(&mut self, forward: bool) {
+        let current = self.current_help_visit();
+        let (from, to) = if forward {
+            (&mut self.help_forward, &mut self.help_back)
+        } else {
+            (&mut self.help_back, &mut self.help_forward)
+        };
+        if let Some(target) = from.pop() {
+            to.push(current);
+            self.display_help_visit(target);
         }
     }
 
@@ -383,9 +458,10 @@ impl GENtleApp {
         let (path, fragment) = alias.map_or((path, fragment), |alias| (alias.path, alias.fragment));
         let target = pages.page_for_document(path, fragment)
             .ok_or_else(|| format!("Help section '{path}#{fragment}' could not be found."))?;
-        self.select_manual_location(doc, target, true);
+        self.select_help_page(doc, target);
         self.open_help_doc(doc);
-        self.help_scroll_to_top = true;
+        self.help_scroll_y = 0.0;
+        self.help_restore_scroll = true;
         self.help_link_notice = None;
         Ok(())
     }
@@ -411,7 +487,7 @@ impl GENtleApp {
         {
             let line = hit.line_number;
             let pages = self.ensure_manual_pages(self.help_doc);
-            self.select_manual_location(self.help_doc, pages.page_for_line(line), true);
+            self.select_help_page(self.help_doc, pages.page_for_line(line));
         }
     }
 
@@ -1376,23 +1452,10 @@ impl GENtleApp {
         let trace = crate::gui_profiler::startup_trace::span_once(
             crate::gui_profiler::startup_trace::Phase::HelpTutorialOpen,
         );
-        if self.help_tutorial_entries.is_empty() {
-            self.help_tutorial_entries = Self::discover_help_tutorial_entries();
-        }
-        let opening_from_closed_state = !self.show_help_dialog;
         if !self.show_help_dialog {
             self.mark_viewport_open_requested(Self::help_viewport_id());
         }
-        let previous_doc = self.help_doc;
-        let previous_tutorial_index = self.help_tutorial_selected;
-        self.set_help_tutorial_selected(tutorial_index);
-        self.help_doc = HelpDoc::Tutorial;
-        if opening_from_closed_state
-            || previous_doc != HelpDoc::Tutorial
-            || previous_tutorial_index != self.help_tutorial_selected
-        {
-            self.refresh_help_search_matches();
-        }
+        self.select_help_page(HelpDoc::Tutorial, tutorial_index);
         self.help_focus_search_box = true;
         self.show_help_dialog = true;
         self.queue_focus_viewport(Self::help_viewport_id());

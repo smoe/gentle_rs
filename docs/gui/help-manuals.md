@@ -11,6 +11,14 @@ separate from `Agent help`: reading the manual does not capture a screenshot,
 send a model request or change the project. Sequence and specialist windows
 retain the same documentation target in hosted and detached presentation.
 
+Use **Back** and **Forward** at the top of Help to retrace the pages you
+visited across tutorials, manual sections and other Help tabs. For example,
+follow a chapter link below the tutorial map, then use **Back** to return
+to the links at the same scroll position. Choosing a different destination
+after going back replaces the forward path. **Reload** clears the history.
+These buttons follow your visits, not the suggested chapter order or Find
+matches. They do not undo or redo project operations.
+
 The GUI manual is a book of [topic files](../gui.md#topics), also browsable on
 GitHub. Its index is not a replacement for the full reference. Installed
 resources are located relative to the application as well as the working
@@ -20,9 +28,9 @@ resources. Older `gui.md#section` links retain web entry points and resolve
 directly to their topic in the application.
 
 The CLI manual uses the same topic tree, section reader, complete-book search
-and copy behavior. Related GUI/CLI topics link to each other near their heading;
-Back and Forward retain navigation across both books. A topic without a direct
-counterpart says so explicitly. These links aid navigation, not a claim that
+and copy behavior. Related GUI/CLI topics link to each other near their heading.
+A topic without a direct counterpart says so explicitly. These links aid
+navigation, not a claim that
 every command has a graphical control. Old `cli.md#section` links also resolve
 to their new chapters.
 
@@ -35,10 +43,10 @@ to their new chapters.
   **Find** searches the complete manual and selects the section containing
   the chosen match; the source line/snippet locates it within that section.
   **Selectable Text** shows the selected section, while **Copy Manual** copies
-  the complete source. Other Help tabs and tutorials retain their own navigation.
-  The GUI manual also offers a collapsible topic tree, clickable ancestor links
-  and **Back** / **Forward** navigation. On narrow windows, expand **Contents**
-  above the page; on wider windows the tree is alongside it. Selecting a heading
+  the complete source.
+  The GUI manual also offers a collapsible topic tree and clickable ancestor
+  links. On narrow windows, expand **Contents** above the page; on wider
+  windows the tree is alongside it. Selecting a heading
   link opens its section at the top, including same-page `#section` links and
   links from other help documents into `gui.md#section`. Missing GUI headings
   produce an explicit message. Manual navigation never invokes Agent Help.

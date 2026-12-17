@@ -157,15 +157,15 @@ fn manual_counterpart_clicks_and_history_cross_books_without_capture() {
     assert_eq!(app.logical_help_document_path().as_deref(), Some("docs/cli/primers.md"));
     assert!(app.help_document_path().is_none(), "Complete embedded books do not borrow external chapters");
     let cli_page = app.help_cli_page;
-    app.navigate_manual_history(false);
+    app.navigate_help_history(false);
     assert_eq!((app.help_doc, app.help_gui_page), (HelpDoc::Gui, gui_page));
-    app.navigate_manual_history(true);
+    app.navigate_help_history(true);
     assert_eq!((app.help_doc, app.help_cli_page), (HelpDoc::Cli, cli_page));
     click_help_link(&mut app, "Primer, qPCR, and Sequence-Specific RT Design");
     assert_eq!((app.help_doc, app.help_gui_page), (HelpDoc::Gui, gui_page));
     assert_eq!(serde_json::to_value(app.engine.read().unwrap().state()).unwrap(), before);
     assert!(!app.show_agent_assistant_dialog);
-    assert!(app.help_manual_forward.is_empty());
+    assert!(app.help_forward.is_empty());
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn cli_manual_search_copy_and_legacy_anchors_use_the_complete_book() {
     app.help_cli_markdown = "# Replacement\n\n## New CLI\n\nNEW_CLI_BODY\n".into();
     app.open_manual_target(HelpDoc::Cli, "docs/cli.md", "new-cli").unwrap();
     assert_eq!(app.help_cli_page, 1);
-    assert!(app.help_manual_forward.is_empty());
+    assert!(app.help_forward.is_empty());
     assert!(app.help_source_markdown(HelpDoc::Cli).contains("NEW_CLI_BODY"));
     assert!(!Arc::ptr_eq(&pages, &app.ensure_manual_pages(HelpDoc::Cli)));
 }
@@ -307,6 +307,7 @@ fn gui_manual_pages_search_whole_manual_and_navigate_to_matching_section() {
 #[test]
 fn gui_manual_anchor_clicks_navigate_without_capture_or_project_changes() {
     let mut app = GENtleApp::default();
+    app.show_help_dialog = true;
     app.help_gui_markdown = "# Manual\n\n[Open primers](#primer-design)\n\n## RNA\n\nOther content.\n\n## Primer Design\n\nPrimer body.\n".into();
     app.help_doc = HelpDoc::Gui;
     let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
@@ -316,9 +317,9 @@ fn gui_manual_anchor_clicks_navigate_without_capture_or_project_changes() {
     assert!(app.help_link_notice.is_none());
     assert_eq!(serde_json::to_value(app.engine.read().unwrap().state()).unwrap(), before);
     assert!(!app.show_agent_assistant_dialog);
-    app.navigate_manual_history(false);
+    app.navigate_help_history(false);
     assert_eq!(app.help_gui_page, 0);
-    app.navigate_manual_history(true);
+    app.navigate_help_history(true);
     assert_eq!(app.help_gui_page, 2);
     app.open_help_markdown_link("#").unwrap();
     assert_eq!(app.help_gui_page, 0);
@@ -333,11 +334,12 @@ fn gui_manual_cross_document_anchor_and_reload_use_current_index() {
     app.open_help_markdown_link("gui.md#primer-qpcr-and-sequence-specific-rt-design").unwrap();
     assert_eq!(app.help_doc, HelpDoc::Gui);
     assert!(app.help_source_markdown(HelpDoc::Gui).starts_with("## Primer, qPCR"));
-    assert!(app.help_scroll_to_top);
+    assert!(app.help_restore_scroll);
+    assert_eq!(app.help_scroll_y, 0.0);
     app.help_gui_markdown = "# Replacement\n\n## New\n\nNew source.\n".into();
     app.open_help_markdown_link("#new").unwrap();
     assert_eq!(app.help_gui_page, 1);
-    assert!(app.help_manual_forward.is_empty());
+    assert!(app.help_forward.is_empty());
     assert!(app.open_help_markdown_link("#primer-qpcr-and-sequence-specific-rt-design").is_err());
 }
 
@@ -647,6 +649,66 @@ fn help_markdown_links_click_inline_and_reference_chapters_without_project_chang
             before
         );
         assert_eq!(app.engine.read().unwrap().mutation_revision(), revision);
+    }
+}
+
+#[test]
+fn help_history_buttons_follow_chapters_tabs_and_new_branches() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = help_link_test_app(temp.path(), "\n");
+    let revision = app.engine.read().unwrap().mutation_revision();
+    assert!(app.help_back.is_empty(), "no phantom GUI page on first open");
+    click_help_link(&mut app, "03.07 Gibson Arrangements");
+    click_help_link(&mut app, "CLI Manual");
+    click_help_link(&mut app, "Next section");
+    assert_eq!((app.help_doc, app.help_cli_page), (HelpDoc::Cli, 1));
+    click_help_link(&mut app, "Back");
+    assert_eq!((app.help_doc, app.help_cli_page), (HelpDoc::Cli, 0));
+    click_help_link(&mut app, "Back");
+    assert_eq!(app.help_doc, HelpDoc::Tutorial);
+    assert_eq!(app.help_tutorial_title, "Arrangements");
+    click_help_link(&mut app, "Back");
+    assert_eq!(app.help_tutorial_title, "Source");
+    assert!(app.help_back.is_empty());
+    app.open_help_tutorial_doc(0);
+    assert!(app.open_help_markdown_link("missing.md").is_err());
+    click_help_link(&mut app, "Forward");
+    assert_eq!(app.help_tutorial_title, "Arrangements");
+    click_help_link(&mut app, "Forward");
+    assert_eq!((app.help_doc, app.help_cli_page), (HelpDoc::Cli, 0));
+    click_help_link(&mut app, "Back");
+    click_help_link(&mut app, "Back");
+    click_help_link(&mut app, "03.08 Gibson Physical Rack");
+    assert!(app.help_forward.is_empty());
+    click_help_link(&mut app, "Forward");
+    assert_eq!(app.help_tutorial_title, "Physical Rack");
+    assert_eq!(app.engine.read().unwrap().mutation_revision(), revision);
+}
+
+#[test]
+fn help_history_restores_each_visits_scroll_and_does_not_follow_stale_search() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = help_link_test_app(temp.path(), "\n");
+    let long_page = (0..100).map(|row| format!("Paragraph {row}\n\n")).collect::<String>();
+    fs::write(&app.help_tutorial_entries[0].path, long_page).unwrap();
+    app.set_help_tutorial_selected(0);
+    app.help_gui_markdown = "# Manual\n\n## Other\n\nneedle\n".into();
+    app.help_search_query = "needle".into();
+    app.help_scroll_y = 320.0;
+    app.select_help_tab(HelpDoc::Gui);
+    assert_eq!(app.help_gui_page, 0);
+    app.select_help_tab(HelpDoc::Tutorial);
+    app.help_scroll_y = 84.0;
+    let ctx = egui::Context::default();
+    for (forward, expected) in [(false, 320.0), (true, 84.0)] {
+        app.navigate_help_history(forward);
+        assert_eq!((app.help_doc, app.help_gui_page), (HelpDoc::Gui, 0));
+        assert_eq!(app.help_search_matches.len(), 1);
+        app.navigate_help_history(forward);
+        help_link_frame(&mut app, &ctx, vec![]).drop_without_applying_deltas();
+        assert_eq!(app.help_doc, HelpDoc::Tutorial);
+        assert!(app.help_search_matches.is_empty());
+        assert!((app.help_scroll_y - expected).abs() < 1.0, "offset {}", app.help_scroll_y);
     }
 }
 

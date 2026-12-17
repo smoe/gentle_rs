@@ -787,9 +787,10 @@ pub struct GENtleApp {
     help_manual_load_notice: Option<String>,
     help_gui_pages: Option<Arc<help_manual::ManualPages>>,
     help_gui_page: usize,
-    help_manual_back: Vec<(HelpDoc, usize)>,
-    help_manual_forward: Vec<(HelpDoc, usize)>,
-    help_scroll_to_top: bool,
+    help_back: Vec<help_docs::HelpVisit>,
+    help_forward: Vec<help_docs::HelpVisit>,
+    help_scroll_y: f32,
+    help_restore_scroll: bool,
     help_cli_markdown: String,
     help_cli_book: Option<Arc<help_manual::ManualBook>>,
     help_cli_pages: Option<Arc<help_manual::ManualPages>>,
@@ -2761,9 +2762,10 @@ impl Default for GENtleApp {
             help_manual_load_notice: None,
             help_gui_pages: None,
             help_gui_page: 0,
-            help_manual_back: vec![],
-            help_manual_forward: vec![],
-            help_scroll_to_top: false,
+            help_back: vec![],
+            help_forward: vec![],
+            help_scroll_y: 0.0,
+            help_restore_scroll: false,
             help_cli_markdown: cli_book.markdown.clone(),
             help_cli_book: Some(cli_book),
             help_cli_pages: None,
@@ -6143,12 +6145,8 @@ Error: `{err}`"
         let help_load_started = Instant::now();
         self.ensure_help_docs_loaded();
         self.note_slow_phase("Help payload load", help_load_started.elapsed().as_millis());
-        let help_doc_changed = self.help_doc != doc;
-        if help_doc_changed && matches!(doc, HelpDoc::Gui | HelpDoc::Cli) {
-            self.select_manual_location(doc, self.manual_page(doc), true);
-        }
-        self.help_doc = doc;
-        if opening_from_closed_state || help_doc_changed {
+        self.select_help_tab(doc);
+        if opening_from_closed_state {
             self.update_help_search_matches();
         }
         self.help_focus_search_box = true;
@@ -24597,40 +24595,51 @@ Error: `{err}`"
             &self.window_backdrops,
         );
         with_window_content_inset(ui, |ui| {
-            help_topics::button(ui, HelpTopic::Help);
-            crate::agent_help::render_agent_help_button(
-                ui,
-                format!("Help - {}", self.active_help_title()),
-                "window.help",
-            );
+            ui.horizontal_wrapped(|ui| {
+                if ui.add_enabled(!self.help_back.is_empty(), egui::Button::new("Back"))
+                    .on_hover_text("Return to the previous Help page")
+                    .clicked()
+                {
+                    self.navigate_help_history(false);
+                }
+                if ui.add_enabled(!self.help_forward.is_empty(), egui::Button::new("Forward"))
+                    .on_hover_text("Revisit the next Help page")
+                    .clicked()
+                {
+                    self.navigate_help_history(true);
+                }
+                ui.separator();
+                help_topics::button(ui, HelpTopic::Help);
+                crate::agent_help::render_agent_help_button(
+                    ui,
+                    format!("Help - {}", self.active_help_title()),
+                    "window.help",
+                );
+            });
             ui.separator();
             let find_shortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
             if ui.ctx().input_mut(|i| i.consume_shortcut(&find_shortcut)) {
                 self.help_focus_search_box = true;
             }
 
-            let mut active_doc_changed = false;
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .selectable_label(self.help_doc == HelpDoc::Gui, "GUI Manual")
                     .clicked()
                 {
-                    self.select_manual_location(HelpDoc::Gui, self.help_gui_page, true);
-                    active_doc_changed = true;
+                    self.select_help_tab(HelpDoc::Gui);
                 }
                 if ui
                     .selectable_label(self.help_doc == HelpDoc::Cli, "CLI Manual")
                     .clicked()
                 {
-                    self.select_manual_location(HelpDoc::Cli, self.help_cli_page, true);
-                    active_doc_changed = true;
+                    self.select_help_tab(HelpDoc::Cli);
                 }
                 if ui
                     .selectable_label(self.help_doc == HelpDoc::AgentInterface, self.tr("agent.ui.interface"))
                     .clicked()
                 {
-                    self.help_doc = HelpDoc::AgentInterface;
-                    active_doc_changed = true;
+                    self.select_help_tab(HelpDoc::AgentInterface);
                 }
                 if ui
                     .selectable_label(
@@ -24639,28 +24648,21 @@ Error: `{err}`"
                     )
                     .clicked()
                 {
-                    self.help_doc = HelpDoc::ReviewerPreview;
-                    active_doc_changed = true;
+                    self.select_help_tab(HelpDoc::ReviewerPreview);
                 }
                 if ui
                     .selectable_label(self.help_doc == HelpDoc::Shell, "Shell Commands")
                     .on_hover_text("Generated from docs/glossary.json")
                     .clicked()
                 {
-                    self.help_doc = HelpDoc::Shell;
-                    active_doc_changed = true;
+                    self.select_help_tab(HelpDoc::Shell);
                 }
                 if ui
                     .selectable_label(self.help_doc == HelpDoc::Tutorial, "Tutorial")
                     .on_hover_text("Open tutorial markdown docs")
                     .clicked()
                 {
-                    if self.help_tutorial_entries.is_empty() {
-                        self.help_tutorial_entries = Self::discover_help_tutorial_entries();
-                    }
-                    self.set_help_tutorial_selected(self.help_tutorial_selected);
-                    self.help_doc = HelpDoc::Tutorial;
-                    active_doc_changed = true;
+                    self.select_help_tab(HelpDoc::Tutorial);
                 }
                 if self.help_doc == HelpDoc::Shell {
                     ui.separator();
@@ -24673,21 +24675,13 @@ Error: `{err}`"
                         ShellHelpInterface::Js,
                         ShellHelpInterface::Lua,
                     ];
-                    let mut shell_filter_changed = false;
                     for option in options {
                         if ui
                             .selectable_label(self.help_shell_interface == option, option.label())
                             .clicked()
                         {
-                            self.help_shell_interface = option;
-                            shell_filter_changed = true;
+                            self.select_help_interface(option);
                         }
-                    }
-                    if shell_filter_changed {
-                        self.help_shell_markdown =
-                            Self::generate_shell_help_markdown_for(self.help_shell_interface);
-                        self.help_markdown_cache = CommonMarkCache::default();
-                        active_doc_changed = true;
                     }
                 }
                 ui.separator();
@@ -24697,8 +24691,9 @@ Error: `{err}`"
                     .clicked()
                 {
                     self.refresh_help_docs();
-                    self.help_markdown_cache = CommonMarkCache::default();
-                    active_doc_changed = true;
+                    self.help_link_notice = None;
+                    self.help_last_content_width = 0.0;
+                    self.refresh_help_search_matches();
                 }
                 if ui
                     .button(if matches!(self.help_doc, HelpDoc::Gui | HelpDoc::Cli) { "Copy Manual" } else { "Copy Page" })
@@ -24736,12 +24731,6 @@ Error: `{err}`"
 
             ui.horizontal_wrapped(|ui| {
                 if matches!(self.help_doc, HelpDoc::Gui | HelpDoc::Cli) {
-                    if ui.add_enabled(!self.help_manual_back.is_empty(), egui::Button::new("Back")).clicked() {
-                        self.navigate_manual_history(false);
-                    }
-                    if ui.add_enabled(!self.help_manual_forward.is_empty(), egui::Button::new("Forward")).clicked() {
-                        self.navigate_manual_history(true);
-                    }
                     let doc = self.help_doc;
                     let pages = self.ensure_manual_pages(doc);
                     let mut selected = self.manual_page(doc);
@@ -24762,7 +24751,7 @@ Error: `{err}`"
                         selected += 1;
                     }
                     ui.small(format!("{}/{}", selected + 1, pages.pages.len()));
-                    self.select_manual_location(doc, selected, true);
+                    self.select_help_page(doc, selected);
                     ui.separator();
                 }
                 if self.help_doc == HelpDoc::Tutorial {
@@ -24818,8 +24807,7 @@ Error: `{err}`"
                             }
                         });
                     if let Some(index) = selected_tutorial_index {
-                        self.set_help_tutorial_selected(index);
-                        active_doc_changed = true;
+                        self.select_help_page(HelpDoc::Tutorial, index);
                     }
                     if ui
                         .button("Copy Feedback Context")
@@ -24922,18 +24910,11 @@ Error: `{err}`"
                         }
                     });
                     if let Some(index) = navigation_selection {
-                        self.set_help_tutorial_selected(index);
-                        active_doc_changed = true;
+                        self.select_help_page(HelpDoc::Tutorial, index);
                     }
                 }
             }
 
-            if active_doc_changed {
-                self.help_link_notice = None;
-                self.help_markdown_cache = CommonMarkCache::default();
-                self.help_last_content_width = 0.0;
-                self.refresh_help_search_matches();
-            }
             if let Some(current) = self.help_search_matches.get(self.help_search_selected) {
                 ui.small(format!("Line {}: {}", current.line_number, current.snippet));
             }
@@ -24956,8 +24937,9 @@ Error: `{err}`"
                             ui.label(">");
                         }
                         if ui.link(&pages.pages[index].title).clicked() {
-                            self.select_manual_location(doc, index, true);
-                            self.help_scroll_to_top = true;
+                            self.select_help_page(doc, index);
+                            self.help_scroll_y = 0.0;
+                            self.help_restore_scroll = true;
                         }
                     }
                 });

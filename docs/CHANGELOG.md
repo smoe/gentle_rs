@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-16 - Back and Forward Throughout Help
+
+- [Help](gui/help-manuals.md) now shares one browsing history across tutorials,
+  manual sections and reference tabs. Back and Forward restore the reading
+  position for each visit, including links below the tutorial map.
+
 ## 2026-12-16 - Show the Tutorial Map in Help
 
 - The [tutorial overview](tutorial/landscape_overview.md) now embeds a local
