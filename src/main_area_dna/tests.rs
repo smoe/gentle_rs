@@ -8419,6 +8419,48 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
         handoff_id
     );
     assert!(area.op_status.contains("Restriction-cloning handoff"));
+
+    let report = area
+        .load_restriction_cloning_pcr_handoff_report(&handoff_id)
+        .expect("load focused handoff report");
+    let svg = MainAreaDna::restriction_cloning_operation_product_graph_svg(&report)
+        .expect("render cloning graph through GUI helper");
+    let second_svg = MainAreaDna::restriction_cloning_operation_product_graph_svg(&report)
+        .expect("render cloning graph deterministically");
+    assert_eq!(svg, second_svg);
+    assert!(svg::read(&svg).is_ok(), "graph must be valid SVG XML");
+    assert!(svg.contains("data-node-id=\"operation.digest_insert\""));
+    assert!(svg.contains("data-node-id=\"operation.digest_vector\""));
+    assert!(svg.contains(
+        "data-from=\"product.insert_fragment\" data-to=\"operation.ligation\""
+    ));
+    assert!(svg.contains(
+        "data-from=\"product.vector_fragment\" data-to=\"operation.ligation\""
+    ));
+    assert!(svg.contains("sequence-equivalent preview"));
+    assert!(svg.contains("not evidence that PCR occurred"));
+    assert!(svg.contains("5′ GCGAATTC"));
+    assert!(svg.contains(&report.compatibility.forward_end_geometry));
+
+    let context = egui::Context::default();
+    egui_extras::install_image_loaders(&context);
+    let mut output = context.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 900.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            area.render_restriction_cloning_handoff_section(ui, "tpl");
+        },
+    );
+    assert!(
+        !output.shapes.is_empty(),
+        "saved-handoff panel should paint the graph-bearing report"
+    );
+    output.textures_delta.clear();
 }
 
 #[test]

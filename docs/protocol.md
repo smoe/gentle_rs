@@ -12821,6 +12821,17 @@ Simple PCR constraint handoff:
     - one insert `Digest` payload
     - one vector `Digest` payload
     - one ligation JSON snippet placeholder
+    - one portable `gentle.molecular_operation_product_graph.v1` record that
+      projects those payloads as product-to-operation dataflow: tailed PCR and
+      vector digest branch independently, insert digest depends on the
+      sequence-equivalent tailed-amplicon preview, and selected fragments join
+      at planned ligation
+  - graph records validate unique node ids, bipartite product/operation edges,
+    referenced endpoints and acyclicity before the handoff is persisted
+  - graph claim and binding status keep stored project records, computed
+    sequence-equivalent previews, planned placeholders and planned operations
+    distinct; the graph is not an execution receipt, physical sample record or
+    experimental observation
 - Report schema:
   - `gentle.restriction_cloning_pcr_handoff.v1`
   - key fields include:
@@ -12834,7 +12845,8 @@ Simple PCR constraint handoff:
     - `compatibility` summary with vector-site counts, insert-site counts,
       cut positions, blocking errors, and warnings
     - `workflow_hints` with suggested downstream operation payloads, including
-      one staged pre-ligation workflow and the remaining ligation placeholder
+      one staged pre-ligation workflow, the remaining ligation placeholder and
+      the optional operation/product graph (absent in legacy reports)
 
 `PcrOverlapExtensionMutagenesis` contract (implemented baseline):
 

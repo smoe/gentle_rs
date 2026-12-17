@@ -2299,6 +2299,12 @@ Meta-planning layer (time/cost/local-fit) and lab-management agent constraints:
   execution semantics. Expanded GUI and exported graphics must project the
   same engine-owned records and retain whether each node is an executed
   operation, an idealised computed state or only a planned mechanism step.
+  The first concrete projection is embedded in restriction-cloning PCR handoff
+  reports: it preserves the existing `PcrAdvanced`, insert/vector `Digest` and
+  planned `Ligation` payloads while making their parallel preparation and
+  fan-in explicit. Its GUI SVG is generated from that portable report record;
+  it does not replace the current ordered workflow executor or claim that the
+  planned transformations occurred.
 - Ranking and `max_time_hours` keep the original family/base scalar plus
   summed delays, independently of that display model. The shared explanation
   records `time_policy` and all views label this legacy policy proxy. Merely

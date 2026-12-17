@@ -9454,7 +9454,8 @@ fn test_prepare_restriction_cloning_pcr_handoff_creates_extended_artifacts_and_p
         .workflow_hints
         .pcr_advanced_operation
         .as_ref()
-        .expect("pcr advanced hint");
+        .expect("pcr advanced hint")
+        .clone();
     let staged_workflow = report
         .workflow_hints
         .staged_workflow
@@ -9473,7 +9474,7 @@ fn test_prepare_restriction_cloning_pcr_handoff_creates_extended_artifacts_and_p
         staged_workflow.ops.get(2),
         Some(Operation::Digest { .. })
     ));
-    match hinted_pcr {
+    match &hinted_pcr {
         Operation::PcrAdvanced {
             forward_primer,
             reverse_primer,
@@ -9492,11 +9493,88 @@ fn test_prepare_restriction_cloning_pcr_handoff_creates_extended_artifacts_and_p
         }
         other => panic!("unexpected PCR hint: {other:?}"),
     }
+    let graph = report
+        .workflow_hints
+        .operation_product_graph
+        .as_deref()
+        .expect("operation/product graph");
+    graph.validate().expect("valid operation/product graph");
+    assert_eq!(
+        graph.recipe_id.as_deref(),
+        Some("restriction_cloning.pcr_digest_ligation")
+    );
+    let has_edge = |from: &str, to: &str| {
+        graph
+            .edges
+            .iter()
+            .any(|edge| edge.from == from && edge.to == to)
+    };
+    assert!(has_edge("product.template", "operation.pcr_advanced"));
+    assert!(has_edge(
+        "operation.pcr_advanced",
+        "product.tailed_amplicon"
+    ));
+    assert!(has_edge(
+        "product.tailed_amplicon",
+        "operation.digest_insert"
+    ));
+    assert!(has_edge(
+        "product.destination_vector",
+        "operation.digest_vector"
+    ));
+    assert!(has_edge("product.insert_fragment", "operation.ligation"));
+    assert!(has_edge("product.vector_fragment", "operation.ligation"));
+    let tailed_product = graph
+        .nodes
+        .iter()
+        .find(|node| node.id == "product.tailed_amplicon")
+        .expect("tailed amplicon graph product");
+    assert_eq!(
+        tailed_product
+            .product
+            .as_ref()
+            .expect("product geometry")
+            .binding_status,
+        gentle_protocol::molecular_workflow::MolecularProductBindingStatus::SequenceEquivalentPreview
+    );
+    assert!(graph.nodes.iter().filter(|node| {
+        node.kind
+            == gentle_protocol::molecular_workflow::MolecularGraphNodeKind::Operation
+    }).all(|node| {
+        node.claim_status
+            == gentle_protocol::molecular_workflow::MolecularGraphClaimStatus::PlannedOperation
+    }));
+    assert!(graph.non_claims.iter().any(|line| line.contains("not evidence that PCR occurred")));
+    let tailed_preview_sequence = engine
+        .state()
+        .sequences
+        .get(&report.tailed_amplicon_seq_id)
+        .expect("stored tailed amplicon preview")
+        .get_forward_string();
+    let replay = engine
+        .apply(hinted_pcr)
+        .expect("execute standalone PcrAdvanced hint in test state");
+    let replayed_pcr_sequence = replay
+        .created_seq_ids
+        .iter()
+        .filter_map(|seq_id| engine.state().sequences.get(seq_id))
+        .map(DNAsequence::get_forward_string)
+        .find(|sequence| sequence == &tailed_preview_sequence)
+        .expect("standalone PcrAdvanced must reproduce tailed preview sequence");
+    assert_eq!(replayed_pcr_sequence, tailed_preview_sequence);
     let roundtrip = serde_json::from_str::<RestrictionCloningPcrHandoffReport>(
         &serde_json::to_string(&report).expect("serialize handoff report"),
     )
     .expect("roundtrip handoff report");
     assert_eq!(roundtrip.report_id, report.report_id);
+    let mut legacy_payload = serde_json::to_value(&report).expect("serialize legacy payload");
+    legacy_payload["workflow_hints"]
+        .as_object_mut()
+        .expect("workflow hints object")
+        .remove("operation_product_graph");
+    let legacy_report: RestrictionCloningPcrHandoffReport =
+        serde_json::from_value(legacy_payload).expect("deserialize legacy handoff report");
+    assert!(legacy_report.workflow_hints.operation_product_graph.is_none());
 }
 
 #[test]
