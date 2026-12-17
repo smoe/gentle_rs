@@ -41194,6 +41194,7 @@ impl GentleEngine {
             project_search: None,
             sequence_file_records_preview: None,
             nanostructure_design: None,
+            five_prime_resection_preview: None,
             vendor_annotation_review: None,
             local_annotation_review: None,
             gel_image: None,
@@ -41518,6 +41519,20 @@ impl GentleEngine {
                     )
                         .map_err(EngineError::invalid_input)?;
                     result.nanostructure_design = Some(Box::new(report));
+                }
+                Operation::PreviewFivePrimeResection { request } => {
+                    let seq_id = request.seq_id.clone();
+                    let dna = self.state.sequences.get(&seq_id).ok_or_else(|| {
+                        EngineError::invalid_input(format!(
+                            "Project sequence '{}' was not found",
+                            seq_id
+                        ))
+                    })?;
+                    let report = crate::duplex_resection::preview_five_prime_resection(
+                        &seq_id, dna, *request,
+                    )
+                    .map_err(EngineError::invalid_input)?;
+                    result.five_prime_resection_preview = Some(Box::new(report));
                 }
                 Operation::ImportSequenceFileRecords { request } => {
                     let numbers = request.record_numbers.iter().copied().collect::<BTreeSet<_>>();

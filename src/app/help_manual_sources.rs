@@ -315,6 +315,13 @@ pub(super) const GUI_SOURCES: &[ManualSource] = &[
         markdown: include_str!("../../docs/gui/gibson-workspace.md"),
     },
     ManualSource {
+        id: "duplex-resection-preview",
+        path: "docs/gui/duplex-resection-preview.md",
+        title: "5′-End Resection Preview",
+        group: "Primers cloning and experiment planning",
+        markdown: include_str!("../../docs/gui/duplex-resection-preview.md"),
+    },
+    ManualSource {
         id: "sequencing-confirmation-workspace",
         path: "docs/gui/sequencing-confirmation-workspace.md",
         title: "Sequencing Confirmation Workspace",

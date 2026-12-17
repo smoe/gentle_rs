@@ -73,10 +73,13 @@ decision.
 Initial core review should cover ordinary and tailed PCR, restriction cleavage,
 fragment extraction, ligation and Gibson planning. PCR extension already has
 standalone engine operations. Gibson currently has a dedicated plan/apply path
-and mechanism cartoon, while exonuclease resection, homology-arm annealing,
-polymerase fill-in and nick sealing are not standalone transformations. Until
-those primitives exist, an expanded Gibson graphic must mark them as planned
-mechanism steps rather than executed engine operations.
+and mechanism cartoon. Exact idealised 5′ exonuclease resection now has a
+standalone read-only preview with stable event, molecule-state, strand and
+segment identities, but it does not materialise a product or claim homogeneous
+wet-lab endpoints. Homology-arm annealing, polymerase fill-in and nick sealing
+remain unavailable as standalone transformations. Until those primitives and
+an explicit composition contract exist, an expanded Gibson graphic must mark
+all four as planned mechanism steps rather than executed engine operations.
 
 Acceptance for the first graphical composition slice requires:
 

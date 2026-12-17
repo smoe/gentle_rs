@@ -51106,3 +51106,43 @@ fn nanostructure_inspection_rejects_bad_format_and_extra_arguments() {
     assert!(parse_shell_line("nanostructures inspect design.sc --orientation forward").is_err());
     assert!(parse_shell_line("nanostructures inspect design.sc --start 0").is_err());
 }
+
+#[test]
+fn duplex_resection_preview_parser_and_discovery_share_one_read_only_operation() {
+    use gentle_protocol::duplex_resection::ResectionEndpointModel;
+
+    let command = parse_shell_line(
+        "duplex resection-preview linear_fragment --left 3 --right 2",
+    )
+    .unwrap();
+    let ShellCommand::Op { payload } = command else {
+        panic!("expected generic operation command");
+    };
+    let operation: Operation = serde_json::from_str(&payload).unwrap();
+    let Operation::PreviewFivePrimeResection { request } = operation else {
+        panic!("expected resection preview operation");
+    };
+    assert_eq!(request.seq_id, "linear_fragment");
+    assert_eq!(request.left_5prime_resection_nt, 3);
+    assert_eq!(request.right_5prime_resection_nt, 2);
+    assert_eq!(request.endpoint_model, ResectionEndpointModel::ExactIdealised);
+
+    let mut engine = GentleEngine::new();
+    let discovery = execute_shell_command(
+        &mut engine,
+        &parse_shell_line("introspect capabilities --kind operation").unwrap(),
+    )
+    .unwrap();
+    for id in ["PreviewFivePrimeResection", "duplex resection-preview"] {
+        let descriptor = discovery.output["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("missing capability {id}"));
+        assert_eq!(descriptor["mutating"], "false");
+        assert_eq!(descriptor["requires_confirmation"], false);
+        assert!(descriptor["description"].as_str().unwrap().contains("homogeneous"));
+        assert!(capability_precondition_atoms(id).is_some());
+    }
+}

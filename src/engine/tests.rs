@@ -71247,3 +71247,61 @@ fn synonymous_restriction_report_has_nonclaims() {
     assert!(report.nonclaims.iter().any(|n| n.contains("forward-strand")));
     assert!(report.nonclaims.iter().any(|n| n.contains("rarity is not assessed")));
 }
+
+#[test]
+fn five_prime_resection_preview_is_reproducible_and_state_neutral() {
+    use gentle_protocol::duplex_resection::{
+        DuplexSegmentRole, DuplexStrand, FivePrimeResectionPreviewRequest,
+        ResectionEndpointModel,
+    };
+
+    let mut engine = GentleEngine::new();
+    engine
+        .apply(Operation::CreateSequenceFromText {
+            sequence_text: "AACCGGTTAA".into(),
+            output_id: Some("linear_fragment".into()),
+            name: Some("Synthetic blunt fragment".into()),
+            circular: false,
+        })
+        .unwrap();
+    let state_before = serde_json::to_value(engine.state()).unwrap();
+    let request = FivePrimeResectionPreviewRequest {
+        seq_id: "linear_fragment".into(),
+        left_5prime_resection_nt: 3,
+        right_5prime_resection_nt: 2,
+        endpoint_model: ResectionEndpointModel::ExactIdealised,
+    };
+    let first = engine
+        .apply(Operation::PreviewFivePrimeResection {
+            request: Box::new(request.clone()),
+        })
+        .unwrap();
+    let second = engine
+        .apply(Operation::PreviewFivePrimeResection {
+            request: Box::new(request),
+        })
+        .unwrap();
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), state_before);
+    assert_eq!(first.created_seq_ids, Vec::<String>::new());
+    assert_eq!(first.changed_seq_ids, Vec::<String>::new());
+    let first = first.five_prime_resection_preview.unwrap();
+    let second = second.five_prime_resection_preview.unwrap();
+    assert_eq!(first.report_sha256, second.report_sha256);
+    assert_eq!(first.transformation.event_id, second.transformation.event_id);
+    assert_eq!(first.after.segments, second.after.segments);
+    assert_eq!(first.paired_core_length_bp, 5);
+    assert!(first.after.segments.iter().any(|segment| {
+        segment.strand == DuplexStrand::Reverse
+            && segment.role == DuplexSegmentRole::ExposedOverhang
+            && segment.interval.start_0based == 0
+            && segment.interval.end_0based_exclusive == 3
+    }));
+    assert!(first.after.segments.iter().all(|segment| {
+        segment.segment_id.contains(&first.after.molecule_state_id)
+            && segment.strand_id
+                == match segment.strand {
+                    DuplexStrand::Forward => first.after.forward_strand_id.clone(),
+                    DuplexStrand::Reverse => first.after.reverse_strand_id.clone(),
+                }
+    }));
+}

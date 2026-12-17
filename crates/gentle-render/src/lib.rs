@@ -19,6 +19,8 @@ pub mod plasmid_presentation;
 pub mod pool_gel;
 pub mod protein_gel;
 pub mod protocol_cartoon;
+/// Stable-identity before/after SVGs for idealised duplex-end previews.
+pub mod duplex_resection;
 /// Read-end pileup drawing from engine-selected lanes, without interpretation.
 pub mod read_end_pileup;
 mod region_homology;

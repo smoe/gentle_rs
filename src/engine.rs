@@ -3580,6 +3580,10 @@ pub enum Operation {
     InspectNanostructureDesign {
         request: Box<gentle_protocol::nanostructure::NanostructureInspectionRequest>,
     },
+    /// Preview exact, idealised 5′-end resection without changing project state.
+    PreviewFivePrimeResection {
+        request: Box<gentle_protocol::duplex_resection::FivePrimeResectionPreviewRequest>,
+    },
     ImportSequenceFileRecords {
         request: gentle_protocol::sequence_file_records::ImportSequenceFileRecordsRequest,
     },
@@ -10798,6 +10802,7 @@ impl GentleEngine {
                 | Operation::InspectSequenceMapComparison { .. }
                 | Operation::PreviewSequenceFileRecords { .. }
                 | Operation::InspectNanostructureDesign { .. }
+                | Operation::PreviewFivePrimeResection { .. }
                 | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }
                 | Operation::ReviewLocalAnnotationReference { .. }

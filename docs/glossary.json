@@ -8007,6 +8007,13 @@
          "path": "nanostructures inspect",
          "summary": "Inspect scadnano or cadnano-v2 topology and optionally preview it against one explicitly selected project scaffold without editing the project.",
          "usage": "nanostructures inspect PATH [--format auto|scadnano|cadnano-v2] [--scaffold PROJECT_SEQ_ID --orientation forward|reverse-complement [--start OFFSET_0BASED]]"
+      },
+      {
+         "aliases": [], "engine_operations": ["PreviewFivePrimeResection"],
+         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "path": "duplex resection-preview",
+         "summary": "Preview exact idealised 5-prime resection of one explicitly selected linear blunt dsDNA sequence without editing the project.",
+         "usage": "duplex resection-preview SEQ_ID --left N --right N"
       }
    ],
    "description": "Structured shell/CLI command glossary for GENtle interfaces.",

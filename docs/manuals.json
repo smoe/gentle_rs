@@ -287,6 +287,13 @@
           "no_counterpart_reason": "This chapter describes desktop presentation or interaction; no dedicated command reference is paired with it."
         },
         {
+          "id": "duplex-resection-preview",
+          "title": "5′-End Resection Preview",
+          "group": "Primers cloning and experiment planning",
+          "path": "docs/gui/duplex-resection-preview.md",
+          "no_counterpart_reason": "The command reference is [Preview Exact 5′-End Resection](../cli.md#preview-exact-5-end-resection)."
+        },
+        {
           "id": "sequencing-confirmation-workspace",
           "title": "Sequencing Confirmation Workspace",
           "group": "Primers cloning and experiment planning",

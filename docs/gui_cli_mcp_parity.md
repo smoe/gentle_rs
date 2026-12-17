@@ -19,11 +19,11 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 
 | Adapter | prominent | shell-only | gap |
 |---|---:|---:|---:|
-| GUI | 66 | 862 | 0 |
-| gentle_cli | 520 | 420 | 0 |
-| MCP | 231 | 586 | 41 |
-| JS | 41 | 703 | 59 |
-| Lua | 40 | 704 | 59 |
+| GUI | 67 | 862 | 0 |
+| gentle_cli | 521 | 420 | 0 |
+| MCP | 232 | 586 | 41 |
+| JS | 41 | 704 | 59 |
+| Lua | 40 | 705 | 59 |
 | ClawBio | 0 | 0 | 0 |
 
 ## Glossary Commands
@@ -623,6 +623,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | sync_rebase | glossary-command | n/a | n/a | n/a | prominent | prominent | n/a | GUI: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>gentle_cli: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>MCP: Resource and cache maintenance touches local host files and stays on CLI/GUI shell routes.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | write_gb | glossary-command | n/a | n/a | n/a | prominent | prominent | n/a | GUI: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>gentle_cli: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>MCP: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | nanostructures inspect | glossary-command | prominent | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
+| duplex resection-preview | glossary-command | prominent | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 
 ## Engine Operations
 

@@ -5904,6 +5904,9 @@ pub struct OpResult {
     pub nanostructure_design:
         Option<Box<gentle_protocol::nanostructure::NanostructureDesignReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub five_prime_resection_preview:
+        Option<Box<gentle_protocol::duplex_resection::FivePrimeResectionPreviewReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vendor_annotation_review: Option<Box<super::VendorAnnotationReview>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_annotation_review: Option<Box<super::LocalAnnotationReview>>,

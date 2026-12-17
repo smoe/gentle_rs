@@ -54,6 +54,7 @@ pub mod dna_sequence;
 #[cfg(feature = "desktop-gui")]
 #[doc(hidden)]
 pub mod dna_viewer_repro;
+mod duplex_resection;
 /// Internal egui compatibility helpers used during GUI API migrations.
 #[cfg(feature = "desktop-gui")]
 pub(crate) mod egui_compat;

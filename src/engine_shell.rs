@@ -22012,6 +22012,24 @@ fn nanostructure_inspection_descriptor(id: &str, args: Vec<Value>) -> Value {
     })
 }
 
+fn duplex_resection_preview_descriptor(id: &str) -> Value {
+    json!({
+        "id": id, "kind": "operation",
+        "mutating": "false", "requires_confirmation": false,
+        "args": [
+            {"name": "SEQ_ID", "required": true, "subject_kind": "sequence", "detail": "Explicit loaded linear blunt dsDNA sequence id."},
+            {"name": "LEFT", "required": true, "subject_kind": "other", "detail": "Exact idealised nucleotide count removed from the left forward-strand 5-prime end."},
+            {"name": "RIGHT", "required": true, "subject_kind": "other", "detail": "Exact idealised nucleotide count removed from the right reverse-strand 5-prime end."}
+        ],
+        "reads": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}],
+        "effects": [],
+        "precondition_expr": {"all": [{"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}]},
+        "description": "Read-only exact 5-prime resection geometry for one explicitly selected linear blunt dsDNA sequence. Returns stable event/state/strand/segment identities, terminal 3-prime overhangs and non-claims. Does not create a sequence or claim homogeneous enzyme endpoints, annealing, assembly or wet-lab success.",
+        "annotation_status": "fact_annotated",
+        "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn plasmid_comparison_export_descriptor(id: &str, request_arg: &str) -> Value {
     json!({
         "id": id, "kind": "operation",
@@ -23766,6 +23784,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                     "detail": "--format auto|scadnano|cadnano-v2 (default: auto)"}),
             ],
         ),
+        duplex_resection_preview_descriptor("PreviewFivePrimeResection"),
+        duplex_resection_preview_descriptor("duplex resection-preview"),
         json!({
             "id": "ImportSequenceFileRecords", "kind": "operation",
             "mutating": "external", "requires_confirmation": true,
@@ -32926,6 +32946,10 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
         | "SearchProject" | "PreviewSequenceFileRecords" | "InspectNanostructureDesign"
         | "nanostructures inspect" | "ImportSequenceFileRecords" => Some(vec![]),
+        "PreviewFivePrimeResection" | "duplex resection-preview" => Some(vec![
+            json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
+            json!({"fact": "sequence.kind", "subject": {"arg": "SEQ_ID"}, "equals": "dna"}),
+        ]),
         "SuggestVendorPlasmidAnnotations" | "ApplyVendorPlasmidAnnotations"
         | "ReviewLocalAnnotationReference" | "ApplyLocalReferenceAnnotations" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
@@ -46553,6 +46577,7 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
         }
         "sequence" | "sequences" => parse_sequence_command(tokens),
         "nanostructure" | "nanostructures" => parse_nanostructure_command(tokens),
+        "duplex" => parse_duplex_command(tokens),
         "regions" | "region-sets" => parse_genomic_regions_command(tokens),
         "gel-image" => parse_gel_image_command(tokens),
         "splicing" => parse_splicing_command(tokens),
@@ -67785,6 +67810,7 @@ fn execute_op_command(
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::InspectNanostructureDesign { .. }
+            | Operation::PreviewFivePrimeResection { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }
             | Operation::PlanDnaSequenceDesign { .. }

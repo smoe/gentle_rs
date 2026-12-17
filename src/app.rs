@@ -110,6 +110,8 @@ mod mirna_ui;
 
 #[path = "app/nanostructure_ui.rs"]
 mod nanostructure_ui;
+#[path = "app/duplex_resection_ui.rs"]
+mod duplex_resection_ui;
 
 #[path = "app/evidence_preparation_ui.rs"]
 mod evidence_preparation_ui;
@@ -1156,6 +1158,7 @@ pub struct GENtleApp {
     clawbio_panel: clawbio_ui::ClawBioPanelState,
     mirna_panel: mirna_ui::MirnaTargetScanPanelState,
     nanostructure_inspector: nanostructure_ui::NanostructureInspectorState,
+    duplex_resection_preview: duplex_resection_ui::DuplexResectionPreviewState,
     evidence_preparation_panel: evidence_preparation_ui::EvidencePreparationPanelState,
     show_jobs_panel: bool,
     history_ui: HistoryUiState,
@@ -2644,6 +2647,7 @@ enum CommandPaletteAction {
     OpenGibson,
     OpenMirnaTargetScan,
     OpenNanostructureInspector,
+    OpenDuplexResectionPreview,
     OpenCrypticSplicingScreen,
     OpenTataBoxes,
     OpenTssInventory,
@@ -3137,6 +3141,8 @@ impl Default for GENtleApp {
             mirna_panel: mirna_ui::MirnaTargetScanPanelState::default(),
             nanostructure_inspector:
                 nanostructure_ui::NanostructureInspectorState::default(),
+            duplex_resection_preview:
+                duplex_resection_ui::DuplexResectionPreviewState::default(),
             evidence_preparation_panel:
                 evidence_preparation_ui::EvidencePreparationPanelState::default(),
             show_jobs_panel: false,
@@ -3420,6 +3426,17 @@ impl GENtleApp {
         egui::Id::unique((
             "hosted_nanostructure_window",
             Self::nanostructure_viewport_id(),
+        ))
+    }
+
+    fn duplex_resection_viewport_id() -> ViewportId {
+        ViewportId::from_hash_of("GENtle 5-prime End Resection Preview Viewport")
+    }
+
+    fn hosted_duplex_resection_window_id() -> egui::Id {
+        egui::Id::unique((
+            "hosted_duplex_resection_window",
+            Self::duplex_resection_viewport_id(),
         ))
     }
 
@@ -5830,6 +5847,13 @@ Error: `{err}`"
             },
             CommandPaletteEntry {
                 readiness: ActionReadiness::Ready,
+                title: "5′-End Resection Preview".to_string(),
+                detail: "Preview exact idealised strand geometry for one explicitly selected linear blunt dsDNA sequence without editing the project.".to_string(),
+                keywords: "cloning duplex ends exonuclease resection overhang geometry".to_string(),
+                action: CommandPaletteAction::OpenDuplexResectionPreview,
+            },
+            CommandPaletteEntry {
+                readiness: ActionReadiness::Ready,
                 title: "Cryptic-splicing Structural Screen".to_string(),
                 detail: "Open structural-screen setup for selected DNA; inspect bounded GT-AG pseudo-intron candidates without changing annotations."
                     .to_string(),
@@ -6052,6 +6076,9 @@ Error: `{err}`"
             CommandPaletteAction::OpenGibson => self.open_gibson_dialog(),
             CommandPaletteAction::OpenMirnaTargetScan => self.open_mirna_target_scan_dialog(),
             CommandPaletteAction::OpenNanostructureInspector => self.open_nanostructure_inspector(),
+            CommandPaletteAction::OpenDuplexResectionPreview => {
+                self.open_duplex_resection_preview()
+            }
             CommandPaletteAction::OpenCrypticSplicingScreen => self.open_cryptic_splicing_screen(),
             CommandPaletteAction::OpenTataBoxes => self.open_tata_box_workspace(),
             CommandPaletteAction::OpenTssInventory => self.open_tss_inventory_workspace(),
@@ -6606,6 +6633,8 @@ Error: `{err}`"
             "Gibson focus acquisition"
         } else if viewport_id == Self::nanostructure_viewport_id() {
             "DNA Nanostructure Inspector focus acquisition"
+        } else if viewport_id == Self::duplex_resection_viewport_id() {
+            "5-prime End Resection Preview focus acquisition"
         } else if viewport_id == Self::arrangement_gel_preview_viewport_id() {
             "Arrangement Gel focus acquisition"
         } else if viewport_id == Self::rack_labels_preview_viewport_id() {
@@ -12853,6 +12882,7 @@ Error: `{err}`"
                 project_search: None,
                 sequence_file_records_preview: None,
             nanostructure_design: None,
+                five_prime_resection_preview: None,
                 vendor_annotation_review: None,
                 local_annotation_review: None,
                 tss_inventory: None,
@@ -17582,6 +17612,16 @@ Error: `{err}`"
                     .clicked()
                 {
                     self.open_nanostructure_inspector();
+                    ui.close();
+                }
+                if ui
+                    .button("5′-End Resection Preview...")
+                    .on_hover_text(
+                        "Preview exact idealised 5′ exonuclease resection on an explicitly selected linear blunt dsDNA sequence",
+                    )
+                    .clicked()
+                {
+                    self.open_duplex_resection_preview();
                     ui.close();
                 }
                 if ui
@@ -26216,6 +26256,7 @@ impl GENtleApp {
                 self.render_clawbio_dialog(ctx);
                 self.render_mirna_target_scan_dialog(ctx);
                 self.render_nanostructure_inspector(ctx);
+                self.render_duplex_resection_preview(ctx);
                 self.render_evidence_preparation_dialog(ctx);
                 self.render_configuration_dialog(ctx);
                 self.render_help_dialog(ctx);

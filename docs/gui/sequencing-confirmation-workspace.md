@@ -96,5 +96,5 @@ These topic links do not imply identical feature coverage across interfaces.
 
 ---
 
-[GUI Manual](../gui.md) | [Previous: Gibson Workspace](gibson-workspace.md) | [Next: Experiment Planning](experiment-planning.md)
+[GUI Manual](../gui.md) | [Previous: 5′-End Resection Preview](duplex-resection-preview.md) | [Next: Experiment Planning](experiment-planning.md)
 <!-- manual-page-nav:end -->

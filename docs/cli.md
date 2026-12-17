@@ -66,6 +66,28 @@ The same report is available graphically from **Patterns → DNA Nanostructure
 Inspector...**. The specialist view draws topology and explains design recipes;
 it does not add editing or simulation semantics.
 
+## Preview Exact 5′-End Resection
+
+Use one explicitly selected loaded linear blunt dsDNA sequence:
+
+```sh
+gentle_cli --state project.gentle.json \
+  duplex resection-preview fragment-id --left 20 --right 20
+```
+
+The read-only `gentle.five_prime_resection_preview.v1` result retains the
+loaded forward strand as its zero-based coordinate axis and reports before and
+after end geometry, exposed 3′ single strands, exact source checksum and stable
+event/state/strand/segment identities. `--left` removes the requested count
+from the forward strand's left 5′ end; `--right` removes it from the reverse
+strand's right 5′ end. At least one count must be positive, and at least one
+paired base must remain.
+
+This is an exact idealised calculation, not an observed exonuclease endpoint
+distribution. It creates no sequence, runs no reaction and does not establish
+annealing, assembly or experimental success. The same report and deterministic
+SVG are available from **Patterns → 5′-End Resection Preview...**.
+
 ## Work With A Saved Project
 
 Replace the filename below with an existing saved project or a disposable

@@ -2307,6 +2307,13 @@ Meta-planning layer (time/cost/local-fit) and lab-management agent constraints:
   fan-in explicit. Its GUI SVG is generated from that portable report record;
   it does not replace the current ordered workflow executor or claim that the
   planned transformations occurred.
+- Portable molecular cartoons must carry stable event, molecule-state, strand
+  and coordinate-segment identities from their shared report. GUI hit testing,
+  exported SVG and later cross-view navigation must resolve those identities,
+  never labels, colours, sequence equality, screen position or a previous
+  preview. The first duplex-end implementation is the read-only exact
+  5′-resection preview. Its SVG is a projection of the validated report and its
+  display selection remains UI-only.
 - Ranking and `max_time_hours` keep the original family/base scalar plus
   summed delays, independently of that display model. The shared explanation
   records `time_policy` and all views label this legacy policy proxy. Merely

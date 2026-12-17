@@ -17963,6 +17963,49 @@ pub(super) fn parse_taxonomy_command(tokens: &[String]) -> Result<ShellCommand, 
     Ok(ShellCommand::Op { payload: serde_json::to_string(&op).map_err(|e| e.to_string())? })
 }
 
+pub(super) fn parse_duplex_command(tokens: &[String]) -> Result<ShellCommand, String> {
+    use gentle_protocol::duplex_resection::{
+        FivePrimeResectionPreviewRequest, ResectionEndpointModel,
+    };
+    let usage = "Use duplex resection-preview SEQ_ID --left N --right N";
+    if tokens.len() < 3 || tokens[1] != "resection-preview" {
+        return Err(usage.into());
+    }
+    let seq_id = tokens[2].trim();
+    if seq_id.is_empty() {
+        return Err("duplex resection-preview requires non-empty SEQ_ID".into());
+    }
+    let mut left = None;
+    let mut right = None;
+    let mut idx = 3usize;
+    while idx < tokens.len() {
+        if idx + 1 >= tokens.len() {
+            return Err(usage.into());
+        }
+        let value = tokens[idx + 1]
+            .parse::<usize>()
+            .map_err(|_| usage.to_string())?;
+        match tokens[idx].as_str() {
+            "--left" if left.is_none() => left = Some(value),
+            "--right" if right.is_none() => right = Some(value),
+            _ => return Err(usage.into()),
+        }
+        idx += 2;
+    }
+    let request = FivePrimeResectionPreviewRequest {
+        seq_id: seq_id.into(),
+        left_5prime_resection_nt: left.ok_or_else(|| usage.to_string())?,
+        right_5prime_resection_nt: right.ok_or_else(|| usage.to_string())?,
+        endpoint_model: ResectionEndpointModel::ExactIdealised,
+    };
+    let op = Operation::PreviewFivePrimeResection {
+        request: Box::new(request),
+    };
+    Ok(ShellCommand::Op {
+        payload: serde_json::to_string(&op).map_err(|error| error.to_string())?,
+    })
+}
+
 
 pub(super) fn parse_nanostructure_command(tokens: &[String]) -> Result<ShellCommand, String> {
     use gentle_protocol::nanostructure::{NanostructureFormatHint, NanostructureInspectionRequest,

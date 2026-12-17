@@ -16349,6 +16349,34 @@ incomplete scaffold routes and unavailable cadnano sequence data remain
 distinct outcomes. The preview does not persist a binding, derive staples,
 order materials, simulate mechanics or claim folding.
 
+## Read-only exact 5′-end resection preview
+
+`PreviewFivePrimeResection { request }` returns
+`OpResult.five_prime_resection_preview`, schema
+`gentle.five_prime_resection_preview.v1`. The named shell route is
+`duplex resection-preview SEQ_ID --left N --right N`; generic `op` exposes the
+same operation to CLI, GUI shell, JavaScript, Lua and MCP. It accepts one
+explicitly selected nonempty linear blunt dsDNA project sequence. It refuses
+circular, single-stranded, RNA or protein inputs, pre-existing overhangs, a
+zero/zero request and removal that leaves no paired base.
+
+Coordinates are zero-based/end-exclusive on the loaded forward sequence.
+`left_5prime_resection_nt` removes the forward strand's left 5′ region;
+`right_5prime_resection_nt` removes the reverse strand's right 5′ region. The
+remaining opposite strands become terminal 3′ overhangs and their sequences
+are reported in each exposed strand's own 5′→3′ direction.
+
+The portable report validates one mapping among a transformation event, input
+and output molecule states, two strands per state and coordinate-bearing
+segments. Those stable identities are shared by machine output and SVG and do
+not depend on labels, colours, layout or screen coordinates. The GUI selects no
+sequence automatically and invokes the same engine operation.
+
+The endpoint model is explicitly `exact_idealised`. The report does not claim
+that a real exonuclease yields homogeneous endpoints, does not create a derived
+project sequence or undo checkpoint, and does not establish annealing,
+polymerase filling, nick sealing, assembly, yield or experimental success.
+
 ## Loaded project search
 
 `SearchProject` takes `request: { action: "search", query, kind? }` or
