@@ -9670,6 +9670,25 @@ fn test_prepare_restriction_cloning_pcr_handoff_directed_pair_respects_mcs_order
             .copied(),
         Some(16)
     );
+    let graph = report
+        .workflow_hints
+        .operation_product_graph
+        .as_deref()
+        .expect("directed operation/product graph");
+    let product = |node_id: &str| {
+        graph
+            .nodes
+            .iter()
+            .find(|node| node.id == node_id)
+            .and_then(|node| node.product.as_ref())
+            .unwrap_or_else(|| panic!("missing graph product '{node_id}'"))
+    };
+    let insert = product("product.insert_fragment");
+    assert_eq!(insert.left_end.as_deref(), Some("EcoRI: 5' overhang (4 bp)"));
+    assert_eq!(insert.right_end.as_deref(), Some("HindIII: 5' overhang (4 bp)"));
+    let vector = product("product.vector_fragment");
+    assert_eq!(vector.left_end.as_deref(), Some("HindIII: 5' overhang (4 bp)"));
+    assert_eq!(vector.right_end.as_deref(), Some("EcoRI: 5' overhang (4 bp)"));
 }
 
 #[test]

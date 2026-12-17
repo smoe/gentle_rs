@@ -5,7 +5,10 @@
 - Add a portable, validated operation/product DAG to new restriction-cloning
   PCR handoff reports. It exposes tailed PCR and vector digestion as independent
   preparation branches, insert digestion after the sequence-equivalent
-  amplicon preview, and explicit insert/vector fan-in at ligation.
+  amplicon preview, and explicit insert/vector fan-in at ligation. Directed
+  insert ends follow forward-to-reverse site order; the retained circular-vector
+  backbone shows the complementary reverse-to-forward order, including enzyme,
+  polarity and overhang length.
 - Render the same graph record as deterministic SVG inside the existing PCR
   Designer saved-handoff preview. Project records, idealised computed states
   and planned operations remain visibly distinct; the graph is not a scheduler,

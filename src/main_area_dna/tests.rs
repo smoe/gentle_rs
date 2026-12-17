@@ -8440,7 +8440,8 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
     assert!(svg.contains("sequence-equivalent preview"));
     assert!(svg.contains("not evidence that PCR occurred"));
     assert!(svg.contains("5′ GCGAATTC"));
-    assert!(svg.contains(&report.compatibility.forward_end_geometry));
+    assert!(svg.contains("EcoRI: 5&apos; overhang (4 bp)"));
+    assert!(svg.contains("HindIII: 5&apos; overhang (4 bp)"));
 
     let context = egui::Context::default();
     egui_extras::install_image_loaders(&context);

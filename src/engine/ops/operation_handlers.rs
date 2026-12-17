@@ -36928,7 +36928,8 @@ impl GentleEngine {
         extended_reverse_seq_id: &str,
         tailed_amplicon_seq_id: &str,
         predicted_tailed_amplicon_length_bp: usize,
-        compatibility: &RestrictionCloningPcrDigestCompatibility,
+        forward_end_label: &str,
+        reverse_end_label: &str,
         pcr_advanced_operation: &Operation,
         insert_digest_operation: &Operation,
         vector_digest_operation: &Operation,
@@ -37079,16 +37080,16 @@ impl GentleEngine {
                 "product.insert_fragment",
                 "Selected insert fragment",
                 "linear",
-                Some(compatibility.forward_end_geometry.clone()),
-                Some(compatibility.reverse_end_geometry.clone()),
+                Some(forward_end_label.to_string()),
+                Some(reverse_end_label.to_string()),
                 "Idealised retained insert fragment after digest and explicit fragment selection.",
             ),
             placeholder_product(
                 "product.vector_fragment",
                 "Selected vector backbone",
                 "linear",
-                Some(compatibility.forward_end_geometry.clone()),
-                Some(compatibility.reverse_end_geometry.clone()),
+                Some(reverse_end_label.to_string()),
+                Some(forward_end_label.to_string()),
                 "Idealised retained vector backbone after digest and explicit fragment selection.",
             ),
             planned_operation(
@@ -37654,7 +37655,16 @@ impl GentleEngine {
             &extended_reverse_seq_id,
             &tailed_amplicon_seq_id,
             tailed_amplicon_sequence.len(),
-            &compatibility,
+            &format!(
+                "{}: {}",
+                forward_enzyme,
+                forward_enzyme_spec.end_geometry().display_label()
+            ),
+            &format!(
+                "{}: {}",
+                reverse_enzyme,
+                reverse_enzyme_spec.end_geometry().display_label()
+            ),
             &pcr_advanced_operation,
             &insert_digest_operation,
             &vector_digest_operation,

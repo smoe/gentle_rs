@@ -12826,6 +12826,9 @@ Simple PCR constraint handoff:
       vector digest branch independently, insert digest depends on the
       sequence-equivalent tailed-amplicon preview, and selected fragments join
       at planned ligation
+    - directed insert-product ends are labelled forward-site then reverse-site;
+      the retained circular-vector backbone is labelled reverse-site then
+      forward-site, with enzyme name, overhang polarity and length
   - graph records validate unique node ids, bipartite product/operation edges,
     referenced endpoints and acyclicity before the handoff is persisted
   - graph claim and binding status keep stored project records, computed
