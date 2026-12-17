@@ -3659,6 +3659,18 @@ pub enum Operation {
         clip_negative: bool,
         path: String,
     },
+    RenderInlineTfbsScoreTrackCorrelationSvg {
+        target: SequenceScanTarget,
+        motifs: Vec<String>,
+        #[serde(default = "default_tfbs_score_track_value_kind")]
+        score_kind: TfbsScoreTrackValueKind,
+        #[serde(default)]
+        correlation_metric: TfbsScoreTrackCorrelationMetric,
+        #[serde(default)]
+        correlation_signal_source: TfbsScoreTrackCorrelationSignalSource,
+        clip_negative: bool,
+        path: String,
+    },
     RenderFeatureExpertSvg {
         seq_id: SeqId,
         target: FeatureExpertTarget,
@@ -10685,6 +10697,7 @@ impl GentleEngine {
                 | Operation::RenderDotplotSvg { .. }
                 | Operation::RenderTfbsScoreTracksSvg { .. }
                 | Operation::RenderTfbsScoreTrackCorrelationSvg { .. }
+                | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
                 | Operation::RenderFeatureExpertSvg { .. }
                 | Operation::InspectCrypticSplicingScreen { .. }
                 | Operation::ScreenTataBoxes { .. }

@@ -2418,6 +2418,13 @@ gentle_cli shell 'features tfbs-score-tracks-svg --sequence-text DNA --output OU
 gentle_cli shell 'features tfbs-score-track-correlation-svg SEQ_ID OUTPUT.svg --motif TOKEN [--motif TOKEN ...] [--motifs CSV] [--range START..END|--start N --end N] [--score-kind llr_bits|llr_quantile|llr_background_quantile|llr_background_tail_log10|true_log_odds_bits|true_log_odds_quantile|true_log_odds_background_quantile|true_log_odds_background_tail_log10] [--correlation-metric pearson|spearman] [--signal-source max_strands|forward_only|reverse_only] [--allow-negative]'
 ```
 
+For the correlation export, the inline form replaces the positional sequence
+ID and output path; all motif, score and correlation flags are shared:
+
+```bash
+gentle_cli shell 'features tfbs-score-track-correlation-svg --sequence-text ACGTACGTACGTACGT --output correlation.svg --motifs SP1,MYC --correlation-metric spearman'
+```
+
 First-class operation routes:
 
 ```json
@@ -2431,6 +2438,17 @@ First-class operation routes:
 ```json
 {"RenderTfbsScoreTrackCorrelationSvg":{"seq_id":"SEQ_ID","motifs":["TP53","TP63","TP73","PATZ1","SP1","BACH2","REST"],"start_0based":15564,"end_0based_exclusive":16764,"score_kind":"llr_background_tail_log10","correlation_metric":"spearman","correlation_signal_source":"forward_only","clip_negative":false,"path":"docs/figures/tp73_upstream_tfbs_score_tracks_correlation.svg"}}
 ```
+
+```json
+{"RenderInlineTfbsScoreTrackCorrelationSvg":{"target":{"kind":"inline_sequence","sequence_text":"ACGTACGTACGTACGT","topology":"linear","id_hint":"demo"},"motifs":["SP1","MYC"],"score_kind":"llr_background_tail_log10","correlation_metric":"spearman","correlation_signal_source":"forward_only","clip_negative":false,"path":"correlation.svg"}}
+```
+
+The inline operation uses the same scorer, correlation summary and SVG
+renderer. It accepts ungapped IUPAC DNA, ignores ASCII whitespace, and uses the
+entire input if no span is supplied. Optional coordinates are zero-based and
+end-exclusive. It creates no project sequence; the SVG write remains an
+external artifact write subject to agent approval. The stored operation
+payload and explicit-span requirement are unchanged.
 
 Portable schema:
 

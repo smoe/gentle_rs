@@ -75,6 +75,43 @@ fn write_sequence_map_svg(
     })
 }
 
+fn write_tfbs_score_track_correlation_svg(
+    mut report: TfbsScoreTrackReport,
+    metric: TfbsScoreTrackCorrelationMetric,
+    signal_source: TfbsScoreTrackCorrelationSignalSource,
+    path: &str,
+    stored_seq_id: Option<&str>,
+    result: &mut OpResult,
+    run_id: &str,
+) -> Result<(), EngineError> {
+    report.op_id = Some(result.op_id.clone());
+    report.run_id = Some(run_id.to_string());
+    let svg = crate::render_tfbs_score_tracks::render_tfbs_score_track_correlation_svg(
+        &report, metric, signal_source,
+    );
+    fs::write(path, svg).map_err(|error| {
+        EngineError::new(
+            ErrorCode::Io,
+            format!("Could not write TFBS correlation SVG to '{path}': {error}"),
+        )
+    })?;
+    let label = stored_seq_id.unwrap_or(&report.target_label);
+    result.messages.push(format!(
+        "Wrote TFBS score-track correlation SVG for '{}' ({} motif(s), {}..{}, score_kind={}, correlation_metric={}, correlation_signal_source={}, clip_negative={}) to '{}'",
+        label,
+        report.tracks.len(),
+        report.view_start_0based,
+        report.view_end_0based_exclusive,
+        report.score_kind.as_str(),
+        metric.as_str(),
+        signal_source.as_str(),
+        report.clip_negative,
+        path
+    ));
+    result.tfbs_score_tracks = Some(report);
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct TranslationSpeedProfileResolution {
     pub profile: TranslationSpeedProfile,
@@ -42288,7 +42325,7 @@ impl GentleEngine {
                     clip_negative,
                     path,
                 } => {
-                    let mut report = self.summarize_tfbs_score_tracks(
+                    let report = self.summarize_tfbs_score_tracks(
                         SequenceScanTarget::SeqId {
                             seq_id: seq_id.clone(),
                             span_start_0based: Some(start_0based),
@@ -42298,33 +42335,53 @@ impl GentleEngine {
                         score_kind,
                         clip_negative,
                     )?;
-                    report.op_id = Some(result.op_id.clone());
-                    report.run_id = Some(run_id.to_string());
-                    let svg =
-                        crate::render_tfbs_score_tracks::render_tfbs_score_track_correlation_svg(
-                            &report,
-                            correlation_metric,
-                            correlation_signal_source,
-                        );
-                    std::fs::write(&path, svg).map_err(|e| EngineError {
-                        code: ErrorCode::Io,
-                        message: format!("Could not write TFBS correlation SVG to '{}': {e}", path),
-
-                        cause_chain: vec![],
-                    })?;
-                    result.messages.push(format!(
-                    "Wrote TFBS score-track correlation SVG for '{}' ({} motif(s), {}..{}, score_kind={}, correlation_metric={}, correlation_signal_source={}, clip_negative={}) to '{}'",
-                    seq_id,
-                    report.tracks.len(),
-                    report.view_start_0based,
-                    report.view_end_0based_exclusive,
-                    report.score_kind.as_str(),
-                    correlation_metric.as_str(),
-                    correlation_signal_source.as_str(),
-                    report.clip_negative,
-                    path
-                ));
-                    result.tfbs_score_tracks = Some(report);
+                    write_tfbs_score_track_correlation_svg(
+                        report,
+                        correlation_metric,
+                        correlation_signal_source,
+                        &path,
+                        Some(&seq_id),
+                        &mut result,
+                        run_id,
+                    )?;
+                }
+                Operation::RenderInlineTfbsScoreTrackCorrelationSvg {
+                    mut target,
+                    motifs,
+                    score_kind,
+                    correlation_metric,
+                    correlation_signal_source,
+                    clip_negative,
+                    path,
+                } => {
+                    let SequenceScanTarget::InlineSequence { sequence_text, .. } = &mut target
+                    else {
+                        return Err(EngineError::invalid_input(
+                            "TFBS inline correlation requires an inline_sequence target",
+                        ));
+                    };
+                    sequence_text.retain(|ch| !ch.is_ascii_whitespace());
+                    sequence_text.make_ascii_uppercase();
+                    if sequence_text.is_empty()
+                        || !sequence_text
+                            .bytes()
+                            .all(|base| base != b'U' && IupacCode::is_valid_letter(base))
+                    {
+                        return Err(EngineError::invalid_input(
+                            "Inline TFBS correlation requires nonempty, ungapped ASCII IUPAC DNA",
+                        ));
+                    }
+                    let report =
+                        self.summarize_tfbs_score_tracks(target, &motifs, score_kind, clip_negative)?;
+                    write_tfbs_score_track_correlation_svg(
+                        report,
+                        correlation_metric,
+                        correlation_signal_source,
+                        &path,
+                        None,
+                        &mut result,
+                        run_id,
+                    )?;
                 }
                 Operation::RenderFeatureExpertSvg {
                     seq_id,

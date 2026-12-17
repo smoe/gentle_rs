@@ -5540,6 +5540,20 @@
       {
          "aliases": [],
          "engine_operations": [
+            "RenderTfbsScoreTrackCorrelationSvg",
+            "RenderInlineTfbsScoreTrackCorrelationSvg"
+         ],
+         "interfaces": [
+            "cli-shell",
+            "gui-shell"
+         ],
+         "path": "features tfbs-score-track-correlation-svg",
+         "summary": "Render Pearson or Spearman correlations of predicted TFBS score tracks from a loaded sequence or inline DNA. Inline DNA does not create a project sequence.",
+         "usage": "features tfbs-score-track-correlation-svg (SEQ_ID OUTPUT.svg|--sequence-text DNA --output OUTPUT.svg) --motif TOKEN [--motif TOKEN ...] [--motifs CSV] [--range START..END|--start N --end N] [--topology linear|circular] [--id-hint TEXT] [--score-kind KIND] [--correlation-metric pearson|spearman] [--signal-source max_strands|forward_only|reverse_only] [--allow-negative]"
+      },
+      {
+         "aliases": [],
+         "engine_operations": [
             "ComputeDotplot"
          ],
          "interfaces": [

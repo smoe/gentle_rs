@@ -59,6 +59,14 @@ These topic links do not imply identical feature coverage across interfaces.
         kinked arrow if feature-derived or promoter-provenance TSS metadata is
         available
     - `features tfbs-score-track-correlation-svg SEQ_ID OUTPUT.svg --motif TOKEN [--motif TOKEN ...] [--motifs CSV] [--range START..END|--start N --end N] [--score-kind llr_bits|llr_quantile|llr_background_quantile|llr_background_tail_log10|true_log_odds_bits|true_log_odds_quantile|true_log_odds_background_quantile|true_log_odds_background_tail_log10] [--correlation-metric pearson|spearman] [--signal-source max_strands|forward_only|reverse_only] [--allow-negative]`
+      - For DNA not in the project, replace `SEQ_ID OUTPUT.svg` with
+        `--sequence-text DNA --output OUTPUT.svg`. The same score, motif and
+        correlation options apply; no project sequence is created.
+      - Inline DNA defaults to the full sequence and linear topology. Use
+        `--topology circular` for circular DNA and `--id-hint TEXT` for the
+        figure label. Spans are zero-based, end-exclusive, and count only DNA
+        letters (ASCII whitespace is ignored). Stored calls still require
+        `--range` or `--end`.
       - `max_strands` now renders one strand-expanded all-vs-all matrix:
         every motif appears twice on each axis, ordered `F` then `R`, so each
         TF pair naturally reads as one adjacent `F-F / F-R / R-F / R-R` block

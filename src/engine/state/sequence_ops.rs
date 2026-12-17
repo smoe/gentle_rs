@@ -3539,6 +3539,7 @@ impl GentleEngine {
             | Operation::RenderPlasmidFigureSvg { path, .. }
             | Operation::RenderDotplotSvg { path, .. }
             | Operation::RenderTfbsScoreTracksSvg { path, .. }
+            | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { path, .. }
             | Operation::RenderFeatureExpertSvg { path, .. }
             | Operation::RenderIsoformArchitectureSvg { path, .. }
             | Operation::RenderRnaStructureSvg { path, .. }

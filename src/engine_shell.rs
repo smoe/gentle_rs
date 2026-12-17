@@ -19499,6 +19499,37 @@ fn external_artifact_catalog_operation_descriptor(
     })
 }
 
+fn tfbs_correlation_svg_descriptor(id: &str, inline_only: bool) -> Value {
+    let mut args = vec![
+        json!({"name": "SEQUENCE_TEXT", "required": inline_only, "subject_kind": "other", "detail": "inline IUPAC DNA; exclusive with SEQ_ID; file-write approval applies to the inline route"}),
+        json!({"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "external SVG output path"}),
+        json!({"name": "MOTIFS", "required": true, "subject_kind": "other", "detail": "one or more motif query tokens"}),
+    ];
+    let reads = if inline_only {
+        vec![]
+    } else {
+        args.insert(0, json!({"name": "SEQ_ID", "required": false, "subject_kind": "sequence", "detail": "loaded sequence id; exclusive with SEQUENCE_TEXT"}));
+        vec![json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}})]
+    };
+    json!({
+        "id": id,
+        "kind": "operation",
+        "mutating": if inline_only { "external" } else { "false" },
+        "requires_confirmation": inline_only,
+        "args": args,
+        "reads": reads,
+        "effects": [{"fact": "artifact.written", "subject": {"arg": "OUTPUT_PATH"}, "effect_kind": "external_handoff"}],
+        "precondition_expr": {"all": reads},
+        "description": if inline_only {
+            "Render a TFBS score-track correlation matrix for inline DNA without adding a sequence to the project."
+        } else {
+            "Render a TFBS score-track correlation matrix for a loaded sequence or inline DNA. Only a loaded sequence requires sequence.exists."
+        },
+        "annotation_status": "fact_annotated",
+        "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn optional_artifact_resource_report_descriptor(
     id: &str,
     output_detail: &str,
@@ -26757,6 +26788,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "panels validate-isoform",
             "Validate a curated isoform-panel JSON file without mutating project state.",
         ),
+        tfbs_correlation_svg_descriptor("features tfbs-score-track-correlation-svg", false),
+        tfbs_correlation_svg_descriptor("RenderInlineTfbsScoreTrackCorrelationSvg", true),
         json!({
             "id": "RenderTfbsScoreTrackCorrelationSvg",
             "kind": "operation",
@@ -33829,7 +33862,10 @@ fn capability_precondition_expr_value(
 ) -> Option<Value> {
     let descriptor = capability_descriptor(capability_id)?;
     let expression = descriptor.get("precondition_expr")?;
-    if matches!(capability_id, "render-svg" | "render-rna-svg")
+    if matches!(
+        capability_id,
+        "render-svg" | "render-rna-svg" | "features tfbs-score-track-correlation-svg"
+    )
         && args.contains_key("SEQUENCE_TEXT")
         && !args.contains_key("SEQ_ID")
     {
@@ -67883,6 +67919,7 @@ fn execute_op_command(
             | Operation::InspectSequenceMapComparison { .. }
             | Operation::RenderInlineSequenceSvg { .. }
             | Operation::RenderInlineRnaStructureSvg { .. }
+            | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }

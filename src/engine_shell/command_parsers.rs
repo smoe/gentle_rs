@@ -4503,20 +4503,24 @@ pub(super) fn parse_features_command(tokens: &[String]) -> Result<ShellCommand, 
             })
         }
         "tfbs-score-track-correlation-svg" => {
+            const CONTEXT: &str = "features tfbs-score-track-correlation-svg";
             if tokens.len() < 4 {
                 return Err(
-                    "features tfbs-score-track-correlation-svg requires SEQ_ID OUTPUT.svg --motif TOKEN [--motif TOKEN ...] [--range START..END|--start N --end N] [--score-kind llr_bits|llr_quantile|llr_background_quantile|llr_background_tail_log10|true_log_odds_bits|true_log_odds_quantile|true_log_odds_background_quantile|true_log_odds_background_tail_log10] [--correlation-metric pearson|spearman] [--allow-negative]"
+                    "features tfbs-score-track-correlation-svg requires SEQ_ID OUTPUT.svg or --sequence-text DNA --output OUTPUT.svg, plus --motif TOKEN"
                         .to_string(),
                 );
             }
-            let seq_id = tokens[2].trim().to_string();
-            if seq_id.is_empty() {
+            let inline = tokens[2] == "--sequence-text";
+            let seq_id = tokens[2].trim();
+            if !inline && seq_id.is_empty() {
                 return Err(
                     "features tfbs-score-track-correlation-svg requires non-empty SEQ_ID"
                         .to_string(),
                 );
             }
-            let output = tokens[3].clone();
+            let mut output = (!inline).then(|| tokens[3].clone());
+            let mut topology = InlineSequenceTopology::Linear;
+            let mut id_hint = None;
             let mut motifs: Vec<String> = vec![];
             let mut start_0based: Option<usize> = None;
             let mut end_0based_exclusive: Option<usize> = None;
@@ -4527,6 +4531,22 @@ pub(super) fn parse_features_command(tokens: &[String]) -> Result<ShellCommand, 
             let mut idx = 4usize;
             while idx < tokens.len() {
                 match tokens[idx].as_str() {
+                    "--output" if inline => {
+                        let value = parse_option_path(tokens, &mut idx, "--output", CONTEXT)?;
+                        if output.replace(value).is_some() {
+                            return Err("--output was specified multiple times".to_string());
+                        }
+                    }
+                    "--topology" if inline => {
+                        let raw = parse_option_path(tokens, &mut idx, "--topology", CONTEXT)?;
+                        topology = parse_inline_sequence_topology(&raw)?;
+                    }
+                    "--id-hint" if inline => {
+                        id_hint = Some(parse_option_path(tokens, &mut idx, "--id-hint", CONTEXT)?);
+                    }
+                    "--sequence-text" => {
+                        return Err(format!("{CONTEXT} accepts only one sequence operand"));
+                    }
                     "--motif" => {
                         let raw = parse_option_path(
                             tokens,
@@ -4676,6 +4696,33 @@ pub(super) fn parse_features_command(tokens: &[String]) -> Result<ShellCommand, 
                         .to_string(),
                 );
             }
+            let output = output.ok_or_else(|| format!("{CONTEXT} requires --output OUTPUT.svg"))?;
+            if inline {
+                if tokens[3].trim().is_empty() || tokens[3].starts_with("--") {
+                    return Err("--sequence-text requires non-empty DNA".to_string());
+                }
+                if start_0based.is_some() && end_0based_exclusive.is_none() {
+                    return Err(format!("{CONTEXT} --start requires --end"));
+                }
+                let op = Operation::RenderInlineTfbsScoreTrackCorrelationSvg {
+                    target: SequenceScanTarget::InlineSequence {
+                        sequence_text: tokens[3].clone(),
+                        topology,
+                        id_hint,
+                        span_start_0based: end_0based_exclusive.map(|_| start_0based.unwrap_or(0)),
+                        span_end_0based_exclusive: end_0based_exclusive,
+                    },
+                    motifs,
+                    score_kind,
+                    correlation_metric,
+                    correlation_signal_source,
+                    clip_negative,
+                    path: output,
+                };
+                return Ok(ShellCommand::Op {
+                    payload: serde_json::to_string(&op).map_err(|error| error.to_string())?,
+                });
+            }
             let start_0based = start_0based.unwrap_or(0);
             let end_0based_exclusive = end_0based_exclusive.ok_or_else(|| {
                 "features tfbs-score-track-correlation-svg requires --range START..END or --end N"
@@ -4688,7 +4735,7 @@ pub(super) fn parse_features_command(tokens: &[String]) -> Result<ShellCommand, 
                 ));
             }
             Ok(ShellCommand::FeaturesTfbsScoreTrackCorrelationSvg {
-                seq_id,
+                seq_id: seq_id.to_string(),
                 motifs,
                 start_0based,
                 end_0based_exclusive,

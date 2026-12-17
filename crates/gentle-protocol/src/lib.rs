@@ -6034,6 +6034,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "RenderDotplotSvg",
     "RenderTfbsScoreTracksSvg",
     "RenderTfbsScoreTrackCorrelationSvg",
+    "RenderInlineTfbsScoreTrackCorrelationSvg",
     "RenderFeatureExpertSvg",
     "PrepareGeneLocusEvidence",
     "InspectCrypticSplicingScreen",
@@ -8318,6 +8319,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         "ExportRackEquipmentJson"
             | "RenderInlineSequenceSvg"
             | "RenderInlineRnaStructureSvg"
+            | "RenderInlineTfbsScoreTrackCorrelationSvg"
             | "RenderPlasmidFigureSvg"
             | "RenderPlasmidComparisonFigures"
             | "SuggestVendorPlasmidAnnotations"
@@ -8437,6 +8439,7 @@ fn inline_operand_ok_for_operation(operation: &str) -> Option<bool> {
         | "RenderTfbsScoreTracksSvg"
         | "RenderInlineSequenceSvg"
         | "RenderInlineRnaStructureSvg"
+        | "RenderInlineTfbsScoreTrackCorrelationSvg"
         | "FindRestrictionSites"
         | "SummarizeTfbsScoreTracks"
         | "SummarizeTfbsTrackSimilarity"

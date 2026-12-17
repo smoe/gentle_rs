@@ -141,7 +141,7 @@ parity from optional first-class surfacing.
 See [parity policy](architecture.md#1-product-intent).
 
 Follow the remaining [inline-operand audit](inline_operand_audit.md), starting
-with TFBS score-track correlation export. Keep Clariom/probe/transcript evidence
+with dotplot operands. Keep Clariom/probe/transcript evidence
 ambiguity, provenance and unknown states; overlap/intensity are not isoform
 validation or antibody compatibility.
 

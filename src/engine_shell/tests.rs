@@ -2094,6 +2094,9 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         "features tfbs-score-tracks-svg" => {
             Some("features tfbs-score-tracks-svg seq out.svg --motif SP1")
         }
+        "features tfbs-score-track-correlation-svg" => Some(
+            "features tfbs-score-track-correlation-svg --sequence-text ACGTACGT --output out.svg --motif SP1 --range 0..8",
+        ),
         "primers import-external-pairs" => {
             Some("primers import-external-pairs out.json demo 1 --specificity-target-genome demo")
         }
@@ -2399,6 +2402,10 @@ fn skip_glossary_flag_parse(path: &str, flag: &str) -> bool {
                 | (
                     "features tfbs-score-tracks-svg",
                     "--end" | "--output" | "--sequence-text" | "--start"
+                )
+                | (
+                    "features tfbs-score-track-correlation-svg",
+                    "--output" | "--sequence-text"
                 )
                 | (
                     "align compute",
@@ -12390,6 +12397,51 @@ fn parse_features_tfbs_score_track_correlation_svg_with_range_and_negative_score
             assert_eq!(output, "/tmp/seq_a.tfbs_corr.svg");
         }
         other => panic!("unexpected command: {other:?}"),
+    }
+}
+
+#[test]
+fn parse_features_tfbs_score_track_correlation_svg_inline_without_a_range() {
+    let command = parse_shell_line(
+        "features tfbs-score-track-correlation-svg --sequence-text ACGTACGT --output out.svg --motif SP1 --topology circular --id-hint demo",
+    )
+    .expect("inline correlation should not require a range");
+    let ShellCommand::Op { payload } = command else {
+        panic!("expected an inline operation");
+    };
+    let Operation::RenderInlineTfbsScoreTrackCorrelationSvg {
+        target:
+            SequenceScanTarget::InlineSequence {
+                sequence_text,
+                topology,
+                id_hint,
+                span_start_0based,
+                span_end_0based_exclusive,
+            },
+        path,
+        ..
+    } = serde_json::from_str(&payload).expect("inline correlation operation")
+    else {
+        panic!("expected inline DNA");
+    };
+    assert_eq!(sequence_text, "ACGTACGT");
+    assert_eq!(topology, InlineSequenceTopology::Circular);
+    assert_eq!(id_hint.as_deref(), Some("demo"));
+    assert_eq!(span_start_0based, None);
+    assert_eq!(span_end_0based_exclusive, None);
+    assert_eq!(path, "out.svg");
+
+    for (args, reason) in [
+        ("--sequence-text ACGT --motif SP1", "requires --output"),
+        (
+            "demo out.svg --motif SP1 --range 0..4 --sequence-text ACGT",
+            "only one sequence operand",
+        ),
+        ("demo out.svg --motif SP1", "requires --range"),
+    ] {
+        let error = parse_shell_line(&format!("features tfbs-score-track-correlation-svg {args}"))
+            .expect_err("missing or mixed operands");
+        assert!(error.contains(reason), "{error}");
     }
 }
 
@@ -23199,6 +23251,98 @@ fn execute_features_tfbs_score_track_correlation_svg_shell_command_writes_svg_an
     assert!(svg.contains("Raw Spearman rho"));
     assert!(svg.contains("SP1"));
     assert!(svg.contains("MYC"));
+}
+
+#[test]
+fn execute_features_tfbs_score_track_correlation_svg_inline_matches_stored_for_both_metrics() {
+    let sequence_text = "ACGT".repeat(90);
+    let mut state = ProjectState::default();
+    state.sequences.insert(
+        "demo".to_string(),
+        DNAsequence::from_sequence(&sequence_text).expect("synthetic DNA"),
+    );
+    let mut stored_engine = GentleEngine::from_state(state);
+    let mut inline_engine = GentleEngine::new();
+    let initial_state = serde_json::to_value(inline_engine.state()).unwrap();
+    let td = tempdir().expect("tempdir");
+    let inline_dna = format!("{} {}", &sequence_text[..20], &sequence_text[20..]);
+
+    for (metric, heading) in [
+        ("pearson", "Raw Pearson r"),
+        ("spearman", "Raw Spearman rho"),
+    ] {
+        let stored_path = td.path().join(format!("stored {metric}.svg"));
+        let inline_path = td.path().join(format!("inline {metric}.svg"));
+        let command = |operand: &str| {
+            parse_shell_line(&format!(
+                "features tfbs-score-track-correlation-svg {operand} --motifs SP1,MYC,PATZ1 --range 5..165 --score-kind llr_background_tail_log10 --correlation-metric {metric} --signal-source forward_only"
+            ))
+            .expect("parse correlation SVG command")
+        };
+        let stored = execute_shell_command(
+            &mut stored_engine,
+            &command(&format!(
+                "demo {}",
+                quote_shell_arg(&stored_path.to_string_lossy())
+            )),
+        )
+        .expect("stored correlation SVG");
+        let inline = execute_shell_command(
+            &mut inline_engine,
+            &command(&format!(
+                "--sequence-text {} --output {} --id-hint demo",
+                quote_shell_arg(&inline_dna),
+                quote_shell_arg(&inline_path.to_string_lossy())
+            )),
+        )
+        .expect("inline correlation SVG");
+
+        assert!(!inline.state_changed);
+        assert_eq!(
+            serde_json::to_value(inline_engine.state()).unwrap(),
+            initial_state
+        );
+        assert_eq!(inline_engine.undo_available(), 0);
+        let stored = &stored.output["result"]["tfbs_score_tracks"];
+        let inline = &inline.output["result"]["tfbs_score_tracks"];
+        assert_eq!(stored["target_kind"], "seq_id");
+        assert_eq!(inline["target_kind"], "inline_sequence");
+        assert_eq!(inline["target_label"], "demo");
+        assert_eq!(inline["view_start_0based"], 5);
+        assert_eq!(inline["view_end_0based_exclusive"], 165);
+        let summary = inline["correlation_summaries"]
+            .as_array()
+            .expect("inline summaries")
+            .iter()
+            .find(|row| row["signal_source"] == "forward_only")
+            .expect("forward-only summary");
+        assert_eq!(summary["pair_count"], 3);
+        assert!(summary["rows"][0]["raw_pearson"].is_number());
+        assert!(summary["rows"][0]["raw_spearman"].is_number());
+        assert_eq!(
+            inline["correlation_summaries"],
+            stored["correlation_summaries"]
+        );
+        let svg = fs::read_to_string(&inline_path).expect("inline SVG");
+        assert!(svg.contains(heading), "{metric}");
+        assert_eq!(svg, fs::read_to_string(&stored_path).expect("stored SVG"));
+    }
+}
+
+#[test]
+fn execute_features_tfbs_score_track_correlation_svg_inline_rejects_non_dna_before_writing() {
+    let mut engine = GentleEngine::new();
+    let td = tempdir().expect("tempdir");
+    let path = td.path().join("invalid.svg");
+    let command = parse_shell_line(&format!(
+        "features tfbs-score-track-correlation-svg --sequence-text ACGU --output {} --motif SP1",
+        quote_shell_arg(&path.to_string_lossy())
+    ))
+    .expect("parse inline correlation");
+    let error = execute_shell_command(&mut engine, &command).expect_err("reject RNA input");
+    assert!(error.contains("ASCII IUPAC DNA"), "{error}");
+    assert!(!path.exists());
+    assert!(engine.state().sequences.is_empty());
 }
 
 #[test]

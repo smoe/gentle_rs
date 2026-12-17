@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-17 - Render TFBS Score-Track Correlations From Inline DNA
+
+- Add `features tfbs-score-track-correlation-svg --sequence-text DNA --output OUTPUT.svg`
+  without adding a sequence to the project. Stored calls retain their explicit
+  span and payload; both inputs use the same Pearson and Spearman calculations.
+
 ## 2026-12-17 - Render RNA Structures From Inline Sequence Text
 
 - Add `render-rna-svg --sequence-text RNA` using the existing RNAfold/rnapkin

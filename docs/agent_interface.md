@@ -735,6 +735,7 @@ an agent has selected a deterministic operation.
 - `features restriction-scan`
 - `features tfbs-scan`
 - `features tfbs-score-tracks-svg`
+- `features tfbs-score-track-correlation-svg` (use a typed correlation operation via MCP `op`)
 - `features tfbs-summary`
 - `features window-cohort-tfbs`
 - `flex compute`

@@ -32,6 +32,7 @@ These operations already accept inline ASCII, primarily through `SequenceScanTar
 | Operation | Current operand shape | Inline ASCII today |
 | --- | --- | --- |
 | `RenderTfbsScoreTracksSvg` | `target: SequenceScanTarget`, motifs, score/render options, path | yes |
+| `RenderInlineTfbsScoreTrackCorrelationSvg` | inline `target: SequenceScanTarget`, motifs, score/correlation options, path | yes, via `features tfbs-score-track-correlation-svg --sequence-text DNA --output OUTPUT.svg`; the stored correlation payload remains unchanged |
 | `FindRestrictionSites` | `target: SequenceScanTarget`, enzymes, cut-geometry options, optional output path | yes |
 | `RenderInlineSequenceSvg` | `sequence_text`, `mode`, `path`; converted to an inline `SequenceScanTarget` by the engine | yes, via `render-svg --sequence-text DNA`; the stored `RenderSequenceSvg` payload remains unchanged |
 | `RenderInlineRnaStructureSvg` | `sequence_text`, `path`; temporary single-stranded RNA uses the existing renderer | yes, via `render-rna-svg --sequence-text RNA`; `RenderRnaStructureSvg` and `rna-info` remain stored-sequence routes |
@@ -47,7 +48,6 @@ where persisted state is a convenience rather than a biological requirement.
 
 | Priority | Operation | Current operand shape | Smallest source change | Estimated source diff |
 | --- | --- | --- | --- | --- |
-| 3 | `RenderTfbsScoreTrackCorrelationSvg` | `seq_id`, start/end span, motifs, score/correlation options, path | Replace `seq_id` plus start/end with `target: SequenceScanTarget`; the handler already wraps the old fields into `SequenceScanTarget::SeqId` before calling the inline-capable scorer. | 30-60 LOC |
 | 4 | `ComputeDotplot` | `seq_id`, optional `reference_seq_id`, query/reference spans, dotplot options, store id | Replace query and optional reference sequence ids/spans with `SequenceScanTarget` operands; omit reference annotation for inline references and keep stored dotplot output explicit. | 120-220 LOC |
 | 5 | `ComputeFlexibilityTrack` | `seq_id`, optional span, model/window options, store id | Replace `seq_id` plus span with `target: SequenceScanTarget`; decide whether inline results are returned report-only or stored as detached tracks keyed by `id_hint`. | 90-160 LOC |
 
