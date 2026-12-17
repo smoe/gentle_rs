@@ -74,6 +74,8 @@ remains source-bound, not a current-source pass.
 8. Advance the [synthetic-biology plan](synthetic_biology_integration_plan.md):
    persist a reviewed scaffold binding and derive its staples, then measure a
    2D aptamer/protein demonstrator before any enzyme-channeling claim.
+9. Verify [UniProt feature windows](protein_domain_codon_profiles_plan.md)
+   against saved synthetic and authentic entries before family comparisons.
 
 ## .13 Priorities
 
