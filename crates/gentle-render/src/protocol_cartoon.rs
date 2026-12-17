@@ -1159,6 +1159,46 @@ pub fn render_protocol_cartoon_spec_svg(spec: &ProtocolCartoonSpec) -> String {
     svg
 }
 
+/// Render one cartoon with a UI-only identity selection. The target IDs are
+/// carried separately from colour and layout, and the base cartoon is unchanged.
+pub fn render_protocol_cartoon_spec_svg_with_navigation_selection(
+    spec: &ProtocolCartoonSpec,
+    targets: &[gentle_protocol::molecular_navigation::CartoonNavigationTarget],
+) -> String {
+    let mut svg = render_protocol_cartoon_spec_svg(spec);
+    if targets.is_empty() || !svg.ends_with("</svg>") {
+        return svg;
+    }
+    let mut css = String::from("<style data-navigation-selection=\"true\">");
+    for target in targets.iter().filter(|target| {
+        target.availability
+            == gentle_protocol::molecular_navigation::NavigationAvailability::Available
+    }) {
+        css.push_str(&format!(
+            "[data-event-id=\"{}\"]{{stroke:#ff8c00!important;stroke-width:5!important;}}",
+            escape_xml(&target.event_id)
+        ));
+        if let Some(molecule_id) = target.molecule_id.as_deref() {
+            if let Some(feature_id) = target.feature_id.as_deref() {
+                css.push_str(&format!(
+                    "[data-molecule-id=\"{}\"] [data-feature-id=\"{}\"]{{stroke:#ff8c00!important;stroke-width:5!important;}}",
+                    escape_xml(molecule_id), escape_xml(feature_id)
+                ));
+            } else {
+                css.push_str(&format!(
+                    "[data-molecule-id=\"{}\"]{{stroke:#ff8c00!important;stroke-width:4!important;}}",
+                    escape_xml(molecule_id)
+                ));
+            }
+        }
+    }
+    css.push_str("</style>");
+    svg.truncate(svg.len() - "</svg>".len());
+    svg.push_str(&css);
+    svg.push_str("</svg>");
+    svg
+}
+
 fn render_molecule(svg: &mut String, molecule: &DnaMoleculeCartoon, x: f32, y: f32, width: f32) {
     svg.push_str(&format!(
         "<g data-molecule-id=\"{}\" data-topology=\"{}\">",
@@ -1226,6 +1266,7 @@ fn render_linear_molecule(
     let mut bottom_spans: Vec<(f32, f32, String, ProtocolCartoonStrandFillPattern)> = vec![];
     let mut top_nicks: Vec<f32> = vec![];
     let mut bottom_nicks: Vec<f32> = vec![];
+    let mut feature_regions: Vec<(String, f32, f32, bool, bool)> = vec![];
     let mut primer_glyphs: Vec<(f32, f32, PrimerGlyphKind, String, bool, String, String)> = vec![];
     for (feature_idx, feature) in molecule.features.iter().enumerate() {
         let slot_w = if feature_idx + 1 == molecule.features.len() {
@@ -1245,6 +1286,13 @@ fn render_linear_molecule(
         };
         let top_color = normalize_hex_color(&feature.color_hex);
         let bottom_color = normalize_hex_color(&feature.bottom_color_hex);
+        feature_regions.push((
+            feature.id.clone(),
+            slot_cursor,
+            slot_w,
+            top_seg_w > 0.0,
+            bottom_seg_w > 0.0,
+        ));
         if top_seg_w > 0.0 {
             push_linear_span(
                 &mut top_spans,
@@ -1297,6 +1345,22 @@ fn render_linear_molecule(
     }
     for (span_x, span_w, color, pattern) in bottom_spans {
         render_linear_feature_span(svg, span_x, y + 11.0, span_w, &color, pattern);
+    }
+    // Transparent semantic hit regions preserve feature and strand identity in
+    // exported SVG without changing the visible molecular drawing.
+    for (feature_id, region_x, region_w, has_top, has_bottom) in feature_regions {
+        if has_top {
+            svg.push_str(&format!(
+                "<rect data-feature-id=\"{}\" data-strand=\"top\" x=\"{region_x:.1}\" y=\"{:.1}\" width=\"{region_w:.1}\" height=\"8\" fill=\"transparent\"/>",
+                escape_xml(&feature_id), y - 4.0
+            ));
+        }
+        if has_bottom {
+            svg.push_str(&format!(
+                "<rect data-feature-id=\"{}\" data-strand=\"bottom\" x=\"{region_x:.1}\" y=\"{:.1}\" width=\"{region_w:.1}\" height=\"8\" fill=\"transparent\"/>",
+                escape_xml(&feature_id), y + 7.0
+            ));
+        }
     }
     for nick_x in top_nicks {
         render_strand_nick(svg, nick_x, y);
@@ -5308,6 +5372,32 @@ mod tests {
             ),
             (10, 10)
         );
+    }
+
+    #[test]
+    fn navigation_selection_uses_stable_event_molecule_feature_and_strand_ids() {
+        use gentle_protocol::molecular_navigation::{
+            CartoonNavigationTarget, CartoonRelation, NavigationAvailability,
+        };
+        let spec = protocol_cartoon_spec_for_kind(&ProtocolCartoonKind::PcrAssayPairWithTail);
+        let target = CartoonNavigationTarget {
+            target_id: "handoff:cartoon:forward-site".into(),
+            cartoon_id: spec.id.clone(),
+            event_id: "primers_tails".into(),
+            molecule_id: Some("tailed_primer_layout".into()),
+            feature_id: Some("forward_primer_site".into()),
+            relation: CartoonRelation::Complementarity,
+            availability: NavigationAvailability::Available,
+            ..Default::default()
+        };
+        let svg = render_protocol_cartoon_spec_svg_with_navigation_selection(&spec, &[target]);
+        assert!(svg.contains("data-event-id=\"primers_tails\""));
+        assert!(svg.contains("data-molecule-id=\"tailed_primer_layout\""));
+        assert!(svg.contains("data-feature-id=\"forward_primer_site\""));
+        assert!(svg.contains("data-strand=\"top\""));
+        assert!(svg.contains("data-navigation-selection=\"true\""));
+        assert!(svg.contains("#ff8c00"), "selection has a separate outline colour");
+        assert!(svg::read(&svg).is_ok());
     }
 
     #[test]

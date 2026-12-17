@@ -3943,6 +3943,13 @@ impl MainAreaDna {
                     ui.small(
                         "Planned dataflow only: independent preparation branches converge at ligation. Scroll the native-scale drawing in either direction; it does not claim workflow execution, physical material, or experimental success.",
                     );
+                    if ui.button("Show in project plan").clicked() {
+                        crate::app::molecular_navigation_ui::request_molecular_navigation_open(
+                            ui.ctx(),
+                            saved.report_id.clone(),
+                            Some("operation.pcr_advanced".to_string()),
+                        );
+                    }
                     match Self::restriction_cloning_operation_product_graph_svg(&saved) {
                         Ok(svg) => {
                             let image_uri = format!(

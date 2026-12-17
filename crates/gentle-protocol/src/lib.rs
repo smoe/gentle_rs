@@ -33,6 +33,7 @@ pub mod genomic_regions;
 pub mod isoform_evidence;
 /// Portable operation/product DAGs with explicit claim and binding status.
 pub mod molecular_workflow;
+pub mod molecular_navigation;
 /// Portable, loss-aware read-only DNA nanostructure inspection contracts.
 pub mod nanostructure;
 pub mod primer_inventory;

@@ -1,5 +1,18 @@
 # GENtle Changelog
 
+## 2026-12-17 - Link Project, Molecular Workflow And Mechanism Identities
+
+- Add a portable, validated `gentle.molecular_navigation_map.v1` to new saved
+  restriction-cloning handoffs. It scopes identical local node names by
+  handoff and graph and resolves workflow, project and cartoon targets in both
+  directions without label, colour, coordinate or sequence heuristics.
+- Add a read-only Molecular Workflow window, exact-report routes from project
+  lineage and PCR Designer, native-scale independently scrolling workflow and
+  mechanism SVGs, and a separate selection outline. Planned steps return to
+  their owning handoff; missing mechanism panels stay unavailable.
+- Keep selection UI-only. Navigation does not run cloning steps, create vials,
+  change project data, or reinterpret a saved handoff as experimental work.
+
 ## 2026-12-17 - Preview Exact 5′-End Resection Without Inventing A Product
 
 - Add one portable, validated read-only report for exact idealised 5′

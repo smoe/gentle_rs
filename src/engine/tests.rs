@@ -9545,6 +9545,39 @@ fn test_prepare_restriction_cloning_pcr_handoff_creates_extended_artifacts_and_p
             == gentle_protocol::molecular_workflow::MolecularGraphClaimStatus::PlannedOperation
     }));
     assert!(graph.non_claims.iter().any(|line| line.contains("not evidence that PCR occurred")));
+    let navigation = report
+        .workflow_hints
+        .navigation_map
+        .as_deref()
+        .expect("molecular navigation map");
+    navigation.validate(graph).expect("valid navigation map");
+    let pcr_binding = navigation
+        .binding_for_workflow_node("operation.pcr_advanced")
+        .expect("PCR navigation binding");
+    assert!(pcr_binding.project_targets.iter().all(|target| matches!(
+        target.kind,
+        gentle_protocol::molecular_navigation::ProjectNavigationKind::OwningHandoff
+            | gentle_protocol::molecular_navigation::ProjectNavigationKind::LineageOperation
+    )));
+    assert!(pcr_binding.cartoon_targets.iter().any(|target| {
+        target.event_id == "primers_tails"
+            && target.availability
+                == gentle_protocol::molecular_navigation::NavigationAvailability::Available
+    }));
+    let digest_binding = navigation
+        .binding_for_workflow_node("operation.digest_insert")
+        .expect("digest navigation binding");
+    assert!(digest_binding.cartoon_targets.iter().all(|target| {
+        target.availability
+            == gentle_protocol::molecular_navigation::NavigationAvailability::Unavailable
+            && target.reason.as_deref().is_some_and(|reason| reason.contains("does not synthesize"))
+    }));
+    let owner_target_id = format!("{}:project:handoff", report.report_id);
+    assert_eq!(
+        navigation.bindings_for_project_target(&owner_target_id).len(),
+        graph.nodes.len(),
+        "one owning handoff intentionally resolves to a chooser over all local workflow nodes"
+    );
     let tailed_preview_sequence = engine
         .state()
         .sequences
@@ -9567,14 +9600,22 @@ fn test_prepare_restriction_cloning_pcr_handoff_creates_extended_artifacts_and_p
     )
     .expect("roundtrip handoff report");
     assert_eq!(roundtrip.report_id, report.report_id);
+    let reopened_navigation = roundtrip.workflow_hints.navigation_map.as_deref().unwrap();
+    assert_eq!(reopened_navigation, navigation);
+    reopened_navigation.validate(graph).expect("reopened mapping resolves against the same graph");
     let mut legacy_payload = serde_json::to_value(&report).expect("serialize legacy payload");
     legacy_payload["workflow_hints"]
         .as_object_mut()
         .expect("workflow hints object")
         .remove("operation_product_graph");
+    legacy_payload["workflow_hints"]
+        .as_object_mut()
+        .expect("workflow hints object")
+        .remove("navigation_map");
     let legacy_report: RestrictionCloningPcrHandoffReport =
         serde_json::from_value(legacy_payload).expect("deserialize legacy handoff report");
     assert!(legacy_report.workflow_hints.operation_product_graph.is_none());
+    assert!(legacy_report.workflow_hints.navigation_map.is_none());
 }
 
 #[test]
@@ -9689,6 +9730,43 @@ fn test_prepare_restriction_cloning_pcr_handoff_directed_pair_respects_mcs_order
     let vector = product("product.vector_fragment");
     assert_eq!(vector.left_end.as_deref(), Some("HindIII: 5' overhang (4 bp)"));
     assert_eq!(vector.right_end.as_deref(), Some("EcoRI: 5' overhang (4 bp)"));
+
+    let first_navigation = report.workflow_hints.navigation_map.as_deref().unwrap().clone();
+    engine
+        .apply(Operation::PrepareRestrictionCloningPcrHandoff {
+            template: "tpl".to_string(),
+            primer_report_id: "restriction_directed".to_string(),
+            pair_index: 0,
+            destination_vector_seq_id: "vec".to_string(),
+            mode: RestrictionCloningPcrHandoffMode::DirectedPair,
+            forward_enzyme: "EcoRI".to_string(),
+            reverse_enzyme: Some("HindIII".to_string()),
+            forward_leader_5prime: Some("AA".to_string()),
+            reverse_leader_5prime: Some("CC".to_string()),
+        })
+        .expect("prepare second directed handoff sharing template and local node names");
+    let reports = engine
+        .list_restriction_cloning_pcr_handoffs()
+        .into_iter()
+        .filter(|row| row.primer_report_id == "restriction_directed")
+        .collect::<Vec<_>>();
+    assert_eq!(reports.len(), 2);
+    let second_report = reports
+        .iter()
+        .find_map(|summary| {
+            let candidate = engine.get_restriction_cloning_pcr_handoff(&summary.report_id).ok()?;
+            (candidate.report_id != report.report_id).then_some(candidate)
+        })
+        .expect("second handoff");
+    let second_navigation = second_report.workflow_hints.navigation_map.as_deref().unwrap();
+    assert!(first_navigation.binding_for_workflow_node("operation.pcr_advanced").is_some());
+    assert!(second_navigation.binding_for_workflow_node("operation.pcr_advanced").is_some());
+    assert_ne!(first_navigation.handoff_id, second_navigation.handoff_id);
+    assert_ne!(first_navigation.graph_id, second_navigation.graph_id);
+    assert_ne!(
+        first_navigation.binding_for_workflow_node("operation.pcr_advanced").unwrap().binding_id,
+        second_navigation.binding_for_workflow_node("operation.pcr_advanced").unwrap().binding_id,
+    );
 }
 
 #[test]

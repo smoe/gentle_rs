@@ -584,6 +584,22 @@ impl GENtleApp {
                 }
             }
             LineageNodeKind::Sequence => {
+                if ui.button("Open related Molecular Workflow")
+                    .on_hover_text("Resolve saved molecular workflows by explicit project-record bindings; a chooser appears when several handoffs match")
+                    .clicked()
+                {
+                    if !self.open_molecular_navigation_for_project_record(
+                        gentle_protocol::molecular_navigation::ProjectNavigationKind::SequenceRecord,
+                        &row.seq_id,
+                    ) {
+                        self.app_status = format!(
+                            "No saved molecular workflow explicitly binds project record '{}'",
+                            row.seq_id
+                        );
+                    }
+                    ui.close();
+                    return;
+                }
                 let is_protein = self
                     .engine
                     .try_read()
@@ -623,13 +639,23 @@ impl GENtleApp {
                     }
                     return;
                 }
-                if let Some((kind, seq_id, artifact_id)) = Self::lineage_analysis_open_payload(row)
-                    && ui.button("Open saved analysis")
+                if let Some((kind, seq_id, artifact_id)) = Self::lineage_analysis_open_payload(row) {
+                    if kind == LineageAnalysisKind::RestrictionCloningPcrHandoff
+                        && ui.button("Open Molecular Workflow")
+                            .on_hover_text("Open the saved operation/product graph; this does not execute the handoff")
+                            .clicked()
+                    {
+                        self.open_molecular_navigation_for_handoff(&artifact_id, None);
+                        ui.close();
+                        return;
+                    }
+                    if ui.button("Open saved analysis")
                         .on_hover_text("Inspect this saved result in its existing specialist viewer; this does not rerun the analysis")
                         .clicked()
-                {
-                    self.open_lineage_analysis_artifact(kind, &seq_id, &artifact_id);
-                    ui.close();
+                    {
+                        self.open_lineage_analysis_artifact(kind, &seq_id, &artifact_id);
+                        ui.close();
+                    }
                 }
             }
             LineageNodeKind::Macro | LineageNodeKind::Arrangement => {}

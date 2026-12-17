@@ -37145,6 +37145,121 @@ impl GentleEngine {
         Ok(graph)
     }
 
+    fn build_restriction_cloning_navigation_map(
+        report_id: &str,
+        handoff_operation_id: &str,
+        graph: &gentle_protocol::molecular_workflow::MolecularOperationProductGraph,
+    ) -> Result<gentle_protocol::molecular_navigation::MolecularNavigationMap, EngineError> {
+        use gentle_protocol::molecular_navigation::{
+            CartoonNavigationTarget, CartoonRelation, MolecularNavigationBinding,
+            MolecularNavigationMap, NavigationAvailability, ProjectNavigationKind,
+            ProjectNavigationTarget, MOLECULAR_NAVIGATION_MAP_SCHEMA,
+        };
+        use gentle_protocol::molecular_workflow::MolecularGraphNodeKind;
+
+        let owner_target_id = format!("{report_id}:project:handoff");
+        let cartoon_id = crate::protocol_cartoon::ProtocolCartoonKind::PcrAssayPairWithTail
+            .id()
+            .to_string();
+        let owner = || ProjectNavigationTarget {
+            target_id: owner_target_id.clone(),
+            kind: ProjectNavigationKind::OwningHandoff,
+            record_id: Some(report_id.to_string()),
+            availability: NavigationAvailability::Available,
+            reason: None,
+        };
+        let owning_operation = || ProjectNavigationTarget {
+            target_id: format!("{report_id}:project:operation:{handoff_operation_id}"),
+            kind: ProjectNavigationKind::LineageOperation,
+            record_id: Some(handoff_operation_id.to_string()),
+            availability: NavigationAvailability::Available,
+            reason: None,
+        };
+        let available_cartoon = |suffix: &str,
+                                  event_id: &str,
+                                  molecule_id: Option<&str>,
+                                  feature_id: Option<&str>,
+                                  relation: CartoonRelation| CartoonNavigationTarget {
+            target_id: format!("{report_id}:cartoon:{suffix}"),
+            cartoon_id: cartoon_id.clone(),
+            event_id: event_id.to_string(),
+            molecule_id: molecule_id.map(str::to_string),
+            feature_id: feature_id.map(str::to_string),
+            relation,
+            availability: NavigationAvailability::Available,
+            ..Default::default()
+        };
+        let unavailable_cartoon = |node_id: &str| CartoonNavigationTarget {
+            target_id: format!("{report_id}:cartoon:unavailable:{node_id}"),
+            cartoon_id: "restriction_cloning_mechanism".to_string(),
+            event_id: "unavailable".to_string(),
+            availability: NavigationAvailability::Unavailable,
+            reason: Some(
+                "No bound mechanism panel is stored for this planned workflow node; navigation does not synthesize one from labels or sequence similarity."
+                    .to_string(),
+            ),
+            ..Default::default()
+        };
+
+        let mut bindings = Vec::with_capacity(graph.nodes.len());
+        for node in &graph.nodes {
+            let mut project_targets = vec![owner(), owning_operation()];
+            if let Some(record_id) = node.product.as_ref().and_then(|product| product.record_id.as_ref()) {
+                project_targets.push(ProjectNavigationTarget {
+                    target_id: format!("{report_id}:project:sequence:{record_id}"),
+                    kind: ProjectNavigationKind::SequenceRecord,
+                    record_id: Some(record_id.clone()),
+                    availability: NavigationAvailability::Available,
+                    reason: None,
+                });
+            }
+            let cartoon_targets = match node.id.as_str() {
+                "product.template" => vec![available_cartoon(
+                    "template-context", "insertion_intent", Some("insertion_intent_layout"), None,
+                    CartoonRelation::Schematic,
+                )],
+                "product.forward_primer" => vec![
+                    available_cartoon("forward-tail", "primers_tails", Some("tailed_primer_layout"), Some("forward_tail_5prime"), CartoonRelation::Schematic),
+                    available_cartoon("forward-site", "primers_tails", Some("tailed_primer_layout"), Some("forward_primer_site"), CartoonRelation::Complementarity),
+                ],
+                "product.reverse_primer" => vec![
+                    available_cartoon("reverse-tail", "primers_tails", Some("tailed_primer_layout"), Some("reverse_tail_5prime"), CartoonRelation::Schematic),
+                    available_cartoon("reverse-site", "primers_tails", Some("tailed_primer_layout"), Some("reverse_primer_site"), CartoonRelation::Complementarity),
+                ],
+                "operation.pcr_advanced" => vec![
+                    available_cartoon("pcr-layout", "primers_tails", Some("tailed_primer_layout"), None, CartoonRelation::Schematic),
+                    available_cartoon("pcr-product-event", "product", None, None, CartoonRelation::Schematic),
+                ],
+                "product.tailed_amplicon" => vec![available_cartoon(
+                    "tailed-amplicon", "product", Some("tailed_amplicon"), None,
+                    CartoonRelation::Schematic,
+                )],
+                _ => vec![unavailable_cartoon(&node.id)],
+            };
+            bindings.push(MolecularNavigationBinding {
+                binding_id: format!("{report_id}:workflow:{}", node.id),
+                workflow_node_id: node.id.clone(),
+                project_targets,
+                cartoon_targets,
+            });
+        }
+        let map = MolecularNavigationMap {
+            schema: MOLECULAR_NAVIGATION_MAP_SCHEMA.to_string(),
+            handoff_id: report_id.to_string(),
+            graph_id: graph.graph_id.clone(),
+            bindings,
+        };
+        map.validate(graph).map_err(|message| {
+            EngineError::internal("Could not build restriction-cloning navigation map")
+                .with_cause(message)
+        })?;
+        // Planned operations intentionally bind only to their owning handoff.
+        debug_assert!(graph.nodes.iter().filter(|node| node.kind == MolecularGraphNodeKind::Operation).all(|node| {
+            map.binding_for_workflow_node(&node.id).is_some_and(|binding| binding.project_targets.iter().all(|target| matches!(target.kind, ProjectNavigationKind::OwningHandoff | ProjectNavigationKind::LineageOperation)))
+        }));
+        Ok(map)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn execute_prepare_restriction_cloning_pcr_handoff(
         &mut self,
@@ -37670,6 +37785,11 @@ impl GentleEngine {
             &vector_digest_operation,
             &ligation_operation_snippet,
         )?;
+        let navigation_map = Self::build_restriction_cloning_navigation_map(
+            &report_id,
+            op_id,
+            &operation_product_graph,
+        )?;
         let report = RestrictionCloningPcrHandoffReport {
             schema: RESTRICTION_CLONING_PCR_HANDOFF_REPORT_SCHEMA.to_string(),
             report_id: report_id.clone(),
@@ -37713,6 +37833,7 @@ impl GentleEngine {
             compatibility,
             workflow_hints: RestrictionCloningPcrWorkflowHints {
                 operation_product_graph: Some(Box::new(operation_product_graph)),
+                navigation_map: Some(Box::new(navigation_map)),
                 staged_workflow: Some(staged_workflow),
                 pcr_advanced_operation: Some(pcr_advanced_operation),
                 insert_digest_operation: Some(insert_digest_operation),

@@ -71,6 +71,15 @@ fn layout_layers(graph: &MolecularOperationProductGraph) -> BTreeMap<String, usi
 pub fn render_molecular_operation_product_graph_svg(
     graph: &MolecularOperationProductGraph,
 ) -> String {
+    render_molecular_operation_product_graph_svg_with_selection(graph, &BTreeSet::new())
+}
+
+/// Render the same portable graph with a UI-only selection outline.
+/// Selection changes neither the graph nor its stable node identities.
+pub fn render_molecular_operation_product_graph_svg_with_selection(
+    graph: &MolecularOperationProductGraph,
+    selected_node_ids: &BTreeSet<String>,
+) -> String {
     if let Err(message) = graph.validate() {
         return format!(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"180\" role=\"img\"><title>Invalid molecular graph</title><rect width=\"900\" height=\"180\" fill=\"#fff5f5\"/><text x=\"30\" y=\"70\" font-family=\"sans-serif\" font-size=\"24\" fill=\"#991b1b\">Invalid molecular graph</text><text x=\"30\" y=\"110\" font-family=\"sans-serif\" font-size=\"15\" fill=\"#7f1d1d\">{}</text></svg>",
@@ -188,11 +197,17 @@ pub fn render_molecular_operation_product_graph_svg(
         } else {
             vec![node.description.clone()]
         };
+        let selected = selected_node_ids.contains(&node.id);
+        let selection = if selected {
+            format!("<rect data-selection-outline=\"true\" x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"18\" fill=\"none\" stroke=\"#ff8c00\" stroke-width=\"5\"/>", x - 5.0, y - 5.0, node_w + 10.0, node_h + 10.0)
+        } else { String::new() };
         svg.push_str(&format!(
-            "<g data-node-id=\"{}\" data-node-kind=\"{}\" data-claim-status=\"{}\"><rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{node_w:.1}\" height=\"{node_h:.1}\" rx=\"14\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"2\"/><text class=\"mw-kind\" x=\"{:.1}\" y=\"{:.1}\">{kind}</text><text class=\"mw-label\" x=\"{:.1}\" y=\"{:.1}\">{}</text><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"20\" rx=\"10\" fill=\"{badge}\"/><text class=\"mw-status\" x=\"{:.1}\" y=\"{:.1}\">{}</text>",
+            "<g data-node-id=\"{}\" data-node-kind=\"{}\" data-claim-status=\"{}\" data-selected=\"{}\">{}<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{node_w:.1}\" height=\"{node_h:.1}\" rx=\"14\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"2\"/><text class=\"mw-kind\" x=\"{:.1}\" y=\"{:.1}\">{kind}</text><text class=\"mw-label\" x=\"{:.1}\" y=\"{:.1}\">{}</text><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"20\" rx=\"10\" fill=\"{badge}\"/><text class=\"mw-status\" x=\"{:.1}\" y=\"{:.1}\">{}</text>",
             escape_xml(&node.id),
             match node.kind { MolecularGraphNodeKind::Operation => "operation", MolecularGraphNodeKind::Product => "product" },
             escape_xml(node.claim_status.label()),
+            selected,
+            selection,
             x + 14.0,
             y + 22.0,
             x + 14.0,
@@ -308,5 +323,16 @@ mod tests {
         assert!(svg.contains("data-nonclaim-index=\"1\""));
         assert!(!svg.contains("NaN"));
         assert!(svg::read(&svg).is_ok(), "renderer must emit valid SVG XML");
+
+        let selected = BTreeSet::from(["ligate".to_string()]);
+        let selected_svg = render_molecular_operation_product_graph_svg_with_selection(
+            &graph,
+            &selected,
+        );
+        assert!(selected_svg.contains("data-node-id=\"ligate\""));
+        assert!(selected_svg.contains("data-selected=\"true\""));
+        assert!(selected_svg.contains("data-selection-outline=\"true\""));
+        assert_eq!(selected_svg.matches("data-selection-outline").count(), 1);
+        assert!(svg::read(&selected_svg).is_ok());
     }
 }
