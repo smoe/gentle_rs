@@ -63,15 +63,14 @@ remains source-bound, not a current-source pass.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
 5. Verify the tutorial worker fix outside Cargo without `RUST_MIN_STACK`.
-   Investigate [snapshot latency with long journals](glen_next_verification_handoff.md#background-jobs-and-snapshot-cost).
+   Measure [shared journal snapshots before and after the change](asynchronous_command_execution_plan.md#shared-operation-journal).
    Preserve save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
 6. Review authentic-reference primer-PAIR studies and specificity imports,
    retaining ambiguity, source bindings and separate order readiness.
    [Specialist scope](primer_design_specialist_plan.md).
-7. Audit SIRV annotation-only resolvability first; approve bounded read acquisition
-   and independent read truth separately before claiming isoform accuracy.
-   [Prospective validation](observed_transcript_structures.md#independent-isoform-validation-design).
+7. Check the exact IsoQuant SIRV annotation before approving bounded read
+   acquisition and independent read truth. [Vendor audit](observed_transcript_structures.md#sirv-annotation-only-audit).
 8. Advance the [synthetic-biology plan](synthetic_biology_integration_plan.md):
    persist a reviewed scaffold binding and derive its staples, then measure a
    2D aptamer/protein demonstrator before any enzyme-channeling claim.
@@ -304,7 +303,8 @@ Existing implementations retain their own verification ledgers.
 - Observed-structure/J1 affected-source verification; J2/J3 stay owner-gated:
   [junction plan](observed_junction_consequences_plan.md).
 - [Synonymous motif and digest preview](protocol.md#synonymous-restriction-report-prototype):
-  verify direction, coordinates and limits natively. Revisit `site_present` in v2; dedicated CLI deferred.
+  [macOS motif preview verified](glen_next_verification_handoff.md#native-synonymous-restriction-preview-at-77c207cc).
+  Revisit `site_present` in v2; dedicated CLI deferred.
 - Catalog annotations: [macOS cache batch/Undo at `c7a8c84a`](glen_next_verification_handoff.md#native-macos-catalog-batch-and-undo-at-c7a8c84a)
   needs no rerun. Native Windows, adopted class/color, the added/unchanged
   row display and explicit multi-record GenBank/EMBL selection remain open.

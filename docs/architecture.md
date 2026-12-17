@@ -1091,8 +1091,10 @@ Interactive orchestration contract:
 - Presentation caches are sparse/lazy where the conceptual model is dense:
   unsupported exon transitions, for example, are represented by a shared
   render-time sentinel rather than cached per-cell strings.
-- Operation history is surfaced in a dedicated GUI panel backed by engine
-  operation journal + checkpoint stacks.
+- Operation history is surfaced in a dedicated GUI panel backed by the engine
+  journal and checkpoint stacks. Snapshots share immutable journal records and
+  fork at most one bounded tail block on append. Undo and redo retain exact
+  journal versions; the serialized journal remains an ordered array.
 
 ### Provenance and DAG (recommended)
 

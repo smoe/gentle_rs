@@ -18231,7 +18231,7 @@ Error: `{err}`"
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| path.to_string())
             };
-            for rec in engine.operation_log() {
+            for rec in engine.operation_log_since(0) {
                 op_created_count.insert(rec.result.op_id.clone(), rec.result.created_seq_ids.len());
                 op_created_ids.insert(rec.result.op_id.clone(), rec.result.created_seq_ids.clone());
                 op_label_by_id.insert(rec.result.op_id.clone(), Self::summarize_operation(&rec.op));

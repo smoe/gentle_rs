@@ -239,8 +239,8 @@ later slices, not implied by this delivery.
 
 ## Independent Isoform Validation Design
 
-Status, 2026-12-02: source reconnaissance and a prospective design only.
-No independent read-accuracy result, benchmark percentage or biological
+Status: a [reference-only audit](#sirv-annotation-only-audit) and a prospective
+read study. No independent read-accuracy result, benchmark percentage or biological
 validation is claimed. Existing TP53/TP73 examples and hand-crafted unit tests
 check software behavior, not independently established isoform origins.
 
@@ -311,8 +311,9 @@ the read-truth gap explicit even though the deposit declares a reuse license.
   alignment being assessed is not independent truth. Retain unlabelled reads.
 - **Resolvability arm:** preselect genuinely distinguishing and shared-only
   intervals using the frozen reference and an independent reviewer. Initial
-  candidates are SIRV101/SIRV103: the inspected annotation shares early exons
-  but differs in its last exon/junction. Check **all** relevant competing models,
+  candidates are SIRV101/SIRV103: the inspected annotation shares lower-coordinate
+  exons but differs at the high-coordinate terminal exon/junction. On the reverse
+  strand, that is the 5' end. Check **all** relevant competing models,
   not just this pair, before declaring any region unique. Shared-only evidence
   must retain both compatible models, potentially more. A unique source label
   does not make a shared-only observation discriminating.
@@ -336,6 +337,58 @@ between these two known source isoforms must still use all 69 short-control
 models as annotation competitors, including locus filtering where applicable.
 An annotation-only resolvability audit and explicitly synthetic software
 controls can proceed before read acquisition; they cannot close read accuracy.
+
+### SIRV Annotation-Only Audit
+
+On 2026-12-16, the [Lexogen Set 4 Norm reference dated 2021-05-07](https://www.lexogen.com/sirvs/download/)
+supplied 69 short-control transcript models on SIRV1 through SIRV7. The audit
+uses the eight models with the same reference contig as the two targets: six
+reverse-strand models (`SIRV101`, `SIRV102`, `SIRV103`, `SIRV105`, `SIRV106`,
+`SIRV107`) and two forward-strand models (`SIRV108`, `SIRV109`). The other 61
+models cannot share these **coordinates**; this does not exclude alternative
+read placements. The archive's combined annotation has the same short-locus
+exon rows when compared by contig, strand, gene, transcript and bounds.
+
+The [22-row compatibility table](examples/sirv_annotation_resolvability.tsv)
+splits exons at every competing exon boundary on either strand. A model matches
+an exon block if an exon covers the whole block, or a junction if two adjacent
+exons enclose the exact intron. Bounds are 1-based inclusive, in increasing
+reference order. Junction donor and acceptor columns instead name the flanking
+exon bases in the targets' 5'-to-3' direction. `with_strand` uses only models on
+the target strand; `without_strand` also counts the listed opposite-strand
+matches. `unique` always means **one annotated model at this placement**.
+
+| Target | Distinguishing exon block | Distinguishing junction (donor to acceptor) |
+| --- | --- | --- |
+| SIRV101 | `10445..10553` | `10445 -> 10366` (intron `10367..10444`) |
+| SIRV103 | None | `10648 -> 10366` (intron `10367..10647`) |
+
+Both junctions are unique even without a strand assumption in this annotation.
+The SIRV103-only block *within the target pair* (`10787..10791`) still matches
+SIRV107 and, without strand information, SIRV108 and SIRV109. The four junctions
+shared by the target pair are also shared with at least one other model.
+
+To reproduce the table, download only the
+[vendor reference ZIP](https://www.lexogen.com/wp-content/uploads/2021/06/SIRV_Set4_Norm_Sequences_20210507.zip)
+(`01cfdea229703b1ff553fe9a3c0f2629113126c5af81bfe16aafe009583b4f30`
+SHA-256) and extract just the GTF member, preserving its original bytes:
+
+```bash
+unzip -p SIRV_Set4_Norm_Sequences_20210507.zip \
+  '*/SIRV_isoforms_multi-fasta-annotation_C_20210507.gtf' > sirv-short.gtf
+python3 scripts/audit_sirv_resolvability.py --reference lexogen-set4-20210507 \
+  sirv-short.gtf > sirv_annotation_resolvability.tsv
+```
+
+The script requires GTF SHA-256
+`631727e5f1b8345f9dfb896696481b5a458d3ef9cde1185fd5c661f26f228e71`.
+The versioned Zenodo resource returned HTTP 403, so this is a separately
+pinned **vendor audit**, not a replay of the IsoQuant annotation. The target
+exon coordinates match the earlier excerpt, but the full competitor geometry
+has not been compared across sources. When the exact IsoQuant GTF is available,
+use `--reference isoquant-set4-v3` with its distinct SHA-256 pin. No BAM or
+reads were downloaded, no aligner ran, and no lot match, qualified junction
+coverage, read identity or assignment accuracy is established by this table.
 
 ### Existing Analysis Path And Required Receipt
 
@@ -400,9 +453,7 @@ the accuracy arm; insufficient distinguishing coverage is inconclusive, not
 failure of the biological model. Repeating the same inputs must preserve the
 semantic result, independently of rendering bytes.
 
-The next work can begin with annotation-only resolvability. Experimental
-accuracy still requires acquisition/truth approval and independently labelled
-material, not a claim that existing examples validated isoform accuracy.
-No large read download,
-reference import, biological threshold change or benchmark execution occurred
-in this documentation slice.
+The vendor audit completes a reference-only comparison. Before the experimental
+pilot, replay the annotation check on the exact IsoQuant GTF and obtain separate
+acquisition/truth approval and independently labelled material. Neither the
+vendor audit nor the previous examples validate isoform assignment accuracy.

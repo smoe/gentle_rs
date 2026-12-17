@@ -330,7 +330,7 @@ impl GentleEngine {
             return Err(GibsonOriginUnavailable::Unreadable);
         }
         let Some(value) = store.and_then(|store| store.get(node_id)) else {
-            let legacy = self.operation_log().iter().rev().any(|entry| {
+            let legacy = self.operation_log_newest_first().any(|entry| {
                 node.created_by_op.as_ref() == Some(&entry.result.op_id)
                     && matches!(entry.op, Operation::ApplyGibsonAssemblyPlan { .. })
                     && entry

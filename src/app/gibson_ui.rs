@@ -468,8 +468,7 @@ impl GENtleApp {
                 "Could not read engine state while reopening Gibson plan".to_string()
             })?;
             engine
-                .operation_log()
-                .iter()
+                .operation_log_since(0)
                 .find(|record| record.result.op_id == op_id)
                 .and_then(|record| match &record.op {
                     Operation::ApplyGibsonAssemblyPlan { plan_json } => Some(plan_json.clone()),

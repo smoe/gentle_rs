@@ -42354,7 +42354,10 @@ impl GentleEngine {
                     ));
                 }
                 Operation::RenderLineageSvg { path } => {
-                    let svg = export_lineage_svg(&self.state, self.operation_log());
+                    let svg = crate::lineage_export::export_lineage_svg_from_records(
+                        &self.state,
+                        self.operation_log_since(0),
+                    );
                     std::fs::write(&path, svg).map_err(|e| EngineError {
                         code: ErrorCode::Io,
                         message: format!("Could not write SVG output '{path}': {e}"),

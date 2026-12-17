@@ -62,7 +62,7 @@ project file was byte-identical after closing.
 | Compare DNA map spans | Passed. Linear 1..15 vs circular 1..24: global 15 matches and 9 gap columns; local 15 matches without gaps, coverage 100% and 62.5%. Mode change cleared the result; Undo 1 / Redo 0 unchanged. |
 | Digest gel to fragment map | Passed. One 12 bp band represented two linear fragments. The second opened its predicted map across the origin; none kept. Five sequences and containers, Undo 0 / Redo 0. |
 | Saved pair to product check | Passed. Open Primer Report on `toy_saved` carried pair #1, with checking disabled until product selection. Explicit check on `primer_product`: one match per side, one 9 bp interval (1..9). Changing target cleared the result; Undo 0 / Redo 0. |
-| Synonymous preview | Partial. Empty input disabled preview with explanation. Four synthetic hits showed no virtual digest performed. Clearing the end hid the old result and disabled preview; Undo 0 / Redo 0. Direction, coordinates and limit display remain unverified: the follow-up test window was inaccessible (`cgWindowNotFound`), not a negative result. |
+| Synonymous preview | Partial at this build. Empty input disabled preview with explanation. Four synthetic hits showed no virtual digest performed. Clearing the end hid the old result and disabled preview; Undo 0 / Redo 0. The follow-up test window was inaccessible (`cgWindowNotFound`); see the [later native check](#native-synonymous-restriction-preview-at-77c207cc). |
 
 **SnapGene 9.0.1, Viewer mode:** compared ordinary GenBank, GenBank for
 SnapGene and binary DNA from one synthetic circular copy of
@@ -90,6 +90,32 @@ overlap gave 170/170 and 169/169 scored codons (means 0.848 and 0.802).
 Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
 usage. The local helper message change produced byte-identical files; three
 focused Python tests passed. No provider tables were added to the repository.
+
+### Native Synonymous Restriction Preview At `77c207cc`
+
+2026-12-16, macOS 27.2.1 (26B131), arm64, existing internal.14 executable
+`77c207cc80b7360989477d14e9b3392c46f66004`, build `1797430288269`, SHA-256
+`704247d9a6a5956d340195a675d37b4fd87f933152c4a7af9e32d72683419578`.
+Used a temporary app bundle with embedded child windows and two disposable
+projects. Created only synthetic linear sequences with the existing CLI.
+In **Sequence tools > Engine operations > Synonymous restriction-site
+engineering**, all runs used EcoRI, two maximum edits, ten maximum candidates
+and virtual digest candidate zero.
+
+| GUI case | Synthetic input and observed result |
+| --- | --- |
+| Create | `TCAATGGAGTTCCCATAA`, CDS `[3, 15)`, `MEFP`: four candidates. The first marked the motif present and the new motif start as full-sequence base 6. The edit was CDS base 5, codon 1 (`GAG` to `GAA`, amino acid `E`). |
+| Destroy | `TCAATGGAATTCCCATAA`, CDS `[3, 15)`, `MEFP`: nine candidates. The first marked the motif absent and the removed motif start as full-sequence base 6. The edit was CDS base 5, codon 1 (`GAA` to `GAG`, amino acid `E`). |
+| Limit with hits | `TCAATGGAGTTC` + four `CCA` codons + `TAA`, CDS `[3, 24)`, `MEFPPPP`: ten candidates and `Candidate limit reached (max 10)`. |
+| Limit without hits | `TCA` + 49 `CCA` codons + `TAA`, CDS `[3, 150)`, 49 `P` residues: `No candidates found within the search limits` and `Combination limit reached for 2 edits (max 10000)`. |
+
+Both limit cases warned that results may be incomplete. Source unchanged was
+reported, Undo/Redo stayed 0/0, and both saved test projects had identical
+SHA-256 hashes before and after the session. Opening the sequence windows
+marked view state unsaved before any preview; no Save was performed.
+This closes the earlier direction, coordinate and limit-display gap on the
+tested build. No rebuild, screenshots, selected virtual digest, native
+Windows interaction or tutorial-worker direct-start test was performed.
 
 ### Tutorial Drift And Reader Inputs (2026-12-15)
 
@@ -4102,6 +4128,37 @@ same 58 pre-existing formatting hunks and no new ones. Manual catalog,
 documentation status, maturity freshness and whitespace checks pass. The parity
 failure is superseded by the canonical return above; the separate 10.04 source
 assertion is not automatically closed by this documentation-only import.
+
+### Two-Assay Import Binding Controls (2026-12-17)
+
+No locally available, bound two-assay bundle was supplied. The retained
+historical single-pair receipts do not provide the raw search outputs for a
+panel replay. The real-reference check remains open: supply an immutable copy
+of the saved panel, its original handoff and execution manifest, the exact
+retained TSVs and the matching prepared reference. Replay in the original
+path-bound environment; do not rewrite bundle digests or relabel old search
+outputs to force acceptance.
+
+The existing synthetic panel import regression reuses its two selected pairs
+(plus its existing duplicate-oligo control) for two additional checks:
+
+- Substitute the second saved pair for the first while preserving the first
+  assay's ID and rank. The original bundle must be refused and the modified
+  project's state must remain unchanged by the import.
+- Change only the required genomic reference's release in the disposable
+  catalog. The index must still validate with the same path, assembly and
+  fingerprint, and the unchanged process manifest can still be complete.
+  Every affected genomic verdict must be `incomplete`, with
+  `stale_or_unavailable_reference`, no interpreted report and no readiness
+  change. This is not a biological specificity failure.
+
+On macOS arm64 with Rust 1.101.0-beta.6, the locked, offline headless
+`transcript_assay_panel_multi_` filter passed 8/8 at `653882ff` plus this
+test-only change. The 14 offline primer-reader/tutorial Python checks also
+passed. The subsequent headless `cargo check` was stopped at the owner's
+request; further Rust verification belongs to the main thread. These are
+synthetic binding controls, not acceptance on real assays. No laboratory
+primers were designed, no live BLAST search ran, and nothing was downloaded.
 
 ## Linux Reader And MCP Return At e4bc7386, 2026-11-05
 

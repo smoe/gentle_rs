@@ -1102,6 +1102,13 @@ pub fn build_lineage_svg_graph(
     state: &ProjectState,
     operation_log: &[OperationRecord],
 ) -> (Vec<LineageSvgNode>, Vec<LineageSvgEdge>) {
+    build_lineage_svg_graph_from_records(state, operation_log)
+}
+
+fn build_lineage_svg_graph_from_records<'a>(
+    state: &ProjectState,
+    operation_log: impl IntoIterator<Item = &'a OperationRecord>,
+) -> (Vec<LineageSvgNode>, Vec<LineageSvgEdge>) {
     let mut op_created_count: HashMap<String, usize> = HashMap::new();
     let mut op_label_by_id: HashMap<String, String> = HashMap::new();
     let mut sequencing_confirmation_op_by_report_id: HashMap<
@@ -1863,6 +1870,13 @@ pub fn build_lineage_svg_graph(
 }
 
 pub fn export_lineage_svg(state: &ProjectState, operation_log: &[OperationRecord]) -> String {
-    let (nodes, edges) = build_lineage_svg_graph(state, operation_log);
+    export_lineage_svg_from_records(state, operation_log)
+}
+
+pub(crate) fn export_lineage_svg_from_records<'a>(
+    state: &ProjectState,
+    operation_log: impl IntoIterator<Item = &'a OperationRecord>,
+) -> String {
+    let (nodes, edges) = build_lineage_svg_graph_from_records(state, operation_log);
     export_projected_lineage_svg("GENtle Lineage (DALG)", &nodes, &edges)
 }

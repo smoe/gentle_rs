@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-17 - Share Operation Journal Records Across Snapshots
+
+- Background snapshots and undo checkpoints share journal records instead of
+  copying the full history. An append after a snapshot copies at most one
+  block of record handles. Journal JSON, undo/redo, cancellation and stale
+  result checks retain their existing contracts.
+
 ## 2026-12-17 - Project Restriction Cloning As An Operation/Product Graph
 
 - Add a portable, validated operation/product DAG to new restriction-cloning
@@ -32,6 +39,13 @@
 - [Help](gui/help-manuals.md) now shares one browsing history across tutorials,
   manual sections and reference tabs. Back and Forward restore the reading
   position for each visit, including links below the tutorial map.
+
+## 2026-12-16 - Audit SIRV Isoform Resolvability Without Reads
+
+- Tabulate SIRV101 and SIRV103 against all 69 short-control models from the
+  checksum-pinned [Lexogen annotation](observed_transcript_structures.md#sirv-annotation-only-audit).
+  Distinguish shared exon blocks, exact junctions and opposite-strand matches.
+  No alignment, read-accuracy claim or replay of the distinct IsoQuant GTF.
 
 ## 2026-12-16 - Show the Tutorial Map in Help
 

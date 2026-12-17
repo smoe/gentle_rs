@@ -4574,7 +4574,10 @@ impl GentleEngine {
         &self,
     ) -> Result<Vec<crate::engine::lab_assistant_export::LabAssistantEmbeddedImage>, EngineError>
     {
-        let svg = crate::lineage_export::export_lineage_svg(&self.state, &self.journal);
+        let svg = crate::lineage_export::export_lineage_svg_from_records(
+            &self.state,
+            self.operation_log_since(0),
+        );
         let rendered = crate::svg_png::render_svg_to_png_bytes(
             &svg,
             crate::svg_png::SvgPngRenderOptions {

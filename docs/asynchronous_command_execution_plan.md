@@ -879,10 +879,31 @@ observations, not a CI timing threshold or representative biological benchmark.
 | 1,000 | 19.419-24.922 | 0.048-0.094 |
 | 10,000 | 189.222-271.554 | 0.050-0.053 |
 
-Journal-copy cost is demonstrably nonconstant and remains an optimization target.
-This probe excludes expensive real annotation payloads and nontrivial commit
-rebasing; it does not close the live responsiveness acceptance gate. The linker
-emitted the known macOS large `__eh_frame` warning but exited successfully.
+The probe measured the historical journal-copy cost. It excluded expensive
+real annotation payloads and nontrivial commit rebasing; it did not close the
+live responsiveness acceptance gate. The linker emitted the known macOS large
+`__eh_frame` warning but exited successfully.
+
+### Shared Operation Journal
+
+Detached snapshots, rollback baselines and undo checkpoints now share journal
+records. The journal portion of a fork is constant-time, and the first append
+copies at most one block of handles, not the record payloads. Project-state
+cloning is unchanged. Checkpoints retain their exact journal versions, the
+serialized array is unchanged, and detached commits still check project
+instance, structural revision and journal length.
+
+Main-thread verification, pending on the changed source:
+
+```bash
+cargo test --locked --offline --lib engine::operation_journal::tests:: -- --test-threads=1
+cargo test --locked --offline --lib background_engine::tests:: -- --test-threads=1
+cargo test --locked --offline --lib detached_execution_snapshot_cost_probe -- --ignored --nocapture --test-threads=1
+```
+
+Run the unchanged probe on the parent and the changed commit with identical
+build settings. Compare fork and commit times separately across journal sizes;
+the synthetic probe is not a GUI acceptance test.
 
 ### BLAST Admission And Cached Observation, 2026-09-16
 
