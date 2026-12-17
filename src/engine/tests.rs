@@ -28474,6 +28474,43 @@ fn test_render_rna_structure_svg_operation() {
 }
 
 #[test]
+#[cfg(unix)]
+fn render_rna_svg_inline_reuses_folding_without_a_project_sequence() {
+    use crate::engine_shell::{parse_shell_line, quote_shell_arg};
+    use crate::rna_structure::{RNAFOLD_ENV_BIN, RNAPKIN_ENV_BIN};
+    use crate::tool_overrides::ScopedToolOverrideGuard;
+
+    let dir = tempdir().unwrap();
+    let fold = install_fake_rnafold(dir.path());
+    let draw = install_fake_rnapkin(dir.path());
+    let _fold = ScopedToolOverrideGuard::set(RNAFOLD_ENV_BIN, &fold);
+    let _draw = ScopedToolOverrideGuard::set(RNAPKIN_ENV_BIN, &draw);
+    let mut engine = GentleEngine::new();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let output = dir.path().join("inline RNA.svg");
+    let command = parse_shell_line(&format!(
+        "render-rna-svg --sequence-text ' auGc at ' {}",
+        quote_shell_arg(output.to_str().unwrap())
+    ))
+    .unwrap();
+    assert!(
+        command.is_state_mutating(),
+        "file writes require agent approval"
+    );
+    let result = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!result.state_changed);
+    assert_eq!(
+        result.output["result"]["created_seq_ids"],
+        serde_json::json!([])
+    );
+    let svg = std::fs::read_to_string(output).unwrap();
+    assert!(svg.contains("<svg"));
+    assert!(svg.contains("AUGCAU ......"));
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), 0);
+}
+
+#[test]
 fn test_render_rna_structure_svg_requires_rna_biotype() {
     let mut state = ProjectState::default();
     state.sequences.insert("dna".to_string(), seq("ATGCATGC"));

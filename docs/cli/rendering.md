@@ -50,6 +50,7 @@ Feature-expert SVG parity status:
     - `dotplot render-svg SEQ_ID DOTPLOT_ID OUTPUT.svg [--flex-track ID] [--display-threshold N] [--intensity-gain N] [--overlay-x-axis percent_length|left_aligned_bp|right_aligned_bp|shared_exon_anchor|query_anchor_bp] [--overlay-anchor-exon START..END]`
     - `dotplot overlay-compute OWNER_SEQ_ID [--reference-seq REF_SEQ_ID] --query-spec JSON_OR_@FILE [--query-spec JSON_OR_@FILE ...] [--ref-start N] [--ref-end N] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--id DOTPLOT_ID]`
     - `render-rna-svg SEQ_ID OUTPUT.svg`
+    - `render-rna-svg --sequence-text RNA OUTPUT.svg`
     - `rna-info SEQ_ID`
     - `render-lineage-svg OUTPUT.svg`
     - `protocol-cartoon list`
@@ -199,6 +200,13 @@ Rendering export commands:
   - Calls engine operation `RenderRnaStructureSvg`.
   - Accepts only single-stranded RNA (`molecule_type` of `RNA`/`ssRNA`).
   - Uses external `RNAfold` for folding and `rnapkin` for drawing (set `GENTLE_RNAFOLD_BIN` / `GENTLE_RNAPKIN_BIN` to override executable paths).
+- `render-rna-svg --sequence-text RNA OUTPUT.svg`
+  - Example: `gentle_cli render-rna-svg --sequence-text 'AUGCUUAG' rna.svg`.
+  - Accepts nonempty, ungapped ASCII IUPAC RNA. The existing RNA renderer
+    uppercases bases and converts `T` to `U`; ASCII whitespace is ignored.
+  - Uses the same two tools. No project sequence is created, and the direct
+    CLI does not load or save project state. Agent proposals require approval
+    for the requested file write. `rna-info` still requires a stored `SEQ_ID`.
 - `render-lineage-svg OUTPUT.svg`
   - Calls engine operation `RenderLineageSvg`.
 - `protocol-cartoon list`

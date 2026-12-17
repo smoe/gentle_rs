@@ -3697,6 +3697,10 @@ pub enum Operation {
         seq_id: SeqId,
         path: String,
     },
+    RenderInlineRnaStructureSvg {
+        sequence_text: String,
+        path: String,
+    },
     RenderLineageSvg {
         path: String,
     },
@@ -10690,6 +10694,7 @@ impl GentleEngine {
                 | Operation::InspectCrypticSplicingProteinProjection { .. }
                 | Operation::RenderIsoformArchitectureSvg { .. }
                 | Operation::RenderRnaStructureSvg { .. }
+                | Operation::RenderInlineRnaStructureSvg { .. }
                 | Operation::RenderLineageSvg { .. }
                 | Operation::RenderPoolGelSvg { .. }
                 | Operation::PreviewRestrictionDigestGel { .. }

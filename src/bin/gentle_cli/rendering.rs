@@ -255,20 +255,24 @@ fn handle_svg_vector_pdf_set(args: &[String], cmd_idx: usize) -> Result<(), Stri
     )
 }
 
+fn execute_inline_render(tokens: &[String]) -> Result<(), String> {
+    use gentle::engine_shell::{execute_shell_command, parse_shell_tokens};
+
+    let command = parse_shell_tokens(tokens)?;
+    let result = execute_shell_command(&mut GentleEngine::new(), &command)?;
+    if let Some(message) = result.output["result"]["messages"][0].as_str() {
+        println!("{message}");
+    }
+    Ok(())
+}
+
 fn handle_render_svg(args: &[String], cmd_idx: usize, state_path: &str) -> Result<(), String> {
     if args.len() > cmd_idx + 4
         && args
             .get(cmd_idx + 1)
             .is_some_and(|arg| arg == "--sequence-text")
     {
-        use gentle::engine_shell::{execute_shell_command, parse_shell_tokens};
-
-        let command = parse_shell_tokens(&args[cmd_idx..])?;
-        let result = execute_shell_command(&mut GentleEngine::new(), &command)?;
-        if let Some(message) = result.output["result"]["messages"][0].as_str() {
-            println!("{message}");
-        }
-        return Ok(());
+        return execute_inline_render(&args[cmd_idx..]);
     }
     if args.iter().skip(cmd_idx + 4).any(|arg| arg == "--sequence-text") {
         return Err("render-svg accepts either SEQ_ID or --sequence-text DNA, not both".into());
@@ -404,6 +408,20 @@ fn handle_render_dotplot_svg(
 }
 
 fn handle_render_rna_svg(args: &[String], cmd_idx: usize, state_path: &str) -> Result<(), String> {
+    if args.len() > cmd_idx + 3
+        && args
+            .get(cmd_idx + 1)
+            .is_some_and(|arg| arg == "--sequence-text")
+    {
+        return execute_inline_render(&args[cmd_idx..]);
+    }
+    if args
+        .iter()
+        .skip(cmd_idx + 3)
+        .any(|arg| arg == "--sequence-text")
+    {
+        return Err("render-rna-svg accepts either SEQ_ID or --sequence-text RNA, not both".into());
+    }
     if args.len() <= cmd_idx + 2 {
         usage();
         return Err("render-rna-svg requires: SEQ_ID OUTPUT.svg".to_string());
@@ -581,6 +599,26 @@ mod tests {
                 assert!(!state.exists());
             }
         }
+    }
+
+    #[test]
+    fn render_rna_svg_inline_direct_cli_validates_before_reading_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("project state.json");
+        std::fs::write(&state, b"not project JSON").unwrap();
+        let output = dir.path().join("no output").join("rna.svg");
+        let args = argv(&[
+            "gentle_cli",
+            "render-rna-svg",
+            "--sequence-text",
+            "AUGC!",
+            output.to_str().unwrap(),
+        ]);
+        let error = handle_rendering_family("render-rna-svg", &args, 1, state.to_str().unwrap())
+            .unwrap_err();
+        assert!(error.contains("ungapped ASCII IUPAC RNA"), "{error}");
+        assert!(!output.parent().unwrap().exists());
+        assert_eq!(std::fs::read(&state).unwrap().as_slice(), b"not project JSON");
     }
 
     #[test]

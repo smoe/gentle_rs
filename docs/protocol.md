@@ -5100,6 +5100,7 @@ Current draft operations:
     JavaScript, Lua, and GUI callers
 - `RenderIsoformArchitectureSvg { seq_id, panel_id, expression_tsv_path?, path }`
 - `RenderRnaStructureSvg { seq_id, path }`
+- `RenderInlineRnaStructureSvg { sequence_text, path }`
 - `RenderLineageSvg { path }`
 - `RenderPoolGelSvg { inputs, path, ladders?, container_ids?, arrangement_id?, conditions?, render_options? }`
 - `RenderProteinGelSvg { report_id, path, ladders? }`
@@ -9012,15 +9013,17 @@ restriction-site scan evidence:
   such as `render-svg`, `render-rna-svg`, `render-lineage-svg`, and
   `features export-bed`; `render-feature-expert-svg` follows the same SVG
   handoff pattern. The raw engine operation rows `ExportFeaturesBed`,
-  `ExportSequenceContextBundle`, `RenderSequenceSvg`, `RenderInlineSequenceSvg`, `RenderRnaStructureSvg`,
+  `ExportSequenceContextBundle`, `RenderSequenceSvg`, `RenderInlineSequenceSvg`,
+  `RenderRnaStructureSvg`, `RenderInlineRnaStructureSvg`,
   `RenderFeatureExpertSvg`, `RenderTfbsScoreTrackCorrelationSvg`, and
   `RenderLineageSvg` expose the same readiness and external-handoff model for
   registry-driven adapters.
   `InspectSequenceContextView` exposes the same sequence-readiness model
   without an artifact effect. Project readiness for those commands is still
   evaluated from their project inputs. Inline rendering has no project-input
-  precondition; for bound `render-svg` readiness, use `SEQUENCE_TEXT` instead
-  of `SEQ_ID`. DNA and the destination are validated when the command runs.
+  precondition; for bound `render-svg` or `render-rna-svg` readiness, use
+  `SEQUENCE_TEXT` instead of `SEQ_ID`. Input, destination, and optional RNA
+  tools are checked when the command runs.
 - `config.param` is a config-domain closed-world fact for engine-owned
   behavioral parameters, persisted display settings, metadata-backed BLAST
   option parameters, and accepted `set-param` compatibility aliases. The subject
@@ -11764,6 +11767,11 @@ RNA secondary-structure semantics:
   - Runs `RNAfold --noPS` on the normalized RNA sequence and returns a structured text report (`stdout`/`stderr`, dot-bracket `structure`, optional `mfe_kcal_per_mol`, and command metadata).
 - Export operation:
   - `RenderRnaStructureSvg { seq_id, path }`
+  - `RenderInlineRnaStructureSvg { sequence_text, path }`, exposed as
+    `render-rna-svg --sequence-text RNA OUTPUT.svg`, validates ungapped ASCII
+    IUPAC input and passes temporary single-stranded RNA to the same renderer.
+    It does not create a project sequence or an undo checkpoint. The named
+    write is an external artifact operation and retains tool/agent approval.
   - Runs `RNAfold --noPS`, writes a temporary two-line `sequence` + dot-bracket input file, then runs `rnapkin -o <path> <input>`.
   - Expects SVG/PNG output according to the extension accepted by `rnapkin`; current operation naming remains SVG-oriented for existing callers.
 - Input constraints:

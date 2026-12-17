@@ -3542,6 +3542,7 @@ impl GentleEngine {
             | Operation::RenderFeatureExpertSvg { path, .. }
             | Operation::RenderIsoformArchitectureSvg { path, .. }
             | Operation::RenderRnaStructureSvg { path, .. }
+            | Operation::RenderInlineRnaStructureSvg { path, .. }
             | Operation::RenderLineageSvg { path }
             | Operation::RenderPoolGelSvg { path, .. }
             | Operation::RenderProteinGelSvg { path, .. }

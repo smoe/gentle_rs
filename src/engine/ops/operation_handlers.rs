@@ -42527,6 +42527,26 @@ impl GentleEngine {
                         seq_id, path, report.tool
                     ));
                 }
+                Operation::RenderInlineRnaStructureSvg { mut sequence_text, path } => {
+                    sequence_text.retain(|ch| !ch.is_ascii_whitespace());
+                    if sequence_text.is_empty()
+                        || !sequence_text.bytes().all(IupacCode::is_valid_letter)
+                    {
+                        return Err(EngineError::invalid_input(
+                            "Inline RNA structure SVG requires nonempty, ungapped ASCII IUPAC RNA",
+                        ));
+                    }
+                    let mut rna = DNAsequence::from_sequence(&sequence_text).map_err(|error| {
+                        EngineError::invalid_input(format!("Could not parse inline RNA: {error}"))
+                    })?;
+                    rna.set_molecule_type("ssRNA");
+                    let report = rna_structure::render_svg(&rna, &path)
+                        .map_err(Self::map_rna_structure_error)?;
+                    result.messages.push(format!(
+                        "Wrote RNA structure SVG for inline RNA to '{}' using RNAfold/{}",
+                        path, report.tool
+                    ));
+                }
                 Operation::RenderLineageSvg { path } => {
                     let svg = crate::lineage_export::export_lineage_svg_from_records(
                         &self.state,

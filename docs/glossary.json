@@ -1056,7 +1056,8 @@
       {
          "aliases": [],
          "engine_operations": [
-            "RenderRnaStructureSvg"
+            "RenderRnaStructureSvg",
+            "RenderInlineRnaStructureSvg"
          ],
          "interfaces": [
             "cli-shell",
@@ -1064,8 +1065,8 @@
             "cli-direct"
          ],
          "path": "render-rna-svg",
-         "summary": "Render RNA secondary structure SVG via RNAfold and rnapkin.",
-         "usage": "render-rna-svg SEQ_ID OUTPUT.svg"
+         "summary": "Render loaded or inline RNA secondary structure as SVG via RNAfold and rnapkin. Inline RNA does not create a project sequence.",
+         "usage": "render-rna-svg (SEQ_ID | --sequence-text RNA) OUTPUT.svg"
       },
       {
          "aliases": [],

@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-17 - Render RNA Structures From Inline Sequence Text
+
+- Add `render-rna-svg --sequence-text RNA` using the existing RNAfold/rnapkin
+  pipeline. The direct CLI does not load or save project state. Stored-sequence
+  rendering and `rna-info` are unchanged.
+
 ## 2026-12-17 - Render Inline DNA Maps Without A Project Sequence
 
 - Add `render-svg --sequence-text DNA` for linear and circular SVG exports

@@ -25541,6 +25541,9 @@ Error: `{err}`"
             Operation::RenderRnaStructureSvg { seq_id, path } => {
                 format!("Render RNA structure SVG: seq_id={seq_id}, path={path}")
             }
+            Operation::RenderInlineRnaStructureSvg { path, .. } => {
+                format!("Render inline RNA structure SVG: path={path}")
+            }
             Operation::RenderLineageSvg { path } => {
                 format!("Render lineage SVG: path={path}")
             }

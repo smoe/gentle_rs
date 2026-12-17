@@ -6046,6 +6046,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectCrypticSplicingProteinProjection",
     "RenderIsoformArchitectureSvg",
     "RenderRnaStructureSvg",
+    "RenderInlineRnaStructureSvg",
     "RenderLineageSvg",
     "RenderPoolGelSvg",
     "PreviewRestrictionDigestGel",
@@ -8316,6 +8317,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         operation,
         "ExportRackEquipmentJson"
             | "RenderInlineSequenceSvg"
+            | "RenderInlineRnaStructureSvg"
             | "RenderPlasmidFigureSvg"
             | "RenderPlasmidComparisonFigures"
             | "SuggestVendorPlasmidAnnotations"
@@ -8434,6 +8436,7 @@ fn inline_operand_ok_for_operation(operation: &str) -> Option<bool> {
         "EvaluateGenomeEditIntent"
         | "RenderTfbsScoreTracksSvg"
         | "RenderInlineSequenceSvg"
+        | "RenderInlineRnaStructureSvg"
         | "FindRestrictionSites"
         | "SummarizeTfbsScoreTracks"
         | "SummarizeTfbsTrackSimilarity"

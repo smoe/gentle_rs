@@ -32707,9 +32707,63 @@ fn render_svg_inline_rejects_bad_dna_and_mixed_operands() {
 }
 
 #[test]
+fn render_rna_svg_inline_rejects_bad_rna_and_keeps_stored_syntax() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("no output").join("rna.svg");
+    let path_arg = quote_shell_arg(output.to_str().unwrap());
+    let mut engine = GentleEngine::new();
+    for bad in [" \t", "AUGCZ", "AU-GC", ">FASTA"] {
+        let line = format!(
+            "render-rna-svg --sequence-text {} {path_arg}",
+            quote_shell_arg(bad)
+        );
+        let command = parse_shell_line(&line).unwrap();
+        let error = execute_shell_command(&mut engine, &command).unwrap_err();
+        assert!(error.contains("ungapped ASCII IUPAC RNA"), "{error}");
+        assert!(!output.parent().unwrap().exists());
+    }
+    let stored = parse_shell_line(&format!("render-rna-svg stored {path_arg}")).unwrap();
+    assert!(matches!(&stored, ShellCommand::RenderRnaSvg { seq_id, .. } if seq_id == "stored"));
+    assert!(!stored.is_state_mutating());
+    let info = parse_shell_line("rna-info stored").unwrap();
+    assert!(matches!(info, ShellCommand::RnaInfo { seq_id } if seq_id == "stored"));
+    assert!(parse_shell_line("rna-info --sequence-text AUGC").is_err());
+    assert!(
+        parse_shell_line(&format!(
+            "render-rna-svg stored --sequence-text AUGC {path_arg}"
+        ))
+        .is_err()
+    );
+}
+
+#[test]
+fn render_rna_svg_inline_reports_missing_fold_tool_without_writing_svg() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing-RNAfold.exe");
+    let _fold = crate::tool_overrides::ScopedToolOverrideGuard::set(
+        crate::rna_structure::RNAFOLD_ENV_BIN,
+        missing.to_str().unwrap(),
+    );
+    let output = dir.path().join("rna.svg");
+    let command = parse_shell_line(&format!(
+        "render-rna-svg --sequence-text AUGC {}",
+        quote_shell_arg(output.to_str().unwrap())
+    ))
+    .unwrap();
+    let error = execute_shell_command(&mut GentleEngine::new(), &command).unwrap_err();
+    assert!(error.contains("Could not find RNA structure executable"), "{error}");
+    assert!(!output.exists());
+}
+
+#[test]
 fn introspect_readiness_render_svg_inline_has_no_sequence_precondition() {
     let mut engine = GentleEngine::new();
-    for id in ["render-svg", "RenderInlineSequenceSvg"] {
+    for id in [
+        "render-svg",
+        "RenderInlineSequenceSvg",
+        "render-rna-svg",
+        "RenderInlineRnaStructureSvg",
+    ] {
         let command = parse_shell_line(&format!(
             "introspect readiness {id} --arg SEQUENCE_TEXT=ACGT"
         ))

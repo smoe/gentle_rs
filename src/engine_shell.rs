@@ -923,6 +923,10 @@ pub enum ShellCommand {
         seq_id: String,
         output: String,
     },
+    RenderInlineRnaSvg {
+        sequence_text: String,
+        output: String,
+    },
     RnaInfo {
         seq_id: String,
     },
@@ -7767,6 +7771,9 @@ impl ShellCommand {
             Self::RenderRnaSvg { seq_id, output } => {
                 format!("render RNA structure SVG for '{seq_id}' to '{output}'")
             }
+            Self::RenderInlineRnaSvg { output, .. } => {
+                format!("render RNA structure SVG from inline RNA to '{output}'")
+            }
             Self::RnaInfo { seq_id } => {
                 format!("inspect RNAfold textual RNA report for '{seq_id}'")
             }
@@ -14422,6 +14429,7 @@ impl ShellCommand {
                 | Self::RacksSetBlocked { .. }
                 | Self::AgentsExecutePlan { .. }
                 | Self::RenderInlineSvg { .. }
+                | Self::RenderInlineRnaSvg { .. }
                 | Self::RenderPlasmidComparison { .. }
                 | Self::Op { .. }
                 | Self::Workflow { .. }
@@ -26472,7 +26480,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "mutating": "false",
             "requires_confirmation": false,
             "args": [
-                {"name": "SEQ_ID", "required": true, "subject_kind": "sequence", "detail": "loaded RNA sequence id to render"},
+                {"name": "SEQ_ID", "required": false, "subject_kind": "sequence", "detail": "loaded single-stranded RNA sequence id; exclusive with SEQUENCE_TEXT"},
+                {"name": "SEQUENCE_TEXT", "required": false, "subject_kind": "other", "detail": "inline IUPAC RNA supplied through --sequence-text; exclusive with SEQ_ID; file-write approval applies to agent proposals"},
                 {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "external SVG output path"}
             ],
             "reads": [
@@ -26490,7 +26499,7 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                     {"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}
                 ]
             },
-            "description": "Render a loaded RNA secondary-structure SVG file.",
+            "description": "Render a secondary-structure SVG from loaded or inline RNA using RNAfold and rnapkin. Only loaded RNA requires sequence.exists.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("render-rna-svg")
         }),
@@ -26803,6 +26812,22 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "description": "Render a loaded RNA secondary-structure SVG file through the shared engine operation.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("RenderRnaStructureSvg")
+        }),
+        json!({
+            "id": "RenderInlineRnaStructureSvg",
+            "kind": "operation",
+            "mutating": "external",
+            "requires_confirmation": true,
+            "args": [
+                {"name": "SEQUENCE_TEXT", "required": true, "subject_kind": "other", "detail": "inline IUPAC RNA carried by sequence_text"},
+                {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "external SVG output path carried by path"}
+            ],
+            "reads": [],
+            "effects": [{"fact": "artifact.written", "subject": {"arg": "OUTPUT_PATH"}, "effect_kind": "external_handoff"}],
+            "precondition_expr": {"all": []},
+            "description": "Render inline RNA with RNAfold and rnapkin without adding a sequence to the project.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("RenderInlineRnaStructureSvg")
         }),
         json!({
             "id": "RenderLineageSvg",
@@ -33804,7 +33829,7 @@ fn capability_precondition_expr_value(
 ) -> Option<Value> {
     let descriptor = capability_descriptor(capability_id)?;
     let expression = descriptor.get("precondition_expr")?;
-    if capability_id == "render-svg"
+    if matches!(capability_id, "render-svg" | "render-rna-svg")
         && args.contains_key("SEQUENCE_TEXT")
         && !args.contains_key("SEQ_ID")
     {
@@ -46790,6 +46815,14 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
             })
         }
         "render-rna-svg" => {
+            if let [_, flag, sequence_text, output] = tokens
+                && flag == "--sequence-text"
+            {
+                return Ok(ShellCommand::RenderInlineRnaSvg {
+                    sequence_text: sequence_text.clone(),
+                    output: output.clone(),
+                });
+            }
             if tokens.len() != 3 {
                 return Err(token_error(cmd));
             }
@@ -67849,6 +67882,7 @@ fn execute_op_command(
             | Operation::InspectProductPrimerPair { .. }
             | Operation::InspectSequenceMapComparison { .. }
             | Operation::RenderInlineSequenceSvg { .. }
+            | Operation::RenderInlineRnaStructureSvg { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
@@ -70983,6 +71017,18 @@ fn execute_shell_command_with_options_inner(
                     path: output.clone(),
                 })
                 .map_err(|e| e.to_string())?;
+            ShellRunResult {
+                state_changed: false,
+                output: json!({ "result": op_result }),
+            }
+        }
+        ShellCommand::RenderInlineRnaSvg { sequence_text, output } => {
+            let op_result = engine
+                .apply(Operation::RenderInlineRnaStructureSvg {
+                    sequence_text: sequence_text.clone(),
+                    path: output.clone(),
+                })
+                .map_err(|error| error.to_string())?;
             ShellRunResult {
                 state_changed: false,
                 output: json!({ "result": op_result }),

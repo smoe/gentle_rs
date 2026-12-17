@@ -20,6 +20,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::InspectProductPrimerPair { .. }
             | Operation::InspectSequenceMapComparison { .. }
             | Operation::RenderInlineSequenceSvg { .. }
+            | Operation::RenderInlineRnaStructureSvg { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
@@ -115,6 +116,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
         }
         Operation::AssessObservedSpliceJunctions { .. }
         | Operation::RenderInlineSequenceSvg { .. }
+        | Operation::RenderInlineRnaStructureSvg { .. }
         | Operation::RenderPlasmidFigureSvg { .. }
         | Operation::RenderPlasmidComparisonFigures { .. }
         | Operation::ExportRackEquipmentJson { .. }
