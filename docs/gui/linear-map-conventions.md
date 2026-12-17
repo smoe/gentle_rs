@@ -56,8 +56,12 @@ Current linear map conventions are:
     - `parallel` (same slant direction for forward/reverse)
     - `mirrored` (cross-over slant)
   - optional 180° reverse-letter rotation is available independently
-  - the top-right map diagnostics show active mode, route policy, density,
-    estimated columns fit, glyph width, and a deterministic reason string
+  - the single-line header shows the sequence name, active mode and length
+    or visible range as space permits. Hover over the header for the full
+    name, range and display details. **Display → Linear DNA letter status**
+    also explains the active mode, density, estimated column count and
+    glyph width.
+  - hover over the vertical pan slider for the current offset in pixels
   - Sequence-window edits are runtime-local; restart persistence still follows
     `Configuration -> Graphics -> Apply`
 

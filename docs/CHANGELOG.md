@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-17 - Keep Linear DNA Map Labels Off The Strands
+
+- Use the remaining pane height below the comparison controls. Fit the
+  name, mode and length on one line and move detailed diagnostics to the
+  header tooltip so they do not obscure either strand in short windows.
+
 ## 2026-12-17 - Render TFBS Score-Track Correlations From Inline DNA
 
 - Add `features tfbs-score-track-correlation-svg --sequence-text DNA --output OUTPUT.svg`

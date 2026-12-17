@@ -28621,35 +28621,25 @@ impl MainAreaDna {
                             return ui.put(rect, self.map_dna.to_owned());
                         }
                         self.render_source_annotation_comparison(ui, "dna_map", self.get_selected_feature_id());
-                        ui.horizontal(|ui| {
-                            let slider_column_width =
-                                if ENABLE_LINEAR_VERTICAL_PAN { 30.0 } else { 0.0 };
-                            let available = ui.available_size();
-                            let clip_rect = ui.clip_rect();
-                            let clip_width = clip_rect.width().max(120.0);
-                            let clip_height = clip_rect.height().max(120.0);
-                            let available_width =
-                                if available.x.is_finite() && available.x > 0.0 {
-                                    available.x
-                                } else {
-                                    clip_width
-                                };
-                            let available_height =
-                                if available.y.is_finite() && available.y > 0.0 {
-                                    available.y
-                                } else {
-                                    clip_height
-                                };
-                            let map_size = Vec2::new(
-                                (available_width - slider_column_width).clamp(120.0, clip_width),
-                                available_height.clamp(120.0, clip_height),
-                            );
-                            let response = ui.add_sized(map_size, self.map_dna.to_owned());
+                        ui.horizontal_top(|ui| {
+                            let pan_width = if ENABLE_LINEAR_VERTICAL_PAN {
+                                ui.spacing().interact_size.y.max(24.0) + ui.spacing().item_spacing.x
+                            } else {
+                                0.0
+                            };
+                            // The horizontal row starts at control height, not pane height.
+                            let min = ui.next_widget_position();
+                            let max = map_bounds.max - Vec2::new(pan_width, 0.0);
+                            let rect = egui::Rect::from_min_max(min, max.max(min + Vec2::splat(1.0)));
+                            let response = ui.put(rect, self.map_dna.to_owned());
                             if ENABLE_LINEAR_VERTICAL_PAN {
-                                ui.add_space(4.0);
                                 ui.vertical(|ui| {
                                     let mut vertical_pan_offset =
                                         self.current_linear_vertical_offset_px();
+                                    let spacing = ui.spacing_mut();
+                                    spacing.slider_width = (rect.height() - spacing.interact_size.y
+                                        - spacing.item_spacing.y)
+                                        .max(1.0);
                                     let pan_slider = ui
                                         .add(
                                             egui::Slider::new(
@@ -28659,21 +28649,12 @@ impl MainAreaDna {
                                             .vertical()
                                             .show_value(false),
                                         )
-                                        .on_hover_text(
-                                            "Vertical map pan offset (feature-lane stack up/down in linear view)",
-                                        );
+                                        .on_hover_text(format!(
+                                            "Vertical map pan offset: {vertical_pan_offset:+.1} px"
+                                        ));
                                     if pan_slider.changed() {
                                         self.set_linear_vertical_offset_px(vertical_pan_offset);
                                     }
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "{:+.1} px",
-                                            vertical_pan_offset
-                                        ))
-                                        .monospace()
-                                        .size(10.0),
-                                    )
-                                    .on_hover_text("Current linear-map vertical pan offset");
                                     if ui
                                         .small_button("0")
                                         .on_hover_text("Fit visible linear features vertically")

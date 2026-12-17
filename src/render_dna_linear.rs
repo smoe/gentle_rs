@@ -2200,7 +2200,7 @@ impl RenderDnaLinear {
         } else {
             self.area.center().y
         };
-        let visible_top = self.area.top() + BASELINE_VISIBILITY_MARGIN;
+        let visible_top = self.plot_rect().top() + BASELINE_VISIBILITY_MARGIN;
         let visible_bottom = self.area.bottom() - BASELINE_VISIBILITY_MARGIN;
         let effective_vertical_offset_px = if visible_top.is_finite()
             && visible_bottom.is_finite()
@@ -2398,6 +2398,9 @@ impl RenderDnaLinear {
     }
 
     fn get_re_site_for_positon(&self, pos: Pos2) -> Option<RestrictionEnzymePosition> {
+        if pos.y < self.plot_rect().top() {
+            return None;
+        }
         self.restriction_enzyme_sites
             .iter()
             .find(|site| site.contains(pos))
@@ -2405,6 +2408,9 @@ impl RenderDnaLinear {
     }
 
     pub(super) fn restriction_label_at(&self, pos: Pos2) -> Option<RestrictionEnzymeKey> {
+        if pos.y < self.plot_rect().top() {
+            return None;
+        }
         self.restriction_enzyme_sites
             .iter()
             .rev()
@@ -2413,6 +2419,9 @@ impl RenderDnaLinear {
     }
 
     fn get_clicked_feature(&self, pos: Pos2) -> Option<&FeaturePosition> {
+        if pos.y < self.plot_rect().top() {
+            return None;
+        }
         self.features.iter().find(|feature| feature.contains(pos))
     }
 
@@ -2420,6 +2429,9 @@ impl RenderDnaLinear {
         &self,
         pos: Pos2,
     ) -> Option<ConstructReasoningOverlayPosition> {
+        if pos.y < self.plot_rect().top() {
+            return None;
+        }
         self.cached_construct_reasoning_overlay_positions
             .iter()
             .cloned()
@@ -3069,44 +3081,36 @@ impl RenderDnaLinear {
         sine_component * (1.0 - blend_to_two_row) + two_row_component * blend_to_two_row
     }
 
-    fn draw_name_and_length(&self, painter: &egui::Painter, viewport: LinearViewport) {
+    fn plot_rect(&self) -> Rect {
+        let mut plot = self.area;
+        if plot.height() >= 2.0 * BASELINE_TOP_PADDING {
+            plot.min.y += BASELINE_TOP_PADDING;
+        }
+        plot
+    }
+
+    fn draw_name_and_length(&self, ui: &mut egui::Ui, viewport: LinearViewport) {
+        let header = Rect::from_min_max(self.area.min, self.plot_rect().right_top());
+        if header.height() == 0.0 || header.width() < 24.0 {
+            return;
+        }
         let name = self
             .dna
             .read()
             .ok()
             .and_then(|dna| dna.name().clone())
             .unwrap_or_else(|| "<no name>".to_string());
-        painter.text(
-            Pos2::new(self.area.left() + 6.0, self.area.top() + 6.0),
-            Align2::LEFT_TOP,
-            name,
-            FontId {
-                size: 13.0,
-                family: FontFamily::Proportional,
-            },
-            Color32::BLACK,
-        );
-        self.draw_array_color_legend(painter);
-        painter.text(
-            Pos2::new(self.area.right() - 6.0, self.area.top() + 6.0),
-            Align2::RIGHT_TOP,
-            if viewport.span > 0 && viewport.span < self.sequence_length {
-                format!(
-                    "view {}..{} ({} bp) of {} bp",
-                    viewport.start.saturating_add(1),
-                    viewport.end,
-                    viewport.span,
-                    self.sequence_length
-                )
-            } else {
-                format!("{} bp", self.sequence_length)
-            },
-            FontId {
-                size: 11.0,
-                family: FontFamily::Monospace,
-            },
-            Color32::DARK_GRAY,
-        );
+        let length = format!("{} bp", self.sequence_length);
+        let range = if viewport.span > 0 && viewport.span < self.sequence_length {
+            format!(
+                "view {}..{} ({} bp) of {length}",
+                viewport.start.saturating_add(1),
+                viewport.end,
+                viewport.span
+            )
+        } else {
+            length.clone()
+        };
         let status = self.sequence_base_render_status(viewport);
         let status_color = match status.active_mode {
             SequenceBaseRenderMode::Condensed10Row => Color32::from_rgb(10, 115, 56),
@@ -3114,26 +3118,74 @@ impl RenderDnaLinear {
             SequenceBaseRenderMode::StandardLinear => Color32::from_rgb(80, 80, 80),
             SequenceBaseRenderMode::Off => Color32::from_rgb(150, 30, 30),
         };
-        painter.text(
-            Pos2::new(self.area.right() - 6.0, self.area.top() + 21.0),
-            Align2::RIGHT_TOP,
-            format!("DNA MODE: {}", status.active_mode_label()),
-            FontId {
-                size: 10.0,
-                family: FontFamily::Monospace,
-            },
-            status_color,
-        );
-        painter.text(
-            Pos2::new(self.area.right() - 6.0, self.area.top() + 34.0),
-            Align2::RIGHT_TOP,
-            format!(
-                "route: {} | setting: {} | letters={} | compressed={} | parallel={} | rev-alpha={:.2} | hide-pref={} | backbone={}",
+        let painter = ui.painter_at(header);
+        let row = header.shrink(6.0);
+        let mode = format!("DNA MODE: {}", status.active_mode_label());
+        let measure = |text: &str| {
+            painter.layout_no_wrap(text.to_owned(), FontId::monospace(11.0), Color32::DARK_GRAY)
+        };
+        // Budget from the right. Keep the length before the mode and elide only the name.
+        const GAP: f32 = 12.0;
+        const MIN_NAME: f32 = 48.0;
+        let mut span = measure(&range);
+        if span.size().x + GAP + MIN_NAME > row.width() {
+            span = measure(&length);
+        }
+        let mut right = row.right();
+        if span.size().x <= row.width() {
+            right -= span.size().x;
+            painter.galley(
+                Pos2::new(right, row.center().y - span.size().y * 0.5),
+                span,
+                Color32::DARK_GRAY,
+            );
+            right -= GAP;
+        }
+        let badge = painter.layout_no_wrap(mode.clone(), FontId::monospace(10.0), status_color);
+        if badge.size().x + GAP + MIN_NAME <= right - row.left() {
+            right -= badge.size().x;
+            painter.galley(
+                Pos2::new(right, row.center().y - badge.size().y * 0.5),
+                badge,
+                status_color,
+            );
+            right -= GAP;
+        }
+        if right - row.left() >= 16.0 {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                name.clone(),
+                FontId::proportional(13.0),
+                Color32::BLACK,
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(right - row.left());
+            let title = painter.layout_job(job);
+            painter.galley(
+                Pos2::new(row.left(), row.center().y - title.size().y * 0.5),
+                title,
+                Color32::BLACK,
+            );
+        }
+        ui.interact(
+            header,
+            ui.next_auto_id().with("linear_map_header"),
+            egui::Sense::hover(),
+        )
+        .on_hover_ui(|ui| {
+            ui.strong(name);
+            ui.label(range);
+            ui.label(format!(
+                "{mode} ({}, {})",
                 status.route_policy_label(),
-                status.mode_setting_label(),
+                status.mode_setting_label()
+            ));
+            ui.label(format!(
+                "Letters: {} | Compression: {} | Parallel: {}",
                 status.sequence_bases_enabled,
                 status.helical_enabled,
                 status.helical_parallel_strands,
+            ));
+            ui.label(format!(
+                "Reverse opacity: {:.2} | Hide backbone: {} | Backbone: {}",
                 status.reverse_strand_opacity,
                 status.hide_backbone_when_letters_visible,
                 if self.should_draw_backbone(viewport) {
@@ -3141,38 +3193,15 @@ impl RenderDnaLinear {
                 } else {
                     "off"
                 }
-            ),
-            FontId {
-                size: 9.0,
-                family: FontFamily::Monospace,
-            },
-            Color32::from_gray(95),
-        );
-        painter.text(
-            Pos2::new(self.area.right() - 6.0, self.area.top() + 47.0),
-            Align2::RIGHT_TOP,
-            format!(
-                "density={:.2} | cols-fit={:.0} | glyph={:.2}px",
+            ));
+            ui.label(format!(
+                "Density: {:.2} | Columns: {:.0} | Glyph: {:.2} px",
                 status.density_ratio(),
                 status.columns_fit(),
                 status.glyph_width_px()
-            ),
-            FontId {
-                size: 9.0,
-                family: FontFamily::Monospace,
-            },
-            Color32::from_gray(105),
-        );
-        painter.text(
-            Pos2::new(self.area.right() - 6.0, self.area.top() + 60.0),
-            Align2::RIGHT_TOP,
-            format!("reason: {}", status.decision_reason_text()),
-            FontId {
-                size: 9.0,
-                family: FontFamily::Monospace,
-            },
-            Color32::from_gray(110),
-        );
+            ));
+            ui.label(status.decision_reason_text());
+        });
     }
 
     fn draw_array_color_legend(&self, painter: &egui::Painter) {
@@ -4160,8 +4189,9 @@ impl RenderDnaLinear {
         }
         self.refresh_construct_reasoning_overlay_positions(viewport);
 
-        let painter = ui.painter_at(self.area);
-        self.draw_name_and_length(&painter, viewport);
+        self.draw_name_and_length(ui, viewport);
+        let painter = ui.painter_at(self.plot_rect());
+        self.draw_array_color_legend(&painter);
         self.draw_gc_contents(&painter, viewport);
         self.draw_methylation_sites(&painter, viewport, detail);
         if !self.sequence_base_render_status(viewport).bases_visible()
@@ -5808,9 +5838,10 @@ mod tests {
             screen_rect: Some(renderer.area),
             ..Default::default()
         });
-        renderer.draw_name_and_length(
-            &ctx.layer_painter(egui::LayerId::background()),
-            test_viewport(0, 200),
+        crate::egui_compat::show_central_panel_for_test_context(
+            &ctx,
+            egui::CentralPanel::default(),
+            |ui| renderer.draw_name_and_length(ui, test_viewport(0, 200)),
         );
         let output = crate::egui_compat::end_test_pass(&ctx);
         let labels = output
@@ -5824,6 +5855,62 @@ mod tests {
         assert!(labels.iter().any(|label| label.contains("200 bp")));
         assert!(labels.iter().any(|label| label.starts_with("DNA MODE:")));
         assert!(labels.iter().all(|label| !label.contains("tiers:")));
+    }
+
+    #[test]
+    fn linear_map_header_fits_above_both_strands_in_a_short_pane() {
+        for (width, span, name) in [
+            (468.0, 125, "Synthetic test template"),
+            (
+                160.0,
+                30,
+                "Long template name that cannot fit next to the length",
+            ),
+        ] {
+            let mut renderer = test_renderer(125);
+            renderer.dna.write().unwrap().set_name(name);
+            renderer
+                .display
+                .write()
+                .unwrap()
+                .set_linear_viewport(0, span);
+            let area = Rect::from_min_size(egui::pos2(16.0, 16.0), egui::vec2(width, 100.0));
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| renderer.render(ui, area));
+            output.textures_delta.clear();
+            let mut header = Vec::new();
+            let mut bases = Vec::new();
+            for item in &output.shapes {
+                let egui::Shape::Text(text) = &item.shape else {
+                    continue;
+                };
+                let label = text.galley.job.text.as_str();
+                let bounds = text.visual_bounding_rect();
+                if label == "A" || label == "T" {
+                    bases.push(bounds);
+                } else if label == name || label == "125 bp" || label.starts_with("DNA MODE:") {
+                    assert!(
+                        area.contains_rect(bounds),
+                        "{label} outside {area:?}: {bounds:?}"
+                    );
+                    if label == name {
+                        assert_eq!(text.galley.elided, width < 200.0);
+                    }
+                    header.push(bounds);
+                }
+                assert!(
+                    !label.starts_with("route:")
+                        && !label.starts_with("density=")
+                        && !label.starts_with("reason:")
+                );
+            }
+            assert_eq!(bases.len(), 2 * span);
+            assert_eq!(header.len(), if width < 200.0 { 2 } else { 3 });
+            for (index, rect) in header.iter().enumerate() {
+                assert!(header[..index].iter().all(|other| !rect.intersects(*other)));
+                assert!(bases.iter().all(|base| rect.bottom() < base.top()));
+            }
+        }
     }
 
     #[test]

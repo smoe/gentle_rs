@@ -533,6 +533,43 @@ fn restriction_digest_gel_preview_forwards_optional_quantity_without_project_cha
 }
 
 #[test]
+fn linear_map_uses_remaining_pane_height_below_comparison_controls() {
+    let mut dna = DNAsequence::from_sequence(&"A".repeat(125)).unwrap();
+    dna.set_name("Synthetic test template");
+    dna.set_circular(false);
+    let mut viewer = MainAreaDna::new(dna, Some("tpl".into()), None);
+    let ctx = egui::Context::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(864.0, 288.0));
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| viewer.render_middle_with_auxiliary_windows(&ctx, ui, false),
+    );
+    output.textures_delta.clear();
+    let crate::render_dna::RenderDna::Linear(renderer) = &viewer.map_dna else {
+        panic!("expected linear map")
+    };
+    let area = *renderer.read().unwrap().area();
+    assert!(
+        screen.contains_rect(area),
+        "map extends past the pane: {area:?}"
+    );
+    assert!(
+        area.height() > screen.height() * 0.7,
+        "collapsed map: {area:?}"
+    );
+    assert!(
+        !output
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Text(t)
+        if t.galley.text() == "+0.0 px"))
+    );
+}
+
+#[test]
 fn circular_map_uses_available_canvas_with_and_without_split() {
     for (width, split) in [(1200.0, false), (1200.0, true), (760.0, true)] {
         let mut dna = DNAsequence::from_sequence(&"ACGT".repeat(300)).unwrap();
