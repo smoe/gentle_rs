@@ -400,6 +400,12 @@ const GUI_PROMINENT_GLOSSARY_ENTRIES: &[GuiProminentGlossaryEntry] = &[
         ui_intent_target: None,
     },
     GuiProminentGlossaryEntry {
+        glossary_path: "duplex resection-preview",
+        menu_path: "Patterns > 5′-End Resection Preview...",
+        palette_title: "5′-End Resection Preview",
+        ui_intent_target: None,
+    },
+    GuiProminentGlossaryEntry {
         glossary_path: "splicing cryptic-screen",
         menu_path: "DNA Sequence Viewer > Sequence Tools > Cryptic-splicing structural screen",
         palette_title: "Cryptic-splicing Structural Screen",
@@ -485,6 +491,11 @@ impl GENtleApp {
         if viewport_id == Self::nanostructure_viewport_id() {
             return Some(Self::embedded_window_layer_from_window_id(
                 Self::hosted_nanostructure_window_id(),
+            ));
+        }
+        if viewport_id == Self::duplex_resection_viewport_id() {
+            return Some(Self::embedded_window_layer_from_window_id(
+                Self::hosted_duplex_resection_window_id(),
             ));
         }
         if viewport_id == Self::history_viewport_id() {
@@ -640,6 +651,7 @@ impl GENtleApp {
         }
         self.show_planning_dialog.hash(&mut hasher);
         self.nanostructure_inspector.open.hash(&mut hasher);
+        self.duplex_resection_preview.open.hash(&mut hasher);
         self.show_routine_assistant_dialog.hash(&mut hasher);
         self.show_agent_assistant_dialog.hash(&mut hasher);
         self.show_jaspar_expert_dialog.hash(&mut hasher);
@@ -859,6 +871,17 @@ impl GENtleApp {
                 help_topic: HelpTopic::Nanostructure,
                 title: "DNA Nanostructure Inspector".to_string(),
                 detail: "Read-only routing, crossover, indel, and format-loss view".to_string(),
+            });
+        }
+        if self.duplex_resection_preview.open {
+            entries.push(OpenWindowEntry {
+                native_menu_key: Self::native_menu_key_for_viewport(
+                    Self::duplex_resection_viewport_id(),
+                ),
+                viewport_id: Self::duplex_resection_viewport_id(),
+                help_topic: HelpTopic::Gibson,
+                title: "5′-End Resection Preview".to_string(),
+                detail: "Read-only exact idealised duplex-end geometry".to_string(),
             });
         }
         if self.show_arrangement_gel_preview_dialog {
@@ -1296,6 +1319,8 @@ impl GENtleApp {
             self.show_gibson_dialog = true;
         } else if viewport_id == Self::nanostructure_viewport_id() {
             self.nanostructure_inspector.open = true;
+        } else if viewport_id == Self::duplex_resection_viewport_id() {
+            self.duplex_resection_preview.open = true;
         } else if viewport_id == Self::pcr_design_viewport_id() {
             self.show_pcr_design_dialog = true;
         } else if viewport_id == Self::sequencing_confirmation_viewport_id() {

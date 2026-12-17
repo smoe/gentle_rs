@@ -1,5 +1,19 @@
 # GENtle Changelog
 
+## 2026-12-17 - Preview Exact 5′-End Resection Without Inventing A Product
+
+- Add one portable, validated read-only report for exact idealised 5′
+  exonuclease resection of an explicitly selected linear blunt dsDNA sequence.
+  It records source checksum, before/after duplex ends, exposed 3′ strands and
+  stable event, molecule-state, strand and coordinate-segment identities.
+- Expose the same engine operation through named shell/CLI, generic operation
+  routes and a native GUI. The deterministic SVG carries those identities as
+  data attributes for later bidirectional navigation; colours and positions
+  are presentation only.
+- Refuse circular, non-dsDNA, pre-overhung and fully resected inputs. Keep the
+  project, undo/redo and journal unchanged, and state explicitly that real
+  exonuclease endpoints may be heterogeneous and no assembly occurred.
+
 ## 2026-12-17 - Project Restriction Cloning As An Operation/Product Graph
 
 - Add a portable, validated operation/product DAG to new restriction-cloning

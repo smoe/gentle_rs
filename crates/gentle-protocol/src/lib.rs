@@ -12,6 +12,8 @@ pub mod collection_subjects;
 pub mod construct_reasoning;
 pub mod cryptic_splicing;
 pub mod dna_ladder;
+/// Read-only, idealised duplex-end and 5′-resection preview records.
+pub mod duplex_resection;
 pub mod encode_ccre;
 pub mod ensembl_regulation;
 pub mod feature_location_edit;

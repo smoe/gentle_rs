@@ -116,6 +116,7 @@ Choose a topic below. Every chapter retains the full specialist reference.
 - [Patterns And gRNA Setup](gui/patterns-and-grna-setup.md)
 - [Routine Assistant](gui/routine-assistant.md)
 - [Gibson Workspace](gui/gibson-workspace.md)
+- [5′-End Resection Preview](gui/duplex-resection-preview.md)
 - [Sequencing Confirmation Workspace](gui/sequencing-confirmation-workspace.md)
 - [Experiment Planning](gui/experiment-planning.md)
 - [Candidate-Set Workflow (Engine Ops + GUI Shell)](gui/candidate-set-workflow-engine-ops--gui-shell.md)
