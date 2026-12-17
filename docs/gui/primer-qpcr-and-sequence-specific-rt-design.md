@@ -463,9 +463,25 @@ Restriction-site cloning handoff:
 In a saved handoff, scroll the operation/product graph horizontally and
 vertically or use **Copy cloning graph SVG**. Each fragment lists its left and
 right ends separately. **Show in project plan** opens **Molecular Workflow**.
-Use the buttons above the graph to select a node and the mechanism buttons
-below it to highlight a mapped schematic. A missing mapping is shown as
-unavailable. The cartoons themselves are not clickable.
+You can start at any of three views of the same saved handoff:
+
+- **Project:** with Molecular Workflow open, click a linked sequence in the
+  lineage graph or table. If there are several matches, choose the handoff
+  and step explicitly.
+- **Workflow:** click a box or its text button to inspect the product or
+  planned operation. A missing mechanism is not filled in by analogy.
+- **PCR mechanism:** use **Clear selection** to browse the whole cartoon.
+  Click a mapped primer segment to find its workflow node and highlight the
+  linked sequence in the project. The strand is part of the selection.
+  The drawing uses **example lengths**, not coordinates on your template.
+
+Hover to preview a link without changing the selection. Shift-click in
+either diagram to compare selections, right-click to inspect a link, or
+double-click a linked region to bring the other diagram into view when
+available. Use **Diagram zoom** and scroll each diagram independently.
+**Back** and **Forward** revisit selections; **Escape** clears the selection.
+The selection inspector distinguishes project records, computed previews
+and planned steps. A schematic with no explicit link is not a project record.
 
 **Show owning operation** opens **Operation History** with the recorded
 handoff operation pinned above recent entries. This is not a record of the

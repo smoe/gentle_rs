@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-17 - Inspect The PCR Cartoon From Either Direction
+
+- Select a linked strand or primer in the PCR schematic, a molecular workflow
+  box or a project lineage row to trace the same saved handoff. Compare
+  selections and revisit them with Back and Forward without executing a step
+  or changing project history. Unmapped graphics remain schematic.
+
 ## 2026-12-17 - Keep Molecular Workflow Diagrams And Navigation In Sync
 
 - Keep parallel branch captions separate and show both directed fragment

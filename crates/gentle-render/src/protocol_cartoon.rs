@@ -6,6 +6,9 @@
 //! optional per-strand feature colors, and protocol events arranged as a
 //! sequence of snapshots.
 
+use gentle_protocol::molecular_navigation::{
+    CartoonNavigationTarget, CartoonStrand, NavigationAvailability,
+};
 use serde::{Deserialize, Serialize};
 
 pub use gentle_protocol::ProtocolCartoonKind;
@@ -954,6 +957,39 @@ pub fn render_protocol_cartoon_svg(kind: &ProtocolCartoonKind) -> String {
 
 /// Render a protocol cartoon from a full event/molecule specification.
 pub fn render_protocol_cartoon_spec_svg(spec: &ProtocolCartoonSpec) -> String {
+    render_cartoon(spec, &mut Vec::new())
+}
+
+/// One painted event, molecule or linear strand segment in SVG coordinates.
+/// The address, never its position or its caption, identifies a possible link.
+#[derive(Clone, Debug)]
+pub struct CartoonRegion {
+    pub event_id: String,
+    pub molecule_id: Option<String>,
+    pub feature_id: Option<String>,
+    pub strand: Option<CartoonStrand>,
+    pub label: String,
+    /// x, y, width, height in viewBox units.
+    pub bounds: [f32; 4],
+}
+
+impl CartoonRegion {
+    /// The schematic has no base-level geometry. Never broaden a range into
+    /// an entire feature or map an unbound segment to its parent by accident.
+    pub fn matches(&self, cartoon_id: &str, target: &CartoonNavigationTarget) -> bool {
+        target.availability == NavigationAvailability::Available
+            && target.cartoon_id == cartoon_id
+            && target.event_id == self.event_id
+            && target.molecule_id == self.molecule_id
+            && target.feature_id == self.feature_id
+            && target.start_0based.is_none()
+            && target.end_0based_exclusive.is_none()
+            && (matches!(target.strand, None | Some(CartoonStrand::Both))
+                || target.strand == self.strand)
+    }
+}
+
+fn render_cartoon(spec: &ProtocolCartoonSpec, regions: &mut Vec<CartoonRegion>) -> String {
     if let Err(message) = spec.validate() {
         return render_invalid_protocol_svg(&spec.id, &message);
     }
@@ -1074,6 +1110,14 @@ pub fn render_protocol_cartoon_spec_svg(spec: &ProtocolCartoonSpec) -> String {
     let panel_top = margin_y + header_h;
     for (idx, event) in spec.events.iter().enumerate() {
         let panel_x = margin_x + idx as f32 * (panel_w + panel_gap);
+        regions.push(CartoonRegion {
+            event_id: event.id.clone(),
+            molecule_id: None,
+            feature_id: None,
+            strand: None,
+            label: event.title.clone(),
+            bounds: [panel_x, panel_top, panel_w, panel_h],
+        });
         svg.push_str(&format!(
             "<rect class=\"pc_box\" x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"18\" data-event-id=\"{}\" data-action=\"{}\"/>",
             panel_x,
@@ -1132,6 +1176,8 @@ pub fn render_protocol_cartoon_spec_svg(spec: &ProtocolCartoonSpec) -> String {
             let molecule_y = molecule_y0 + molecule_idx as f32 * molecule_step;
             render_molecule(
                 &mut svg,
+                regions,
+                &event.id,
                 molecule,
                 panel_x + 16.0,
                 molecule_y,
@@ -1163,43 +1209,55 @@ pub fn render_protocol_cartoon_spec_svg(spec: &ProtocolCartoonSpec) -> String {
 /// carried separately from colour and layout, and the base cartoon is unchanged.
 pub fn render_protocol_cartoon_spec_svg_with_navigation_selection(
     spec: &ProtocolCartoonSpec,
-    targets: &[gentle_protocol::molecular_navigation::CartoonNavigationTarget],
+    targets: &[CartoonNavigationTarget],
 ) -> String {
-    let mut svg = render_protocol_cartoon_spec_svg(spec);
-    if targets.is_empty() || !svg.ends_with("</svg>") {
-        return svg;
-    }
-    let mut css = String::from("<style data-navigation-selection=\"true\">");
-    for target in targets.iter().filter(|target| {
-        target.availability
-            == gentle_protocol::molecular_navigation::NavigationAvailability::Available
-    }) {
-        css.push_str(&format!(
-            "[data-event-id=\"{}\"]{{stroke:#ff8c00!important;stroke-width:5!important;}}",
-            escape_xml(&target.event_id)
-        ));
-        if let Some(molecule_id) = target.molecule_id.as_deref() {
-            if let Some(feature_id) = target.feature_id.as_deref() {
-                css.push_str(&format!(
-                    "[data-molecule-id=\"{}\"] [data-feature-id=\"{}\"]{{stroke:#ff8c00!important;stroke-width:5!important;}}",
-                    escape_xml(molecule_id), escape_xml(feature_id)
-                ));
-            } else {
-                css.push_str(&format!(
-                    "[data-molecule-id=\"{}\"]{{stroke:#ff8c00!important;stroke-width:4!important;}}",
-                    escape_xml(molecule_id)
+    render_cartoon_with_regions(spec, targets).0
+}
+
+/// Render in paint order. Hit testing should visit the most specific regions first.
+pub fn render_cartoon_with_regions(
+    spec: &ProtocolCartoonSpec,
+    targets: &[CartoonNavigationTarget],
+) -> (String, Vec<CartoonRegion>) {
+    let mut regions = Vec::new();
+    let mut svg = render_cartoon(spec, &mut regions);
+    if !targets.is_empty() && svg.ends_with("</svg>") {
+        svg.truncate(svg.len() - "</svg>".len());
+        for region in &regions {
+            if targets
+                .iter()
+                .any(|target| region.matches(&spec.id, target))
+            {
+                let [x, y, w, h] = region.bounds;
+                svg.push_str(&format!(
+                    "<rect data-navigation-selection=\"true\" x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"3\" fill=\"none\" stroke=\"#ff8c00\" stroke-width=\"2\"/>",
+                    x - 1.0, y - 1.0, w + 2.0, h + 2.0
                 ));
             }
         }
+        svg.push_str("</svg>");
     }
-    css.push_str("</style>");
-    svg.truncate(svg.len() - "</svg>".len());
-    svg.push_str(&css);
-    svg.push_str("</svg>");
-    svg
+    (svg, regions)
 }
 
-fn render_molecule(svg: &mut String, molecule: &DnaMoleculeCartoon, x: f32, y: f32, width: f32) {
+fn render_molecule(
+    svg: &mut String,
+    regions: &mut Vec<CartoonRegion>,
+    event_id: &str,
+    molecule: &DnaMoleculeCartoon,
+    x: f32,
+    y: f32,
+    width: f32,
+) {
+    let body = CartoonRegion {
+        event_id: event_id.into(),
+        molecule_id: Some(molecule.id.clone()),
+        feature_id: None,
+        strand: None,
+        label: molecule.label.clone(),
+        bounds: [x, y - 12.0, width, 54.0],
+    };
+    regions.push(body.clone());
     svg.push_str(&format!(
         "<g data-molecule-id=\"{}\" data-topology=\"{}\">",
         escape_xml(&molecule.id),
@@ -1218,7 +1276,7 @@ fn render_molecule(svg: &mut String, molecule: &DnaMoleculeCartoon, x: f32, y: f
 
     match molecule.topology {
         DnaTopologyCartoon::Linear => {
-            render_linear_molecule(svg, molecule, x, y + 18.0, width);
+            render_linear_molecule(svg, regions, &body, molecule, x, y + 18.0, width);
         }
         DnaTopologyCartoon::Circular => {
             render_circular_molecule(svg, molecule, x, y + 18.0, width);
@@ -1230,6 +1288,8 @@ fn render_molecule(svg: &mut String, molecule: &DnaMoleculeCartoon, x: f32, y: f
 
 fn render_linear_molecule(
     svg: &mut String,
+    regions: &mut Vec<CartoonRegion>,
+    body: &CartoonRegion,
     molecule: &DnaMoleculeCartoon,
     x: f32,
     y: f32,
@@ -1267,7 +1327,7 @@ fn render_linear_molecule(
     let mut top_nicks: Vec<f32> = vec![];
     let mut bottom_nicks: Vec<f32> = vec![];
     let mut feature_regions: Vec<(String, f32, f32, bool, bool)> = vec![];
-    let mut primer_glyphs: Vec<(f32, f32, PrimerGlyphKind, String, bool, String, String)> = vec![];
+    let mut primer_glyphs = Vec::new();
     for (feature_idx, feature) in molecule.features.iter().enumerate() {
         let slot_w = if feature_idx + 1 == molecule.features.len() {
             (shared_right - slot_cursor).max(0.5)
@@ -1286,6 +1346,20 @@ fn render_linear_molecule(
         };
         let top_color = normalize_hex_color(&feature.color_hex);
         let bottom_color = normalize_hex_color(&feature.bottom_color_hex);
+        for (strand, seg_w, center_y) in [
+            (CartoonStrand::Top, top_seg_w, y),
+            (CartoonStrand::Bottom, bottom_seg_w, y + 11.0),
+        ] {
+            if seg_w > 0.0 {
+                regions.push(CartoonRegion {
+                    feature_id: Some(feature.id.clone()),
+                    strand: Some(strand),
+                    label: feature.label.clone(),
+                    bounds: [slot_cursor, center_y - 4.0, seg_w, 8.0],
+                    ..body.clone()
+                });
+            }
+        }
         feature_regions.push((
             feature.id.clone(),
             slot_cursor,
@@ -1313,6 +1387,7 @@ fn render_linear_molecule(
         }
         if let Some(primer_kind) = primer_glyph_kind(feature) {
             primer_glyphs.push((
+                feature,
                 slot_cursor + (slot_w * 0.5),
                 slot_w,
                 primer_kind,
@@ -1368,56 +1443,61 @@ fn render_linear_molecule(
     for nick_x in bottom_nicks {
         render_strand_nick(svg, nick_x, y + 11.0);
     }
-    for (center_x, primer_w, primer_kind, primer_fill, kinked, label, kink_tail_color) in
+    for (feature, center_x, primer_w, primer_kind, primer_fill, kinked, label, kink_tail_color) in
         primer_glyphs
     {
-        match primer_kind {
-            PrimerGlyphKind::Forward => {
-                render_primer_glyph(
-                    svg,
-                    center_x,
-                    y,
-                    primer_w,
-                    &label,
-                    false,
-                    &primer_fill,
-                    "top",
-                    true,
-                    kinked,
-                    &kink_tail_color,
-                );
-            }
-            PrimerGlyphKind::Reverse => {
-                render_primer_glyph(
-                    svg,
-                    center_x,
-                    y + 11.0,
-                    primer_w,
-                    &label,
-                    true,
-                    &primer_fill,
-                    "bottom",
-                    true,
-                    kinked,
-                    &kink_tail_color,
-                );
-            }
-            PrimerGlyphKind::Probe => {
-                render_primer_glyph(
-                    svg,
-                    center_x,
-                    y,
-                    primer_w,
-                    &label,
-                    false,
-                    &primer_fill,
-                    "top",
-                    false,
-                    false,
-                    "#2a9d8f",
-                );
-            }
-        }
+        let bounds = match primer_kind {
+            PrimerGlyphKind::Forward => render_primer_glyph(
+                svg,
+                center_x,
+                y,
+                primer_w,
+                &label,
+                false,
+                &primer_fill,
+                "top",
+                true,
+                kinked,
+                &kink_tail_color,
+            ),
+            PrimerGlyphKind::Reverse => render_primer_glyph(
+                svg,
+                center_x,
+                y + 11.0,
+                primer_w,
+                &label,
+                true,
+                &primer_fill,
+                "bottom",
+                true,
+                kinked,
+                &kink_tail_color,
+            ),
+            PrimerGlyphKind::Probe => render_primer_glyph(
+                svg,
+                center_x,
+                y,
+                primer_w,
+                &label,
+                false,
+                &primer_fill,
+                "top",
+                false,
+                false,
+                "#2a9d8f",
+            ),
+        };
+        regions.push(CartoonRegion {
+            feature_id: Some(feature.id.clone()),
+            strand: Some(if primer_kind == PrimerGlyphKind::Reverse {
+                CartoonStrand::Bottom
+            } else {
+                CartoonStrand::Top
+            }),
+            label: feature.label.clone(),
+            bounds,
+            ..body.clone()
+        });
     }
 
     if let Some(DnaEndStyle::Continuation) = molecule.left_end.as_ref() {
@@ -1550,7 +1630,7 @@ fn render_primer_glyph(
     with_end_labels: bool,
     with_kink_tail: bool,
     kink_tail_color: &str,
-) {
+) -> [f32; 4] {
     let glyph_w = nominal_w.max(20.0).min(40.0);
     let glyph_h = 5.0;
     let anchor_lower = anchor.to_ascii_lowercase();
@@ -1645,6 +1725,7 @@ fn render_primer_glyph(
         ));
     }
     svg.push_str("</g>");
+    [left_x, bar_y, glyph_w, glyph_h]
 }
 
 fn render_circular_molecule(
@@ -5372,6 +5453,41 @@ mod tests {
             ),
             (10, 10)
         );
+    }
+
+    #[test]
+    fn cartoon_regions_reuse_painted_strands_and_do_not_infer_missing_links() {
+        let spec = protocol_cartoon_spec_for_kind(&ProtocolCartoonKind::PcrAssayPairWithTail);
+        let (svg, regions) = render_cartoon_with_regions(&spec, &[]);
+        assert_eq!(svg, render_protocol_cartoon_spec_svg(&spec));
+        let mut target = CartoonNavigationTarget {
+            cartoon_id: spec.id.clone(),
+            event_id: "primers_tails".into(),
+            molecule_id: Some("tailed_primer_layout".into()),
+            feature_id: Some("forward_tail_5prime".into()),
+            availability: NavigationAvailability::Available,
+            ..Default::default()
+        };
+        let matches = |target: &CartoonNavigationTarget| {
+            regions
+                .iter()
+                .filter(|region| region.matches(&spec.id, target))
+                .count()
+        };
+        assert_eq!(matches(&target), 1);
+        target.strand = Some(CartoonStrand::Bottom);
+        assert_eq!(matches(&target), 0);
+        target.strand = Some(CartoonStrand::Top);
+        assert_eq!(matches(&target), 1);
+        target.feature_id = Some("forward_primer_site".into());
+        assert_eq!(matches(&target), 2, "bar and strand");
+        target.start_0based = Some(0);
+        target.end_0based_exclusive = Some(1);
+        assert_eq!(matches(&target), 0);
+        target.start_0based = None;
+        target.end_0based_exclusive = None;
+        target.event_id = "product".into();
+        assert_eq!(matches(&target), 0);
     }
 
     #[test]

@@ -126,8 +126,8 @@ geometry/simulation external and preserve evidence boundaries.
 Scope routine preflight, replayable macros and protocol packs to selected workflows.
 Keep portable records, auditable candidates and engine-owned biology; never
 silently optimize constructs.
-Link project lineage, molecular workflows and mechanism cartoons bidirectionally,
-starting with [restriction cloning](glen_molecular_navigation_prompt.md).
+Verify [PCR navigation](glen_molecular_navigation_prompt.md) natively. Later combine
+top-down intent and bottom-up project evidence in cartoons.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
 and expanded sequential/parallel branches.
 

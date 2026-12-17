@@ -757,6 +757,8 @@ impl GENtleApp {
 
     pub(super) fn render_main_lineage(&mut self, ui: &mut Ui) {
         self.refresh_lineage_cache_if_needed();
+        let mut workflow_click = None;
+        self.molecular_navigation.project_hover = None;
 
         ui.heading(self.tr("lineage.heading"));
         ui.label(format!(
@@ -1657,6 +1659,9 @@ impl GENtleApp {
                                     .map(|(node_id, _)| node_id)
                             });
                             let mut used_label_rects: Vec<egui::Rect> = Vec::new();
+                            if self.molecular_navigation.show {
+                                self.molecular_navigation.project_hover = hovered_node_id.clone();
+                            }
                             let mut op_label_galleys: HashMap<String, Arc<egui::Galley>> =
                                 HashMap::new();
                             let mut retrieval_badge_rects: HashMap<String, egui::Rect> =
@@ -1847,10 +1852,14 @@ impl GENtleApp {
                                 let is_selected = self
                                     .lineage_graph_selected_node_id
                                     .as_ref()
-                                    .is_some_and(|node_id| node_id == &row.node_id);
+                                    .is_some_and(|node_id| node_id == &row.node_id)
+                                    || (self.molecular_navigation.show
+                                        && self.molecular_navigation.selected_rows.contains(&row.node_id));
                                 let is_hovered = hovered_node_id
                                     .as_ref()
-                                    .is_some_and(|node_id| node_id == &row.node_id);
+                                    .is_some_and(|node_id| node_id == &row.node_id)
+                                    || (self.molecular_navigation.show
+                                        && self.molecular_navigation.hovered_rows.contains(&row.node_id));
                                 let highlight_stroke = if is_selected {
                                     egui::Stroke::new(
                                         (2.4 * graph_zoom).clamp(1.6, 4.0),
@@ -2893,6 +2902,9 @@ impl GENtleApp {
                                     if resp.clicked() {
                                         self.lineage_graph_selected_node_id =
                                             hover_row.map(|row| row.node_id.clone());
+                                        if self.molecular_navigation.show {
+                                            workflow_click = hover_row.cloned();
+                                        }
                                         if let Some(row) = hover_row
                                             && Self::is_lineage_operation_hub(row)
                                                 && self
@@ -3069,6 +3081,20 @@ impl GENtleApp {
                                 });
                                 if node_response.clicked() {
                                     self.lineage_graph_selected_node_id = Some(row.node_id.clone());
+                                    if self.molecular_navigation.show {
+                                        workflow_click = Some(row.clone());
+                                    }
+                                }
+                                if self.molecular_navigation.show {
+                                    if node_response.hovered() {
+                                        self.molecular_navigation.project_hover = Some(row.node_id.clone());
+                                    }
+                                    if self.molecular_navigation.selected_rows.contains(&row.node_id)
+                                        || self.molecular_navigation.hovered_rows.contains(&row.node_id)
+                                    {
+                                        ui.painter().rect_stroke(node_response.rect, 2.0,
+                                            ui.visuals().selection.stroke, egui::StrokeKind::Inside);
+                                    }
                                 }
                                 match row.kind {
                                     LineageNodeKind::Arrangement => {
@@ -4567,6 +4593,9 @@ impl GENtleApp {
             }
         }
 
+        if let Some(row) = workflow_click {
+            self.follow_molecular_lineage_row(&row);
+        }
         if let Some(descriptor) = open_lineage_retrieval {
             self.open_lineage_retrieval_descriptor(&descriptor);
         }

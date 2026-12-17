@@ -80,10 +80,25 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
     graph: &MolecularOperationProductGraph,
     selected_node_ids: &BTreeSet<String>,
 ) -> String {
+    render_workflow_with_regions(graph, selected_node_ids).0
+}
+
+/// Workflow node IDs and rectangles in SVG viewBox coordinates (x, y, width, height).
+pub type WorkflowRegions = BTreeMap<String, [f32; 4]>;
+
+/// Generate the interactive surface and the exported drawing from one layout.
+pub fn render_workflow_with_regions(
+    graph: &MolecularOperationProductGraph,
+    selected_node_ids: &BTreeSet<String>,
+) -> (String, WorkflowRegions) {
+    let mut regions = WorkflowRegions::new();
     if let Err(message) = graph.validate() {
-        return format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"180\" role=\"img\"><title>Invalid molecular graph</title><rect width=\"900\" height=\"180\" fill=\"#fff5f5\"/><text x=\"30\" y=\"70\" font-family=\"sans-serif\" font-size=\"24\" fill=\"#991b1b\">Invalid molecular graph</text><text x=\"30\" y=\"110\" font-family=\"sans-serif\" font-size=\"15\" fill=\"#7f1d1d\">{}</text></svg>",
-            escape_xml(&compact(&message, 100))
+        return (
+            format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"180\" role=\"img\"><title>Invalid molecular graph</title><rect width=\"900\" height=\"180\" fill=\"#fff5f5\"/><text x=\"30\" y=\"70\" font-family=\"sans-serif\" font-size=\"24\" fill=\"#991b1b\">Invalid molecular graph</text><text x=\"30\" y=\"110\" font-family=\"sans-serif\" font-size=\"15\" fill=\"#7f1d1d\">{}</text></svg>",
+                escape_xml(&compact(&message, 100))
+            ),
+            regions,
         );
     }
 
@@ -198,6 +213,7 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
 
     for node in &graph.nodes {
         let (x, y) = positions[node.id.as_str()];
+        regions.insert(node.id.clone(), [x, y, node_w, node_h]);
         let (fill, stroke, badge) = match node.kind {
             MolecularGraphNodeKind::Operation => ("#e8f1ff", "#376f9f", "#376f9f"),
             MolecularGraphNodeKind::Product => ("#eaf8ef", "#3d7c58", "#3d7c58"),
@@ -279,7 +295,7 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
         ));
     }
     svg.push_str("</svg>");
-    svg
+    (svg, regions)
 }
 
 #[cfg(test)]
