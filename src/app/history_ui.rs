@@ -148,9 +148,7 @@ impl GENtleApp {
         let (history, rows, revision) = match self.engine.read() {
             Ok(engine) => {
                 let rows = engine
-                    .operation_log()
-                    .iter()
-                    .rev()
+                    .operation_log_newest_first()
                     .take(120)
                     .map(|record| {
                         (

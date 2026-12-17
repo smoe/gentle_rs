@@ -3751,7 +3751,7 @@ impl MainAreaDna {
         let next_key = ConstructReasoningOverlaySyncKey {
             seq_id: seq_id.to_string(),
             focused_graph_id: self.focused_construct_reasoning_graph_id.clone(),
-            engine_operation_count: guard.operation_log().len(),
+            engine_operation_count: guard.journal_len(),
         };
         drop(guard);
         if !force && self.construct_reasoning_overlay_sync_key.as_ref() == Some(&next_key) {

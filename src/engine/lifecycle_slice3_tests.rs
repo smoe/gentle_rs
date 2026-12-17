@@ -285,8 +285,8 @@ fn lifecycle_slice3_workflows_keep_order_run_ids_and_history_in_both_executors()
             assert_eq!(results.len(), 2);
             check_preserved(&engine, &baseline);
             assert_eq!(engine.journal_len(), baseline.journal_len() + 2);
-            let records = &engine.journal[baseline.journal_len()..];
-            for (record, op) in records.iter().zip(ops) {
+            let records = engine.operation_log_since(baseline.journal_len());
+            for (record, op) in records.zip(ops) {
                 assert_eq!(record.run_id, "synthetic-lifecycle");
                 assert_eq!(
                     serde_json::to_value(&record.op).unwrap(),

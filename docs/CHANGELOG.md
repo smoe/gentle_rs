@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-17 - Share Operation Journal Records Across Snapshots
+
+- Background snapshots and undo checkpoints share journal records instead of
+  copying the full history. An append after a snapshot copies at most one
+  block of record handles. Journal JSON, undo/redo, cancellation and stale
+  result checks retain their existing contracts.
+
 ## 2026-12-17 - Project Restriction Cloning As An Operation/Product Graph
 
 - Add a portable, validated operation/product DAG to new restriction-cloning

@@ -58,7 +58,6 @@ use crate::{
         validate_genbank_accession,
     },
     iupac_code::IupacCode,
-    lineage_export::export_lineage_svg,
     methylation_sites::MethylationMode,
     pool_gel::{
         GelSampleInput, GelSampleMember, PoolGelLane, build_serial_gel_layout, export_pool_gel_svg,
@@ -1261,6 +1260,9 @@ struct ResolvedGenomePromoterSlice {
 mod operation_lifecycle;
 pub use operation_lifecycle::LifecycleRequest;
 pub(crate) use operation_lifecycle::operation_approval_policy;
+#[path = "engine/operation_journal.rs"]
+mod operation_journal;
+use operation_journal::OperationJournal;
 
 #[path = "engine/ops/candidate_guides.rs"]
 mod candidate_guides;
@@ -6889,18 +6891,18 @@ enum EngineHistoryCheckpointKind {
 enum EngineHistoryCheckpoint {
     Full {
         state: ProjectState,
-        journal: Vec<OperationRecord>,
+        journal: OperationJournal,
         op_counter: u64,
     },
     DisplayOnly {
         display: DisplaySettings,
-        journal: Vec<OperationRecord>,
+        journal: OperationJournal,
         op_counter: u64,
     },
     GelDraftsOnly {
         drafts:
             BTreeMap<String, std::sync::Arc<gentle_protocol::gel_image::GelImageAnalysisRequest>>,
-        journal: Vec<OperationRecord>,
+        journal: OperationJournal,
         op_counter: u64,
     },
 }
@@ -6914,7 +6916,7 @@ impl EngineHistoryCheckpoint {
         }
     }
 
-    fn journal(&self) -> &[OperationRecord] {
+    fn journal(&self) -> &OperationJournal {
         match self {
             Self::Full { journal, .. }
             | Self::DisplayOnly { journal, .. }
@@ -7372,7 +7374,7 @@ pub struct GentleEngine {
     #[serde(skip)]
     host_project_path: Option<PathBuf>,
     state: ProjectState,
-    journal: Vec<OperationRecord>,
+    journal: OperationJournal,
     op_counter: u64,
     #[serde(skip, default)]
     execution_revision: u64,
@@ -7629,9 +7631,8 @@ impl GentleEngine {
 
     /// Clone the execution baseline without inherited undo/redo checkpoints.
     ///
-    /// Read-only background workers use this clone directly. Mutating workers
-    /// receive the same history-free baseline through fork_detached_execution
-    /// and commit only their newly-created checkpoints.
+    /// Journal records are shared. Read-only workers use this clone directly;
+    /// mutating workers commit only their newly-created checkpoints.
     pub(crate) fn clone_without_history(&self) -> Self {
         Self {
             instance_id: self.instance_id,
@@ -10476,8 +10477,18 @@ impl GentleEngine {
     }
 
     /// Return the immutable deterministic operation journal for this engine.
+    ///
+    /// The contiguous slice is materialized on demand for compatibility.
     pub fn operation_log(&self) -> &[OperationRecord] {
-        &self.journal
+        self.journal.as_slice()
+    }
+
+    pub(crate) fn operation_log_since(&self, start: usize) -> impl Iterator<Item = &OperationRecord> {
+        self.journal.iter_from(start)
+    }
+
+    pub(crate) fn operation_log_newest_first(&self) -> impl Iterator<Item = &OperationRecord> {
+        self.journal.iter_rev()
     }
 
     fn operation_history_name(op: &Operation) -> String {

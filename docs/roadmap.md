@@ -63,7 +63,7 @@ remains source-bound, not a current-source pass.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
 5. Verify the tutorial worker fix outside Cargo without `RUST_MIN_STACK`.
-   Investigate [snapshot latency with long journals](glen_next_verification_handoff.md#background-jobs-and-snapshot-cost).
+   Measure [shared journal snapshots before and after the change](asynchronous_command_execution_plan.md#shared-operation-journal).
    Preserve save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
 6. Review authentic-reference primer-PAIR studies and specificity imports,

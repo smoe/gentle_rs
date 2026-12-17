@@ -51680,9 +51680,7 @@ fn record_macro_lineage_instance(
     status_message: Option<String>,
 ) -> String {
     let operation_records = engine
-        .operation_log()
-        .iter()
-        .skip(start_operation_index)
+        .operation_log_since(start_operation_index)
         .cloned()
         .collect::<Vec<_>>();
     let expanded_op_ids = operation_records
@@ -52827,7 +52825,7 @@ fn execute_macros_run_command(
     transactional: bool,
     options: &ShellExecutionOptions,
 ) -> Result<ShellRunResult, String> {
-    let start_operation_index = engine.operation_log().len();
+    let start_operation_index = engine.journal_len();
     match run_workflow_macro(engine, script, transactional, options) {
         Ok(mut run) => {
             let macro_instance_id = record_macro_lineage_instance(
@@ -52890,7 +52888,7 @@ fn execute_macros_template_run_command(
     if !preflight.can_execute() {
         let macro_instance_id = record_macro_lineage_instance(
             engine,
-            engine.operation_log().len(),
+            engine.journal_len(),
             Some(name.to_string()),
             preflight.routine_id.clone(),
             preflight.routine_title.clone(),
@@ -52909,7 +52907,7 @@ fn execute_macros_template_run_command(
     let script = engine
         .render_workflow_macro_template_script(name, bindings)
         .map_err(|e| e.to_string())?;
-    let start_operation_index = engine.operation_log().len();
+    let start_operation_index = engine.journal_len();
     match run_workflow_macro(engine, &script, transactional, options) {
         Ok(mut run) => {
             let macro_instance_id = record_macro_lineage_instance(
@@ -71411,7 +71409,7 @@ fn execute_shell_command_with_options_inner(
             script,
             transactional,
         } => {
-            let start_operation_index = engine.operation_log().len();
+            let start_operation_index = engine.journal_len();
             match run_workflow_macro(engine, script, *transactional, options) {
                 Ok(mut run) => {
                     let macro_instance_id = record_macro_lineage_instance(
@@ -71600,7 +71598,7 @@ fn execute_shell_command_with_options_inner(
                 if !preflight.can_execute() {
                     let macro_instance_id = record_macro_lineage_instance(
                         engine,
-                        engine.operation_log().len(),
+                        engine.journal_len(),
                         Some(name.clone()),
                         preflight.routine_id.clone(),
                         preflight.routine_title.clone(),
@@ -71619,7 +71617,7 @@ fn execute_shell_command_with_options_inner(
                 let script = engine
                     .render_workflow_macro_template_script(name, bindings)
                     .map_err(|e| e.to_string())?;
-                let start_operation_index = engine.operation_log().len();
+                let start_operation_index = engine.journal_len();
                 match run_workflow_macro(engine, &script, *transactional, options) {
                     Ok(mut run) => {
                         let macro_instance_id = record_macro_lineage_instance(
