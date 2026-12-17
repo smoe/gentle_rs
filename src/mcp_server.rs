@@ -1443,6 +1443,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "rna-reads primer-trace-show",
             "op",
             "nanostructures inspect",
+            "duplex resection-preview",
             "render-plasmid-comparison",
             "sequence-design plan",
             "taxonomy resolve",
@@ -6965,6 +6966,27 @@ mod tests {
             json!({"confirm":true,"state_path":path,"operation":operation}),
         );
         assert_eq!(added["result"]["isError"], false, "{added}");
+    }
+
+    #[test]
+    fn duplex_resection_preview_mcp_route_is_advertised_once() {
+        let tools = tool_list();
+        let operation_tool = tools
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == "op")
+            .unwrap();
+        assert_eq!(
+            operation_tool["commandPaths"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|value| value.as_str() == Some("duplex resection-preview"))
+                .count(),
+            1,
+            "advertise the exact read-only resection preview route once"
+        );
     }
 
     #[test]

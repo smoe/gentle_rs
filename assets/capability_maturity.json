@@ -2406,7 +2406,7 @@
     },
     {
       "path": "docs/glossary.json",
-      "sha256": "sha256:6675bd1921c1397418777983a22524b0d7a1fd2e7ec520c3dba1d8c7cfd95c47"
+      "sha256": "sha256:dd2e6cd8d6a087c0ac4b5c6b01a9271b1b304794dae22f226d04489daa2f7cb3"
     },
     {
       "path": "docs/tutorial/inputs/gibson_insert_demo.fa",

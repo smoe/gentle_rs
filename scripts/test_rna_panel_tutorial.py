@@ -202,7 +202,7 @@ class RnaPanelTutorialTests(unittest.TestCase):
                 "let mut bytes = bounded_output", 1)[0]
             self.assertIn("let journal_before_execution = detached.engine().journal_len();", worker)
             self.assertIn("saturating_sub(journal_before_execution)", worker)
-            self.assertIn("project_commit && (baseline.is_none()", worker)
+            self.assertIn("(project_commit || preview) && (baseline.is_none()", worker)
             self.assertIn("Some(detached.engine().instance_id()) != owner", worker)
             self.assertNotRegex(worker, r"let\s+baseline\s*=")
 

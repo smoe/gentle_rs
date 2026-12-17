@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-17 - Restore Discovery And Tutorial Drift Checks
+
+- Advertise the existing read-only `duplex resection-preview` route exactly
+  once on the generic MCP operation tool, matching its glossary declaration.
+- Keep the RNA-panel command-admission source regression aligned with the
+  shared project-or-preview instance guard. No execution or publication
+  semantics change.
+
 ## 2026-12-17 - Draft Laboratory Language And Evidence Design Note
 
 - Add a non-binding design note derived from one historical methods chapter as
