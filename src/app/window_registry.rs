@@ -846,7 +846,7 @@ impl GENtleApp {
                 viewport_id: Self::gibson_viewport_id(),
                 help_topic: HelpTopic::Gibson,
                 title: "Gibson".to_string(),
-                detail: "Destination-first Gibson planning with primer and cartoon preview"
+                detail: "Destination-first Gibson planning with primers and a planned mechanism graphic"
                     .to_string(),
             });
         }

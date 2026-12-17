@@ -139,7 +139,8 @@ annotation or history entry is created. This is not a sequencing check.
          success, so it is explicit when the 5' Gibson overlaps already
          resolve cleanly and the remaining blocker is only the 3' gene-
          specific priming window
-       - shows blocking errors, warnings, and the factual Gibson cartoon
+       - shows blocking errors, warnings, and a mechanism graphic explicitly
+         labelled as planned rather than executed chemistry
        - priming-segment failures now explain the best available insert-end
          candidate explicitly, including when the insert terminus is simply too
          short / too low-`Tm` for the requested Gibson primer window
@@ -160,6 +161,10 @@ annotation or history entry is created. This is not a sequencing check.
          deterministic SVG payload; when a platform-specific widget issue still
          prevents inline display, the exported SVG plus the textual review
          blocks remain the canonical inspection path
+       - preview JSON carries a machine-readable claim boundary: resection,
+         annealing, polymerase fill-in and nick sealing are planned mechanism
+         steps; the terminal sequence is idealised/computed, and neither the
+         graphic nor preview records an experimental observation
        - single-insert previews show both destination-insert junctions
          explicitly instead of collapsing the mechanism to one representative
          overlap
@@ -203,7 +208,7 @@ annotation or history entry is created. This is not a sequencing check.
        - export plan JSON
        - export preview JSON
        - export primer summary
-       - export cartoon SVG
+       - export the explicitly labelled mechanism SVG
        - hand off to Routine Assistant when current execution paths can accept it
   - uses the same shared preview command as CLI/shell:
     - `gibson preview PLAN_JSON_OR_@FILE [--output OUTPUT.json]`

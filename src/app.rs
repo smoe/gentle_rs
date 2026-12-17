@@ -5806,7 +5806,7 @@ Error: `{err}`"
             CommandPaletteEntry {
                 readiness: ActionReadiness::Ready,
                 title: "Gibson".to_string(),
-                detail: "Plan one destination-first Gibson assembly with cartoon preview."
+                detail: "Plan one destination-first Gibson assembly with an explicitly planned mechanism graphic."
                     .to_string(),
                 keywords: "gibson cloning overlaps primers cartoon".to_string(),
                 action: CommandPaletteAction::OpenGibson,
@@ -17539,7 +17539,7 @@ Error: `{err}`"
                 if ui
                     .button(self.tr("menu.patterns.gibson"))
                     .on_hover_text(
-                        "Open destination-first Gibson specialist window with overlap, primer, and cartoon preview",
+                        "Open destination-first Gibson specialist window with overlap, primer, and a planned mechanism graphic",
                     )
                     .clicked()
                 {

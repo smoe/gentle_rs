@@ -19,7 +19,8 @@ should do:
 1. accepts a circular destination plus one linear insert,
 2. derives left and right junction overlaps from an opening,
 3. suggests Gibson PCR primers from high-level overlap/Tm targets,
-4. prepares the factual Gibson cartoon payload for export,
+4. prepares a Gibson mechanism graphic labelled as planned rather than
+   executed chemistry,
 5. exports machine-readable plan/preview outputs, and
 6. matches the shared-shell/CLI `gibson preview` result.
 
@@ -59,7 +60,7 @@ By the end of this tutorial, you should have verified all of these:
   - two primer suggestions
   - a resolved Gibson cartoon payload that can be exported as SVG
 - `Export Plan JSON...`, `Export Preview JSON...`, `Export Primer Summary...`,
-  and `Export Cartoon SVG...` all work
+  and `Export Mechanism SVG...` all work
 - the exported plan can be replayed through:
   - `gentle_cli ... gibson preview @plan.json --output preview.json`
 - GUI and CLI preview payloads are identical
@@ -299,7 +300,7 @@ GUI:
 8. click `Export Primer Summary...`
 9. save as:
    `~/Desktop/gibson_ui_test.primers.txt`
-10. click `Export Cartoon SVG...`
+10. click `Export Mechanism SVG...`
 11. save as:
    `~/Desktop/gibson_ui_test.cartoon.svg`
 

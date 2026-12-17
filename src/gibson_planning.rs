@@ -343,6 +343,43 @@ pub struct GibsonCartoonPreview {
     pub bindings: ProtocolCartoonTemplateBindings,
     #[serde(default)]
     pub resolved_spec: Option<ProtocolCartoonSpec>,
+    /// Machine-readable claim boundary for the mechanism graphic.
+    ///
+    /// Gibson apply materializes primer and assembled-product sequence records;
+    /// it does not execute or observe the wet-lab mechanism steps listed here.
+    pub semantics: GibsonCartoonSemantics,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct GibsonCartoonSemantics {
+    pub schema: String,
+    pub graphic_status: String,
+    pub planned_mechanism_steps: Vec<String>,
+    pub terminal_product_status: String,
+    pub executed_engine_operations: Vec<String>,
+    pub experimental_observations: Vec<String>,
+    pub non_claim: String,
+}
+
+impl Default for GibsonCartoonSemantics {
+    fn default() -> Self {
+        Self {
+            schema: "gentle.gibson_cartoon_semantics.v1".to_string(),
+            graphic_status: "planned_mechanism".to_string(),
+            planned_mechanism_steps: vec![
+                "five_prime_exonuclease_resection".to_string(),
+                "homology_arm_annealing".to_string(),
+                "polymerase_gap_fill".to_string(),
+                "nick_sealing".to_string(),
+            ],
+            terminal_product_status: "idealised_computed_sequence".to_string(),
+            executed_engine_operations: vec![],
+            experimental_observations: vec![],
+            non_claim: "The graphic does not establish that exonuclease resection, annealing, gap filling, nick sealing, physical assembly, or experimental observation occurred."
+                .to_string(),
+        }
+    }
 }
 
 impl Default for GibsonCartoonPreview {
@@ -354,6 +391,7 @@ impl Default for GibsonCartoonPreview {
             summary: String::new(),
             bindings: empty_protocol_cartoon_bindings(),
             resolved_spec: None,
+            semantics: GibsonCartoonSemantics::default(),
         }
     }
 }
@@ -1005,6 +1043,7 @@ pub fn preview_gibson_assembly_plan(
             summary: String::new(),
             bindings: empty_protocol_cartoon_bindings(),
             resolved_spec: None,
+            semantics: GibsonCartoonSemantics::default(),
         },
         routine_handoff: GibsonRoutineHandoffPreview::default(),
     };
@@ -1386,6 +1425,7 @@ pub fn preview_gibson_assembly_plan(
             representative_overlap_bp,
         ),
         resolved_spec: None,
+        semantics: GibsonCartoonSemantics::default(),
     };
     preview.routine_handoff = build_routine_handoff(&preview, representative_overlap_bp);
 
@@ -2549,6 +2589,7 @@ fn preview_multi_insert_gibson_assembly_plan(
         summary,
         bindings: empty_protocol_cartoon_bindings(),
         resolved_spec: Some(resolved_spec),
+        semantics: GibsonCartoonSemantics::default(),
     };
     preview.routine_handoff = GibsonRoutineHandoffPreview {
         supported: false,
@@ -5313,6 +5354,42 @@ mod tests {
         assert_eq!(
             preview.cartoon.protocol_id,
             "gibson.single_insert_dual_junction"
+        );
+        assert_eq!(
+            preview.cartoon.semantics.graphic_status,
+            "planned_mechanism"
+        );
+        assert_eq!(
+            preview.cartoon.semantics.planned_mechanism_steps,
+            [
+                "five_prime_exonuclease_resection",
+                "homology_arm_annealing",
+                "polymerase_gap_fill",
+                "nick_sealing"
+            ]
+        );
+        assert_eq!(
+            preview.cartoon.semantics.terminal_product_status,
+            "idealised_computed_sequence"
+        );
+        assert!(
+            preview
+                .cartoon
+                .semantics
+                .executed_engine_operations
+                .is_empty()
+        );
+        assert!(
+            preview
+                .cartoon
+                .semantics
+                .experimental_observations
+                .is_empty()
+        );
+        let json = serde_json::to_value(&preview).expect("serialize preview semantics");
+        assert_eq!(
+            json["cartoon"]["semantics"]["graphic_status"],
+            "planned_mechanism"
         );
     }
 

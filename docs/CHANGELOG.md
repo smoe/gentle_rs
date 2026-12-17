@@ -1,5 +1,15 @@
 # GENtle Changelog
 
+## 2026-12-17 - Mark Gibson Chemistry Graphics As Planned Mechanism
+
+- Carry a machine-readable claim boundary in Gibson preview JSON: exonuclease
+  resection, homology-arm annealing, polymerase gap filling and nick sealing
+  are planned mechanism steps, while the terminal product is an idealised
+  computed sequence. Record no executed chemistry or experimental observation.
+- Show the same boundary in the GUI and exported mechanism SVG. Gibson preview,
+  apply, primer derivation, assembled-product sequence and lineage behavior are
+  unchanged.
+
 ## 2026-12-16 - Size The Tutorial Project Worker Explicitly
 
 - Open tutorial projects on a dedicated 16 MiB stack even when launched
