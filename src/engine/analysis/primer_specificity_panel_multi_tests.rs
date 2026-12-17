@@ -620,6 +620,84 @@ fn transcript_assay_panel_multi_bind_import_replay_partial_and_atomic_refusal() 
         assert_eq!(json!(changed.snapshot()), changed_state);
     }
 
+    // Keep the first assay's ID and rank, but replace its oligos with the other
+    // already selected pair. An import for the original pair must not attach.
+    let mut swapped = GentleEngine::from_state(serde_json::from_value(stable.clone()).unwrap());
+    let mut store = swapped.read_primer_design_store();
+    let saved = store.transcript_assay_panels.get_mut(&panel_id).unwrap();
+    let first = &saved.selected_assays[0].primer_pair;
+    let second = &saved.selected_assays[1].primer_pair;
+    assert_ne!(
+        (&first.forward.sequence, &first.reverse.sequence),
+        (&second.forward.sequence, &second.reverse.sequence),
+        "the substitution must change the actual oligos"
+    );
+    saved.selected_assays[0].primer_pair = second.clone();
+    swapped.write_primer_design_store_snapshot(store).unwrap();
+    let swapped_before = json!(swapped.snapshot());
+    let error = swapped.import_panel_multi_specificity(hp, mp).unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("parent, panel or source binding changed")
+    );
+    assert_eq!(json!(swapped.snapshot()), swapped_before);
+
+    // A reference-release change alone must withhold both assays, even if the
+    // same local index still validates and its content fingerprint matches.
+    let catalog_bytes = fs::read(catalog_name).unwrap();
+    let mut catalog_other_release: serde_json::Value =
+        serde_json::from_slice(&catalog_bytes).unwrap();
+    catalog_other_release["synthetic-a"]["reference_release"] = json!("toy-release-2");
+    fs::write(
+        catalog_name,
+        serde_json::to_vec(&catalog_other_release).unwrap(),
+    )
+    .unwrap();
+    let other_release = crate::genomes::GenomeCatalog::from_json_file(catalog_name)
+        .unwrap()
+        .inspect_blast_database("synthetic-a", None)
+        .unwrap()
+        .unwrap();
+    let planned = h.references[0].child.as_ref().unwrap().assays[0]
+        .handoff
+        .blast_database
+        .as_ref()
+        .unwrap();
+    assert_eq!(other_release.validation_status, "valid");
+    assert_eq!(other_release.prefix, planned.prefix);
+    assert_eq!(other_release.source_assembly, planned.source_assembly);
+    assert_eq!(
+        other_release.content_fingerprint,
+        planned.content_fingerprint
+    );
+    assert_eq!(planned.source_release.as_deref(), Some("toy-release-1"));
+    assert_eq!(
+        other_release.source_release.as_deref(),
+        Some("toy-release-2")
+    );
+    let mut wrong_ref = GentleEngine::from_state(serde_json::from_value(stable.clone()).unwrap());
+    let not_accepted = wrong_ref.import_panel_multi_specificity(hp, mp).unwrap();
+    fs::write(catalog_name, catalog_bytes).unwrap();
+    assert!(
+        not_accepted.execution_complete,
+        "the process manifest is unchanged"
+    );
+    assert_eq!(not_accepted.assays.len(), panel.selected_assays.len());
+    for assay in &not_accepted.assays {
+        assert_eq!(assay.genomic, PrimerSpecificityMultiVerdict::Incomplete);
+        assert_eq!(
+            assay.cells[0].verdict,
+            PrimerSpecificityMultiVerdict::Incomplete
+        );
+        assert_eq!(
+            assay.cells[0].applicability,
+            "stale_or_unavailable_reference"
+        );
+        assert!(assay.cells[0].report.is_none());
+    }
+    assert_eq!(untouched(&wrong_ref), original_panel);
+
     // A separately bound cDNA source can retain transcript products; never transfer
     // its coordinates back to the genomic sibling just because the release matches.
     let id = GentleEngine::primer_specificity_reference_identity(

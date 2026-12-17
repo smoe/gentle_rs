@@ -4129,6 +4129,37 @@ documentation status, maturity freshness and whitespace checks pass. The parity
 failure is superseded by the canonical return above; the separate 10.04 source
 assertion is not automatically closed by this documentation-only import.
 
+### Two-Assay Import Binding Controls (2026-12-17)
+
+No locally available, bound two-assay bundle was supplied. The retained
+historical single-pair receipts do not provide the raw search outputs for a
+panel replay. The real-reference check remains open: supply an immutable copy
+of the saved panel, its original handoff and execution manifest, the exact
+retained TSVs and the matching prepared reference. Replay in the original
+path-bound environment; do not rewrite bundle digests or relabel old search
+outputs to force acceptance.
+
+The existing synthetic panel import regression reuses its two selected pairs
+(plus its existing duplicate-oligo control) for two additional checks:
+
+- Substitute the second saved pair for the first while preserving the first
+  assay's ID and rank. The original bundle must be refused and the modified
+  project's state must remain unchanged by the import.
+- Change only the required genomic reference's release in the disposable
+  catalog. The index must still validate with the same path, assembly and
+  fingerprint, and the unchanged process manifest can still be complete.
+  Every affected genomic verdict must be `incomplete`, with
+  `stale_or_unavailable_reference`, no interpreted report and no readiness
+  change. This is not a biological specificity failure.
+
+On macOS arm64 with Rust 1.101.0-beta.6, the locked, offline headless
+`transcript_assay_panel_multi_` filter passed 8/8 at `653882ff` plus this
+test-only change. The 14 offline primer-reader/tutorial Python checks also
+passed. The subsequent headless `cargo check` was stopped at the owner's
+request; further Rust verification belongs to the main thread. These are
+synthetic binding controls, not acceptance on real assays. No laboratory
+primers were designed, no live BLAST search ran, and nothing was downloaded.
+
 ## Linux Reader And MCP Return At e4bc7386, 2026-11-05
 
 Glen reports a scoped Linux pass at exact
