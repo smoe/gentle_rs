@@ -1895,7 +1895,7 @@ fn sample_value_for_usage_token(flag: &str, token: &str) -> String {
             | "GROUP_ID" | "GUIDE_SET_ID" | "OLIGO_SET_ID" | "TEMPLATE_ID" | "MOTIF"
             | "PANEL_ID" | "PROJECTION_ID" | "ENTRY_ID" | "DATASET_ID" | "GENOME_ID"
             | "HELPER_ID" | "SEQ_ID" | "TRANSCRIPT_ID" => "demo".to_string(),
-            "INDEX" => "0".to_string(),
+            "INDEX" | "OFFSET_0BASED" => "0".to_string(),
             value if value.ends_with(".svg") => "out.svg".to_string(),
             value if value.ends_with(".png") => "out.png".to_string(),
             value if value.ends_with(".tsv") => "out.tsv".to_string(),
@@ -2768,6 +2768,14 @@ fn specificity_matrix_parser_is_read_only_and_keeps_exact_panel_identity() {
 }
 
 fn add_required_glossary_flag_companion(path: &str, flag: &str, line: &mut String) {
+    if path == "nanostructures inspect" {
+        match flag {
+            "--scaffold" => line.push_str(" --orientation forward"),
+            "--orientation" => line.push_str(" --scaffold demo"),
+            "--start" => line.push_str(" --scaffold demo --orientation forward"),
+            _ => {}
+        }
+    }
     if path == "align compute" && matches!(flag, "--query-frame" | "--target-frame") {
         line.push_str(" --comparison translated-dna");
     }
@@ -3216,6 +3224,50 @@ fn glossary_cli_usage_smoke_commands_parse() {
         "documented CLI glossary usages must parse through the shared shell parser:\n{}",
         failures.join("\n\n")
     );
+}
+
+#[test]
+fn glossary_nanostructure_flags_keep_explicit_scaffold_and_zero_offset() {
+    let glossary = glossary_fixture();
+    let command = glossary
+        .commands
+        .iter()
+        .find(|entry| entry.path == "nanostructures inspect")
+        .expect("documented inspection command");
+    let scratch = tempdir().unwrap();
+    let base = smoke_command_line_for_glossary_command(command, scratch.path());
+    let mut checked = Vec::new();
+    for (flag, value) in option_flags_from_usage(&command.usage) {
+        if !matches!(flag.as_str(), "--scaffold" | "--orientation" | "--start") {
+            continue;
+        }
+        let mut line = shell_command_line_with_option(&base, &flag, value.as_deref()).unwrap();
+        assert!(
+            parse_shell_line(&line).is_err(),
+            "incomplete command: {line}"
+        );
+        add_required_glossary_flag_companion(&command.path, &flag, &mut line);
+        let ShellCommand::Op { payload } = parse_shell_line(&line).unwrap() else {
+            panic!("expected operation: {line}");
+        };
+        let Operation::InspectNanostructureDesign { request } =
+            serde_json::from_str::<Operation>(&payload).unwrap()
+        else {
+            panic!("expected inspection: {line}");
+        };
+        let binding = request.scaffold_binding.as_ref().unwrap();
+        assert_eq!(binding.project_sequence_id, "demo");
+        assert_eq!(
+            binding.orientation,
+            gentle_protocol::nanostructure::NanostructureScaffoldOrientation::Forward
+        );
+        assert_eq!(
+            binding.start_offset_0based,
+            (flag == "--start").then_some(0)
+        );
+        checked.push(flag);
+    }
+    assert_eq!(checked, ["--orientation", "--scaffold", "--start"]);
 }
 
 #[test]
