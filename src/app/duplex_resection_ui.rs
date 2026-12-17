@@ -11,6 +11,7 @@ pub(super) struct DuplexResectionPreviewState {
     sequence_id: String,
     left_nt: String,
     right_nt: String,
+    last_inputs: Option<(String, String, String, u64)>,
     report: Option<FivePrimeResectionPreviewReport>,
     status: String,
     error: Option<String>,
@@ -23,9 +24,34 @@ impl Default for DuplexResectionPreviewState {
             sequence_id: String::new(),
             left_nt: "20".into(),
             right_nt: "20".into(),
+            last_inputs: None,
             report: None,
             status: String::new(),
             error: None,
+        }
+    }
+}
+
+impl DuplexResectionPreviewState {
+    fn clear_result(&mut self) {
+        self.last_inputs = None;
+        self.report = None;
+        self.status.clear();
+        self.error = None;
+    }
+
+    fn invalidate_if_changed(&mut self, revision: Option<u64>) {
+        if self
+            .last_inputs
+            .as_ref()
+            .is_some_and(|(id, left, right, rev)| {
+                id != &self.sequence_id
+                    || left != &self.left_nt
+                    || right != &self.right_nt
+                    || Some(*rev) != revision
+            })
+        {
+            self.clear_result();
         }
     }
 }
@@ -97,7 +123,7 @@ impl GENtleApp {
     }
 
     fn render_duplex_resection_controls(&mut self, ui: &mut Ui) {
-        let choices = self
+        let (choices, revision) = self
             .engine
             .read()
             .map(|engine| {
@@ -118,7 +144,7 @@ impl GENtleApp {
                     })
                     .collect::<Vec<_>>();
                 rows.sort_by(|left, right| left.1.cmp(&right.1));
-                rows
+                (rows, Some(engine.mutation_revision()))
             })
             .unwrap_or_default();
         let selected = choices
@@ -157,6 +183,7 @@ impl GENtleApp {
                     .desired_width(65.0),
             );
             ui.label("nt");
+            self.duplex_resection_preview.invalidate_if_changed(revision);
             if ui
                 .add_enabled(
                     !self.duplex_resection_preview.sequence_id.is_empty(),
@@ -167,25 +194,35 @@ impl GENtleApp {
                 self.run_duplex_resection_preview();
             }
             if ui.button("Clear").clicked() {
-                self.duplex_resection_preview.report = None;
-                self.duplex_resection_preview.status.clear();
-                self.duplex_resection_preview.error = None;
+                self.duplex_resection_preview.clear_result();
             }
         });
         if self.duplex_resection_preview.sequence_id.is_empty() {
-            ui.small("No project sequence is selected automatically, even when only one is loaded.");
+            ui.small(
+                "No project sequence is selected automatically, even when only one is loaded.",
+            );
         }
     }
 
     fn run_duplex_resection_preview(&mut self) {
-        self.duplex_resection_preview.error = None;
-        self.duplex_resection_preview.status.clear();
+        self.duplex_resection_preview.clear_result();
         let parse = |raw: &str, name: &str| {
             raw.trim()
                 .parse::<usize>()
                 .map_err(|_| format!("{name} must be a non-negative integer"))
         };
         let result = (|| {
+            let mut engine = self
+                .engine
+                .write()
+                .map_err(|_| "Could not lock project engine".to_string())?;
+            let form = &mut self.duplex_resection_preview;
+            form.last_inputs = Some((
+                form.sequence_id.clone(),
+                form.left_nt.clone(),
+                form.right_nt.clone(),
+                engine.mutation_revision(),
+            ));
             let left = parse(&self.duplex_resection_preview.left_nt, "Left removal")?;
             let right = parse(&self.duplex_resection_preview.right_nt, "Right removal")?;
             let operation = Operation::PreviewFivePrimeResection {
@@ -196,10 +233,6 @@ impl GENtleApp {
                     endpoint_model: ResectionEndpointModel::ExactIdealised,
                 }),
             };
-            let mut engine = self
-                .engine
-                .write()
-                .map_err(|_| "Could not lock project engine".to_string())?;
             let result = engine.apply(operation).map_err(|error| error.to_string())?;
             result
                 .five_prime_resection_preview
@@ -310,6 +343,53 @@ mod tests {
             serde_json::to_value(app.engine.read().unwrap().state()).unwrap(),
             before
         );
+    }
+
+    #[test]
+    fn gui_preview_drops_stale_report_and_copy_source_before_painting() {
+        let mut app = GENtleApp::default();
+        app.engine
+            .write()
+            .unwrap()
+            .apply(Operation::CreateSequenceFromText {
+                sequence_text: "AACCGGTTAA".into(),
+                output_id: Some("fragment".into()),
+                name: None,
+                circular: false,
+            })
+            .unwrap();
+        let ctx = egui::Context::default();
+        let paint = |app: &mut GENtleApp| {
+            ctx.run_ui(Default::default(), |ui| {
+                app.render_duplex_resection_controls(ui)
+            })
+            .drop_without_applying_deltas();
+        };
+        for change in ["left", "right", "sequence", "project"] {
+            app.duplex_resection_preview.sequence_id = "fragment".into();
+            app.duplex_resection_preview.left_nt = "3".into();
+            app.duplex_resection_preview.right_nt = "2".into();
+            app.run_duplex_resection_preview();
+            paint(&mut app);
+            assert!(app.duplex_resection_preview.report.is_some());
+            match change {
+                "left" => app.duplex_resection_preview.left_nt.clear(),
+                "right" => app.duplex_resection_preview.right_nt = "1".into(),
+                "sequence" => app.duplex_resection_preview.sequence_id.clear(),
+                _ => {
+                    app.engine.write().unwrap().undo_last_operation().unwrap();
+                }
+            }
+            paint(&mut app);
+            assert!(app.duplex_resection_preview.report.is_none(), "{change}");
+            assert!(app.duplex_resection_preview.status.is_empty());
+        }
+        app.duplex_resection_preview.left_nt.clear();
+        app.run_duplex_resection_preview();
+        assert!(app.duplex_resection_preview.error.is_some());
+        app.duplex_resection_preview.left_nt = "2".into();
+        paint(&mut app);
+        assert!(app.duplex_resection_preview.error.is_none());
     }
 
     #[test]

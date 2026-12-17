@@ -7613,6 +7613,7 @@ Error: `{err}`"
         self.cancel_agent_commands_for_project_change();
         self.app_status.clear();
         self.engine = Arc::new(RwLock::new(GentleEngine::new()));
+        self.duplex_resection_preview = Default::default();
         self.apply_configuration_graphics_to_engine_state();
         self.current_project_path = None;
         self.last_applied_window_title.clear();
@@ -16510,6 +16511,7 @@ Error: `{err}`"
         self.cancel_agent_commands_for_project_change();
         self.app_status.clear();
         self.engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+        self.duplex_resection_preview = Default::default();
         self.set_current_project_path(path, track_recent);
         self.lineage_cache_valid = false;
         self.lineage_projection_cache = None;

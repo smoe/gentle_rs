@@ -1,5 +1,10 @@
 # GENtle Changelog
 
+## 2026-12-17 - Keep Resection Preview Results Current
+
+- Clear the report, copy actions and feedback when the preview inputs or
+  project change. Read-only inspection does not invalidate the result.
+
 ## 2026-12-17 - Link Project, Molecular Workflow And Mechanism Identities
 
 - Add a portable, validated `gentle.molecular_navigation_map.v1` to new saved

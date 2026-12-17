@@ -11,7 +11,9 @@ because it is the only one present.
 Enter the exact idealised nucleotide count to remove from the left forward-
 strand 5′ end and the right reverse-strand 5′ end. **Preview** invokes the same
 read-only engine operation used by CLI, scripts and agents. **Clear** removes
-only the displayed report.
+only the displayed report. Changing the sequence, either input field or the
+project invalidates the displayed result and its copy actions. Choose
+**Preview** again to inspect the new inputs.
 
 The native-scale SVG shows the before and after strand geometry, exposed 3′
 regions and source coordinates. It can be copied together with the underlying
