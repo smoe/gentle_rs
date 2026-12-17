@@ -153,6 +153,45 @@ This route is intentionally state-optional: it never needs a pre-existing
 stored sequence record because every operation uses the shared
 `inline_sequence` operand.
 
+### Exercise: Render Maps And Score Correlations From Text
+
+Use an existing `gentle_cli` with inline DNA, RNA and TFBS correlation
+rendering. Start in the checkout, or set `GENTLE_CLI` to an absolute executable
+path. No project, sequence import, or network request is needed. The TFBS
+example uses the shipped JASPAR motifs.
+
+```bash
+gentle=${GENTLE_CLI:-"$PWD/target/debug/gentle_cli"}
+work=$(mktemp -d)
+dna=GAATTCCCGGGATCCGGGCGGGGCGCATGTGTAACAGGGGCGGGGC
+(
+  cd "$work" || exit
+  "$gentle" render-svg --sequence-text "$dna" linear map-linear.svg
+  "$gentle" render-svg --sequence-text "$dna" circular map-circular.svg
+  for metric in pearson spearman; do
+    "$gentle" shell "features tfbs-score-track-correlation-svg --sequence-text $dna --output tfbs-$metric.svg --motifs SP1,TP73 --signal-source forward_only --correlation-metric $metric" \
+      > "tfbs-$metric.json"
+  done
+)
+```
+
+Open the two maps: they show the same unannotated bases, once as a straight
+sequence and once as a ring. The two TFBS SVGs label the raw and smoothed
+heatmaps with the selected metric. Their JSON reports both describe the same
+inline target and score tracks. Pearson compares score values; Spearman
+compares their ranks. Neither plot is a measurement of binding. Only output
+files should be added to the scratch directory, not a project file.
+
+If `RNAfold` and `rnapkin` are already available, try a separate RNA structure
+figure in the same directory:
+
+```bash
+"$gentle" render-rna-svg --sequence-text GGGAAACCC "$work/rna.svg"
+```
+
+If either tool is missing, record that RNA rendering was skipped; the DNA
+figures do not require those tools.
+
 ## ClawBio Replay
 
 Matching ClawBio request:

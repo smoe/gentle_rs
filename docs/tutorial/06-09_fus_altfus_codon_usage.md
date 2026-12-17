@@ -5,6 +5,12 @@ figures, and trace one codon from each reading frame back to its DNA bases.
 Allow 15 minutes once you have the inputs. The analysis is offline and does
 not edit the project. First-time readers need two reference tables.
 
+For a clean checkout, use the repository ZIP route below; the original local
+archive is not required. Once you have the two rendered count tables, setup and
+both tutorials run offline. GENtle does not fetch replacements for the pinned
+inputs. See the [clean-checkout replay receipt](../glen_next_verification_handoff.md#fus-clean-checkout-replay)
+for the verified build, expected values, and limits of that check.
+
 ## 1. Open the frozen project
 
 The [frozen project and source files](inputs/fus/fus-inputs-20261215.zip)

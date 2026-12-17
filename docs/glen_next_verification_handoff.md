@@ -80,7 +80,9 @@ copies: both GenBank hashes stayed fixed, but after inspection the binary
 copy had three extra blocks (13, 14, 28). A fresh export matched the original
 SHA-256 and the first 1,736 bytes of the 2,188-byte copy exactly.
 
-**FUS reader route: passed.** Fresh detached checkout of the SHA above,
+#### FUS Clean-Checkout Replay
+
+**FUS reader route: passed.** Fresh detached checkout of `7ce11beb`,
 repository ZIP, newly retrieved human and mouse tables from the two
 [documented links](tutorial/06-09_fus_altfus_codon_usage.md), rendered as
 UTF-8 text. The committed helper reconstructed both pinned profiles. All
@@ -90,6 +92,36 @@ overlap gave 170/170 and 169/169 scored codons (means 0.848 and 0.802).
 Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
 usage. The local helper message change produced byte-identical files; three
 focused Python tests passed. No provider tables were added to the repository.
+
+### Native Molecular Navigation Sample (2026-12-17)
+
+**Partial, not acceptance.** macOS 27.2.1 (26B131), arm64, existing debug
+build `1797514999500` reporting `fbc597d1b86fd9b75cb9515eb647bfe1d74c6e41`.
+This includes the stale-preview fixes but predates the later graph and cartoon
+interaction changes in `fd2091cd`. No new build, Rust tests, downloads, or
+screenshots. Used an isolated app and the synthetic template, circular
+vector, and directed EcoRI/HindIII handoff from the
+[engine regression](../src/engine/tests.rs#L9349).
+
+- The native Lineage graph showed the saved handoff ID. Its table opened the
+  persisted primer report on `tpl`. Focusing the analysis overview and
+  switching views marked view state dirty; no project save was made.
+- Cancelling **Open Project** and then **Close Project** retained the open
+  project, 8 sequences, 3 analyses, and Undo 0 / Redo 0. Closing without
+  saving and reopening through **Open Recent Project** restored the same
+  Handoff ID and counts. The saved project SHA-256 stayed
+  `7c23246d543a6928d13b169a74a0e9be577ad52c7674a2f9c7b527c76617da37`.
+- The fixture's persisted map explicitly marks `operation.digest_insert`'s
+  cartoon link unavailable. That was checked in the saved data, not in the GUI.
+
+Repeat on a native build containing `fd2091cd` before marking the
+[navigation gate](glen_molecular_navigation_prompt.md#acceptance-and-handoff)
+complete: open the exact handoff from the Lineage graph, select tailed PCR,
+click its mapped strand in the cartoon, and verify the same sequence and
+handoff are selected on return. Then change a preview input and confirm the
+previous result clears, check the missing digest mapping in the UI, cancel
+without applying and replay after reopening. The full round trip, changed
+preview input and missing-link display were not exercised in this sample.
 
 ### Native Synonymous Restriction Preview At `77c207cc`
 
