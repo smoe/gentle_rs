@@ -18246,9 +18246,8 @@ fn refresh_lineage_cache_includes_primer_and_qpcr_design_analysis_nodes() {
     );
 }
 
-#[test]
-fn refresh_lineage_cache_includes_restriction_cloning_pcr_handoff_analysis_nodes() {
-    let mut app = GENtleApp::default();
+pub(super) fn app_with_restriction_cloning_handoff() -> (GENtleApp, String) {
+    let app = GENtleApp::default();
     {
         let mut engine = app.engine.write().unwrap();
         let state = engine.state_mut();
@@ -18336,7 +18335,12 @@ fn refresh_lineage_cache_includes_restriction_cloning_pcr_handoff_analysis_nodes
             .expect("prepare restriction-cloning handoff");
         handoff.op_id
     };
+    (app, handoff_op_id)
+}
 
+#[test]
+fn refresh_lineage_cache_includes_restriction_cloning_pcr_handoff_analysis_nodes() {
+    let (mut app, handoff_op_id) = app_with_restriction_cloning_handoff();
     app.refresh_lineage_cache_if_needed();
 
     let handoff_row = app

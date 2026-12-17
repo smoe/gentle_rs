@@ -3952,19 +3952,12 @@ impl MainAreaDna {
                     }
                     match Self::restriction_cloning_operation_product_graph_svg(&saved) {
                         Ok(svg) => {
-                            let image_uri = format!(
-                                "bytes://gentle-restriction-cloning-{}-{}.svg",
-                                saved.report_id, saved.generated_at_unix_ms
+                            crate::app::molecular_navigation_ui::show_molecular_diagram(
+                                ui,
+                                "restriction_cloning_operation_product_graph_scroll",
+                                &svg,
+                                560.0,
                             );
-                            egui::ScrollArea::both()
-                                .id_salt("restriction_cloning_operation_product_graph_scroll")
-                                .max_height(560.0)
-                                .show(ui, |ui| {
-                                    ui.add(egui::Image::from_bytes(
-                                        image_uri,
-                                        svg.clone().into_bytes(),
-                                    ));
-                                });
                             if ui.button("Copy cloning graph SVG").clicked() {
                                 ui.ctx().copy_text(svg);
                             }

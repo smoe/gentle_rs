@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-17 - Keep Molecular Workflow Diagrams And Navigation In Sync
+
+- Keep parallel branch captions separate and show both directed fragment
+  ends in the cloning graph. Display diagrams at native size, refresh the
+  selection graphics and keep the controls reachable in small windows.
+- Route **Show owning operation** to the exact handoff entry in Operation
+  History, or report its absence from the session journal.
+
 ## 2026-12-17 - Keep Resection Preview Results Current
 
 - Clear the report, copy actions and feedback when the preview inputs or

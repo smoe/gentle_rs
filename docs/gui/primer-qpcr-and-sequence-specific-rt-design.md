@@ -460,6 +460,19 @@ Restriction-site cloning handoff:
   and fall back to unique cutters by cut position when no explicit MCS order is
   available
 
+In a saved handoff, scroll the operation/product graph horizontally and
+vertically or use **Copy cloning graph SVG**. Each fragment lists its left and
+right ends separately. **Show in project plan** opens **Molecular Workflow**.
+Use the buttons above the graph to select a node and the mechanism buttons
+below it to highlight a mapped schematic. A missing mapping is shown as
+unavailable. The cartoons themselves are not clickable.
+
+**Show owning operation** opens **Operation History** with the recorded
+handoff operation pinned above recent entries. This is not a record of the
+planned steps. If the operation is absent from the current session's journal,
+GENtle reports that instead. **Open exact report in PCR Designer** returns
+to the saved handoff. Navigation does not run a step or change the project.
+
 Persisted primer/qPCR design reports and primer-specificity reports now also
 appear in the project lineage graph/table as analysis artifacts linked from the
 template sequence.

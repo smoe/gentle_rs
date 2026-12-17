@@ -97,9 +97,17 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
         ids.sort_unstable();
     }
 
-    let node_w = 260.0_f32;
-    let node_h = 164.0_f32;
-    let layer_gap = 92.0_f32;
+    let node_w = 300.0_f32;
+    let node_h = 188.0_f32;
+    let caption_w = graph
+        .edges
+        .iter()
+        .map(|edge| edge.label.chars().count().min(32))
+        .max()
+        .unwrap_or(0) as f32
+        * 7.0
+        + 24.0;
+    let layer_gap = caption_w + 56.0;
     let row_gap = 34.0_f32;
     let margin_x = 48.0_f32;
     let margin_y = 126.0_f32;
@@ -111,17 +119,36 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
     let height = margin_y + body_h + footer_h;
 
     let mut positions: BTreeMap<&str, (f32, f32)> = BTreeMap::new();
+    let mut parents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for edge in &graph.edges {
+        parents.entry(&edge.to).or_default().push(&edge.from);
+    }
+    let pitch = node_h + row_gap;
     for (layer, ids) in by_layer.iter().enumerate() {
         let column_h = ids.len() as f32 * node_h + ids.len().saturating_sub(1) as f32 * row_gap;
         let start_y = margin_y + (body_h - column_h) / 2.0;
-        for (row, id) in ids.iter().enumerate() {
-            positions.insert(
-                id,
-                (
-                    margin_x + layer as f32 * (node_w + layer_gap),
-                    start_y + row as f32 * (node_h + row_gap),
-                ),
-            );
+        // Follow the parent lanes, not alphabetical order in each column.
+        // This keeps the parallel backbone branch clear of the longer insert branch.
+        let mut lanes: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(row, &id)| {
+                let y = match parents.get(id) {
+                    Some(inputs) => {
+                        inputs.iter().map(|&p| positions[p].1).sum::<f32>() / inputs.len() as f32
+                    }
+                    None => start_y + row as f32 * pitch,
+                };
+                (id, y)
+            })
+            .collect();
+        lanes.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let mut next_y = margin_y;
+        for (row, (id, desired)) in lanes.into_iter().enumerate() {
+            let last_y = margin_y + (max_rows - ids.len() + row) as f32 * pitch;
+            let y = desired.max(next_y).min(last_y);
+            positions.insert(id, (margin_x + layer as f32 * (node_w + layer_gap), y));
+            next_y = y + pitch;
         }
     }
 
@@ -141,6 +168,7 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
         escape_xml(&compact(&graph.summary, 145))
     ));
 
+    let mut captions_per_source = BTreeMap::<&str, usize>::new();
     for edge in &graph.edges {
         let (x1, y1) = positions[edge.from.as_str()];
         let (x2, y2) = positions[edge.to.as_str()];
@@ -148,18 +176,23 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
         let start_y = y1 + node_h / 2.0;
         let end_x = x2;
         let end_y = y2 + node_h / 2.0;
-        let mid_x = (start_x + end_x) / 2.0;
+        // Keep the caption on a straight segment, before the final bend.
+        let bend_x = end_x - 56.0;
+        let mid_x = (bend_x + end_x) / 2.0;
         svg.push_str(&format!(
-            "<path class=\"mw-edge\" data-from=\"{}\" data-to=\"{}\" d=\"M {start_x:.1} {start_y:.1} C {mid_x:.1} {start_y:.1}, {mid_x:.1} {end_y:.1}, {end_x:.1} {end_y:.1}\"/>",
+            "<path class=\"mw-edge\" data-from=\"{}\" data-to=\"{}\" d=\"M {start_x:.1} {start_y:.1} H {bend_x:.1} C {mid_x:.1} {start_y:.1}, {mid_x:.1} {end_y:.1}, {end_x:.1} {end_y:.1}\"/>",
             escape_xml(&edge.from),
             escape_xml(&edge.to)
         ));
         if !edge.label.trim().is_empty() {
+            let slot = captions_per_source.entry(&edge.from).or_default();
             svg.push_str(&format!(
-                "<text class=\"mw-edge-label\" x=\"{mid_x:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text>",
-                (start_y + end_y) / 2.0 - 5.0,
+                "<text class=\"mw-edge-label\" x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text>",
+                start_x + caption_w / 2.0,
+                start_y - 9.0 - *slot as f32 * 16.0,
                 escape_xml(&compact(&edge.label, 32))
             ));
+            *slot += 1;
         }
     }
 
@@ -184,11 +217,11 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
             if !geometry.is_empty() {
                 lines.push(geometry);
             }
-            match (&product.left_end, &product.right_end) {
-                (Some(left), Some(right)) => lines.push(format!("left: {left} · right: {right}")),
-                (Some(left), None) => lines.push(format!("left: {left}")),
-                (None, Some(right)) => lines.push(format!("right: {right}")),
-                (None, None) => {}
+            if let Some(left) = &product.left_end {
+                lines.push(format!("left: {left}"));
+            }
+            if let Some(right) = &product.right_end {
+                lines.push(format!("right: {right}"));
             }
             if let Some(coordinates) = product.coordinate_summary.as_deref() {
                 lines.push(coordinates.to_string());
@@ -220,7 +253,7 @@ pub fn render_molecular_operation_product_graph_svg_with_selection(
             y + 76.0,
             escape_xml(node.claim_status.label())
         ));
-        for (index, detail) in detail_lines.iter().take(4).enumerate() {
+        for (index, detail) in detail_lines.iter().enumerate() {
             svg.push_str(&format!(
                 "<text class=\"mw-detail\" x=\"{:.1}\" y=\"{:.1}\">{}</text>",
                 x + 14.0,

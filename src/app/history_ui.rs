@@ -9,6 +9,7 @@ use std::sync::Weak;
 #[derive(Clone, Debug, Default)]
 pub(super) struct HistoryUiState {
     pub(super) show_panel: bool,
+    pub(super) focused_operation: Option<String>,
     native_event: Arc<Mutex<Option<NativeHistoryEvent>>>,
 }
 
@@ -28,7 +29,36 @@ enum NativeHistoryEvent {
     },
 }
 
-type HistoryRows = Vec<(String, String, String)>;
+type HistoryRow = (String, String, String);
+
+#[derive(Default)]
+struct HistoryRows {
+    recent: Vec<HistoryRow>,
+    focused: Option<HistoryRow>,
+}
+
+fn history_rows(engine: &GentleEngine, focus: Option<&str>) -> HistoryRows {
+    let mut rows = HistoryRows::default();
+    for (index, record) in engine.operation_log_newest_first().enumerate() {
+        let focused = Some(record.result.op_id.as_str()) == focus;
+        if focused || index < 120 {
+            let row = (
+                record.result.op_id.clone(),
+                record.run_id.clone(),
+                GENtleApp::summarize_operation(&record.op),
+            );
+            if focused {
+                rows.focused = Some(row);
+            } else {
+                rows.recent.push(row);
+            }
+        }
+        if index >= 119 && (focus.is_none() || rows.focused.is_some()) {
+            break;
+        }
+    }
+    rows
+}
 
 fn render_history_contents(
     ui: &mut Ui,
@@ -81,7 +111,13 @@ fn render_history_contents(
         history.operation_log_count
     ));
     ui.separator();
-    if rows.is_empty() {
+    if let Some((op_id, run_id, summary)) = &rows.focused {
+        ui.strong("Owning operation");
+        ui.monospace(format!("[{op_id}] run={run_id}"));
+        ui.small(summary);
+        ui.separator();
+    }
+    if rows.recent.is_empty() && rows.focused.is_none() {
         ui.small("No operations recorded yet.");
     } else {
         egui::ScrollArea::vertical()
@@ -91,7 +127,7 @@ fn render_history_contents(
                     ui,
                     scroll_input_policy::DEFAULT_SCROLLAREA_KEYBOARD_STEP,
                 );
-                for (op_id, run_id, summary) in rows {
+                for (op_id, run_id, summary) in &rows.recent {
                     ui.monospace(format!("[{op_id}] run={run_id}"));
                     ui.small(summary);
                     ui.separator();
@@ -102,6 +138,26 @@ fn render_history_contents(
 }
 
 impl GENtleApp {
+    pub(super) fn focus_history_operation(&mut self, id: &str) -> bool {
+        self.history_ui.focused_operation = None;
+        if !self.engine.read().is_ok_and(|engine| {
+            engine.operation_log_newest_first().any(|entry| {
+                entry.result.op_id == id
+                    && matches!(
+                        entry.op,
+                        Operation::PrepareRestrictionCloningPcrHandoff { .. }
+                    )
+            })
+        }) {
+            return false;
+        }
+        let was_open = self.history_ui.show_panel;
+        self.history_ui.focused_operation = Some(id.to_owned());
+        self.history_ui.show_panel = true;
+        self.mark_window_open_or_focus(Self::history_viewport_id(), was_open);
+        true
+    }
+
     fn apply_history_transition(&mut self, transition: HistoryTransition) {
         match transition {
             HistoryTransition::Undo => self.undo_last_operation(),
@@ -117,11 +173,13 @@ impl GENtleApp {
             .ok()
             .and_then(|mut slot| slot.take());
         if !self.history_ui.show_panel {
+            self.history_ui.focused_operation = None;
             return;
         }
         match event {
             Some(NativeHistoryEvent::Close) => {
                 self.history_ui.show_panel = false;
+                self.history_ui.focused_operation = None;
                 return;
             }
             Some(NativeHistoryEvent::Transition {
@@ -147,17 +205,10 @@ impl GENtleApp {
 
         let (history, rows, revision) = match self.engine.read() {
             Ok(engine) => {
-                let rows = engine
-                    .operation_log_newest_first()
-                    .take(120)
-                    .map(|record| {
-                        (
-                            record.result.op_id.clone(),
-                            record.run_id.clone(),
-                            Self::summarize_operation(&record.op),
-                        )
-                    })
-                    .collect();
+                let rows = history_rows(&engine, self.history_ui.focused_operation.as_deref());
+                if rows.focused.is_none() {
+                    self.history_ui.focused_operation = None;
+                }
                 (
                     engine.history_summary(),
                     rows,
@@ -166,7 +217,11 @@ impl GENtleApp {
             }
             Err(_) => {
                 self.app_status = "Operation History unavailable: engine lock poisoned".into();
-                (EngineHistorySummary::default(), Vec::new(), None)
+                (
+                    EngineHistorySummary::default(),
+                    HistoryRows::default(),
+                    None,
+                )
             }
         };
         let viewport_id = Self::history_viewport_id();
@@ -245,6 +300,9 @@ impl GENtleApp {
             )
         };
         self.history_ui.show_panel = open;
+        if !open {
+            self.history_ui.focused_operation = None;
+        }
         if let Some(action) = action {
             self.apply_history_transition(action);
         }
