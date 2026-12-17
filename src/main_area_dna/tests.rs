@@ -6214,12 +6214,21 @@ fn pcr_designer_specialist_polls_and_applies_completed_worker() {
     }
 
     let ctx = egui::Context::default();
-    ctx.begin_pass(egui::RawInput::default());
-    egui::Area::new(egui::Id::unique("pcr_designer_worker_poll")).show(&ctx, |ui| {
-        ui.set_width(1000.0);
-        area.render_pcr_designer_specialist(ui, &ctx);
-    });
-    crate::egui_compat::discard_test_pass_output(&ctx);
+    for _ in 0..300 {
+        ctx.begin_pass(egui::RawInput::default());
+        egui::Area::new(egui::Id::unique("pcr_designer_worker_poll")).show(
+            &ctx,
+            |ui| {
+                ui.set_width(1000.0);
+                area.render_pcr_designer_specialist(ui, &ctx);
+            },
+        );
+        crate::egui_compat::discard_test_pass_output(&ctx);
+        if area.primer_design_task.is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
 
     assert!(
         area.primer_design_task.is_none(),

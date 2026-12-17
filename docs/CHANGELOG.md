@@ -6,6 +6,30 @@
   name, mode and length on one line and move detailed diagnostics to the
   header tooltip so they do not obscure either strand in short windows.
 
+## 2026-12-17 - Restore Discovery And Tutorial Drift Checks
+
+- Advertise the existing read-only `duplex resection-preview` route exactly
+  once on the generic MCP operation tool, matching its glossary declaration.
+- Keep the RNA-panel command-admission source regression aligned with the
+  shared project-or-preview instance guard. No execution or publication
+  semantics change.
+- Keep parser-only glossary command and per-flag smoke generation faithful to
+  parenthesized mutually exclusive operands, including the stored-sequence and
+  inline-sequence forms of `render-svg` and `render-rna-svg`.
+- Stabilize the PCR-designer specialist-viewport worker regression around the
+  real asynchronous completion boundary: repeated specialist frames, rather
+  than a concurrent engine mutation, now determine when publication finished.
+
+## 2026-12-17 - Draft Laboratory Language And Evidence Design Note
+
+- Add a non-binding design note derived from one historical methods chapter as
+  language evidence, not a modern protocol specification. It proposes natural
+  verb–object–context labels while keeping intent, material, operation, assay,
+  observation, claim, uncertainty and provenance distinct.
+- Outline controlled vocabulary, inspector lanes, evidence-chain examples and
+  a staged discussion path. No product behavior, schema, execution route or
+  scientific default changes.
+
 ## 2026-12-17 - Render TFBS Score-Track Correlations From Inline DNA
 
 - Add `features tfbs-score-track-correlation-svg --sequence-text DNA --output OUTPUT.svg`
