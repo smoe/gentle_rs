@@ -16922,3 +16922,20 @@ plan-fingerprint approval. No generic map operation is added.
 headless shell. GUI validation is asynchronous, bound to the project/revision,
 and limited to 32 windows. Queued is not completed. Collection-close retains
 sequence data. See [requests, bounds and provenance](tss_workspace.md).
+### Molecular workflow navigation map
+
+New restriction-cloning handoff reports may include
+`workflow_hints.navigation_map` with schema
+`gentle.molecular_navigation_map.v1`. The map binds graph-local workflow node
+IDs to explicitly supported project targets and mechanism-cartoon addresses.
+Cartoon addresses comprise the cartoon, event, optional molecule and feature,
+optional strand and optional half-open feature range. Both navigation
+directions resolve from this same record. IDs are scoped by `handoff_id` and
+`graph_id`, so two handoffs may safely reuse local node names.
+
+Planned PCR, digest and ligation nodes return to the owning handoff rather
+than fictional executed operations or vials. Direct and sequence-equivalent
+project products may additionally bind their stored sequence record. A tailed
+PCR cartoon is explicitly schematic; its example dimensions are not project
+measurements. Mechanism panels not stored for digest or ligation are reported
+as unavailable and are not inferred from labels, colours or sequence matches.

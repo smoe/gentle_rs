@@ -3513,3 +3513,15 @@ Deferred-scope rules:
   - Prefer "why/invariant/edge-case" documentation over line-by-line narration.
   - Keep documentation updates in focused low-noise passes so delivery and
     rebases stay stable.
+### Molecular view navigation is identity-based and read-only
+
+For saved restriction-cloning handoffs, the project lineage, molecular
+operation/product graph and mechanism cartoon may project the same record.
+Their bidirectional links use one validated
+`gentle.molecular_navigation_map.v1` record scoped by handoff and graph.
+Workflow nodes, project records, cartoon events, molecules, features, strands
+and optional feature ranges carry stable identifiers. Labels, colours,
+sequence equality, screen coordinates and the most recently rendered preview
+are never navigation keys. Selection remains GUI-only and navigating never
+executes an operation, creates material, changes Undo/Redo or dirties a
+project. Missing, stale and legacy links remain visibly unavailable.

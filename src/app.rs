@@ -130,6 +130,9 @@ mod sequence_ingress_dialogs_ui;
 #[path = "app/main_lineage_ui.rs"]
 mod main_lineage_ui;
 
+#[path = "app/molecular_navigation_ui.rs"]
+pub(crate) mod molecular_navigation_ui;
+
 #[path = "app/rack_workspace_ui.rs"]
 mod rack_workspace_ui;
 
@@ -847,6 +850,7 @@ pub struct GENtleApp {
     lineage_container_arrangement_split_drag_origin: Option<f32>,
     lineage_container_arrangement_split_drag_start_y: Option<f32>,
     lineage_graph_selected_node_id: Option<String>,
+    molecular_navigation: molecular_navigation_ui::MolecularNavigationUiState,
     lineage_graph_node_offsets: HashMap<String, Vec2>,
     lineage_graph_drag_origin: Option<(String, Vec2)>,
     lineage_graph_offsets_synced_stamp: u64,
@@ -2824,6 +2828,7 @@ impl Default for GENtleApp {
             lineage_container_arrangement_split_drag_origin: None,
             lineage_container_arrangement_split_drag_start_y: None,
             lineage_graph_selected_node_id: None,
+            molecular_navigation: molecular_navigation_ui::MolecularNavigationUiState::default(),
             lineage_graph_node_offsets: HashMap::new(),
             lineage_graph_drag_origin: None,
             lineage_graph_offsets_synced_stamp: 0,
@@ -26203,6 +26208,7 @@ impl GENtleApp {
                 self.render_place_arrangement_on_rack_dialog(ctx);
                 self.render_rack_dialog(ctx);
                 self.render_pcr_design_dialog(ctx);
+                self.render_molecular_navigation_dialog(ctx);
                 self.render_sequencing_confirmation_dialog(ctx);
                 self.render_jaspar_expert_dialog(ctx);
                 self.render_promoter_cofactor_browser(ctx);

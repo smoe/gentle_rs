@@ -11600,6 +11600,9 @@ pub struct RestrictionCloningPcrWorkflowHints {
         Box<gentle_protocol::molecular_workflow::MolecularOperationProductGraph>,
     >,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation_map:
+        Option<Box<gentle_protocol::molecular_navigation::MolecularNavigationMap>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staged_workflow: Option<Workflow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pcr_advanced_operation: Option<Operation>,
