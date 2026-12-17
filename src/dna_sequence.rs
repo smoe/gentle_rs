@@ -1829,6 +1829,81 @@ mod tests {
     }
 
     #[test]
+    fn snapgene_dna_feature_names_fall_back_without_changing_original_qualifiers() {
+        let dna = DNAsequence::from_genbank_file("test_files/fixtures/import_parity/toy.small.gb")
+            .unwrap()
+            .pop()
+            .unwrap();
+        let original = dna.features().clone();
+        let parsed = snapgene_reader::parse_bytes(&dna.to_snapgene_dna_bytes().unwrap()).unwrap();
+        let names: Vec<_> = parsed.features.iter().map(|f| f.name.as_deref()).collect();
+        assert_eq!(names, [None, Some("toyA"), Some("toyB"), None]);
+
+        for (exported, source) in parsed.features.iter().zip(&original) {
+            assert_eq!(exported.qualifiers.len(), source.qualifiers.len());
+            for (exported, (key, value)) in exported.qualifiers.iter().zip(&source.qualifiers) {
+                assert_eq!(exported.name.as_str(), key.as_ref());
+                assert_eq!(exported.values.len(), 1);
+                assert_eq!(&exported.values[0].text, value);
+            }
+        }
+        let reloaded = Seq::try_from(&parsed).unwrap();
+        for (exported, source) in reloaded.features.iter().zip(&original) {
+            assert_eq!(exported.kind, source.kind);
+            assert_eq!(exported.location, source.location);
+        }
+        assert_eq!(dna.features(), &original);
+    }
+
+    #[test]
+    fn snapgene_dna_feature_name_prefers_explicit_labels_and_unambiguous_identifiers() {
+        let cases = [
+            (
+                vec![("label", "Given label"), ("gene", "G"), ("locus_tag", "L")],
+                Some("Given label"),
+            ),
+            (
+                vec![
+                    ("label", "  "),
+                    ("gene", "G"),
+                    ("Gene", "G"),
+                    ("locus_tag", "L"),
+                ],
+                Some("G"),
+            ),
+            (vec![("locus_tag", "L")], Some("L")),
+            (
+                vec![("gene", "G"), ("gene", "H"), ("locus_tag", "L")],
+                Some("L"),
+            ),
+            (
+                vec![
+                    ("gene", "G"),
+                    ("gene", "H"),
+                    ("locus_tag", "L"),
+                    ("locus_tag", "M"),
+                    ("note", "Do not use as a name"),
+                ],
+                None,
+            ),
+        ];
+        for (qualifiers, expected) in cases {
+            let mut dna = DNAsequence::from_sequence("ACGT").unwrap();
+            dna.features_mut().push(Feature {
+                kind: "gene".into(),
+                location: gb_io::seq::Location::from_gb_format("1..4").unwrap(),
+                qualifiers: qualifiers
+                    .into_iter()
+                    .map(|(key, value)| (key.into(), Some(value.into())))
+                    .collect(),
+            });
+            let parsed =
+                snapgene_reader::parse_bytes(&dna.to_snapgene_dna_bytes().unwrap()).unwrap();
+            assert_eq!(parsed.features[0].name.as_deref(), expected);
+        }
+    }
+
+    #[test]
     fn test_toy_small_gbseq_xml_load_from_file_by_extension_and_fallback() {
         let xml_path = "test_files/fixtures/import_parity/toy.small.gbseq.xml";
         let xml_loaded = load_from_file(xml_path).expect("load XML by extension");

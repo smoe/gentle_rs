@@ -176,12 +176,15 @@ fn feature_from_gb(feature: &Feature, length: usize) -> Result<FeatureRecord, Sn
             translated: false,
         });
     }
-    let name = feature.qualifiers.iter().find_map(|(key, value)| {
-        key.eq_ignore_ascii_case("label")
-            .then_some(value.as_ref())
-            .flatten()
-            .cloned()
-    });
+    let name = feature
+        .qualifiers
+        .iter()
+        .filter(|(key, _)| key.eq_ignore_ascii_case("label"))
+        .filter_map(|(_, value)| value.as_ref())
+        .find(|value| !value.trim().is_empty())
+        .cloned()
+        .or_else(|| unique_identifier_name(feature, "gene"))
+        .or_else(|| unique_identifier_name(feature, "locus_tag"));
     Ok(FeatureRecord {
         name,
         feature_type: feature.kind.to_string(),
@@ -200,6 +203,20 @@ fn feature_from_gb(feature: &Feature, length: usize) -> Result<FeatureRecord, Sn
             })
             .collect(),
     })
+}
+
+fn unique_identifier_name(feature: &Feature, qualifier: &str) -> Option<String> {
+    let mut values = feature
+        .qualifiers
+        .iter()
+        .filter(|(key, _)| key.eq_ignore_ascii_case(qualifier))
+        .filter_map(|(_, value)| value.as_deref())
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let first = values.next()?;
+    values
+        .all(|value| value == first)
+        .then(|| first.to_string())
 }
 
 fn feature_to_gb(feature: &FeatureRecord, sequence_len: usize) -> Result<Feature, SnapGeneError> {

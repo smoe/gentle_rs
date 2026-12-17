@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-17 - Name Unlabelled Features In Binary SnapGene Exports
+
+- Use a unique `gene` or `locus_tag` as a `.dna` feature display name when no
+  explicit nonblank label exists. Preserve the project feature, geometry and
+  exported qualifiers. Free-text notes never become names.
+
 ## 2026-12-17 - Inspect The PCR Cartoon From Either Direction
 
 - Select a linked strand or primer in the PCR schematic, a molecular workflow

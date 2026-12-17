@@ -175,9 +175,8 @@ Review existing workflows first; this is not a parity target or release gate.
 - Verify the [read-only preview](glen_next_verification_handoff.md#read-only-sequence-file-preview)
   on native hosts. A separate sharing step may export the selected map and
   annotated sequence using the [existing formats](sequence_format_parity.md).
-- Investigate blank [binary DNA](sequence_format_parity.md#binary-snapgene-dna)
-  names without explicit labels versus [GenBank](sequence_format_parity.md#genbank-for-snapgene).
-  Keep 7.1.1 as fallback only.
+- Verify [binary DNA feature display names](sequence_format_parity.md#binary-snapgene-dna)
+  in Viewer 9.0.1 with and without explicit labels. Keep 7.1.1 as fallback only.
 - [Gibson comparison: macOS 5/5 at `0ea5ddf3`](glen_next_verification_handoff.md#native-macos-gibson-fragment-comparison-at-0ea5ddf3).
   Windows remains unverified. Check [two-map](gui/map-interactions.md#compare-spans-on-two-dna-maps)
   reverse and origin-spanning selections.
