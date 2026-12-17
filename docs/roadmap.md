@@ -127,6 +127,8 @@ geometry/simulation external and preserve evidence boundaries.
 Extend routine-family preflight, replayable macros and protocol packs only
 within the selected story. Preserve portable records and candidate auditability;
 do not add biology in adapters or silently optimize constructs.
+Require mechanism-first operation/product graphs from shared engine records:
+collapsed recipes and expanded sequential/parallel views.
 See [routine catalog plan](cloning_routine_catalog_plan.md).
 
 ## Phase C: Engine And Protocol Parity Hardening

@@ -12,6 +12,8 @@ pub mod gel_workbench;
 mod gene_set_publication;
 /// Source-backed visualization-only tube outer-body OpenSCAD models.
 pub mod labware;
+/// Deterministic operation/product DAG SVGs with explicit claim boundaries.
+pub mod molecular_workflow;
 /// Presentation SVGs for selected regions on circular sequence maps.
 pub mod plasmid_presentation;
 pub mod pool_gel;

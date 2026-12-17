@@ -14,6 +14,16 @@ These topic links do not imply identical feature coverage across interfaces.
         tailed amplicon artifact and one per-handoff container
       - persists report schema
         `gentle.restriction_cloning_pcr_handoff.v1`
+      - new reports embed a validated portable graph with schema
+        `gentle.molecular_operation_product_graph.v1`; the same node and edge
+        identities drive the saved-handoff GUI SVG
+      - the graph shows tailed PCR and destination-vector digestion as
+        independent branches, insert digestion downstream of the computed
+        tailed-amplicon preview, and selected insert/vector fragments joining
+        at planned ligation
+      - node claim status distinguishes project records, idealised computed
+        states and planned operations; no graph node records physical execution
+        or experimental observation
       - shell/direct output includes the saved handoff report in the command
         response `output`
     - Restriction-cloning handoff seed helper

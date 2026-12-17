@@ -623,6 +623,20 @@ impl GENtleApp {
         if !preview.cartoon.summary.trim().is_empty() {
             spec.summary = preview.cartoon.summary.trim().to_string();
         }
+        let boundary = format!(
+            "Status: {}. {}",
+            preview
+                .cartoon
+                .semantics
+                .graphic_status
+                .replace('_', " "),
+            preview.cartoon.semantics.non_claim
+        );
+        if !spec.summary.contains(&boundary) {
+            spec.summary = format!("{} {}", spec.summary.trim(), boundary)
+                .trim()
+                .to_string();
+        }
         Ok(spec)
     }
 
@@ -2251,7 +2265,7 @@ impl GENtleApp {
                 .add_enabled(preview_ready, egui::Button::new("Preview Gibson Plan"))
                 .on_hover_text(
                     if preview_ready {
-                        "Resolve overlaps, derive Gibson primer suggestions, validate, and refresh the cartoon preview"
+                        "Resolve overlaps, derive Gibson primer suggestions, validate, and refresh the planned mechanism graphic"
                     } else {
                         preview_ready_reason
                             .as_deref()
@@ -2435,7 +2449,14 @@ impl GENtleApp {
             }
 
             ui.separator();
-            ui.label("Cartoon preview");
+            ui.label("Mechanism graphic");
+            ui.colored_label(
+                egui::Color32::from_rgb(150, 94, 0),
+                format!(
+                    "Planned mechanism — {}",
+                    preview.cartoon.semantics.non_claim
+                ),
+            );
             if !self.gibson_preview_svg_uri.trim().is_empty() {
                 ui.add(
                     egui::Image::from_uri(self.gibson_preview_svg_uri.clone())
@@ -2444,7 +2465,7 @@ impl GENtleApp {
                         .shrink_to_fit(),
                 );
             } else {
-                ui.small("No in-window cartoon preview is currently loaded.");
+                ui.small("No in-window mechanism graphic is currently loaded.");
             }
         } else {
             ui.small("No Gibson preview yet. Use 'Preview Gibson Plan' to resolve junctions, primers, and cartoon bindings.");
@@ -2596,9 +2617,9 @@ impl GENtleApp {
             if ui
                 .add_enabled(
                     self.gibson_preview_output.is_some(),
-                    egui::Button::new("Export Cartoon SVG..."),
+                    egui::Button::new("Export Mechanism SVG..."),
                 )
-                .on_hover_text("Export the currently resolved Gibson cartoon as SVG")
+                .on_hover_text("Export the currently resolved, explicitly planned Gibson mechanism graphic as SVG")
                 .clicked()
             {
                 self.export_gibson_cartoon_svg();

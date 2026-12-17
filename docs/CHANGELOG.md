@@ -1,5 +1,32 @@
 # GENtle Changelog
 
+## 2026-12-17 - Project Restriction Cloning As An Operation/Product Graph
+
+- Add a portable, validated operation/product DAG to new restriction-cloning
+  PCR handoff reports. It exposes tailed PCR and vector digestion as independent
+  preparation branches, insert digestion after the sequence-equivalent
+  amplicon preview, and explicit insert/vector fan-in at ligation. Directed
+  insert ends follow forward-to-reverse site order; the retained circular-vector
+  backbone shows the complementary reverse-to-forward order, including enzyme,
+  polarity and overhang length.
+- Render the same graph record as deterministic SVG inside the existing PCR
+  Designer saved-handoff preview. Project records, idealised computed states
+  and planned operations remain visibly distinct; the graph is not a scheduler,
+  an execution receipt, physical-material evidence or experimental success.
+- Keep the existing cloning operations and outputs unchanged. In particular,
+  the materialised tailed amplicon remains a computed sequence preview; a test
+  verifies that standalone `PcrAdvanced` reproduces its sequence.
+
+## 2026-12-17 - Mark Gibson Chemistry Graphics As Planned Mechanism
+
+- Carry a machine-readable claim boundary in Gibson preview JSON: exonuclease
+  resection, homology-arm annealing, polymerase gap filling and nick sealing
+  are planned mechanism steps, while the terminal product is an idealised
+  computed sequence. Record no executed chemistry or experimental observation.
+- Show the same boundary in the GUI and exported mechanism SVG. Gibson preview,
+  apply, primer derivation, assembled-product sequence and lineage behavior are
+  unchanged.
+
 ## 2026-12-16 - Back and Forward Throughout Help
 
 - [Help](gui/help-manuals.md) now shares one browsing history across tutorials,

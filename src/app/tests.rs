@@ -5738,6 +5738,28 @@ fn gibson_apply_blocked_status_surfaces_existing_termini_limitation() {
 }
 
 #[test]
+fn gibson_mechanism_svg_summary_preserves_preview_claim_boundary() {
+    let preview = GibsonAssemblyPreview {
+        cartoon: GibsonCartoonPreview {
+            protocol_id: "gibson.single_insert_dual_junction".to_string(),
+            title: "Gibson mechanism".to_string(),
+            summary: "Resolved sequence geometry.".to_string(),
+            ..GibsonCartoonPreview::default()
+        },
+        ..GibsonAssemblyPreview::default()
+    };
+
+    let spec = GENtleApp::resolve_gibson_preview_cartoon_spec(&preview)
+        .expect("resolve Gibson mechanism graphic");
+
+    assert!(spec.summary.contains("Status: planned mechanism."));
+    assert!(
+        spec.summary
+            .contains(&preview.cartoon.semantics.non_claim)
+    );
+}
+
+#[test]
 fn reopen_gibson_specialist_from_operation_loads_plan_and_preview() {
     let mut app = GENtleApp::default();
     app.engine

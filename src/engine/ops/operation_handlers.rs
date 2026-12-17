@@ -36919,6 +36919,233 @@ impl GentleEngine {
     }
 
     #[allow(clippy::too_many_arguments)]
+    fn build_restriction_cloning_operation_product_graph(
+        &self,
+        report_id: &str,
+        template: &str,
+        destination_vector_seq_id: &str,
+        extended_forward_seq_id: &str,
+        extended_reverse_seq_id: &str,
+        tailed_amplicon_seq_id: &str,
+        predicted_tailed_amplicon_length_bp: usize,
+        forward_end_label: &str,
+        reverse_end_label: &str,
+        pcr_advanced_operation: &Operation,
+        insert_digest_operation: &Operation,
+        vector_digest_operation: &Operation,
+        ligation_operation_snippet: &serde_json::Value,
+    ) -> Result<gentle_protocol::molecular_workflow::MolecularOperationProductGraph, EngineError>
+    {
+        use gentle_protocol::molecular_workflow::{
+            MOLECULAR_OPERATION_PRODUCT_GRAPH_SCHEMA, MolecularGraphClaimStatus,
+            MolecularGraphNodeKind, MolecularOperationProductEdge,
+            MolecularOperationProductGraph, MolecularOperationProductNode,
+            MolecularProductBindingStatus, MolecularProductDescriptor,
+        };
+
+        let direct_product = |id: &str, label: &str, record_id: &str, description: &str| {
+            let dna = self.state.sequences.get(record_id);
+            MolecularOperationProductNode {
+                id: id.to_string(),
+                kind: MolecularGraphNodeKind::Product,
+                label: label.to_string(),
+                claim_status: MolecularGraphClaimStatus::ProjectRecord,
+                description: description.to_string(),
+                operation_payload: None,
+                product: Some(MolecularProductDescriptor {
+                    record_id: Some(record_id.to_string()),
+                    binding_status: MolecularProductBindingStatus::DirectProjectRecord,
+                    topology: dna.map(|dna| {
+                        if dna.is_circular() {
+                            "circular".to_string()
+                        } else {
+                            "linear".to_string()
+                        }
+                    }),
+                    length_bp: dna.map(DNAsequence::len),
+                    coordinate_summary: dna.filter(|dna| dna.len() <= 80).map(|dna| {
+                        format!("5′ {} 3′", dna.get_forward_string().to_ascii_uppercase())
+                    }),
+                    ..Default::default()
+                }),
+            }
+        };
+        let planned_operation = |id: &str,
+                                 label: &str,
+                                 description: &str,
+                                 payload: serde_json::Value| {
+            MolecularOperationProductNode {
+                id: id.to_string(),
+                kind: MolecularGraphNodeKind::Operation,
+                label: label.to_string(),
+                claim_status: MolecularGraphClaimStatus::PlannedOperation,
+                description: description.to_string(),
+                operation_payload: Some(payload),
+                product: None,
+            }
+        };
+        let placeholder_product = |id: &str,
+                                   label: &str,
+                                   topology: &str,
+                                   left_end: Option<String>,
+                                   right_end: Option<String>,
+                                   description: &str| {
+            MolecularOperationProductNode {
+                id: id.to_string(),
+                kind: MolecularGraphNodeKind::Product,
+                label: label.to_string(),
+                claim_status: MolecularGraphClaimStatus::IdealisedComputedState,
+                description: description.to_string(),
+                operation_payload: None,
+                product: Some(MolecularProductDescriptor {
+                    binding_status: MolecularProductBindingStatus::PlannedPlaceholder,
+                    topology: Some(topology.to_string()),
+                    left_end,
+                    right_end,
+                    ..Default::default()
+                }),
+            }
+        };
+
+        let nodes = vec![
+            direct_product(
+                "product.template",
+                "Template DNA",
+                template,
+                "Stored template sequence selected for tailed PCR.",
+            ),
+            direct_product(
+                "product.forward_primer",
+                "Extended forward primer",
+                extended_forward_seq_id,
+                "Stored designed oligo sequence; project presence is not physical stock.",
+            ),
+            direct_product(
+                "product.reverse_primer",
+                "Extended reverse primer",
+                extended_reverse_seq_id,
+                "Stored designed oligo sequence; project presence is not physical stock.",
+            ),
+            direct_product(
+                "product.destination_vector",
+                "Destination vector",
+                destination_vector_seq_id,
+                "Stored destination-vector sequence selected for digestion.",
+            ),
+            planned_operation(
+                "operation.pcr_advanced",
+                "Tailed PCR",
+                "Planned PcrAdvanced transformation using the two stored extended-primer designs.",
+                serde_json::to_value(pcr_advanced_operation).map_err(|error| {
+                    EngineError::internal("Could not serialize planned PCR operation")
+                        .with_cause(error)
+                })?,
+            ),
+            MolecularOperationProductNode {
+                id: "product.tailed_amplicon".to_string(),
+                kind: MolecularGraphNodeKind::Product,
+                label: "Tailed amplicon".to_string(),
+                claim_status: MolecularGraphClaimStatus::IdealisedComputedState,
+                description: "Stored design-derived sequence equivalent to the intended unique PcrAdvanced product; PCR execution is not inferred.".to_string(),
+                operation_payload: None,
+                product: Some(MolecularProductDescriptor {
+                    record_id: Some(tailed_amplicon_seq_id.to_string()),
+                    binding_status: MolecularProductBindingStatus::SequenceEquivalentPreview,
+                    topology: Some("linear".to_string()),
+                    length_bp: Some(predicted_tailed_amplicon_length_bp),
+                    left_end: Some("primer-carried restriction tail".to_string()),
+                    right_end: Some("primer-carried restriction tail".to_string()),
+                    coordinate_summary: Some("5′ extension + annealed template span + reverse-primer extension".to_string()),
+                }),
+            },
+            planned_operation(
+                "operation.digest_insert",
+                "Digest insert amplicon",
+                "Planned restriction digest of the sequence-equivalent tailed-amplicon preview.",
+                serde_json::to_value(insert_digest_operation).map_err(|error| {
+                    EngineError::internal("Could not serialize planned insert digest")
+                        .with_cause(error)
+                })?,
+            ),
+            planned_operation(
+                "operation.digest_vector",
+                "Digest destination vector",
+                "Planned restriction digest; this branch is independent from insert preparation.",
+                serde_json::to_value(vector_digest_operation).map_err(|error| {
+                    EngineError::internal("Could not serialize planned vector digest")
+                        .with_cause(error)
+                })?,
+            ),
+            placeholder_product(
+                "product.insert_fragment",
+                "Selected insert fragment",
+                "linear",
+                Some(forward_end_label.to_string()),
+                Some(reverse_end_label.to_string()),
+                "Idealised retained insert fragment after digest and explicit fragment selection.",
+            ),
+            placeholder_product(
+                "product.vector_fragment",
+                "Selected vector backbone",
+                "linear",
+                Some(reverse_end_label.to_string()),
+                Some(forward_end_label.to_string()),
+                "Idealised retained vector backbone after digest and explicit fragment selection.",
+            ),
+            planned_operation(
+                "operation.ligation",
+                "Ligation",
+                "Planned fan-in of explicitly selected compatible insert and vector fragments.",
+                ligation_operation_snippet.clone(),
+            ),
+            placeholder_product(
+                "product.clone",
+                "Planned clone sequence",
+                "circular",
+                None,
+                None,
+                "Idealised ligation product; no physical clone or experimental confirmation is implied.",
+            ),
+        ];
+        let edge = |from: &str, to: &str, label: &str| MolecularOperationProductEdge {
+            from: from.to_string(),
+            to: to.to_string(),
+            label: label.to_string(),
+        };
+        let graph = MolecularOperationProductGraph {
+            schema: MOLECULAR_OPERATION_PRODUCT_GRAPH_SCHEMA.to_string(),
+            graph_id: format!("{report_id}.operation_product"),
+            recipe_id: Some("restriction_cloning.pcr_digest_ligation".to_string()),
+            title: "Restriction cloning operation/product graph".to_string(),
+            summary: "Tailed-PCR preparation and vector digestion branch independently, then selected digest products converge at ligation.".to_string(),
+            nodes,
+            edges: vec![
+                edge("product.template", "operation.pcr_advanced", "template"),
+                edge("product.forward_primer", "operation.pcr_advanced", "forward primer"),
+                edge("product.reverse_primer", "operation.pcr_advanced", "reverse primer"),
+                edge("operation.pcr_advanced", "product.tailed_amplicon", "sequence-equivalent preview"),
+                edge("product.tailed_amplicon", "operation.digest_insert", "digest input"),
+                edge("operation.digest_insert", "product.insert_fragment", "select retained fragment"),
+                edge("product.destination_vector", "operation.digest_vector", "digest input"),
+                edge("operation.digest_vector", "product.vector_fragment", "select retained backbone"),
+                edge("product.insert_fragment", "operation.ligation", "insert"),
+                edge("product.vector_fragment", "operation.ligation", "vector"),
+                edge("operation.ligation", "product.clone", "idealised product"),
+            ],
+            non_claims: vec![
+                "The graph is a dataflow projection, not a concurrent scheduler or transactional workflow.".to_string(),
+                "The stored tailed amplicon is a sequence-equivalent computed preview, not evidence that PCR occurred.".to_string(),
+                "Digest fragments, ligation, physical clone recovery and experimental success remain planned or unobserved.".to_string(),
+            ],
+        };
+        graph.validate().map_err(|message| {
+            EngineError::internal("Could not build restriction-cloning operation/product graph")
+                .with_cause(message)
+        })?;
+        Ok(graph)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn execute_prepare_restriction_cloning_pcr_handoff(
         &mut self,
         result: &mut OpResult,
@@ -37420,6 +37647,29 @@ impl GentleEngine {
                 "unique": true
             }
         });
+        let operation_product_graph = self.build_restriction_cloning_operation_product_graph(
+            &report_id,
+            &template,
+            &destination_vector_seq_id,
+            &extended_forward_seq_id,
+            &extended_reverse_seq_id,
+            &tailed_amplicon_seq_id,
+            tailed_amplicon_sequence.len(),
+            &format!(
+                "{}: {}",
+                forward_enzyme,
+                forward_enzyme_spec.end_geometry().display_label()
+            ),
+            &format!(
+                "{}: {}",
+                reverse_enzyme,
+                reverse_enzyme_spec.end_geometry().display_label()
+            ),
+            &pcr_advanced_operation,
+            &insert_digest_operation,
+            &vector_digest_operation,
+            &ligation_operation_snippet,
+        )?;
         let report = RestrictionCloningPcrHandoffReport {
             schema: RESTRICTION_CLONING_PCR_HANDOFF_REPORT_SCHEMA.to_string(),
             report_id: report_id.clone(),
@@ -37462,6 +37712,7 @@ impl GentleEngine {
                 .primer_pair_3prime_complementary_run_bp,
             compatibility,
             workflow_hints: RestrictionCloningPcrWorkflowHints {
+                operation_product_graph: Some(Box::new(operation_product_graph)),
                 staged_workflow: Some(staged_workflow),
                 pcr_advanced_operation: Some(pcr_advanced_operation),
                 insert_digest_operation: Some(insert_digest_operation),

@@ -664,6 +664,25 @@ pub(super) struct PreparedPrimerDesignBatchInputs {
 }
 
 impl MainAreaDna {
+    pub(super) fn restriction_cloning_operation_product_graph_svg(
+        report: &RestrictionCloningPcrHandoffReport,
+    ) -> Result<String, String> {
+        let graph = report
+            .workflow_hints
+            .operation_product_graph
+            .as_deref()
+            .ok_or_else(|| {
+                "This legacy restriction-cloning report has no operation/product graph"
+                    .to_string()
+            })?;
+        graph.validate()?;
+        Ok(
+            gentle_render::molecular_workflow::render_molecular_operation_product_graph_svg(
+                graph,
+            ),
+        )
+    }
+
     pub(super) fn parse_required_f64_text(raw: &str, field_name: &str) -> Result<f64, String> {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -3910,13 +3929,47 @@ impl MainAreaDna {
                     );
                 }
                 ui.small(format!(
-                    "Suggested next steps: staged workflow={} PCR advanced={} insert digest={} vector digest={} ligation snippet={}",
+                    "Suggested next steps: staged workflow={} PCR advanced={} insert digest={} vector digest={} ligation snippet={} operation/product graph={}",
                     saved.workflow_hints.staged_workflow.is_some(),
                     saved.workflow_hints.pcr_advanced_operation.is_some(),
                     saved.workflow_hints.insert_digest_operation.is_some(),
                     saved.workflow_hints.vector_digest_operation.is_some(),
-                    saved.workflow_hints.ligation_operation_snippet.is_some()
+                    saved.workflow_hints.ligation_operation_snippet.is_some(),
+                    saved.workflow_hints.operation_product_graph.is_some()
                 ));
+                if saved.workflow_hints.operation_product_graph.is_some() {
+                    ui.separator();
+                    ui.label("Cloning operation/product graph");
+                    ui.small(
+                        "Planned dataflow only: independent preparation branches converge at ligation. Scroll the native-scale drawing in either direction; it does not claim workflow execution, physical material, or experimental success.",
+                    );
+                    match Self::restriction_cloning_operation_product_graph_svg(&saved) {
+                        Ok(svg) => {
+                            let image_uri = format!(
+                                "bytes://gentle-restriction-cloning-{}-{}.svg",
+                                saved.report_id, saved.generated_at_unix_ms
+                            );
+                            egui::ScrollArea::both()
+                                .id_salt("restriction_cloning_operation_product_graph_scroll")
+                                .max_height(560.0)
+                                .show(ui, |ui| {
+                                    ui.add(egui::Image::from_bytes(
+                                        image_uri,
+                                        svg.clone().into_bytes(),
+                                    ));
+                                });
+                            if ui.button("Copy cloning graph SVG").clicked() {
+                                ui.ctx().copy_text(svg);
+                            }
+                        }
+                        Err(message) => {
+                            ui.colored_label(
+                                egui::Color32::from_rgb(183, 28, 28),
+                                format!("Could not render cloning graph: {message}"),
+                            );
+                        }
+                    }
+                }
             }
         });
     }
