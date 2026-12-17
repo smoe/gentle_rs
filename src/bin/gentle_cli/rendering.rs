@@ -256,6 +256,23 @@ fn handle_svg_vector_pdf_set(args: &[String], cmd_idx: usize) -> Result<(), Stri
 }
 
 fn handle_render_svg(args: &[String], cmd_idx: usize, state_path: &str) -> Result<(), String> {
+    if args.len() > cmd_idx + 4
+        && args
+            .get(cmd_idx + 1)
+            .is_some_and(|arg| arg == "--sequence-text")
+    {
+        use gentle::engine_shell::{execute_shell_command, parse_shell_tokens};
+
+        let command = parse_shell_tokens(&args[cmd_idx..])?;
+        let result = execute_shell_command(&mut GentleEngine::new(), &command)?;
+        if let Some(message) = result.output["result"]["messages"][0].as_str() {
+            println!("{message}");
+        }
+        return Ok(());
+    }
+    if args.iter().skip(cmd_idx + 4).any(|arg| arg == "--sequence-text") {
+        return Err("render-svg accepts either SEQ_ID or --sequence-text DNA, not both".into());
+    }
     if args.len() <= cmd_idx + 3 {
         usage();
         return Err("render-svg requires: SEQ_ID linear|circular OUTPUT.svg".to_string());
@@ -537,6 +554,33 @@ mod tests {
             err,
             "Unknown render mode 'flat', expected 'linear' or 'circular'"
         );
+    }
+
+    #[test]
+    fn render_svg_inline_direct_cli_does_not_load_or_save_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("project state.json");
+        for (mode, existing) in [("linear", false), ("circular", true)] {
+            if existing {
+                std::fs::write(&state, b"not project JSON").unwrap();
+            }
+            let output = dir.path().join(format!("inline {mode}.svg"));
+            let args = argv(&[
+                "gentle_cli",
+                "render-svg",
+                "--sequence-text",
+                "acgt acgt",
+                mode,
+                output.to_str().unwrap(),
+            ]);
+            handle_rendering_family("render-svg", &args, 1, state.to_str().unwrap()).unwrap();
+            assert!(std::fs::read_to_string(output).unwrap().contains("<svg"));
+            if existing {
+                assert_eq!(std::fs::read(&state).unwrap().as_slice(), b"not project JSON");
+            } else {
+                assert!(!state.exists());
+            }
+        }
     }
 
     #[test]

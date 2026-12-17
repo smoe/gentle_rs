@@ -3605,6 +3605,11 @@ pub enum Operation {
         mode: RenderSvgMode,
         path: String,
     },
+    RenderInlineSequenceSvg {
+        sequence_text: String,
+        mode: RenderSvgMode,
+        path: String,
+    },
     RenderPlasmidFigureSvg {
         seq_id: SeqId,
         feature_indices: Vec<usize>,
@@ -10670,6 +10675,7 @@ impl GentleEngine {
                 | Operation::PreviewFeatureRecordCuration { .. }
                 | Operation::PreviewGenomicRegionFeature { .. }
                 | Operation::RenderSequenceSvg { .. }
+                | Operation::RenderInlineSequenceSvg { .. }
                 | Operation::RenderPlasmidFigureSvg { .. }
                 | Operation::RenderPlasmidComparisonFigures { .. }
                 | Operation::RenderDotplotSvg { .. }

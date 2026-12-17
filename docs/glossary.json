@@ -854,7 +854,8 @@
       {
          "aliases": [],
          "engine_operations": [
-            "RenderSequenceSvg"
+            "RenderSequenceSvg",
+            "RenderInlineSequenceSvg"
          ],
          "interfaces": [
             "cli-shell",
@@ -862,8 +863,8 @@
             "cli-direct"
          ],
          "path": "render-svg",
-         "summary": "Render sequence map SVG.",
-         "usage": "render-svg SEQ_ID linear|circular OUTPUT.svg"
+         "summary": "Render a loaded sequence or inline IUPAC DNA as an SVG map. Inline DNA does not create a project sequence.",
+         "usage": "render-svg (SEQ_ID | --sequence-text DNA) linear|circular OUTPUT.svg"
       },
       {
          "aliases": [],

@@ -45,6 +45,7 @@ Feature-expert SVG parity status:
 - Shared shell:
   - Commands:
     - `render-svg SEQ_ID linear|circular OUTPUT.svg`
+    - `render-svg --sequence-text DNA linear|circular OUTPUT.svg`
     - `render-dotplot-svg SEQ_ID DOTPLOT_ID OUTPUT.svg [--flex-track ID] [--display-threshold N] [--intensity-gain N] [--overlay-x-axis percent_length|left_aligned_bp|right_aligned_bp|shared_exon_anchor|query_anchor_bp] [--overlay-anchor-exon START..END]`
     - `dotplot render-svg SEQ_ID DOTPLOT_ID OUTPUT.svg [--flex-track ID] [--display-threshold N] [--intensity-gain N] [--overlay-x-axis percent_length|left_aligned_bp|right_aligned_bp|shared_exon_anchor|query_anchor_bp] [--overlay-anchor-exon START..END]`
     - `dotplot overlay-compute OWNER_SEQ_ID [--reference-seq REF_SEQ_ID] --query-spec JSON_OR_@FILE [--query-spec JSON_OR_@FILE ...] [--ref-start N] [--ref-end N] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--id DOTPLOT_ID]`
@@ -114,6 +115,16 @@ Rendering export commands:
     transcription-start arrow shafts/arrowheads for strand-bearing
     `gene`/`mRNA`/`CDS`/`promoter` features. Circular figure exports also use
     a slightly larger ring and larger label fonts for readability.
+- `render-svg --sequence-text DNA linear|circular OUTPUT.svg`
+  - Uses the same map renderer with default display settings, no stored
+    features, and no sequence added to the project. The direct CLI does not
+    read or save project state for this route.
+  - Accepts nonempty, ungapped ASCII IUPAC DNA (case-insensitive; ASCII
+    whitespace is ignored). FASTA headers and RNA `U` are not accepted.
+    The mode selects both the map type and the temporary DNA topology.
+  - Example: `gentle_cli render-svg --sequence-text 'ACGTAACG ATGCATGC' circular inline.svg`.
+    This writes an SVG file, not just a preview response. Agent proposals
+    require file-write approval.
 - **Single-page plasmid figure**: use `RenderPlasmidFigureSvg` to export
   selected annotations rather than the whole circular map. Find the current
   zero-based feature IDs with `features query SEQ_ID`, then list the IDs in

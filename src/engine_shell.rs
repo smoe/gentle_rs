@@ -679,6 +679,11 @@ pub enum ShellCommand {
         mode: RenderSvgMode,
         output: String,
     },
+    RenderInlineSvg {
+        sequence_text: String,
+        mode: RenderSvgMode,
+        output: String,
+    },
     RenderPlasmidComparison {
         request: Box<gentle_protocol::PlasmidComparisonExportRequest>,
     },
@@ -7417,6 +7422,9 @@ impl ShellCommand {
                 mode,
                 output,
             } => format!("render {mode:?} SVG for '{seq_id}' to '{output}'"),
+            Self::RenderInlineSvg { mode, output, .. } => {
+                format!("render {mode:?} SVG from inline DNA to '{output}'")
+            }
             Self::RenderPlasmidComparison { request } => format!(
                 "render {} plasmid comparison maps to '{}'",
                 request.maps.len(), request.output_dir
@@ -14413,6 +14421,7 @@ impl ShellCommand {
                 | Self::RacksSetCustomProfile { .. }
                 | Self::RacksSetBlocked { .. }
                 | Self::AgentsExecutePlan { .. }
+                | Self::RenderInlineSvg { .. }
                 | Self::RenderPlasmidComparison { .. }
                 | Self::Op { .. }
                 | Self::Workflow { .. }
@@ -26433,7 +26442,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "mutating": "false",
             "requires_confirmation": false,
             "args": [
-                {"name": "SEQ_ID", "required": true, "subject_kind": "sequence", "detail": "loaded sequence id to render"},
+                {"name": "SEQ_ID", "required": false, "subject_kind": "sequence", "detail": "loaded sequence id; exclusive with SEQUENCE_TEXT"},
+                {"name": "SEQUENCE_TEXT", "required": false, "subject_kind": "other", "detail": "inline IUPAC DNA supplied through --sequence-text; exclusive with SEQ_ID; file-write approval applies to agent proposals"},
                 {"name": "MODE", "required": true, "detail": "linear or circular render mode"},
                 {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "external SVG output path"}
             ],
@@ -26452,7 +26462,7 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                     {"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}
                 ]
             },
-            "description": "Render a loaded sequence map to an external SVG file.",
+            "description": "Render a loaded sequence or inline DNA to an external SVG file. Only a loaded sequence requires sequence.exists.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("render-svg")
         }),
@@ -26533,6 +26543,23 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "description": "Render a loaded sequence map to an external SVG file through the shared engine operation.",
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("RenderSequenceSvg")
+        }),
+        json!({
+            "id": "RenderInlineSequenceSvg",
+            "kind": "operation",
+            "mutating": "external",
+            "requires_confirmation": true,
+            "args": [
+                {"name": "SEQUENCE_TEXT", "required": true, "subject_kind": "other", "detail": "inline IUPAC DNA carried by sequence_text"},
+                {"name": "MODE", "required": true, "detail": "linear or circular render mode carried by mode"},
+                {"name": "OUTPUT_PATH", "required": true, "subject_kind": "other", "detail": "external SVG output path carried by path"}
+            ],
+            "reads": [],
+            "effects": [{"fact": "artifact.written", "subject": {"arg": "OUTPUT_PATH"}, "effect_kind": "external_handoff"}],
+            "precondition_expr": {"all": []},
+            "description": "Render inline DNA to an SVG using default display settings, without loading a sequence into the project.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("RenderInlineSequenceSvg")
         }),
         json!({
             "id": "RenderPlasmidFigureSvg", "kind": "operation",
@@ -33777,6 +33804,12 @@ fn capability_precondition_expr_value(
 ) -> Option<Value> {
     let descriptor = capability_descriptor(capability_id)?;
     let expression = descriptor.get("precondition_expr")?;
+    if capability_id == "render-svg"
+        && args.contains_key("SEQUENCE_TEXT")
+        && !args.contains_key("SEQ_ID")
+    {
+        return Some(json!({"all": []}));
+    }
     // TSS export selects one target, unlike independent readiness alternatives.
     if matches!(capability_id, "promoters tss-view-svg" | "ExportTssViewSvg") {
         let selected_arg = match (
@@ -46587,6 +46620,15 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
             Err(SCREENSHOT_DISABLED_MESSAGE.to_string())
         }
         "render-svg" => {
+            if let [_, flag, sequence_text, mode, output] = tokens
+                && flag == "--sequence-text"
+            {
+                return Ok(ShellCommand::RenderInlineSvg {
+                    sequence_text: sequence_text.clone(),
+                    mode: parse_mode(mode)?,
+                    output: output.clone(),
+                });
+            }
             if tokens.len() != 4 {
                 return Err(token_error(cmd));
             }
@@ -67806,6 +67848,7 @@ fn execute_op_command(
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::InspectProductPrimerPair { .. }
             | Operation::InspectSequenceMapComparison { .. }
+            | Operation::RenderInlineSequenceSvg { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
@@ -70751,6 +70794,23 @@ fn execute_shell_command_with_options_inner(
                     path: output.clone(),
                 })
                 .map_err(|e| e.to_string())?;
+            ShellRunResult {
+                state_changed: false,
+                output: json!({ "result": op_result }),
+            }
+        }
+        ShellCommand::RenderInlineSvg {
+            sequence_text,
+            mode,
+            output,
+        } => {
+            let op_result = engine
+                .apply(Operation::RenderInlineSequenceSvg {
+                    sequence_text: sequence_text.clone(),
+                    mode: mode.clone(),
+                    path: output.clone(),
+                })
+                .map_err(|error| error.to_string())?;
             ShellRunResult {
                 state_changed: false,
                 output: json!({ "result": op_result }),

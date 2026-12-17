@@ -33,6 +33,7 @@ These operations already accept inline ASCII through `SequenceScanTarget`.
 | --- | --- | --- |
 | `RenderTfbsScoreTracksSvg` | `target: SequenceScanTarget`, motifs, score/render options, path | yes |
 | `FindRestrictionSites` | `target: SequenceScanTarget`, enzymes, cut-geometry options, optional output path | yes |
+| `RenderInlineSequenceSvg` | `sequence_text`, `mode`, `path`; converted to an inline `SequenceScanTarget` by the engine | yes, via `render-svg --sequence-text DNA`; the stored `RenderSequenceSvg` payload remains unchanged |
 | `SummarizeTfbsScoreTracks` | `target: SequenceScanTarget`, motifs, score options, optional output path | yes |
 | `SummarizeTfbsTrackSimilarity` | `target: SequenceScanTarget`, anchor/candidate motifs, ranking options, optional output path | yes |
 | `ScanTfbsHits` | `target: SequenceScanTarget`, motifs, thresholds, optional output path | yes |
@@ -45,7 +46,6 @@ where persisted state is a convenience rather than a biological requirement.
 
 | Priority | Operation | Current operand shape | Smallest source change | Estimated source diff |
 | --- | --- | --- | --- | --- |
-| 1 | `RenderSequenceSvg` | `seq_id`, `mode`, `path` | Replace `seq_id` with `target: SequenceScanTarget`; for inline input render an unannotated temporary `DNAsequence` with default display state and use the target label in messages. | 70-120 LOC |
 | 2 | `RenderRnaStructureSvg` | `seq_id`, `path` | Replace `seq_id` with an inline-capable target, reusing the RNA renderer against a temporary sequence; confirm inline `U`/RNA text normalization before exposing the shell route. | 60-100 LOC |
 | 3 | `RenderTfbsScoreTrackCorrelationSvg` | `seq_id`, start/end span, motifs, score/correlation options, path | Replace `seq_id` plus start/end with `target: SequenceScanTarget`; the handler already wraps the old fields into `SequenceScanTarget::SeqId` before calling the inline-capable scorer. | 30-60 LOC |
 | 4 | `ComputeDotplot` | `seq_id`, optional `reference_seq_id`, query/reference spans, dotplot options, store id | Replace query and optional reference sequence ids/spans with `SequenceScanTarget` operands; omit reference annotation for inline references and keep stored dotplot output explicit. | 120-220 LOC |

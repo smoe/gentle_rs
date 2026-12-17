@@ -32620,6 +32620,106 @@ fn execute_introspect_readiness_checks_align_compute_sequence_inputs() {
 }
 
 #[test]
+fn render_svg_inline_reuses_map_renderer_without_changing_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = ProjectState::default();
+    let mut loaded = DNAsequence::from_sequence("ACGTACGTACGT").unwrap();
+    loaded.set_name("Loaded map");
+    state.sequences.insert("demo".into(), loaded);
+    state.display.linear_view_start_bp = 2;
+    state.display.linear_view_span_bp = 6;
+    let mut engine = GentleEngine::from_state(state);
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let undo_before = engine.undo_available();
+
+    let stored_path = dir.path().join("stored map.svg");
+    let stored = parse_shell_line(&format!(
+        "render-svg demo linear {}",
+        quote_shell_arg(stored_path.to_str().unwrap())
+    ))
+    .unwrap();
+    assert!(
+        !stored.is_state_mutating(),
+        "preserve existing approval behavior"
+    );
+    let stored_result = execute_shell_command(&mut engine, &stored).unwrap();
+    assert!(!stored_result.state_changed);
+    assert_eq!(
+        std::fs::read_to_string(stored_path).unwrap(),
+        crate::render_export::export_linear_svg(
+            &engine.state().sequences["demo"],
+            &engine.state().display,
+        )
+    );
+
+    let mut inline = DNAsequence::from_sequence("ACGTRYSWKMBDHVN").unwrap();
+    inline.set_name("Inline DNA");
+    let display = crate::engine::DisplaySettings::default();
+    for (mode, circular) in [("linear", false), ("circular", true)] {
+        let output = dir.path().join(format!("inline {mode}.svg"));
+        let command = parse_shell_line(&format!(
+            "render-svg --sequence-text 'acgtrys wkmbdhvn' {mode} {}",
+            quote_shell_arg(output.to_str().unwrap()),
+        ))
+        .unwrap();
+        assert!(
+            command.is_state_mutating(),
+            "agent approval remains required for file writes"
+        );
+        let result = execute_shell_command(&mut engine, &command).unwrap();
+        assert!(!result.state_changed);
+        assert_eq!(result.output["result"]["created_seq_ids"], json!([]));
+        inline.set_circular(circular);
+        let expected = if circular {
+            crate::render_export::export_circular_svg(&inline, &display)
+        } else {
+            crate::render_export::export_linear_svg(&inline, &display)
+        };
+        assert_eq!(std::fs::read_to_string(output).unwrap(), expected);
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), undo_before);
+}
+
+#[test]
+fn render_svg_inline_rejects_bad_dna_and_mixed_operands() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("not written.svg");
+    let output_arg = quote_shell_arg(output.to_str().unwrap());
+    let mut engine = GentleEngine::new();
+    for bad in [" ", "ACGTZ", "AC-GT", "ACGU", ">FASTA"] {
+        let command = parse_shell_line(&format!(
+            "render-svg --sequence-text {} circular {output_arg}",
+            quote_shell_arg(bad)
+        ))
+        .unwrap();
+        let error = execute_shell_command(&mut engine, &command).unwrap_err();
+        assert!(error.contains("ungapped ASCII IUPAC DNA"), "{error}");
+        assert!(!output.exists());
+        assert!(engine.state().sequences.is_empty());
+    }
+    assert!(
+        parse_shell_line(&format!(
+            "render-svg demo --sequence-text ACGT linear {output_arg}"
+        ))
+        .is_err()
+    );
+}
+
+#[test]
+fn introspect_readiness_render_svg_inline_has_no_sequence_precondition() {
+    let mut engine = GentleEngine::new();
+    for id in ["render-svg", "RenderInlineSequenceSvg"] {
+        let command = parse_shell_line(&format!(
+            "introspect readiness {id} --arg SEQUENCE_TEXT=ACGT"
+        ))
+        .unwrap();
+        let result = execute_shell_command(&mut engine, &command).unwrap();
+        assert_eq!(result.output["readiness"][0]["readiness"], "ready");
+    }
+}
+
+#[test]
 fn execute_introspect_readiness_checks_render_svg_sequence_input() {
     let mut empty = GentleEngine::default();
     let blocked = parse_shell_line("introspect readiness render-svg --arg SEQ_ID=demo")

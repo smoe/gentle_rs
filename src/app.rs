@@ -25504,6 +25504,9 @@ Error: `{err}`"
             Operation::RenderSequenceSvg { seq_id, mode, path } => {
                 format!("Render sequence SVG: seq_id={seq_id}, mode={mode:?}, path={path}")
             }
+            Operation::RenderInlineSequenceSvg { mode, path, .. } => {
+                format!("Render inline DNA SVG: mode={mode:?}, path={path}")
+            }
             Operation::RenderDotplotSvg {
                 seq_id,
                 dotplot_id,

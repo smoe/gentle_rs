@@ -4926,6 +4926,16 @@ Current draft operations:
     plus `data-gentle-feature-kind` when applicable, so visual-regression tests
     and downstream tooling can inspect semantic glyphs without relying on
     raster screenshots
+- `RenderInlineSequenceSvg { sequence_text, mode, path }`
+  - accepts nonempty, ungapped ASCII IUPAC DNA, ignoring ASCII whitespace and
+    normalizing case; FASTA headers and RNA `U` are rejected
+  - renders a temporary, unannotated sequence with default display settings;
+    the `Linear` or `Circular` mode sets its topology as well as the map type
+  - does not add project sequences, change display settings or add an undo
+    checkpoint. The requested SVG write still requires agent/tool approval.
+  - backs `render-svg --sequence-text DNA linear|circular OUTPUT.svg`. The
+    saved-id `RenderSequenceSvg` operation and its project display settings
+    remain unchanged.
 - `RestrictionSiteExpertView` is also the shared restriction-site detail
   contract for map hover/popover UI:
   - it exposes enzyme grouping, selected enzyme, site count, recognition span,
@@ -9002,13 +9012,15 @@ restriction-site scan evidence:
   such as `render-svg`, `render-rna-svg`, `render-lineage-svg`, and
   `features export-bed`; `render-feature-expert-svg` follows the same SVG
   handoff pattern. The raw engine operation rows `ExportFeaturesBed`,
-  `ExportSequenceContextBundle`, `RenderSequenceSvg`, `RenderRnaStructureSvg`,
+  `ExportSequenceContextBundle`, `RenderSequenceSvg`, `RenderInlineSequenceSvg`, `RenderRnaStructureSvg`,
   `RenderFeatureExpertSvg`, `RenderTfbsScoreTrackCorrelationSvg`, and
   `RenderLineageSvg` expose the same readiness and external-handoff model for
   registry-driven adapters.
   `InspectSequenceContextView` exposes the same sequence-readiness model
   without an artifact effect. Project readiness for those commands is still
-  evaluated from their project inputs.
+  evaluated from their project inputs. Inline rendering has no project-input
+  precondition; for bound `render-svg` readiness, use `SEQUENCE_TEXT` instead
+  of `SEQ_ID`. DNA and the destination are validated when the command runs.
 - `config.param` is a config-domain closed-world fact for engine-owned
   behavioral parameters, persisted display settings, metadata-backed BLAST
   option parameters, and accepted `set-param` compatibility aliases. The subject

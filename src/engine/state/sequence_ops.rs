@@ -3535,6 +3535,7 @@ impl GentleEngine {
             Operation::RenderPlasmidComparisonFigures { request } => push(&request.output_dir),
             Operation::SaveFile { path, .. }
             | Operation::RenderSequenceSvg { path, .. }
+            | Operation::RenderInlineSequenceSvg { path, .. }
             | Operation::RenderPlasmidFigureSvg { path, .. }
             | Operation::RenderDotplotSvg { path, .. }
             | Operation::RenderTfbsScoreTracksSvg { path, .. }

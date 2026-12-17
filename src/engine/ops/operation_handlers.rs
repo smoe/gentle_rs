@@ -57,6 +57,24 @@ use crate::{
     uniprot::UniprotNucleotideXref,
 };
 
+fn write_sequence_map_svg(
+    dna: &DNAsequence,
+    display: &DisplaySettings,
+    mode: &RenderSvgMode,
+    path: &str,
+) -> Result<(), EngineError> {
+    let svg = match mode {
+        RenderSvgMode::Linear => export_linear_svg(dna, display),
+        RenderSvgMode::Circular => export_circular_svg(dna, display),
+    };
+    fs::write(path, svg).map_err(|error| {
+        EngineError::new(
+            ErrorCode::Io,
+            format!("Could not write SVG output '{path}': {error}"),
+        )
+    })
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct TranslationSpeedProfileResolution {
     pub profile: TranslationSpeedProfile,
@@ -41842,20 +41860,40 @@ impl GentleEngine {
 
                             cause_chain: vec![],
                         })?;
-                    let svg = match mode {
-                        RenderSvgMode::Linear => export_linear_svg(dna, &self.state.display),
-                        RenderSvgMode::Circular => export_circular_svg(dna, &self.state.display),
-                    };
-                    std::fs::write(&path, svg).map_err(|e| EngineError {
-                        code: ErrorCode::Io,
-                        message: format!("Could not write SVG output '{path}': {e}"),
-
-                        cause_chain: vec![],
-                    })?;
+                    write_sequence_map_svg(dna, &self.state.display, &mode, &path)?;
                     result.messages.push(format!(
                         "Wrote {:?} SVG for '{}' to '{}'",
                         mode, seq_id, path
                     ));
+                }
+                Operation::RenderInlineSequenceSvg { sequence_text, mode, path } => {
+                    let mut sequence_text = sequence_text;
+                    sequence_text.retain(|ch| !ch.is_ascii_whitespace());
+                    sequence_text.make_ascii_uppercase();
+                    if sequence_text.is_empty()
+                        || !sequence_text
+                            .bytes()
+                            .all(|base| base != b'U' && IupacCode::is_valid_letter(base))
+                    {
+                        return Err(EngineError::invalid_input(
+                            "Inline sequence SVG requires nonempty, ungapped ASCII IUPAC DNA",
+                        ));
+                    }
+                    let target = SequenceScanTarget::InlineSequence {
+                        sequence_text,
+                        topology: match mode {
+                            RenderSvgMode::Linear => InlineSequenceTopology::Linear,
+                            RenderSvgMode::Circular => InlineSequenceTopology::Circular,
+                        },
+                        id_hint: Some("Inline DNA".into()),
+                        span_start_0based: None,
+                        span_end_0based_exclusive: None,
+                    };
+                    let (_, label, _, _, _, _, mut dna) =
+                        self.resolve_sequence_scan_target(&target, "RenderInlineSequenceSvg")?;
+                    dna.set_name(&label);
+                    write_sequence_map_svg(&dna, &DisplaySettings::default(), &mode, &path)?;
+                    result.messages.push(format!("Wrote {mode:?} SVG for '{label}' to '{path}'"));
                 }
                 Operation::RenderPlasmidFigureSvg { seq_id, feature_indices, title, style, path } => {
                     let dna = self.state.sequences.get(&seq_id).ok_or_else(|| {

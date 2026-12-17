@@ -6028,6 +6028,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "ImportSequenceFileRecords",
     "SaveFile",
     "RenderSequenceSvg",
+    "RenderInlineSequenceSvg",
     "RenderPlasmidFigureSvg",
     "RenderPlasmidComparisonFigures",
     "RenderDotplotSvg",
@@ -8314,6 +8315,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
     if matches!(
         operation,
         "ExportRackEquipmentJson"
+            | "RenderInlineSequenceSvg"
             | "RenderPlasmidFigureSvg"
             | "RenderPlasmidComparisonFigures"
             | "SuggestVendorPlasmidAnnotations"
@@ -8431,6 +8433,7 @@ fn inline_operand_ok_for_operation(operation: &str) -> Option<bool> {
     match operation {
         "EvaluateGenomeEditIntent"
         | "RenderTfbsScoreTracksSvg"
+        | "RenderInlineSequenceSvg"
         | "FindRestrictionSites"
         | "SummarizeTfbsScoreTracks"
         | "SummarizeTfbsTrackSimilarity"

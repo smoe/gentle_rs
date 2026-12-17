@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-17 - Render Inline DNA Maps Without A Project Sequence
+
+- Add `render-svg --sequence-text DNA` for linear and circular SVG exports
+  using default display settings. Stored sequence calls retain their original
+  payload, display and viewport behavior. Direct inline CLI exports do not
+  load or save project state.
+
 ## 2026-12-17 - Name Unlabelled Features In Binary SnapGene Exports
 
 - Use a unique `gene` or `locus_tag` as a `.dna` feature display name when no
