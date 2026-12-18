@@ -26,6 +26,42 @@ The division of responsibility is:
 The shared engine contract must remain reachable through GUI, CLI, shell,
 JS/Lua and MCP. A GUI-only molecular-assembly interpretation is not acceptable.
 
+## Genetic Circuit Compilation Boundary
+
+Voigt/Cello-style programming of living cells is a later consumer of GENtle's
+sequence, workflow and evidence contracts, not an extension of the origami
+assembly model and not a claim that annotated DNA is executable software. The
+following identities must remain separately addressable:
+
+1. functional intent, inputs, outputs and truth table;
+2. abstract circuit topology;
+3. explicit host/chassis and versioned gate-technology library;
+4. assigned sensors, gates, promoters, repressors and actuators;
+5. compiled DNA sequence and exported synthesis representation;
+6. predicted dynamic or population-level distributions;
+7. synthesized, received and host-associated material states;
+8. time-, growth- and assay-bound observations;
+9. scoped assessment of prediction versus observation.
+
+A promoter, repressor or assembled sequence does not establish gate function.
+Reusable gate records need their host, quantitative transfer function and
+measurement conditions, orthogonality/crosstalk matrix, insulation strategy,
+burden or toxicity limits, provenance and library version. Sensors and
+actuators need equally explicit biological interfaces; RNA-polymerase flux is
+one implementation vocabulary, not a universal signal type.
+
+GENtle may later exchange a hardware-description language such as Verilog, but
+an external compiler should own circuit synthesis until a portable read-only
+request/report contract and deterministic counterexamples are reviewed. A
+compiler output is computed, not observed; an order or synthesis receipt is not
+proof of cellular material; and agreement in one host and assay is not universal
+function. Dynamic measurements and population distributions must remain
+observations distinct from the assessment that a circuit met its specification.
+
+The 2015 [Chris Voigt iBiology talk](https://www.ibiology.org/bioengineering/genetic-circuits/)
+is design-language evidence for this separation, not validation of a future
+GENtle implementation or of a particular circuit.
+
 ## Evidence Vocabulary
 
 Reports and tutorials must keep the following claims distinct:

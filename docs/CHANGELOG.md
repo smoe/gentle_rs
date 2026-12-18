@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-18 - Separate Genetic-Circuit Intent, Compilation And Evidence
+
+- Keep DNA-origami assembly work as the selected implementation line while
+  recording genetic circuits as a later, separately reviewed compilation path.
+- Distinguish functional intent, host- and gate-library-bound assignment,
+  compiled DNA, predicted dynamics, material realization, observations and
+  scoped assessment. Sequence or promoter annotation alone establishes no gate
+  function.
+- Keep Verilog/compiler integration external until a shared read-only contract,
+  quantitative gate context and deterministic counterexamples are reviewed.
+
 ## 2026-12-18 - Keep Molecular Navigation Separate From Project Selection
 
 - Scope Escape to Molecular Workflow and preserve the project selection

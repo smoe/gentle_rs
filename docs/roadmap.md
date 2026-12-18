@@ -1,6 +1,6 @@
 # GENtle Roadmap
 
-Last session: 2026-12-16. Routine CI requires macOS/Windows. Glen validates
+Last session: 2026-12-18. Routine CI requires macOS/Windows. Glen validates
 Linux only for selected candidates; native Windows GUI acceptance is non-blocking.
 See the [Glen handoff](glen_next_verification_handoff.md).
 
@@ -39,13 +39,11 @@ Only manual Windows GUI acceptance is non-blocking. Linux validation is
 external at release; all three native packages remain required. See the
 [owner clarification](decisions.md#windows-gui-acceptance-is-not-a-release-gate).
 
-Historical `.10`/`.11` scientific ledgers, native latency, real-reference import
-performance, profile comparisons and live-agent research carry forward without
-becoming new `.13` blockers. Older passes never certify newer source; headless
-checks do not replace graphical acceptance. Keep detailed scope distinctions in
-the [verification navigation](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
+Historical `.10`/`.11` ledgers and results carry forward without becoming
+`.13` blockers. Older passes never certify new source; headless checks do not
+replace GUI acceptance. [Verification navigation](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
 The [historical CI correction](https://github.com/smoe/gentle_rs/blob/7c52082c24fca85817d70956146623eef6f24607/docs/internal_12_candidate_preparation.md#corrected-ci-evidence)
-remains source-bound, not a current-source pass.
+remains source-bound.
 
 ## Next Session Priorities
 
@@ -119,9 +117,12 @@ See [external-service contracts](catalog_updates.md).
 
 ## Synthetic Biology Integration Priority
 
-Use DNA origami as the first substrate for a broader typed molecular-assembly
-model. Follow the [staged plan](synthetic_biology_integration_plan.md); keep
-geometry/simulation external and preserve evidence boundaries.
+Use DNA origami as the first typed assembly substrate; keep geometry/simulation
+external. Treat genetic circuits as a
+[later compilation path](synthetic_biology_integration_plan.md#genetic-circuit-compilation-boundary):
+intent, host/gate library, DNA, prediction, material, observation and assessment
+remain distinct. Sequence alone establishes no function; compiler integration
+awaits shared read-only contracts and tests.
 
 ## Phase B: Cloning Routine Standardization
 
