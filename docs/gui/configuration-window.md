@@ -57,21 +57,29 @@ Tabs:
     map overlays and SVG export.
   - Configure optional `Window Styling (experimental)`:
     - enable subtle themed backdrops
-    - two-color gradient picker per window role (`main`, `sequence`, `splicing`, `pool`, `configuration`, `help`, `agent assistant`, `synthetic biology`)
-    - optional image watermark paths for the same window roles
-    - styling editor is a table (`Window`, `Gradient`, `Path`, `Actions`)
-    - row actions include `Browse...`, `Clear`, and `Reset Color`
+    - Set a two-color gradient and an optional image for each window role.
+      In that row, choose `Actions` > `Bundled Images...` to select any of the
+      eight presets. The default assignments in `assets/backgrounds/window_backdrops.tsv` are:
+      - Main: Neuer Markt (Rostock city centre)
+      - Sequence: Colourful workbench (IEGT laboratory L3.003)
+      - Splicing: Laboratory hood (IEGT laboratory L3.003)
+      - Pool: Colourful tube racks (IEGT laboratory L3.003)
+      - Configuration: Extraction arms and reagent shelves (IEGT laboratory L3.003)
+      - Help: Atrium at night (IEGT interior)
+      - Agent Assistant: Agent interface illustration (GENtle)
+      - Synthetic Biology: Synthetic-biology illustration (GENtle)
+    - Use `Browse...` or enter a custom `Path` for your own image. `Clear`
+      empties the path; `Reset Color` restores both gradient colors for that role.
     - tint/image opacity controls
     - backdrop compositing keeps a warm/yellow visual tone by default even
       under newer `egui` color-management behavior
     - backdrop images are enabled for sequence/pool windows by default
-    - bundled default assignments are reviewable in
-      `assets/backgrounds/window_backdrops.tsv`; the shipped set combines
-      Rostock and IEGT motifs, including an IEGT atrium-at-night photograph
-    - user choices override those defaults and are persisted in the local
-      `.gentle_gui_settings.json`; editing the bundled TSV is not required
-    - when an image path is empty, missing, or unresolvable, every role uses the
-      same generated green-gradient placeholder and no external file is needed
+    - With `Use background images` enabled and image opacity above zero, an
+      empty or unresolved path displays a muted slate-to-sand gradient with
+      the window role as a watermark. To keep your own gradient without a
+      picture, turn off `Use background images` or set image opacity to zero.
+    - Choose `Apply Window Styling` or `Apply` to save your choices in
+      `~/.gentle_gui_settings.json`. `Cancel` discards unapplied changes.
     - content controls in dialog-style windows (main/help/configuration) render
       with a small inset margin (`8 px`) while the backdrop image still spans
       the full window/panel area
