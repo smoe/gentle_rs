@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-18 - Soften Missing Backdrops And Add Colourful L3.003 Views
+
+- Replace the saturated green missing-image placeholder with a lower-opacity,
+  muted slate-to-sand gradient while retaining a visible deterministic fallback.
+- Use three people-free, colourful selections from the L3.003 photogrammetry
+  series for Sequence, Pool and Configuration window defaults. Preserve the
+  original JPEG bytes and record their provenance and hashes.
+
 ## 2026-12-17 - Keep Linear DNA Map Labels Off The Strands
 
 - Use the remaining pane height below the comparison controls. Fit the

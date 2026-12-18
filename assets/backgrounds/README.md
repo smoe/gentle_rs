@@ -3,8 +3,17 @@
 This directory contains optional background images used by GENtle windows.
 `window_backdrops.tsv` records the reviewable built-in image assignment. Users
 override image paths and both gradient colours in the local GUI settings; a
-missing or unresolvable image is replaced automatically by GENtle's uniform green
-gradient placeholder rather than a blank or broken surface.
+missing or unresolvable image is replaced automatically by GENtle's muted
+slate-to-sand gradient placeholder rather than a blank or broken surface.
+
+The three `L3003_*.jpg` defaults are unchanged 1280 x 960 selections from
+Steffen Moeller's 2026-06-29 L3.003 photogrammetry series. They were selected
+for colour, broad laboratory context and the absence of people or open working
+documents. Their source-preview SHA-256 values are:
+
+- `L3003_colourful_workbench.jpg`: `fff5c8b231c705620f44cda7b4384640e442b6aa34bc803b9c0a687f2bd6423a`
+- `L3003_colourful_racks.jpg`: `c4e174d1beca211db868799dab776f1381a86779e456535d39a796121e94b96d`
+- `L3003_extraction_arms.jpg`: `ab12af1ab381bf64d70c84e7c7a362650399aeed9a8e152219de0e4c5a533b3d`
 
 - `Synthetic_Biology.png` is a generated bitmap added on 2026-06-05 for a
   future synthetic-biology window. Prompt summary: a legally distinct,

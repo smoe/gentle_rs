@@ -12,10 +12,13 @@ use std::{
 const DEFAULT_BACKDROP_MANIFEST: &str =
     include_str!("../../../assets/backgrounds/window_backdrops.tsv");
 const DEFAULT_MAIN_IMAGE_PATH: &str = "assets/backgrounds/Rostock_Neuer_Markt.jpeg";
-const DEFAULT_SEQUENCE_IMAGE_PATH: &str = "assets/backgrounds/Lab_PCR_Machines.jpg";
+const PREVIOUS_SEQUENCE_IMAGE_PATH: &str = "assets/backgrounds/Lab_PCR_Machines.jpg";
+const PREVIOUS_POOL_IMAGE_PATH: &str = "assets/backgrounds/Lab_Plates_Piles.jpg";
+const PREVIOUS_CONFIGURATION_IMAGE_PATH: &str = "assets/backgrounds/Lab_Glas_Dry.jpg";
+const DEFAULT_SEQUENCE_IMAGE_PATH: &str = "assets/backgrounds/L3003_colourful_workbench.jpg";
 const DEFAULT_SPLICING_IMAGE_PATH: &str = "assets/backgrounds/Lab_Hood.jpg";
-const DEFAULT_POOL_IMAGE_PATH: &str = "assets/backgrounds/Lab_Plates_Piles.jpg";
-const DEFAULT_CONFIGURATION_IMAGE_PATH: &str = "assets/backgrounds/Lab_Glas_Dry.jpg";
+const DEFAULT_POOL_IMAGE_PATH: &str = "assets/backgrounds/L3003_colourful_racks.jpg";
+const DEFAULT_CONFIGURATION_IMAGE_PATH: &str = "assets/backgrounds/L3003_extraction_arms.jpg";
 const DEFAULT_HELP_IMAGE_PATH: &str = "assets/backgrounds/iegt-atrium-interior-at-night.jpg";
 const DEFAULT_AGENT_ASSISTANT_IMAGE_PATH: &str = "assets/backgrounds/AI_AgentInterface.png";
 const DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH: &str = "assets/backgrounds/Synthetic_Biology.png";
@@ -36,8 +39,9 @@ const DEFAULT_CONFIGURATION_GRADIENT_END_RGB: [u8; 3] = [231, 195, 153];
 const DEFAULT_HELP_GRADIENT_END_RGB: [u8; 3] = [216, 174, 127];
 const DEFAULT_AGENT_ASSISTANT_GRADIENT_END_RGB: [u8; 3] = [224, 196, 146];
 const DEFAULT_SYNTHETIC_BIOLOGY_GRADIENT_END_RGB: [u8; 3] = [151, 207, 142];
-const MISSING_IMAGE_GRADIENT_START_RGB: [u8; 3] = [28, 102, 70];
-const MISSING_IMAGE_GRADIENT_END_RGB: [u8; 3] = [139, 198, 118];
+const MISSING_IMAGE_GRADIENT_START_RGB: [u8; 3] = [94, 105, 107];
+const MISSING_IMAGE_GRADIENT_END_RGB: [u8; 3] = [190, 178, 160];
+const MISSING_IMAGE_GRADIENT_OPACITY: f32 = 0.30;
 const BACKDROP_TEXTURE_HINT_PX: f32 = 1024.0;
 const BACKDROP_IMAGE_TINT_RGB: [u8; 3] = [255, 252, 214];
 const BACKDROP_TINT_BRIGHTEN_GAMMA: f32 = 1.18;
@@ -350,6 +354,21 @@ impl WindowBackdropSettings {
     }
 
     pub fn apply_runtime_defaults_if_legacy(&mut self) {
+        self.sequence_image_path = migrate_builtin_default_path(
+            &self.sequence_image_path,
+            PREVIOUS_SEQUENCE_IMAGE_PATH,
+            DEFAULT_SEQUENCE_IMAGE_PATH,
+        );
+        self.pool_image_path = migrate_builtin_default_path(
+            &self.pool_image_path,
+            PREVIOUS_POOL_IMAGE_PATH,
+            DEFAULT_POOL_IMAGE_PATH,
+        );
+        self.configuration_image_path = migrate_builtin_default_path(
+            &self.configuration_image_path,
+            PREVIOUS_CONFIGURATION_IMAGE_PATH,
+            DEFAULT_CONFIGURATION_IMAGE_PATH,
+        );
         self.main_image_path = migrate_legacy_image_path(&self.main_image_path);
         self.sequence_image_path = migrate_legacy_image_path(&self.sequence_image_path);
         self.splicing_image_path = migrate_legacy_image_path(&self.splicing_image_path);
@@ -489,6 +508,14 @@ fn migrate_legacy_image_path(path: &str) -> String {
         }
     }
     trimmed.to_string()
+}
+
+fn migrate_builtin_default_path(path: &str, previous: &str, current: &str) -> String {
+    if path.trim() == previous {
+        current.to_string()
+    } else {
+        path.to_string()
+    }
 }
 
 fn resolve_runtime_asset_uri_uncached(path: &str) -> Option<String> {
@@ -743,8 +770,8 @@ pub fn paint_window_backdrop(
     let image_missing = image_requested && resolved_image.is_none();
 
     // Keep a warm, low-contrast palette for configured imagery. A missing or
-    // unreadable image deliberately switches to the same green placeholder on
-    // every window role, so absent local assets never produce a blank panel.
+    // unreadable image deliberately switches to the same muted neutral placeholder
+    // on every window role, so absent local assets never produce a blank panel.
     let (base_accent, gradient_end) = backdrop_gradient_colors(settings, kind, !image_missing);
     let accent = if image_missing {
         base_accent
@@ -819,7 +846,7 @@ pub fn paint_window_backdrop(
     }
 
     let gradient_alpha = if image_missing {
-        alpha_to_u8(0.58)
+        alpha_to_u8(MISSING_IMAGE_GRADIENT_OPACITY)
     } else {
         tint_alpha
     };
@@ -931,14 +958,16 @@ pub fn with_window_content_inset<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut 
 #[cfg(test)]
 mod tests {
     use super::{
-        DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_BACKDROP_MANIFEST, DEFAULT_HELP_IMAGE_PATH,
+        DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_BACKDROP_MANIFEST,
+        DEFAULT_CONFIGURATION_IMAGE_PATH, DEFAULT_HELP_IMAGE_PATH, DEFAULT_POOL_IMAGE_PATH,
         DEFAULT_SEQUENCE_IMAGE_PATH, DEFAULT_SPLICING_IMAGE_PATH,
         DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH, MISSING_IMAGE_GRADIENT_END_RGB,
-        MISSING_IMAGE_GRADIENT_START_RGB, WindowBackdropKind, WindowBackdropSettings,
-        backdrop_gradient_colors, cover_uv_rect, default_tint_rgb_for_kind,
-        kind_content_veil_opacity, kind_image_opacity_scale, kind_tint_opacity_scale,
-        manifest_image_path_from, protein_evidence_logo_rect, resolve_runtime_asset_uri,
-        resolve_window_backdrop_paint_rect,
+        MISSING_IMAGE_GRADIENT_OPACITY, MISSING_IMAGE_GRADIENT_START_RGB,
+        PREVIOUS_CONFIGURATION_IMAGE_PATH, PREVIOUS_POOL_IMAGE_PATH, PREVIOUS_SEQUENCE_IMAGE_PATH,
+        WindowBackdropKind, WindowBackdropSettings, backdrop_gradient_colors, cover_uv_rect,
+        default_tint_rgb_for_kind, kind_content_veil_opacity, kind_image_opacity_scale,
+        kind_tint_opacity_scale, manifest_image_path_from, protein_evidence_logo_rect,
+        resolve_runtime_asset_uri, resolve_window_backdrop_paint_rect,
     };
     use egui::{Rect, Vec2};
 
@@ -1050,7 +1079,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_images_use_one_green_placeholder_gradient_for_every_kind() {
+    fn missing_images_use_one_muted_neutral_placeholder_for_every_kind() {
         let mut settings = WindowBackdropSettings::default();
         settings.main_tint_rgb = [255, 0, 0];
         settings.sequence_tint_rgb = [0, 0, 255];
@@ -1074,6 +1103,18 @@ mod tests {
             backdrop_gradient_colors(&settings, WindowBackdropKind::Sequence, false),
             expected
         );
+        for rgb in [
+            MISSING_IMAGE_GRADIENT_START_RGB,
+            MISSING_IMAGE_GRADIENT_END_RGB,
+        ] {
+            let spread = rgb.iter().max().unwrap() - rgb.iter().min().unwrap();
+            assert!(spread <= 30, "fallback colour must remain muted: {rgb:?}");
+            assert!(
+                rgb[1] <= rgb[0].max(rgb[2]) + 12,
+                "fallback must not be green-dominant: {rgb:?}"
+            );
+        }
+        assert!(MISSING_IMAGE_GRADIENT_OPACITY <= 0.30);
     }
 
     #[test]
@@ -1148,6 +1189,18 @@ mod tests {
         let bytes = include_bytes!("../../../assets/backgrounds/iegt-atrium-interior-at-night.jpg");
         assert!(bytes.len() > 1_000);
         assert_eq!(&bytes[..3], &[0xff, 0xd8, 0xff]);
+    }
+
+    #[test]
+    fn bundled_l3003_defaults_are_jpeg_assets() {
+        for bytes in [
+            include_bytes!("../../../assets/backgrounds/L3003_colourful_workbench.jpg").as_slice(),
+            include_bytes!("../../../assets/backgrounds/L3003_colourful_racks.jpg").as_slice(),
+            include_bytes!("../../../assets/backgrounds/L3003_extraction_arms.jpg").as_slice(),
+        ] {
+            assert!(bytes.len() > 50_000);
+            assert_eq!(&bytes[..3], &[0xff, 0xd8, 0xff]);
+        }
     }
 
     #[test]
@@ -1227,6 +1280,27 @@ mod tests {
         settings.apply_runtime_defaults_if_legacy();
         assert_eq!(settings.tint_opacity, 0.0);
         assert_eq!(settings.image_opacity, 0.0);
+    }
+
+    #[test]
+    fn runtime_defaults_upgrade_only_the_previous_bundled_l3003_paths() {
+        let mut settings = WindowBackdropSettings {
+            sequence_image_path: PREVIOUS_SEQUENCE_IMAGE_PATH.to_string(),
+            pool_image_path: PREVIOUS_POOL_IMAGE_PATH.to_string(),
+            configuration_image_path: PREVIOUS_CONFIGURATION_IMAGE_PATH.to_string(),
+            splicing_image_path: "my/custom/lab.jpg".to_string(),
+            ..WindowBackdropSettings::default()
+        };
+
+        settings.apply_runtime_defaults_if_legacy();
+
+        assert_eq!(settings.sequence_image_path, DEFAULT_SEQUENCE_IMAGE_PATH);
+        assert_eq!(settings.pool_image_path, DEFAULT_POOL_IMAGE_PATH);
+        assert_eq!(
+            settings.configuration_image_path,
+            DEFAULT_CONFIGURATION_IMAGE_PATH
+        );
+        assert_eq!(settings.splicing_image_path, "my/custom/lab.jpg");
     }
 
     #[test]
