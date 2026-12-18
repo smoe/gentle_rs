@@ -349,3 +349,8 @@ The intended outcome is narrower: give GENtle a vocabulary and interaction
 frame that sounds natural to practitioners while keeping identity, intent,
 material, action, observation, evidence, uncertainty, conclusion, and
 provenance explicitly distinct.
+
+The follow-up
+[current-model audit](claim_evidence_current_model_audit.md) maps this language
+to the existing project graph, molecular workflow, sequencing-confirmation,
+gel-image and construct-reasoning records without proposing a schema change.

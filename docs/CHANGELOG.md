@@ -45,6 +45,13 @@
 - Offer every bundled backdrop through a per-window preset menu while retaining
   arbitrary local image paths and the explicit Apply step.
 
+## 2026-12-18 - Audit Current Claim And Evidence Semantics
+
+- Map current project, workflow, observation, assessment and reasoning records
+  to the laboratory-language lanes without changing schemas or product code.
+- Identify safe display-only badges and inspector fields, while keeping
+  software execution, computed evidence and experimental observation distinct.
+
 ## 2026-12-17 - Keep Linear DNA Map Labels Off The Strands
 
 - Use the remaining pane height below the comparison controls. Fit the
