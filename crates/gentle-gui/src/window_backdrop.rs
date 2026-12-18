@@ -55,6 +55,42 @@ const BACKDROP_CONTENT_VEIL_RGB: [u8; 3] = [251, 249, 242];
 const BACKDROP_OVERDRAW_PX: f32 = 2.0;
 pub const WINDOW_CONTENT_INSET_PX: f32 = 8.0;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowBackdropPreset {
+    pub window_id: String,
+    pub image_path: String,
+    pub title: String,
+    pub location: String,
+}
+
+fn manifest_presets_from(manifest: &str) -> Vec<WindowBackdropPreset> {
+    manifest
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .skip_while(|line| line.starts_with("window_id\t"))
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let window_id = fields.next()?.trim();
+            let image_path = fields.next()?.trim();
+            let title = fields.next()?.trim();
+            let location = fields.next().unwrap_or_default().trim();
+            (!window_id.is_empty() && !image_path.is_empty() && !title.is_empty()).then(|| {
+                WindowBackdropPreset {
+                    window_id: window_id.to_string(),
+                    image_path: image_path.to_string(),
+                    title: title.to_string(),
+                    location: location.to_string(),
+                }
+            })
+        })
+        .collect()
+}
+
+pub fn bundled_window_backdrop_presets() -> &'static [WindowBackdropPreset] {
+    static PRESETS: OnceLock<Vec<WindowBackdropPreset>> = OnceLock::new();
+    PRESETS.get_or_init(|| manifest_presets_from(DEFAULT_BACKDROP_MANIFEST))
+}
+
 fn manifest_image_path_from(manifest: &str, window_id: &str, fallback: &str) -> String {
     manifest
         .lines()
@@ -966,8 +1002,8 @@ mod tests {
         PREVIOUS_CONFIGURATION_IMAGE_PATH, PREVIOUS_POOL_IMAGE_PATH, PREVIOUS_SEQUENCE_IMAGE_PATH,
         WindowBackdropKind, WindowBackdropSettings, backdrop_gradient_colors, cover_uv_rect,
         default_tint_rgb_for_kind, kind_content_veil_opacity, kind_image_opacity_scale,
-        kind_tint_opacity_scale, manifest_image_path_from, protein_evidence_logo_rect,
-        resolve_runtime_asset_uri, resolve_window_backdrop_paint_rect,
+        kind_tint_opacity_scale, manifest_image_path_from, manifest_presets_from,
+        protein_evidence_logo_rect, resolve_runtime_asset_uri, resolve_window_backdrop_paint_rect,
     };
     use egui::{Rect, Vec2};
 
@@ -1182,6 +1218,22 @@ mod tests {
             ),
             "help.jpg"
         );
+    }
+
+    #[test]
+    fn bundled_preset_parser_retains_titles_and_skips_incomplete_rows() {
+        let presets = manifest_presets_from(
+            "window_id\timage_path\ttitle\tlocation\n\
+             sequence\tassets/sequence.jpg\tColourful bench\tL3.003\n\
+             pool\t\tMissing path\tL3.003\n\
+             help\tassets/help.jpg\tAtrium\t\n",
+        );
+        assert_eq!(presets.len(), 2);
+        assert_eq!(presets[0].window_id, "sequence");
+        assert_eq!(presets[0].title, "Colourful bench");
+        assert_eq!(presets[0].location, "L3.003");
+        assert_eq!(presets[1].image_path, "assets/help.jpg");
+        assert!(presets[1].location.is_empty());
     }
 
     #[test]

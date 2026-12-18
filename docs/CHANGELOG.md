@@ -7,6 +7,8 @@
 - Use three people-free, colourful selections from the L3.003 photogrammetry
   series for Sequence, Pool and Configuration window defaults. Preserve the
   original JPEG bytes and record their provenance and hashes.
+- Offer every bundled backdrop through a per-window preset menu while retaining
+  arbitrary local image paths and the explicit Apply step.
 
 ## 2026-12-17 - Keep Linear DNA Map Labels Off The Strands
 

@@ -22175,7 +22175,7 @@ Error: `{err}`"
                             .on_hover_text(status_message);
                     });
 
-                    ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
                         let default_settings = WindowBackdropSettings::default();
                         let default_start = window_backdrop::default_tint_rgb_for_kind(kind);
                         let (_, default_end_color) = default_settings.gradient_colors_for_kind(kind);
@@ -22184,43 +22184,96 @@ Error: `{err}`"
                             default_end_color.g(),
                             default_end_color.b(),
                         ];
-                        if ui
-                            .small_button(crate::i18n::tr("button.browse"))
-                            .on_hover_text("Pick an image file for this window backdrop")
-                            .clicked()
-                            && let Some(path) = rfd::FileDialog::new()
-                                .add_filter("Images", &["png", "jpg", "jpeg", "gif", "bmp", "webp"])
-                                .pick_file()
-                            {
-                                *value = path.display().to_string();
-                                *changed = true;
-                                path_status_cache.clear();
-                            }
-                        if ui
-                            .add_enabled(
-                                !value.trim().is_empty(),
-                                egui::Button::new(crate::i18n::tr("button.clear")),
-                            )
-                            .on_hover_text("Clear custom image path for this window type")
-                            .clicked()
-                        {
-                            value.clear();
-                            *changed = true;
-                            path_status_cache.clear();
-                        }
-                        if ui
-                            .add_enabled(
-                                *gradient_start_rgb != default_start
-                                    || *gradient_end_rgb != default_end,
-                                egui::Button::new(crate::i18n::tr("button.reset_color")),
-                            )
-                            .on_hover_text("Reset both gradient colors for this window role")
-                            .clicked()
-                        {
-                            *gradient_start_rgb = default_start;
-                            *gradient_end_rgb = default_end;
-                            *changed = true;
-                        }
+                        ui.menu_button(
+                            crate::i18n::tr("configuration.window_styling.actions"),
+                            |ui| {
+                                ui.menu_button(
+                                    crate::i18n::tr("button.bundled_images"),
+                                    |ui| {
+                                        for preset in
+                                            window_backdrop::bundled_window_backdrop_presets()
+                                        {
+                                            let label = if preset.location.is_empty() {
+                                                preset.title.clone()
+                                            } else {
+                                                format!(
+                                                    "{} — {}",
+                                                    preset.title, preset.location
+                                                )
+                                            };
+                                            if ui
+                                                .selectable_label(
+                                                    value.trim() == preset.image_path,
+                                                    label,
+                                                )
+                                                .on_hover_text(format!(
+                                                    "{}: {}",
+                                                    preset.window_id, preset.image_path
+                                                ))
+                                                .clicked()
+                                            {
+                                                *value = preset.image_path.clone();
+                                                *changed = true;
+                                                path_status_cache.clear();
+                                                ui.close();
+                                            }
+                                        }
+                                    },
+                                );
+                                ui.separator();
+                                if ui
+                                    .button(crate::i18n::tr("button.browse"))
+                                    .on_hover_text("Pick an image file for this window backdrop")
+                                    .clicked()
+                                {
+                                    if let Some(path) = rfd::FileDialog::new()
+                                        .add_filter(
+                                            "Images",
+                                            &["png", "jpg", "jpeg", "gif", "bmp", "webp"],
+                                        )
+                                        .pick_file()
+                                    {
+                                        *value = path.display().to_string();
+                                        *changed = true;
+                                        path_status_cache.clear();
+                                    }
+                                    ui.close();
+                                }
+                                if ui
+                                    .add_enabled(
+                                        !value.trim().is_empty(),
+                                        egui::Button::new(crate::i18n::tr("button.clear")),
+                                    )
+                                    .on_hover_text(
+                                        "Clear custom image path for this window type",
+                                    )
+                                    .clicked()
+                                {
+                                    value.clear();
+                                    *changed = true;
+                                    path_status_cache.clear();
+                                    ui.close();
+                                }
+                                if ui
+                                    .add_enabled(
+                                        *gradient_start_rgb != default_start
+                                            || *gradient_end_rgb != default_end,
+                                        egui::Button::new(crate::i18n::tr("button.reset_color")),
+                                    )
+                                    .on_hover_text(
+                                        "Reset both gradient colors for this window role",
+                                    )
+                                    .clicked()
+                                {
+                                    *gradient_start_rgb = default_start;
+                                    *gradient_end_rgb = default_end;
+                                    *changed = true;
+                                    ui.close();
+                                }
+                            },
+                        )
+                        .response
+                        .on_hover_text("Choose a bundled image or manage this backdrop");
                     });
 
                     ui.end_row();
