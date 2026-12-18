@@ -1,5 +1,5 @@
 window_id	image_path	title	location
-main	assets/backgrounds/Rostock_Neuer_Markt.jpeg	Neuer Markt	Rostock city centre
+main	assets/backgrounds/BMFZ_atrium_exterior_at_night.jpg	BMFZ atrium entrance at night	University Medical Center Rostock
 sequence	assets/backgrounds/L3003_colourful_workbench.jpg	Colourful workbench	IEGT laboratory L3.003
 splicing	assets/backgrounds/Lab_Hood.jpg	Laboratory hood	IEGT laboratory L3.003
 pool	assets/backgrounds/L3003_colourful_racks.jpg	Colourful tube racks	IEGT laboratory L3.003
@@ -7,3 +7,6 @@ configuration	assets/backgrounds/L3003_extraction_arms.jpg	Extraction arms and r
 help	assets/backgrounds/iegt-atrium-interior-at-night.jpg	Atrium at night	IEGT interior
 agent_assistant	assets/backgrounds/AI_AgentInterface.png	Agent interface illustration	GENtle
 synthetic_biology	assets/backgrounds/Synthetic_Biology.png	Synthetic-biology illustration	GENtle
+preset_bmfz_interior	assets/backgrounds/BMFZ_atrium_interior_IEGT.jpg	BMFZ atrium and IEGT gallery	University Medical Center Rostock
+preset_rostock_market	assets/backgrounds/Rostock_Neuer_Markt.jpeg	Neuer Markt	Rostock city centre
+preset_odin	assets/backgrounds/Odin_newfoundland_portrait.jpg	Odin the Newfoundland	Steffen Moeller's family

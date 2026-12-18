@@ -6,6 +6,16 @@ override image paths and both gradient colours in the local GUI settings; a
 missing or unresolvable image is replaced automatically by GENtle's muted
 slate-to-sand gradient placeholder rather than a blank or broken surface.
 
+The BMFZ and Odin photographs are unchanged Telegram-delivered JPEGs supplied
+by Steffen Moeller. The two people-free BMFZ views show the atrium entrance and
+the interior gallery leading toward the IEGT on the third floor. The text-free
+Odin portrait is an optional personal preset and is not assigned to a
+scientific window role. Their SHA-256 values are:
+
+- `BMFZ_atrium_exterior_at_night.jpg`: `e3bc81a060d31ab9cdea4cc34d75c5eb49f77ac8a4b9c8c778f45c295e7091ba`
+- `BMFZ_atrium_interior_IEGT.jpg`: `cbe79d5ea90cd8a8cc7aaf60babfc67854007ecfb71492fc388b909d42686f67`
+- `Odin_newfoundland_portrait.jpg`: `eb045241ffb2993cd30ff76f6f58dc3ab732ce78337113e44b50ce1f1554a3ba`
+
 The three `L3003_*.jpg` defaults are unchanged 1280 x 960 selections from
 Steffen Moeller's 2026-06-29 L3.003 photogrammetry series. They were selected
 for colour, broad laboratory context and the absence of people or open working
