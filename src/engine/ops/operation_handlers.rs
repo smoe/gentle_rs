@@ -37206,7 +37206,7 @@ impl GentleEngine {
         graph: &gentle_protocol::molecular_workflow::MolecularOperationProductGraph,
     ) -> Result<gentle_protocol::molecular_navigation::MolecularNavigationMap, EngineError> {
         use gentle_protocol::molecular_navigation::{
-            CartoonNavigationTarget, CartoonRelation, MolecularNavigationBinding,
+            CartoonNavigationTarget, CartoonRelation, CartoonStrand, MolecularNavigationBinding,
             MolecularNavigationMap, NavigationAvailability, ProjectNavigationKind,
             ProjectNavigationTarget, MOLECULAR_NAVIGATION_MAP_SCHEMA,
         };
@@ -37244,6 +37244,31 @@ impl GentleEngine {
             availability: NavigationAvailability::Available,
             ..Default::default()
         };
+        let primer_targets = |direction: &str, similar: CartoonStrand, complementary: CartoonStrand| {
+            let tail = available_cartoon(
+                &format!("{direction}-tail"),
+                "primers_tails",
+                Some("tailed_primer_layout"),
+                Some(&format!("{direction}_tail_5prime")),
+                CartoonRelation::Schematic,
+            );
+            let mut site = available_cartoon(
+                &format!("{direction}-site"),
+                "primers_tails",
+                Some("tailed_primer_layout"),
+                Some(&format!("{direction}_primer_site")),
+                CartoonRelation::Complementarity,
+            );
+            // Preserve the v1 site ID on the complementary strand.
+            site.strand = Some(complementary);
+            let matching = CartoonNavigationTarget {
+                target_id: format!("{}:similar", site.target_id),
+                strand: Some(similar),
+                relation: CartoonRelation::Similarity,
+                ..site.clone()
+            };
+            vec![tail, matching, site]
+        };
         let unavailable_cartoon = |node_id: &str| CartoonNavigationTarget {
             target_id: format!("{report_id}:cartoon:unavailable:{node_id}"),
             cartoon_id: "restriction_cloning_mechanism".to_string(),
@@ -37273,14 +37298,12 @@ impl GentleEngine {
                     "template-context", "insertion_intent", Some("insertion_intent_layout"), None,
                     CartoonRelation::Schematic,
                 )],
-                "product.forward_primer" => vec![
-                    available_cartoon("forward-tail", "primers_tails", Some("tailed_primer_layout"), Some("forward_tail_5prime"), CartoonRelation::Schematic),
-                    available_cartoon("forward-site", "primers_tails", Some("tailed_primer_layout"), Some("forward_primer_site"), CartoonRelation::Complementarity),
-                ],
-                "product.reverse_primer" => vec![
-                    available_cartoon("reverse-tail", "primers_tails", Some("tailed_primer_layout"), Some("reverse_tail_5prime"), CartoonRelation::Schematic),
-                    available_cartoon("reverse-site", "primers_tails", Some("tailed_primer_layout"), Some("reverse_primer_site"), CartoonRelation::Complementarity),
-                ],
+                "product.forward_primer" => {
+                    primer_targets("forward", CartoonStrand::Top, CartoonStrand::Bottom)
+                }
+                "product.reverse_primer" => {
+                    primer_targets("reverse", CartoonStrand::Bottom, CartoonStrand::Top)
+                }
                 "operation.pcr_advanced" => vec![
                     available_cartoon("pcr-layout", "primers_tails", Some("tailed_primer_layout"), None, CartoonRelation::Schematic),
                     available_cartoon("pcr-product-event", "product", None, None, CartoonRelation::Schematic),

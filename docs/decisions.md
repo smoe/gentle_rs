@@ -1,5 +1,36 @@
 # GENtle Decisions
 
+## Molecular Navigation Across Project, Workflow And Cartoon
+
+Status: active design constraints, 2026-12-18. These decisions govern the
+next cartoon integrations; they do not add fields to existing
+[`gentle.molecular_navigation_map.v1` reports](protocol.md#molecular-workflow-navigation-map).
+
+1. **Identify an instance separately from its template.** Scope each
+   `instance_id` to a handoff and graph. A template-backed instance names
+   its `template_id`, `template_version` and, when present, its
+   `ProtocolCartoonTemplateBindings`. Render the referenced instance, not
+   a presumed recipe. Use the template version and fingerprints of bound
+   records to detect stale links. Never upgrade a legacy schematic to
+   project geometry by guessing its inputs.
+2. **Resolve explicit roles through one portable address contract.**
+   Put the common address, strand vocabulary and matching rules in
+   `gentle-protocol` so diagrams and headless clients agree. A template
+   supplies the teaching sequence; graph nodes and cartoon elements declare
+   roles such as `pcr.forward_primer.annealing_site`. Project-derived events
+   can supply the roles directly or fill a template. Ambiguous matches
+   require a choice. Labels, colours, pixel positions and sequence equality
+   are not identity. A click on an unbound feature may select its explicitly
+   linked molecule in the same event, never create a feature binding.
+   Preview highlights and navigation history do not select a new subject
+   for project commands.
+3. **Separate strand relation from provenance and evidence.** Identity,
+   similarity and complementarity describe a relationship to a particular
+   strand. Schematic, project-bound, computed and observed describe the
+   basis for a claim. A linked schematic is not a measurement; a planned
+   step is not an executed operation. Do not infer a strand relationship
+   from an unstranded legacy target or experimental evidence from a link.
+
 ## Taxonomy Identity Is Not Codon-Usage Evidence
 
 Status: active; owner-authorised scoped foundation, 2026-12-04

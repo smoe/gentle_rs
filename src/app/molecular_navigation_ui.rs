@@ -4,8 +4,8 @@ use super::{GENtleApp, LineageAnalysisKind};
 use crate::engine::protocol::RestrictionCloningPcrHandoffReport;
 use eframe::egui::{self, Context, Id, Ui, Vec2};
 use gentle_protocol::molecular_navigation::{
-    CartoonStrand, MolecularNavigationBinding, MolecularNavigationMap, NavigationAvailability,
-    ProjectNavigationKind,
+    CartoonNavigationTarget, CartoonRelation, CartoonStrand, MolecularNavigationBinding,
+    MolecularNavigationMap, NavigationAvailability, ProjectNavigationKind,
 };
 use gentle_render::protocol_cartoon::{CartoonRegion, render_cartoon_with_regions};
 use resvg::{tiny_skia, usvg};
@@ -16,6 +16,57 @@ mod diagram;
 use diagram::{Diagram, Hit};
 
 const OPEN_REQUEST_ID: &str = "gentle.molecular_navigation.open_request.v1";
+pub(super) const LINK_COLOR: egui::Color32 = egui::Color32::from_rgb(0, 110, 150);
+
+fn take_navigation_escape(ui: &Ui) -> bool {
+    let ctx = ui.ctx();
+    if !ui.is_enabled()
+        || !ui.input(|i| i.focused && i.key_pressed(egui::Key::Escape))
+        || egui::Popup::is_any_open(ctx)
+    {
+        return false;
+    }
+    // Hosted windows share input. Don't intercept Escape from a dialog above
+    // us, even when the pointer is over an exposed part of this window.
+    let layer = ui.layer_id();
+    let pointer = ctx.pointer_hover_pos();
+    let active = ctx.memory(|m| {
+        m.layer_ids()
+            .filter(|id| {
+                matches!(id.order, egui::Order::Middle | egui::Order::Foreground)
+                    && m.areas().is_visible(id)
+            })
+            .last()
+            == Some(layer)
+            && pointer.is_none_or(|pos| m.layer_id_at(pos) == Some(layer))
+    });
+    active && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+
+fn cartoon_target_label(target: &CartoonNavigationTarget) -> String {
+    let name = target
+        .feature_id
+        .as_ref()
+        .or(target.molecule_id.as_ref())
+        .unwrap_or(&target.event_id)
+        .replace('_', " ");
+    let strand = match target.strand {
+        Some(CartoonStrand::Top) => "top strand: ",
+        Some(CartoonStrand::Bottom) => "bottom strand: ",
+        _ => "",
+    };
+    let relation = match target.relation {
+        CartoonRelation::Schematic => "schematic",
+        CartoonRelation::BoundRegion => "bound region",
+        // Legacy v1 sites did not distinguish the two strand relationships.
+        CartoonRelation::Similarity | CartoonRelation::Complementarity if strand.is_empty() => {
+            "strand relationship unspecified"
+        }
+        CartoonRelation::Similarity => "similar sequence",
+        CartoonRelation::Complementarity => "complementary sequence",
+    };
+    format!("{name} · {strand}{relation}")
+}
 
 fn diagram_texture(ui: &Ui, slot: &'static str, svg: &str) -> Result<egui::TextureHandle, String> {
     // Keep only the current raster per panel. A selection changes the drawing,
@@ -133,10 +184,9 @@ pub(crate) struct MolecularNavigationUiState {
     hover: Vec<Pick>,
     pub(super) project_hover: Option<String>,
     pub(super) hovered_rows: BTreeSet<String>,
-    pub(super) selected_rows: BTreeSet<String>,
+    pub(super) linked_rows: BTreeSet<String>,
     menu: Option<(Diagram, Hit)>,
     zoom: Option<f32>,
-    sync_project: bool,
     center_workflow: bool,
     center_cartoon: bool,
     reveal: Option<Diagram>,
@@ -163,10 +213,9 @@ impl MolecularNavigationUiState {
         self.alternatives.clear();
         self.hover.clear();
         self.hovered_rows.clear();
-        self.selected_rows.clear();
+        self.linked_rows.clear();
         self.status.clear();
         self.menu = None;
-        self.sync_project = true;
         self.center_workflow = true;
         self.center_cartoon = true;
         self.reveal = None;
@@ -322,21 +371,17 @@ impl GENtleApp {
                     continue;
                 }
                 let selected = pick.target.as_ref() == Some(&target.target_id);
-                let label = format!(
-                    "{} · {:?}",
-                    target
-                        .feature_id
-                        .as_ref()
-                        .or(target.molecule_id.as_ref())
-                        .unwrap_or(&target.event_id),
-                    target.relation
-                );
+                let label = cartoon_target_label(target);
                 if ui.selectable_label(selected, label).clicked() {
                     self.molecular_navigation.select(
                         Pick {
                             node: pick.node.clone(),
                             target: Some(target.target_id.clone()),
-                            strand: None,
+                            strand: if selected {
+                                pick.strand.or(target.strand)
+                            } else {
+                                target.strand
+                            },
                         },
                         ui.input(|input| input.modifiers.shift),
                     );
@@ -401,13 +446,10 @@ impl GENtleApp {
             nav.hovered_rows = nav.hover.iter().filter_map(row_for).collect();
             ctx.request_repaint();
         }
-        if nav.sync_project {
-            nav.sync_project = false;
-            nav.selected_rows = nav.current.picks.iter().filter_map(row_for).collect();
-            self.lineage_graph_selected_node_id = nav.current.picks.first().and_then(row_for);
-            if !nav.current.picks.is_empty() && self.lineage_graph_selected_node_id.is_none() {
-                nav.status = "No linked project row is available for this selection.".into();
-            }
+        // A linked row is a preview, not the subject of the next project action.
+        let linked_rows = nav.current.picks.iter().filter_map(row_for).collect();
+        if nav.linked_rows != linked_rows {
+            nav.linked_rows = linked_rows;
             ctx.request_repaint();
         }
     }
@@ -428,7 +470,7 @@ impl GENtleApp {
                 nav.travel(true);
             }
             if ui.button("Clear selection").clicked()
-                || ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                || (!nav.current.picks.is_empty() && take_navigation_escape(ui))
             {
                 nav.clear();
             }
@@ -562,6 +604,7 @@ impl GENtleApp {
                 bounds: boxes[&node.id],
                 label: node.label.clone(),
                 links: vec![Pick::node(&node.id)],
+                linked_parent: None,
             })
             .collect();
         Diagram::Workflow.show(ui, nav, &workflow, &nodes, height, &mut hovered);
@@ -595,10 +638,7 @@ impl GENtleApp {
                 );
             });
             let (svg, regions) = render_cartoon_with_regions(&spec, &targets);
-            let hits: Vec<_> = regions
-                .iter()
-                .map(|r| Hit::cartoon(r, &spec.id, map))
-                .collect();
+            let hits = Hit::cartoon_regions(&regions, &spec.id, map);
             if targets
                 .iter()
                 .any(|t| !regions.iter().any(|r| r.matches(&spec.id, t)))
@@ -625,11 +665,14 @@ impl GENtleApp {
             }
         }
         let picks = nav.current.picks.clone();
+        self.sync_molecular_selection(map, hovered, ui.ctx());
         if !picks.is_empty() {
             ui.separator();
             ui.heading("Selection inspector");
+            if self.molecular_navigation.linked_rows.is_empty() {
+                ui.small("No linked project row is available for this selection.");
+            }
         }
-        self.sync_molecular_selection(map, hovered, ui.ctx());
         for pick in picks {
             if let Some(binding) = map.binding_for_workflow_node(&pick.node) {
                 ui.push_id(
@@ -805,7 +848,7 @@ mod tests {
         assert_eq!(before, after, "navigation must not mutate project data");
     }
 
-    fn workflow_app() -> (GENtleApp, String) {
+    pub(super) fn workflow_app() -> (GENtleApp, String) {
         let (mut app, owner) = super::super::tests::app_with_restriction_cloning_handoff();
         let id = app
             .engine
@@ -883,6 +926,96 @@ mod tests {
         ctx.run_ui(Default::default(), |ui| app.render_history_panel(ui.ctx()))
             .drop_without_applying_deltas();
         assert!(app.history_ui.focused_operation.is_none());
+    }
+
+    #[test]
+    fn escape_belongs_to_the_active_window_and_never_clears_the_project_subject() {
+        use crate::egui_compat::{HostedWindowSpec, show_hosted_window};
+
+        for other_open in [true, false] {
+            let (mut app, _) = workflow_app();
+            app.lineage_graph_selected_node_id = Some("n_tpl".into());
+            let ctx = Context::default();
+            let mut other_received_escape = false;
+            let other = HostedWindowSpec::new(
+                "Second dialog",
+                Id::unique("second_dialog"),
+                Vec2::new(300., 200.),
+                Vec2::new(160., 120.),
+            )
+            .foreground(true);
+            for press in [false, false, true] {
+                let mut input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(1500., 1200.),
+                    )),
+                    ..Default::default()
+                };
+                if press {
+                    input.events.push(egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    });
+                }
+                ctx.run_ui(input, |ui| {
+                    app.render_molecular_navigation_dialog(ui.ctx());
+                    if other_open {
+                        let mut open = true;
+                        show_hosted_window(ui.ctx(), &other, &mut open, |ui| {
+                            other_received_escape |= ui.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                            });
+                        });
+                    }
+                })
+                .drop_without_applying_deltas();
+            }
+            assert_eq!(other_received_escape, other_open);
+            assert_eq!(
+                app.molecular_navigation.current.picks.is_empty(),
+                !other_open
+            );
+            assert_eq!(app.lineage_graph_selected_node_id.as_deref(), Some("n_tpl"));
+        }
+    }
+
+    #[test]
+    fn following_a_handoff_or_clearing_its_preview_preserves_the_clicked_lineage_row() {
+        let (mut app, _) = workflow_app();
+        app.refresh_lineage_cache_if_needed();
+        let row = app
+            .lineage_rows
+            .iter()
+            .find(|row| row.origin == "RestrictionCloningPcrHandoff")
+            .unwrap()
+            .clone();
+        let report = app.molecular_navigation_report().unwrap();
+        let map = report.workflow_hints.navigation_map.as_deref().unwrap();
+        let ctx = Context::default();
+        app.lineage_graph_selected_node_id = Some(row.node_id.clone());
+        app.follow_molecular_lineage_row(&row);
+        app.sync_molecular_selection(map, vec![], &ctx);
+        assert_eq!(app.molecular_navigation.current.handoff, report.report_id);
+        assert!(app.molecular_navigation.current.picks.is_empty());
+        assert_eq!(
+            app.lineage_graph_selected_node_id.as_ref(),
+            Some(&row.node_id)
+        );
+        app.molecular_navigation.travel(false);
+        app.sync_molecular_selection(map, vec![], &ctx);
+        assert!(!app.molecular_navigation.linked_rows.is_empty());
+        assert_eq!(
+            app.lineage_graph_selected_node_id.as_ref(),
+            Some(&row.node_id)
+        );
+        app.molecular_navigation.clear();
+        app.sync_molecular_selection(map, vec![], &ctx);
+        assert!(app.molecular_navigation.linked_rows.is_empty());
+        assert_eq!(app.lineage_graph_selected_node_id, Some(row.node_id));
     }
 
     type Uploads = Vec<(egui::TextureId, std::sync::Arc<egui::ColorImage>)>;
@@ -973,9 +1106,10 @@ mod tests {
     }
 
     #[test]
-    fn cartoon_click_at_zoom_round_trips_to_the_exact_project_record_without_edits() {
+    fn cartoon_click_at_zoom_links_but_does_not_retarget_the_project_without_explicit_action() {
         let (mut app, _) = workflow_app();
         app.refresh_lineage_cache_if_needed();
+        app.lineage_graph_selected_node_id = Some("n_tpl".into());
         let snapshot = |app: &GENtleApp| {
             let engine = app.engine.read().unwrap();
             serde_json::to_value((
@@ -1034,7 +1168,8 @@ mod tests {
         let row_id = app.engine.read().unwrap().state().lineage.seq_to_node
             [&report.extended_forward_seq_id]
             .clone();
-        assert_eq!(app.lineage_graph_selected_node_id.as_ref(), Some(&row_id));
+        assert!(app.molecular_navigation.linked_rows.contains(&row_id));
+        assert_eq!(app.lineage_graph_selected_node_id.as_deref(), Some("n_tpl"));
         let template = app
             .lineage_rows
             .iter()
@@ -1051,7 +1186,21 @@ mod tests {
         app.molecular_navigation.travel(false);
         let _ = paint(&ctx, &mut app, size, vec![]);
         assert_eq!(app.molecular_navigation.current, selected);
+        assert!(app.molecular_navigation.linked_rows.contains(&row_id));
+        assert_eq!(app.lineage_graph_selected_node_id.as_deref(), Some("n_tpl"));
+        assert_eq!(app.capture_palette_subject().context.unwrap().0, "tpl");
+        app.navigate_project_target(
+            ProjectNavigationKind::SequenceRecord,
+            &report.extended_forward_seq_id,
+        );
+        app.molecular_navigation.travel(true);
+        let _ = paint(&ctx, &mut app, size, vec![]);
+        assert!(app.molecular_navigation.linked_rows.contains("n_tpl"));
         assert_eq!(app.lineage_graph_selected_node_id, Some(row_id));
+        assert_eq!(
+            app.capture_palette_subject().context.unwrap().0,
+            report.extended_forward_seq_id
+        );
         assert_eq!(snapshot(&app), before);
     }
 

@@ -1,7 +1,7 @@
 //! Pointer navigation over the renderer's native coordinate system.
 
 use super::*;
-use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind};
+use egui::{Pos2, Rect, Sense, Stroke, StrokeKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Diagram {
@@ -14,13 +14,35 @@ pub(super) struct Hit {
     pub bounds: [f32; 4],
     pub label: String,
     pub links: Vec<Pick>,
+    pub linked_parent: Option<usize>,
 }
 
 impl Hit {
-    pub fn cartoon(region: &CartoonRegion, cartoon: &str, map: &MolecularNavigationMap) -> Self {
+    pub fn cartoon_regions(
+        regions: &[CartoonRegion],
+        cartoon: &str,
+        map: &MolecularNavigationMap,
+    ) -> Vec<Self> {
+        regions
+            .iter()
+            .map(|region| Self::cartoon(region, regions, cartoon, map))
+            .collect()
+    }
+
+    fn cartoon(
+        region: &CartoonRegion,
+        regions: &[CartoonRegion],
+        cartoon: &str,
+        map: &MolecularNavigationMap,
+    ) -> Self {
         let mut links = Vec::new();
+        let mut feature_declared = false;
         for binding in &map.bindings {
             for target in &binding.cartoon_targets {
+                feature_declared |= target.cartoon_id == cartoon
+                    && target.event_id == region.event_id
+                    && target.molecule_id == region.molecule_id
+                    && target.feature_id == region.feature_id;
                 if region.matches(cartoon, target) {
                     links.push(Pick {
                         node: binding.workflow_node_id.clone(),
@@ -32,13 +54,41 @@ impl Hit {
         }
         let mut label = region.label.clone();
         if let Some(strand) = region.strand {
-            label.push_str(&format!(" · {strand:?} strand"));
+            label.push_str(match strand {
+                CartoonStrand::Top => " · top strand",
+                CartoonStrand::Bottom => " · bottom strand",
+                CartoonStrand::Both => " · both strands",
+            });
         }
+        // Only a genuinely unbound segment may delegate a click. A stale,
+        // range-specific or opposite-strand binding must not broaden silently.
+        let linked_parent = if region.feature_id.is_some() && !feature_declared {
+            let mut parents = regions.iter().enumerate().filter(|(_, parent)| {
+                parent.molecule_id.is_some()
+                    && parent.event_id == region.event_id
+                    && parent.molecule_id == region.molecule_id
+                    && parent.feature_id.is_none()
+            });
+            match (parents.next(), parents.next()) {
+                (Some((index, _)), None) => Some(index),
+                _ => None,
+            }
+        } else {
+            None
+        };
         Self {
             bounds: region.bounds,
             label,
             links,
+            linked_parent,
         }
+    }
+
+    fn resolve<'a>(&'a self, hits: &'a [Self]) -> &'a Self {
+        self.linked_parent
+            .and_then(|i| hits.get(i))
+            .filter(|parent| !parent.links.is_empty())
+            .unwrap_or(self)
     }
 
     fn rect(&self, image: Rect, scale: Vec2) -> Rect {
@@ -109,9 +159,10 @@ impl Diagram {
             );
             let image = response.rect;
             let scale = image.size() / native;
-            let under = response
+            let painted = response
                 .hover_pos()
                 .and_then(|pos| hit_at(hits, image, scale, ui.clip_rect(), pos));
+            let under = painted.map(|hit| hit.resolve(hits));
             for hit in hits {
                 if under.is_some_and(|h| std::ptr::eq(h, hit))
                     || hit
@@ -122,7 +173,7 @@ impl Diagram {
                     ui.painter().rect_stroke(
                         hit.rect(image, scale).expand(1.5),
                         3.0,
-                        Stroke::new(1.8, Color32::from_rgb(0, 110, 150)),
+                        Stroke::new(1.8, LINK_COLOR),
                         StrokeKind::Outside,
                     );
                 }
@@ -139,9 +190,15 @@ impl Diagram {
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
+                let label = match painted {
+                    Some(child) if !std::ptr::eq(child, hit) => {
+                        format!("{}\nPart of {}", child.label, hit.label)
+                    }
+                    _ => hit.label.clone(),
+                };
                 response
                     .clone()
-                    .on_hover_text_at_pointer(format!("{}\n{hint}", hit.label));
+                    .on_hover_text_at_pointer(format!("{label}\n{hint}"));
                 if response.clicked() {
                     nav.follow(&hit.links, ui.input(|input| input.modifiers.shift));
                     match self {
@@ -190,7 +247,121 @@ impl Diagram {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::workflow_app;
     use super::*;
+
+    fn clicked<'a>(hits: &'a [Hit], region: &CartoonRegion) -> &'a Hit {
+        let canvas = Rect::from_min_size(Pos2::ZERO, Vec2::splat(4096.));
+        let [x, y, w, h] = region.bounds;
+        let pos = egui::pos2(x + w * 0.5, y + h * 0.5);
+        hit_at(hits, canvas, Vec2::splat(1.), canvas, pos)
+            .expect("painted segment")
+            .resolve(hits)
+    }
+
+    #[test]
+    fn unbound_segments_delegate_only_to_their_explicitly_linked_molecule() {
+        let (app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let mut map = *report.workflow_hints.navigation_map.unwrap();
+        let spec = gentle_render::protocol_cartoon::protocol_cartoon_spec_for_kind(
+            &gentle_protocol::ProtocolCartoonKind::PcrAssayPairWithTail,
+        );
+        let (_, regions) = render_cartoon_with_regions(&spec, &[]);
+        let hits = Hit::cartoon_regions(&regions, &spec.id, &map);
+        let roi = regions
+            .iter()
+            .find(|r| r.event_id == "product" && r.feature_id.as_deref() == Some("amplicon_roi"))
+            .unwrap();
+        let intent = regions
+            .iter()
+            .find(|r| r.event_id == "insertion_intent" && r.feature_id.is_some())
+            .unwrap();
+        for (region, node) in [
+            (roi, "product.tailed_amplicon"),
+            (intent, "product.template"),
+        ] {
+            let hit = clicked(&hits, region);
+            assert_eq!(hit.links.len(), 1);
+            assert_eq!(hit.links[0].node, node);
+            assert_eq!(hit.links[0].strand, None, "only the parent is linked");
+        }
+
+        let binding = map
+            .bindings
+            .iter_mut()
+            .find(|b| b.workflow_node_id == "product.tailed_amplicon")
+            .unwrap();
+        let mut stale = binding.cartoon_targets[0].clone();
+        stale.target_id.push_str(":stale-roi");
+        stale.feature_id = roi.feature_id.clone();
+        stale.availability = NavigationAvailability::Stale;
+        stale.reason = Some("old site".into());
+        binding.cartoon_targets.push(stale);
+        let hits = Hit::cartoon_regions(&regions, &spec.id, &map);
+        assert!(clicked(&hits, roi).links.is_empty());
+    }
+
+    #[test]
+    fn primer_site_clicks_resolve_both_strands_before_the_layout_and_label_legacy_sites_honestly() {
+        use CartoonRelation::{Complementarity, Similarity};
+        use CartoonStrand::{Bottom, Top};
+
+        let (app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let map = report.workflow_hints.navigation_map.as_deref().unwrap();
+        let spec = gentle_render::protocol_cartoon::protocol_cartoon_spec_for_kind(
+            &gentle_protocol::ProtocolCartoonKind::PcrAssayPairWithTail,
+        );
+        let (_, regions) = render_cartoon_with_regions(&spec, &[]);
+        let hits = Hit::cartoon_regions(&regions, &spec.id, map);
+        let mut ids = BTreeSet::new();
+        for (direction, strand, relation) in [
+            ("forward", Top, Similarity),
+            ("forward", Bottom, Complementarity),
+            ("reverse", Top, Complementarity),
+            ("reverse", Bottom, Similarity),
+        ] {
+            let site = format!("{direction}_primer_site");
+            let region = regions
+                .iter()
+                .find(|r| {
+                    r.event_id == "primers_tails"
+                        && r.feature_id.as_ref() == Some(&site)
+                        && r.strand == Some(strand)
+                })
+                .unwrap();
+            let hit = clicked(&hits, region);
+            assert_eq!(hit.links.len(), 1);
+            let pick = &hit.links[0];
+            assert_eq!(pick.node, format!("product.{direction}_primer"));
+            assert_eq!(pick.strand, Some(strand));
+            let target = map
+                .binding_for_workflow_node(&pick.node)
+                .unwrap()
+                .cartoon_targets
+                .iter()
+                .find(|t| Some(&t.target_id) == pick.target.as_ref())
+                .unwrap();
+            assert!(ids.insert(&target.target_id));
+            assert_eq!(target.strand, Some(strand));
+            assert_eq!(target.relation, relation);
+            let label = cartoon_target_label(target);
+            assert!(label.contains(if strand == Top {
+                "top strand"
+            } else {
+                "bottom strand"
+            }));
+            assert!(label.contains(if relation == Similarity {
+                "similar sequence"
+            } else {
+                "complementary sequence"
+            }));
+            let mut legacy = target.clone();
+            legacy.strand = None;
+            assert!(cartoon_target_label(&legacy).contains("strand relationship unspecified"));
+        }
+    }
 
     #[test]
     fn clipped_and_scrolled_hit_test_uses_paint_order_not_colour() {
@@ -201,11 +372,13 @@ mod tests {
                 bounds: [0., 0., 250., 250.],
                 label: "event".into(),
                 links: vec![],
+                linked_parent: None,
             },
             Hit {
                 bounds: [60., 40., 25., 10.],
                 label: "segment".into(),
                 links: vec![],
+                linked_parent: None,
             },
         ];
         let at = |x, y| hit_at(&hits, image, Vec2::splat(2.0), clip, egui::pos2(x, y));

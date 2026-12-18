@@ -16999,6 +16999,15 @@ optional strand and optional half-open feature range. Both navigation
 directions resolve from this same record. IDs are scoped by `handoff_id` and
 `graph_id`, so two handoffs may safely reuse local node names.
 
+New tailed-PCR maps give each primer site two strand-specific targets.
+The forward site reports `similarity` on top and `complementarity` on the
+bottom; the reverse site swaps those relations. The complementary target
+retains the original site ID and the similar target adds `:similar`.
+Unstranded legacy sites do not establish which strand is complementary.
+Following an unbound segment to its linked molecule is a UI convenience,
+not a new target. It never replaces a stale, unavailable, range-specific
+or opposite-strand feature binding.
+
 Planned PCR, digest and ligation nodes return to the owning handoff rather
 than fictional executed operations or vials. Direct and sequence-equivalent
 project products may additionally bind their stored sequence record. A tailed

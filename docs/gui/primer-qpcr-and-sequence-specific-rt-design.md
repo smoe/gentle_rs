@@ -472,14 +472,21 @@ You can start at any of three views of the same saved handoff:
   planned operation. A missing mechanism is not filled in by analogy.
 - **PCR mechanism:** use **Clear selection** to browse the whole cartoon.
   Click a mapped primer segment to find its workflow node and highlight the
-  linked sequence in the project. The strand is part of the selection.
+  linked sequence in the project. The inspector distinguishes the similar
+  and complementary strands at each primer site. Older handoffs may not
+  specify this distinction. A **Part of** tooltip means the click follows
+  the containing molecule, not an independent link for that segment.
   The drawing uses **example lengths**, not coordinates on your template.
 
 Hover to preview a link without changing the selection. Shift-click in
 either diagram to compare selections, right-click to inspect a link, or
 double-click a linked region to bring the other diagram into view when
 available. Use **Diagram zoom** and scroll each diagram independently.
-**Back** and **Forward** revisit selections; **Escape** clears the selection.
+**Back** and **Forward** revisit selections. **Escape** in the active
+Molecular Workflow window clears only its preview selection. A blue outline
+marks a linked project row without changing the subject of the next project
+command. To change it, select a row in the project or use **Show sequence
+record** or **Show handoff in project plan** in the inspector.
 The selection inspector distinguishes project records, computed previews
 and planned steps. A schematic with no explicit link is not a project record.
 

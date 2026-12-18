@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-18 - Keep Molecular Navigation Separate From Project Selection
+
+- Scope Escape to Molecular Workflow and preserve the project selection
+  when opening a handoff, inspecting a cartoon or revisiting selections.
+- Follow unbound segments to their linked molecule and distinguish the
+  two strand relationships at each primer site in new handoffs.
+
 ## 2026-12-18 - Soften Missing Backdrops And Add Colourful L3.003 Views
 
 - Replace the saturated green missing-image placeholder with a lower-opacity,
