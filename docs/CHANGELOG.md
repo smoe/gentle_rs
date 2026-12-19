@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-19 - Give The Project Graph And Table More Room
+
+- Combine the view selector, project name, counts and panel controls in a
+  responsive header. Move the legend and gestures off the canvas and let
+  users hide lower panels without replacing their saved split.
+- Allocate space only to populated sections. Keep container actions ahead
+  of long identifiers, with fixed headers and full IDs on hover. Apply
+  compact graph labels to small projects as well as large ones.
+
 ## 2026-12-19 - Keep Saved Handoff Navigation Read-Only
 
 - Opening a saved handoff in PCR Designer no longer marks the project as

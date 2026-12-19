@@ -117,13 +117,14 @@ truncate that biological request.
 
 ### Lineage graph: zoom and pan (mouse/touchpad)
 
-In `Main window -> Graph` view:
+In **Graph** view, open **Legend & controls** to see the symbols and gestures.
 
 - Zoom:
   - `Shift + wheel` over the graph (primary)
   - `Cmd/Ctrl + wheel` also zooms (legacy alias kept for compatibility)
-  - `-`, `+`, `Reset`, `Fit`, and `Zoom` slider remain available
-  - `Reset Layout` restores default node placement after manual moves
+  - use `-`, `+`, the slider or the editable percentage to zoom
+  - **1:1** resets zoom to 100%; **Fit** adjusts zoom to the graph area
+  - **Reset layout** restores default node placement after manual moves
 - Pan:
   - scrollbars, wheel, or touchpad scrolling
   - `Option + drag` pans by hand
@@ -139,8 +140,9 @@ In `Main window -> Graph` view:
   - automatic graph layout uses DAG layering (parents left, children right)
     with crossing-minimizing ordering between layers
 - Dense graph readability:
-  - `Compact labels` reduces label density when the graph is crowded
-  - operation labels are shortened and node detail labels are reduced
+  - **Compact labels** shortens operation labels and fits node names to
+    their columns, even in small projects. Hover for details or turn off
+    the option to see the full labels.
   - operation transitions are rendered as square glyph nodes between tube nodes
     (Petri-net style), with compact operation symbols inside the square
   - operation squares now use a consistent symbol/color set by operation family

@@ -839,6 +839,8 @@ pub struct GENtleApp {
     current_project_path: Option<String>,
     recent_project_paths: Vec<String>,
     lineage_graph_view: bool,
+    lineage_panels_hidden: bool,
+    lineage_groups_open: bool,
     lineage_main_split_fraction: f32,
     lineage_graph_zoom: f32,
     lineage_graph_area_height: f32,
@@ -2821,6 +2823,8 @@ impl Default for GENtleApp {
             current_project_path: None,
             recent_project_paths: vec![],
             lineage_graph_view: true,
+            lineage_panels_hidden: false,
+            lineage_groups_open: false,
             lineage_main_split_fraction: DEFAULT_LINEAGE_MAIN_SPLIT_FRACTION,
             lineage_graph_zoom: 1.0,
             lineage_graph_area_height: 420.0,
@@ -7643,6 +7647,8 @@ Error: `{err}`"
         self.lineage_arrangements.clear();
         self.lineage_racks.clear();
         self.lineage_graph_view = true;
+        self.lineage_panels_hidden = false;
+        self.lineage_groups_open = false;
         self.lineage_main_split_fraction = DEFAULT_LINEAGE_MAIN_SPLIT_FRACTION;
         self.lineage_graph_zoom = 1.0;
         self.lineage_graph_area_height = 420.0;
@@ -16555,6 +16561,8 @@ Error: `{err}`"
         self.lineage_arrangements.clear();
         self.lineage_racks.clear();
         self.lineage_graph_view = true;
+        self.lineage_panels_hidden = false;
+        self.lineage_groups_open = false;
         self.lineage_main_split_fraction = DEFAULT_LINEAGE_MAIN_SPLIT_FRACTION;
         self.lineage_graph_zoom = 1.0;
         self.lineage_graph_area_height = 420.0;
@@ -16741,6 +16749,8 @@ Error: `{err}`"
         self.lineage_graph_scroll_offset = Vec2::ZERO;
         self.lineage_graph_pan_origin = None;
         self.lineage_graph_view = true;
+        self.lineage_panels_hidden = false;
+        self.lineage_groups_open = false;
         self.lineage_graph_compact_labels = true;
         self.lineage_main_split_drag_origin = None;
         self.lineage_main_split_drag_start_y = None;
@@ -20147,18 +20157,14 @@ Error: `{err}`"
     }
 
     fn compact_lineage_op_label(raw: &str) -> String {
-        let mut head = raw.split(':').next().unwrap_or(raw).trim().to_string();
+        let head = raw.split(':').next().unwrap_or(raw).trim();
         if head.eq_ignore_ascii_case("Molecular weight filter (container)") {
             return "MW filter".to_string();
         }
         if head.eq_ignore_ascii_case("Merge containers by id") {
             return "Merge by id".to_string();
         }
-        if head.len() > 20 {
-            head.truncate(17);
-            head.push_str("...");
-        }
-        head
+        Self::compact_lineage_node_label(head, 20)
     }
 
     fn normalize_lineage_analysis_id(raw: &str) -> String {
@@ -21697,14 +21703,14 @@ Error: `{err}`"
         );
         with_window_content_inset(ui, |ui| {
             let workspace_size = ui.available_size_before_wrap();
-            let width = workspace_size.x.max(720.0);
-            let height = workspace_size.y.max(420.0);
+            let width = workspace_size.x.max(1.0);
+            let height = workspace_size.y.max(1.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(width, height),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     let status_height = ui.spacing().interact_size.y + 16.0;
-                    let lineage_height = (ui.available_height() - status_height).max(240.0);
+                    let lineage_height = (ui.available_height() - status_height).max(1.0);
                     ui.allocate_ui_with_layout(
                         egui::vec2(width, lineage_height),
                         egui::Layout::top_down(egui::Align::Min),

@@ -5,16 +5,22 @@ Related CLI reference: [Collections](../cli/collections.md).
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
 
-The project main window (lineage page) supports two views:
+The selector at the top left of the main window shows the current view.
+Choose **Graph** or **Table** there. You can also right-click the empty graph
+background and choose **Table**.
 
 - `Table`: tabular lineage view with per-sequence actions
 - `Graph`: node/edge lineage visualization; this is the default for fresh
   projects and sessions without a saved lineage workspace preference
-- clickable overview counts above the view toggle summarize sequences, pools,
-  analyses, containers, and arrangements:
+- the project header shows counts for sequences, pools, analyses, containers
+  and arrangements. On smaller windows, open **Overview** for those counts.
+  Click a nonzero count to focus the corresponding area:
   - sequence/pool/analysis counts focus the lineage graph/table area
-  - container and arrangement counts resize the existing project split to bring
-    the relevant lower section into view
+  - container and arrangement counts bring back the lower panels and enlarge
+    the relevant section
+- **Hide panels** gives the whole working area to the current view. **Show
+  panels** restores the split. Empty lower panels take no space. On narrow
+  windows, these controls and **Node groups** are in **Overview**.
 - analysis artifacts (dotplots, flexibility tracks, persisted primer/qPCR
   design reports, persisted transcript-native protein-derivation reports,
   persisted UniProt genome projections, and
@@ -26,7 +32,9 @@ The project main window (lineage page) supports two views:
 - `Containers`: container list with kind/member-count, contents mode, open
   actions, per-container gel export, and pool-artifact export for declared
   exhaustive containers
-- container contents mode is editable directly from the lineage `Containers` panel:
+- the container table keeps its headings in view as you scroll. Hover over a
+  shortened container or representative ID to read the full identifier.
+  Open the current **Contents** value to change the mode:
   - `Declared only`: the listed members are intended to be the full known contents of a clean vial/tube
   - `Known subset`: the listed members are known/measured constituents of a more complex sample that may also contain unlisted material
 - `Arrangements`: ordered layouts across containers, with arrangement-level

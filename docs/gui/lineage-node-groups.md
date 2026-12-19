@@ -6,7 +6,8 @@ No direct CLI counterpart: This chapter describes desktop presentation or intera
 
 Node groups in lineage view:
 
-- A `Node Groups` section is available above the lineage table/graph views.
+- Choose **Node groups** in the project header (under **Overview** on narrow
+  windows) to show or hide the group editor above the table or graph.
 - Groups are disjoint (a node can belong to only one group).
 - Each group has one representative node and one or more member nodes.
 - Table view:
