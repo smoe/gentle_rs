@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-19 - Keep Read-Only Views Read-Only
+
+- Project an existing construct-reasoning graph into sequence and specialist
+  views without creating or refreshing a persisted graph during window setup.
+- Opening Sequencing Confirmation now preserves project metadata, mutation
+  revision, journal, undo/redo history and clean/dirty state.
+
 ## 2026-12-19 - Compare EPDnew Starts With A Loaded Locus
 
 - Optionally compare local promoter hits with every same-strand annotated
