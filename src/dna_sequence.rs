@@ -13,7 +13,7 @@ use bio::io::fasta;
 use gb_io::seq::{Feature, Seq, Topology};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_with::serde_as;
+use serde_with::{As, Same};
 use std::{
     collections::HashMap,
     fmt,
@@ -231,14 +231,26 @@ impl fmt::Display for SequenceEqualityError {
 
 impl std::error::Error for SequenceEqualityError {}
 
-#[serde_as]
+fn serialize_restriction_enzyme_groups<S: serde::Serializer>(
+    groups: &HashMap<RestrictionEnzymeKey, Vec<String>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    // Keep the existing array of pairs, but never persist the HashMap's iteration order.
+    let mut pairs: Vec<_> = groups.iter().collect();
+    pairs.sort_unstable_by_key(|pair| pair.0);
+    pairs.serialize(serializer)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DNAsequence {
     seq: Seq,
     overhang: DNAoverhang,
     restriction_enzymes: Vec<RestrictionEnzyme>,
     restriction_enzyme_sites: Vec<RestrictionEnzymeSite>,
-    #[serde_as(as = "Vec<(_, _)>")]
+    #[serde(
+        serialize_with = "serialize_restriction_enzyme_groups",
+        deserialize_with = "As::<Vec<(Same, Same)>>::deserialize"
+    )]
     restriction_enzyme_groups: HashMap<RestrictionEnzymeKey, Vec<String>>,
     max_restriction_enzyme_sites: Option<usize>,
     open_reading_frames: Vec<OpenReadingFrame>,
@@ -1549,6 +1561,60 @@ mod tests {
             .next()
             .expect("one shared restriction group");
         assert_eq!(names, &["Alpha".to_string(), "Zeta".to_string()]);
+    }
+
+    #[test]
+    fn restriction_enzyme_groups_are_stable_across_project_save_and_reopen() {
+        use crate::engine::ProjectState;
+        use serde_json::{Value, json};
+
+        // Synthetic cache rows. Legacy and explicit mate positions can share cut bounds.
+        let mut expected = vec![
+            json!([{
+                "pos": 1, "mate_pos": null, "cut_size": 1,
+                "number_of_cuts": 1, "from": 0, "to": 4
+            }, ["Legacy"]]),
+            json!([
+                RestrictionEnzymeKey::new(1, 1, 1, 1, 0, 4),
+                ["Zeta", "Alpha"]
+            ]),
+        ];
+        for start in (4..32).step_by(4) {
+            for (pos, mate) in [(start + 1, start + 3), (start + 3, start + 1)] {
+                let key = RestrictionEnzymeKey::new(pos, mate, 1, 1, start, start + 4);
+                expected.push(json!([key, [format!("group_{pos}")]]));
+            }
+        }
+        let mut input = expected.clone();
+        input[0][0].as_object_mut().unwrap().remove("mate_pos");
+        input.reverse();
+        let mut project = ProjectState::default();
+        project
+            .sequences
+            .insert("sample".into(), DNAsequence::from_u8(&[b'A'; 32]));
+        let mut fixture = serde_json::to_value(project).unwrap();
+        fixture["sequences"]["sample"]["restriction_enzyme_groups"] = Value::Array(input);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("group order.gentle.json");
+        let path = path.to_str().unwrap();
+        fs::write(path, serde_json::to_vec_pretty(&fixture).unwrap()).unwrap();
+        let opened = ProjectState::load_from_path(path).unwrap();
+        opened.save_to_path(path).unwrap();
+        let first = fs::read(path).unwrap();
+        let saved: Value = serde_json::from_slice(&first).unwrap();
+        assert_eq!(
+            saved["sequences"]["sample"]["restriction_enzyme_groups"],
+            Value::Array(expected)
+        );
+
+        let reopened = ProjectState::load_from_path(path).unwrap();
+        assert_eq!(
+            reopened.sequences["sample"].restriction_enzyme_groups(),
+            opened.sequences["sample"].restriction_enzyme_groups()
+        );
+        reopened.save_to_path(path).unwrap();
+        assert_eq!(fs::read(path).unwrap(), first);
     }
 
     #[test]

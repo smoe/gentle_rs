@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-19 - Stabilize Saved Restriction Enzyme Groups
+
+- Write `restriction_enzyme_groups` in key order without changing the array
+  format or the names within each group. Older projects may reorder these
+  rows once on save; reopening and saving no longer reshuffles them.
+
 ## 2026-12-19 - Open Saved Sequencing Confirmations Without Editing
 
 - Keep report selection local when listing, opening or switching saved
