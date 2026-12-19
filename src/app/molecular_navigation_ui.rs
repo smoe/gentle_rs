@@ -9,6 +9,7 @@ use gentle_protocol::molecular_navigation::{
     MolecularNavigationBinding, MolecularNavigationMap, MolecularSpecialistRow,
     MolecularSpecialistView, NavigationAvailability, ProjectNavigationKind, resolve_focus_address,
 };
+use gentle_protocol::molecular_workflow::MolecularOperationProductGraph;
 use gentle_render::protocol_cartoon::{CartoonRegion, render_cartoon_with_regions};
 use resvg::{tiny_skia, usvg};
 use std::collections::BTreeSet;
@@ -202,6 +203,39 @@ pub(crate) struct MolecularNavigationUiState {
 }
 
 impl MolecularNavigationUiState {
+    fn show_adjacent_steps(
+        &mut self,
+        ui: &mut Ui,
+        graph: &MolecularOperationProductGraph,
+        map: &MolecularNavigationMap,
+        selected: &str,
+    ) {
+        // Only follow edges in the already validated, currently displayed graph.
+        // The workflow may have an adjacent step but no mechanism for it.
+        ui.horizontal_wrapped(|ui| {
+            for edge in &graph.edges {
+                let (direction, id) = if edge.to == selected {
+                    ("From", &edge.from)
+                } else if edge.from == selected {
+                    ("To", &edge.to)
+                } else {
+                    continue;
+                };
+                let Some(node) = graph.nodes.iter().find(|node| node.id == *id) else {
+                    continue;
+                };
+                let linked = map.binding_for_workflow_node(id).is_some();
+                if ui.add_enabled(linked, egui::Button::new(format!("{direction}: {}", node.label)))
+                    .on_hover_text(format!("{} · {id}", edge.label))
+                    .clicked()
+                {
+                    self.select(Pick::node(id), ui.input(|input| input.modifiers.shift));
+                    self.reveal = Some(Diagram::Workflow);
+                }
+            }
+        });
+    }
+
     fn visit(&mut self, next: Visit) {
         if self.current != next {
             if !self.current.handoff.is_empty() {
@@ -746,6 +780,7 @@ impl GENtleApp {
             .iter()
             .map(|node| Hit {
                 bounds: boxes[&node.id],
+                feature: false,
                 label: node.label.clone(),
                 links: vec![Pick::node(&node.id)],
                 linked_parent: None,
@@ -828,6 +863,7 @@ impl GENtleApp {
                                 ui.small(product.binding_status.label());
                             }
                         }
+                        self.molecular_navigation.show_adjacent_steps(ui, graph, map, &pick.node);
                         self.render_navigation_binding(ui, binding, &pick);
                     },
                 );
@@ -1085,6 +1121,55 @@ mod tests {
     }
 
     #[test]
+    fn workflow_adjacent_steps_follow_both_saved_branches_without_inventing_a_cartoon() {
+        let (mut app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let graph = report.workflow_hints.operation_product_graph.as_deref().unwrap();
+        let map = report.workflow_hints.navigation_map.as_deref().unwrap();
+        let revision = app.engine.read().unwrap().mutation_revision();
+        let nav = &mut app.molecular_navigation;
+        let ctx = Context::default();
+        let click = |nav: &mut MolecularNavigationUiState, direction: &str, target: &str| {
+            let from = nav.current.picks[0].node.clone();
+            let label = &graph.nodes.iter().find(|n| n.id == target).unwrap().label;
+            let wanted = format!("{direction}: {label}");
+            let mut frame = |events| ctx.run_ui(egui::RawInput {
+                events, ..Default::default()
+            }, |ui| nav.show_adjacent_steps(ui, graph, map, &from));
+            let output = frame(vec![]);
+            let pos = output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == wanted => Some(t.visual_bounding_rect().center()),
+                _ => None,
+            }).unwrap_or_else(|| panic!("missing {wanted} from {from}"));
+            output.drop_without_applying_deltas();
+            let button = |pressed| egui::Event::PointerButton {
+                pos, pressed, button: egui::PointerButton::Primary, modifiers: Default::default(),
+            };
+            frame(vec![egui::Event::PointerMoved(pos), button(true)]).drop_without_applying_deltas();
+            frame(vec![button(false)]).drop_without_applying_deltas();
+            assert_eq!(nav.current.picks, [Pick::node(target)]);
+        };
+        for (input, digest, fragment) in [
+            ("product.tailed_amplicon", "operation.digest_insert", "product.insert_fragment"),
+            ("product.destination_vector", "operation.digest_vector", "product.vector_fragment"),
+        ] {
+            nav.select(Pick::node(input), false);
+            click(nav, "To", digest);
+            assert!(map.binding_for_workflow_node(digest).unwrap().cartoon_targets.iter()
+                .all(|t| t.availability == NavigationAvailability::Unavailable));
+            click(nav, "To", fragment);
+            click(nav, "To", "operation.ligation");
+            click(nav, "From", fragment);
+            click(nav, "From", digest);
+            nav.travel(false);
+            assert_eq!(nav.current.picks, [Pick::node(fragment)]);
+            nav.travel(true);
+            assert_eq!(nav.current.picks, [Pick::node(digest)]);
+        }
+        assert_eq!(app.engine.read().unwrap().mutation_revision(), revision);
+    }
+
+    #[test]
     fn workflow_export_retains_both_directed_ends_and_separates_parallel_captions() {
         let (app, _) = workflow_app();
         let report = app.molecular_navigation_report().unwrap();
@@ -1326,6 +1411,48 @@ mod tests {
                 .any(|s| matches!(&s.shape, egui::Shape::Text(t)
             if t.galley.text().starts_with("No linked PCR illustration")))
         );
+    }
+
+    #[test]
+    fn cartoon_preview_text_fits_its_panel_and_summary_at_sixty_percent() {
+        let spec = gentle_render::protocol_cartoon::protocol_cartoon_spec_for_kind(
+            &gentle_protocol::ProtocolCartoonKind::PcrAssayPairWithTail,
+        );
+        let (svg, regions) = render_cartoon_with_regions(&spec, &[]);
+        let tree = crate::svg_png::parse_preview_svg(&svg, &usvg::Options::default()).unwrap();
+        let [x, y, w, _] = regions.iter()
+            .find(|r| r.event_id == "primers_tails" && r.molecule_id.is_none())
+            .unwrap().bounds;
+        let mut found = [false; 3];
+        fn inspect(group: &usvg::Group, check: &mut impl FnMut(&usvg::Text)) {
+            for child in group.children() {
+                match child {
+                    usvg::Node::Text(t) => check(t),
+                    usvg::Node::Group(g) => inspect(g, check),
+                    _ => {}
+                }
+            }
+        }
+        inspect(tree.root(), &mut |text| {
+            let bounds = text.abs_bounding_box();
+            for chunk in text.chunks() {
+                let line = chunk.text();
+                for (i, word) in ["Primers + Shift", "Compensation", "inserted-product outcome."].iter().enumerate() {
+                    if line.contains(*word) {
+                        found[i] = true;
+                        let (left, right) = if i == 2 {
+                            assert!(bounds.bottom() < y);
+                            (0.0, tree.size().width())
+                        } else {
+                            assert!(bounds.top() > y);
+                            (x, x + w)
+                        };
+                        assert!(bounds.left() >= left && bounds.right() * 0.6 <= right * 0.6 - 4.0, "{line}");
+                    }
+                }
+            }
+        });
+        assert_eq!(found, [true; 3]);
     }
 
     #[test]

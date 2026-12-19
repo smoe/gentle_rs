@@ -12,6 +12,7 @@ pub(super) enum Diagram {
 #[derive(Clone, Debug)]
 pub(super) struct Hit {
     pub bounds: [f32; 4],
+    pub feature: bool,
     pub label: String,
     pub links: Vec<Pick>,
     pub linked_parent: Option<usize>,
@@ -78,6 +79,7 @@ impl Hit {
         };
         Self {
             bounds: region.bounds,
+            feature: region.feature_id.is_some(),
             label,
             links,
             linked_parent,
@@ -102,9 +104,28 @@ fn hit_at(hits: &[Hit], image: Rect, scale: Vec2, clip: Rect, point: Pos2) -> Op
         return None;
     }
     // The paint order is panel, molecule, segments, primer glyphs.
-    hits.iter()
+    let exact = hits.iter()
         .rev()
-        .find(|hit| hit.rect(image, scale).contains(point))
+        .find(|hit| hit.rect(image, scale).contains(point))?;
+    if exact.feature {
+        return Some(exact);
+    }
+    // At 60% a strand is only 4.8 points tall. Resolve misses to the
+    // nearest visible site, never through an exact (even stale) feature.
+    let visible = clip.intersect(image).intersect(exact.rect(image, scale));
+    hits.iter().rev()
+        .filter(|hit| hit.feature && !hit.links.is_empty())
+        .filter_map(|hit| {
+            let rect = hit.rect(image, scale).intersect(visible);
+            if !rect.is_positive() {
+                return None;
+            }
+            let distance = rect.distance_sq_to_pos(point);
+            (distance <= 4.0 * 4.0).then_some((distance, hit))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, hit)| hit)
+        .or(Some(exact))
 }
 
 impl Diagram {
@@ -334,6 +355,17 @@ mod tests {
             let hit = clicked(&hits, region);
             assert_eq!(hit.links.len(), 1);
             let pick = &hit.links[0];
+            let image = Rect::from_min_size(egui::pos2(-140., -30.), Vec2::splat(900.));
+            let [x, y, w, h] = region.bounds;
+            let scale = Vec2::splat(0.6);
+            let side = if strand == Top { -1.0 } else { 1.0 };
+            let point = image.min + scale * Vec2::new(x + w * 0.5, y + h * 0.5)
+                + Vec2::new(0.0, side * (h * 0.3 + 2.0));
+            let near = hit_at(&hits, image, scale, image, point).unwrap();
+            assert_eq!(near.links, hit.links);
+            let mut clip = image;
+            clip.set_top(point.y + 1.0);
+            assert!(hit_at(&hits, image, scale, clip, point).is_none());
             assert_eq!(pick.node, format!("product.{direction}_primer"));
             assert_eq!(pick.strand, Some(strand));
             let target = map
@@ -370,12 +402,14 @@ mod tests {
         let hits = [
             Hit {
                 bounds: [0., 0., 250., 250.],
+                feature: false,
                 label: "event".into(),
                 links: vec![],
                 linked_parent: None,
             },
             Hit {
                 bounds: [60., 40., 25., 10.],
+                feature: true,
                 label: "segment".into(),
                 links: vec![],
                 linked_parent: None,

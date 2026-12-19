@@ -8505,23 +8505,47 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
 
     let context = egui::Context::default();
     egui_extras::install_image_loaders(&context);
-    let mut output = context.run_ui(
-        egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(1280.0, 900.0),
-            )),
-            ..Default::default()
-        },
-        |ui| {
-            area.render_restriction_cloning_handoff_section(ui, "tpl");
-        },
-    );
-    assert!(
-        !output.shapes.is_empty(),
-        "saved-handoff panel should paint the graph-bearing report"
-    );
-    output.textures_delta.clear();
+    // Click the real control but inspect egui's output before it reaches the OS.
+    let mut frame = |events| {
+        context.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 5000.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| area.render_restriction_cloning_handoff_section(ui, "tpl"),
+        )
+    };
+    frame(vec![]).drop_without_applying_deltas();
+    let output = frame(vec![]);
+    let mut labels = Vec::new();
+    for clipped in &output.shapes {
+        collect_rendered_text_rects_from_shape(&clipped.shape, &mut labels);
+    }
+    let pos = labels.iter()
+        .find(|(label, _)| label == "Copy cloning graph SVG")
+        .expect("copy action on saved handoff").1.center();
+    output.drop_without_applying_deltas();
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(vec![egui::Event::PointerMoved(pos), button(true)]).drop_without_applying_deltas();
+    let output = frame(vec![button(false)]);
+    let copied: Vec<_> = output.platform_output.commands.iter().filter_map(|command| {
+        if let egui::OutputCommand::CopyText(text) = command {
+            Some(text.as_str())
+        } else {
+            None
+        }
+    }).collect();
+    assert_eq!(copied, [svg.as_str()]);
+    output.drop_without_applying_deltas();
 }
 
 #[test]

@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-19 - Readable Cartoons And Workflow Navigation
+
+- Wrap cartoon headings, summaries and captions before positioning panels
+  and strand targets. Allow small pointer misses at reduced zoom without
+  changing the SVG selection outlines.
+- Follow incoming and outgoing edges in the Molecular Workflow inspector.
+  Explicit links distinguish the two branches even without a mechanism.
+
 ## 2026-12-19 - Follow One Saved PCR Subject Across Molecular Views
 
 - Carry the portable molecular focus address in the app-wide read-only

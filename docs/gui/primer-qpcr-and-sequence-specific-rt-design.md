@@ -469,11 +469,16 @@ You can start at any of three views of the same saved handoff:
   lineage graph or table. If there are several matches, choose the handoff
   and step explicitly.
 - **Workflow:** click a box or its text button to inspect the product or
-  planned operation. A missing mechanism is not filled in by analogy.
+  planned operation. In **Selection inspector**, **From** follows a saved
+  incoming edge and **To** follows an outgoing edge. At the join, choose
+  the branch explicitly. These links work even when no mechanism is shown.
+  A missing mechanism is not filled in by analogy.
 - **PCR mechanism:** use **Clear selection** to browse the whole cartoon.
   Click a mapped primer segment to find its workflow node and highlight the
   linked sequence in the project. The inspector distinguishes the similar
-  and complementary strands at each primer site. Older handoffs may not
+  and complementary strands at each primer site. A direct hit takes
+  precedence; just outside a strand, the nearest visible linked site
+  takes precedence over the surrounding panel or molecule. Older handoffs may not
   specify this distinction. A **Part of** tooltip means the click follows
   the containing molecule, not an independent link for that segment.
   The drawing uses **example lengths**, not coordinates on your template.

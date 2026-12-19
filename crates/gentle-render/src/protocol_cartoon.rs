@@ -1005,11 +1005,25 @@ fn render_cartoon(spec: &ProtocolCartoonSpec, regions: &mut Vec<CartoonRegion>) 
     let panel_gap = 24.0_f32;
     let margin_x = 36.0_f32;
     let margin_y = 28.0_f32;
-    let header_h = 86.0_f32;
-    let footer_h = 20.0_f32;
-
     let event_count = spec.events.len() as f32;
     let body_w = event_count * panel_w + (event_count - 1.0).max(0.0) * panel_gap;
+    // Reserve lines before placing any panels or hit regions. SVG has no
+    // automatic text wrapping, and the viewer and export share this layout.
+    let title = cartoon_header(&spec.title, body_w, 36.0);
+    let summary = cartoon_header(&spec.summary, body_w, 18.0);
+    let summary_y = 66.0 + extra_lines(&title, 41.0);
+    let header_h = summary_y + 20.0 + extra_lines(&summary, 22.0);
+    let panels: Vec<_> = spec.events.iter().map(|event| {
+        let heading = cartoon_lines(&event.title, panel_w - 62.0, 21.0);
+        let caption = cartoon_lines(&event.caption, panel_w - 36.0, 13.0);
+        (heading, caption)
+    }).collect();
+    let body_shift = panels.iter().map(|(heading, caption)| {
+        extra_lines(heading, 24.0) + caption.len().saturating_sub(3) as f32 * 16.0
+    }).fold(0.0_f32, f32::max);
+    let panel_h = panel_h + body_shift;
+    let footer = cartoon_lines("Model: event-sequence abstraction (features + overhangs + topology) | deterministic SVG export.", body_w, 13.0);
+    let footer_h = 20.0 + extra_lines(&footer, 16.0);
     let canvas_w = margin_x * 2.0 + body_w;
     let canvas_h = margin_y * 2.0 + header_h + panel_h + footer_h;
 
@@ -1094,18 +1108,8 @@ fn render_cartoon(spec: &ProtocolCartoonSpec, regions: &mut Vec<CartoonRegion>) 
         canvas_h - 28.0
     ));
 
-    svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_title\">{}</text>",
-        margin_x,
-        margin_y + 38.0,
-        escape_xml(&spec.title)
-    ));
-    svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_sub\">{}</text>",
-        margin_x,
-        margin_y + 66.0,
-        escape_xml(&spec.summary)
-    ));
+    append_wrapped_text(&mut svg, margin_x, margin_y + 38.0, 41.0, &title, "pc_title");
+    append_wrapped_text(&mut svg, margin_x, margin_y + summary_y, 22.0, &summary, "pc_sub");
 
     let panel_top = margin_y + header_h;
     for (idx, event) in spec.events.iter().enumerate() {
@@ -1141,31 +1145,27 @@ fn render_cartoon(spec: &ProtocolCartoonSpec, regions: &mut Vec<CartoonRegion>) 
             idx + 1
         ));
 
-        svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_panel_title\">{}</text>",
-            panel_x + 46.0,
-            panel_top + 30.0,
-            escape_xml(&event.title)
-        ));
+        let (heading, caption) = &panels[idx];
+        let heading_shift = extra_lines(heading, 24.0);
+        append_wrapped_text(&mut svg, panel_x + 46.0, panel_top + 30.0, 24.0, heading, "pc_panel_title");
         svg.push_str(&format!(
             "<text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_panel_sub\">{}</text>",
             panel_x + 18.0,
-            panel_top + 52.0,
+            panel_top + heading_shift + 52.0,
             escape_xml(event.action.label())
         ));
 
         append_wrapped_text(
             &mut svg,
             panel_x + 18.0,
-            panel_top + 72.0,
-            46,
+            panel_top + heading_shift + 72.0,
             16.0,
-            &event.caption,
+            caption,
             "pc_caption",
         );
 
         let molecule_count = event.molecules.len();
-        let molecule_y0 = panel_top + 126.0;
+        let molecule_y0 = panel_top + body_shift + 126.0;
         let molecule_y1 = panel_top + panel_h - 40.0;
         let molecule_step = if molecule_count <= 1 {
             0.0
@@ -1196,11 +1196,7 @@ fn render_cartoon(spec: &ProtocolCartoonSpec, regions: &mut Vec<CartoonRegion>) 
         }
     }
 
-    svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_caption\">Model: event-sequence abstraction (features + overhangs + topology) | deterministic SVG export.</text>",
-        margin_x,
-        canvas_h - 16.0
-    ));
+    append_wrapped_text(&mut svg, margin_x, canvas_h - footer_h + 4.0, 16.0, &footer, "pc_caption");
     svg.push_str("</svg>");
     svg
 }
@@ -1981,47 +1977,60 @@ fn render_continuation_marker(svg: &mut String, edge_x: f32, y: f32, is_left: bo
     }
 }
 
-fn append_wrapped_text(
-    svg: &mut String,
-    x: f32,
-    y: f32,
-    max_chars: usize,
-    line_h: f32,
-    text: &str,
-    class: &str,
-) {
-    let mut lines: Vec<String> = vec![];
-    for paragraph in text.split('\n') {
-        let words = paragraph.split_whitespace().collect::<Vec<_>>();
-        if words.is_empty() {
-            continue;
-        }
-        let mut current = String::new();
-        for word in words {
-            let candidate = if current.is_empty() {
-                word.to_string()
-            } else {
-                format!("{} {}", current, word)
-            };
-            if candidate.chars().count() > max_chars && !current.is_empty() {
-                lines.push(current);
-                current = word.to_string();
-            } else {
-                current = candidate;
-            }
-        }
-        if !current.is_empty() {
-            lines.push(current);
+fn cartoon_header(text: &str, width: f32, font: f32) -> Vec<&str> {
+    let lines = cartoon_lines(text, width, font);
+    if lines.len() == 2 && !text.contains('\n') {
+        // Avoid leaving a single word on a line across a wide diagram.
+        let balanced = cartoon_lines(text, width * 0.72, font);
+        if balanced.len() == 2 {
+            return balanced;
         }
     }
+    lines
+}
 
-    for (idx, line) in lines.into_iter().take(3).enumerate() {
+fn cartoon_lines(text: &str, width: f32, font: f32) -> Vec<&str> {
+    let mut lines = Vec::new();
+    for mut rest in text.lines().map(str::trim) {
+        while !rest.is_empty() {
+            let mut used = 0.0;
+            let mut split = rest.len();
+            let mut space = None;
+            for (i, c) in rest.char_indices() {
+                if c.is_whitespace() {
+                    space = Some(i);
+                }
+                used += font * match c {
+                    'W' | 'M' | 'w' | 'm' | '%' | '@' => 1.0,
+                    'i' | 'l' | ' ' | '.' | ',' | ':' | '-' => 0.38,
+                    'A'..='Z' => 0.78,
+                    _ if c.is_ascii() => 0.60,
+                    _ => 1.0,
+                };
+                if used > width && i != 0 {
+                    split = space.unwrap_or(i);
+                    break;
+                }
+            }
+            lines.push(&rest[..split]);
+            rest = rest[split..].trim_start();
+        }
+    }
+    lines
+}
+
+fn extra_lines(lines: &[&str], step: f32) -> f32 {
+    lines.len().saturating_sub(1) as f32 * step
+}
+
+fn append_wrapped_text(svg: &mut String, x: f32, y: f32, line_h: f32, lines: &[&str], class: &str) {
+    for (idx, line) in lines.iter().enumerate() {
         svg.push_str(&format!(
             "<text x=\"{:.1}\" y=\"{:.1}\" class=\"{}\">{}</text>",
             x,
             y + idx as f32 * line_h,
             class,
-            escape_xml(&line)
+            escape_xml(line)
         ));
     }
 }
@@ -5732,6 +5741,13 @@ mod tests {
         assert!(svg.contains("Sealed product"));
     }
 
+    fn visible_lines<'a>(svg: &'a str, class: &str) -> Vec<&'a str> {
+        svg.split(&format!("class=\"{class}\">"))
+            .skip(1)
+            .map(|s| s.split_once("</text>").unwrap().0)
+            .collect()
+    }
+
     #[test]
     fn render_pcr_pair_svg_contains_expected_labels() {
         let svg = render_protocol_cartoon_svg(&ProtocolCartoonKind::PcrAssayPair);
@@ -5740,8 +5756,9 @@ mod tests {
         assert!(svg.contains("Context + ROI"));
         assert!(svg.contains("Primer Constraints"));
         assert!(svg.contains("Green ="));
-        assert!(svg.contains("Red = Upstream primer window for"));
-        assert!(svg.contains("Blue = Downstream primer window for"));
+        let captions = visible_lines(&svg, "pc_caption").join(" ");
+        assert!(captions.contains("Red = Upstream primer window for primer."));
+        assert!(captions.contains("Blue = Downstream primer window for primer."));
         assert!(svg.contains("ROI-bounded amplicon"));
         assert!(svg.contains("data-primer-glyph=\"F\""));
         assert!(svg.contains("data-primer-glyph=\"R\""));
@@ -5768,10 +5785,30 @@ mod tests {
         assert!(svg.contains("insertion-first tailed pair-PCR"));
         assert!(svg.contains("Insertion Intent"));
         assert!(svg.contains("Primer Windows"));
-        assert!(svg.contains("Primers + Shift Compensation"));
+        assert!(svg.contains("class=\"pc_panel_title\">Primers + Shift</text>"));
+        assert!(svg.contains("class=\"pc_panel_title\">Compensation</text>"));
         assert!(svg.contains("Amplicon with inserted 5&apos; tails"));
         assert!(svg.contains("data-primer-glyph=\"F\""));
         assert!(svg.contains("data-primer-glyph=\"R\""));
+    }
+
+    #[test]
+    fn tailed_cartoon_wraps_without_losing_text_or_moving_only_the_painted_layer() {
+        let spec = protocol_cartoon_spec_for_kind(&ProtocolCartoonKind::PcrAssayPairWithTail);
+        let (svg, regions) = render_cartoon_with_regions(&spec, &[]);
+        let summary = visible_lines(&svg, "pc_sub");
+        assert!(summary.len() > 1);
+        assert_eq!(summary.join(" "), spec.summary);
+        let headings = visible_lines(&svg, "pc_panel_title");
+        assert_eq!(headings.join(" "), spec.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>().join(" "));
+        let captions = visible_lines(&svg, "pc_caption").join(" ");
+        for event in &spec.events {
+            assert!(captions.contains(&escape_xml(&event.caption.replace('\n', " "))));
+        }
+        let panel = regions.iter().find(|r| r.event_id == "primers_tails").unwrap();
+        let [x, y, w, h] = panel.bounds;
+        assert!(svg.contains(&format!("class=\"pc_box\" x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\"")));
+        assert!(y > 114.0 && h > 286.0);
     }
 
     #[test]
