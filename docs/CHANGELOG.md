@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-19 - Explain Sequencing-Confirmation Evidence Roles
+
+- Project the shared read-only presentation descriptor into the existing
+  Sequencing Confirmation review, without adding another report picker or
+  persisted state.
+- Distinguish the selected expected target, retained trace, computed alignment
+  and scoped assessments with neutral badges. Explain each element's claim,
+  non-claim and explicit stored-field basis in an expandable inspector.
+- Keep unresolved or incomplete bindings visibly `Unknown`; navigation and
+  inspection leave the active sequence subject, project, journal, revisions,
+  undo/redo and dirty state unchanged.
+
 ## 2026-12-19 - Compare EPDnew Starts With A Loaded Locus
 
 - Optionally compare local promoter hits with every same-strand annotated

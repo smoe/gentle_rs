@@ -64,6 +64,15 @@ Actions:
 Report review surface:
 
 - overall verdict (`confirmed`, `contradicted`, `insufficient_evidence`)
+- neutral, read-only presentation badges and an expandable element inspector:
+  - expected target definition: `Plan`
+  - retained sequencing trace: `Observation`
+  - calculated read alignment: `Computed`
+  - target, variant and overall report conclusions: `Assessment`
+  - unresolved or incompletely bound element: `Unknown`
+  - each explanation states what the element establishes, what it does not
+    establish, and the explicit stored-field basis; technical rule/address
+    details are optional
 - construct overview strip for the whole expected sequence:
   - target spans
   - evidence spans
@@ -100,6 +109,8 @@ Current limitations:
 - older stored traces without raw curve arrays stay usable for confirmation,
   but the GUI asks for re-import before chromatogram curve inspection
 - no chromatogram editing or base re-calling yet
+- presentation badges do not add a quality score, experimental finding or
+  persisted claim; classification comes only from the shared engine descriptor
 - current chromatogram browsing is inspectable by variant or called base, but
   it is still not a full whole-trace editor
 - anneal `Tm/GC/hits` ignore non-annealing 5' tails; dimer/structure diagnostics still use full oligo sequence
