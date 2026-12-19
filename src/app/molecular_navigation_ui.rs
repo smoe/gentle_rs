@@ -71,7 +71,11 @@ fn cartoon_target_label(target: &CartoonNavigationTarget) -> String {
     format!("{name} · {strand}{relation}")
 }
 
-fn diagram_texture(ui: &Ui, slot: &'static str, svg: &str) -> Result<egui::TextureHandle, String> {
+pub(crate) fn diagram_texture(
+    ui: &Ui,
+    slot: &'static str,
+    svg: &str,
+) -> Result<egui::TextureHandle, String> {
     // Keep only the current raster per panel. A selection changes the drawing,
     // not the graph or report ID. Resolve text with the native preview fonts.
     let key = ui.make_persistent_id(slot);

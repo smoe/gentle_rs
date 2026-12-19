@@ -15260,7 +15260,6 @@ Error: `{err}`"
         ) {
             close_requested = true;
         }
-        ui.label("Selection-first pair-PCR specialist. Paint ROI/windows on the map and run deterministic primer-pair design queue operations.");
         if self.pcr_design_seq_id.trim().is_empty() {
             ui.colored_label(
                 egui::Color32::from_rgb(190, 70, 70),
@@ -15312,6 +15311,17 @@ Error: `{err}`"
         close_requested
     }
 
+    fn pcr_designer_window_sizes(monitor: Option<Vec2>) -> (Vec2, Vec2) {
+        // Monitor dimensions include system chrome, the title bar and the Dock.
+        let preferred = Vec2::new(1120.0, 680.0);
+        let size = monitor
+            .filter(|size| size.is_finite() && size.x > 0.0 && size.y > 0.0)
+            .map(|size| (size - Vec2::new(48.0, 120.0)).max(Vec2::new(320.0, 280.0)))
+            .unwrap_or(preferred)
+            .min(preferred);
+        (size, size.min(Vec2::new(420.0, 360.0)))
+    }
+
     fn render_pcr_design_dialog(&mut self, ctx: &egui::Context) {
         if !self.show_pcr_design_dialog {
             crate::main_area_dna::MainAreaDna::disconnect_hosted_specificity_review(ctx);
@@ -15324,22 +15334,19 @@ Error: `{err}`"
             format!("PCR Designer — {}", self.pcr_design_seq_id.trim())
         };
         let viewport_id = Self::pcr_design_viewport_id();
+        let (default_size, min_size) =
+            Self::pcr_designer_window_sizes(ctx.input(|i| i.viewport().monitor_size));
         let spec = self.hosted_window_spec_for_viewport(
             title.clone(),
             egui::Id::unique(("hosted_pcr_design_window", viewport_id)),
             viewport_id,
-            Vec2::new(1200.0, 840.0),
-            Vec2::new(920.0, 620.0),
+            default_size,
+            min_size,
         );
         if ctx.embed_viewports() {
             let mut close_requested = false;
             crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("pcr_design_embedded_scroll")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        close_requested = self.render_pcr_design_contents(ui, ctx)
-                    });
+                close_requested = self.render_pcr_design_contents(ui, ctx);
             });
             self.clear_viewport_foreground_request_after_render(viewport_id);
             if close_requested || ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -15358,12 +15365,7 @@ Error: `{err}`"
             if class == egui::ViewportClass::EmbeddedWindow {
                 let mut close_requested = false;
                 crate::egui_compat::show_hosted_window(&mut *ctx, &spec, &mut open, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("pcr_design_embedded_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            close_requested = self.render_pcr_design_contents(ui, &viewport_ctx)
-                        });
+                    close_requested = self.render_pcr_design_contents(ui, &viewport_ctx);
                 });
                 if close_requested {
                     open = false;
@@ -15374,12 +15376,7 @@ Error: `{err}`"
                     &mut *ctx,
                     egui::CentralPanel::default(),
                     |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("pcr_design_viewport_scroll")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                close_requested = self.render_pcr_design_contents(ui, &viewport_ctx)
-                            });
+                        close_requested = self.render_pcr_design_contents(ui, &viewport_ctx);
                     },
                 );
                 if close_requested || Self::viewport_close_requested_or_shortcut(ctx) {

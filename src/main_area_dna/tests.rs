@@ -5924,6 +5924,116 @@ fn painted_pair_geometry_requires_all_three_regions() {
     assert_eq!(area.painted_pair_geometry_bp(), Some((70, 25, 30)));
 }
 
+#[derive(Default)]
+struct DesignerFrame {
+    labels: Vec<(String, egui::Rect)>,
+    // Display bounds and the part of the cartoon texture actually painted.
+    panel: Option<(egui::Rect, egui::Rect)>,
+}
+
+impl DesignerFrame {
+    fn label(&self, name: &str) -> egui::Rect {
+        self.labels
+            .iter()
+            .find(|(text, _)| text == name)
+            .unwrap_or_else(|| panic!("missing PCR Designer control: {name}"))
+            .1
+    }
+
+    fn render(
+        area: &mut MainAreaDna,
+        ctx: &egui::Context,
+        size: egui::Vec2,
+        events: Vec<egui::Event>,
+    ) -> Self {
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ui| area.render_pcr_designer_specialist(ui, ctx),
+        );
+        let mut frame = Self::default();
+        for clipped in &output.shapes {
+            collect_rendered_text_rects_from_shape(&clipped.shape, &mut frame.labels);
+            if let egui::epaint::Shape::Rect(rect) = &clipped.shape
+                && let Some(brush) = &rect.brush
+                && brush.uv.width() < 1.0
+            {
+                frame.panel = Some((rect.rect, brush.uv));
+            }
+        }
+        output.drop_without_applying_deltas();
+        frame
+    }
+
+    fn click(
+        &self,
+        area: &mut MainAreaDna,
+        ctx: &egui::Context,
+        size: egui::Vec2,
+        name: &str,
+    ) -> Self {
+        let pos = self.label(name).center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        Self::render(area, ctx, size, vec![egui::Event::PointerMoved(pos), button(true)]);
+        Self::render(area, ctx, size, vec![button(false)]);
+        Self::render(area, ctx, size, vec![])
+    }
+}
+
+#[test]
+fn pcr_designer_reflows_without_losing_map_cartoon_or_form() {
+    let mut area = make_primer_batch_area();
+    let ctx = egui::Context::default();
+    let wide = egui::vec2(1120.0, 600.0);
+    DesignerFrame::render(&mut area, &ctx, wide, vec![]);
+    let frame = DesignerFrame::render(&mut area, &ctx, wide, vec![]);
+    let paint = frame.label("PCR paint role:");
+    assert!((frame.label("Pair PCR").center().y - frame.label("Cartoon").center().y).abs() < 4.0);
+    assert!((paint.center().y - frame.label("Downstream").center().y).abs() < 4.0);
+    assert!(frame.label("Design primer pairs").left() > paint.right());
+    assert!(!frame.labels.iter().any(|(s, _)| s.contains("No preview payload")));
+
+    let small = egui::vec2(420.0, 500.0);
+    let frame = DesignerFrame::render(&mut area, &ctx, small, vec![]);
+    let frame = frame.click(&mut area, &ctx, small, "Design & results");
+    assert!(frame.label("Design primer pairs").bottom() < small.y);
+    area.primer_design_ui
+        .restriction_cloning
+        .selected_saved_report_id = "partial".into();
+    let frame = DesignerFrame::render(&mut area, &ctx, small, vec![]);
+    assert!(frame.label("Design primer pairs").bottom() < small.y);
+    area.primer_design_ui
+        .restriction_cloning
+        .selected_saved_report_id
+        .clear();
+    let frame = frame.click(&mut area, &ctx, small, "Cartoon");
+    assert!(frame.labels.iter().any(|(s, _)| s.contains("Example lengths")));
+    let (rect, uv) = frame.panel.expect("one visible PCR panel");
+    assert!(rect.width() > 250.0 && rect.height() > 240.0);
+    assert!(rect.right() <= small.x && rect.bottom() <= small.y);
+    assert!(uv.width() < 0.4, "do not shrink the entire strip");
+    let frame = frame.click(&mut area, &ctx, small, "Map");
+    assert!(frame.label("PCR paint role:").bottom() < small.y);
+    area.apply_pcr_painted_interval_0based(PcrPaintRole::Roi, 20, 90, false);
+    area.apply_pcr_painted_interval_0based(PcrPaintRole::UpstreamPrimerWindow, 0, 20, false);
+    area.apply_pcr_painted_interval_0based(PcrPaintRole::DownstreamPrimerWindow, 90, 120, false);
+    let frame = frame.click(&mut area, &ctx, small, "Cartoon");
+    assert!(frame.labels.iter().any(|(s, _)| s.contains("painted window")));
+    assert!(frame.panel.is_some());
+    let frame = frame.click(&mut area, &ctx, small, "qPCR");
+    let frame = frame.click(&mut area, &ctx, small, "Cartoon");
+    assert!(frame.labels.iter().any(|(s, _)| s.contains("Example lengths")));
+    assert!(frame.panel.is_some());
+}
+
 #[test]
 fn queue_current_primer_roi_fields_adds_region_spec() {
     let dna = DNAsequence::from_sequence(&"ACGT".repeat(100)).expect("sequence");
@@ -8546,6 +8656,27 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
     }).collect();
     assert_eq!(copied, [svg.as_str()]);
     output.drop_without_applying_deltas();
+
+    let ctx = egui::Context::default();
+    let small = egui::vec2(800.0, 520.0);
+    DesignerFrame::render(&mut area, &ctx, small, vec![]);
+    let frame = DesignerFrame::render(&mut area, &ctx, small, vec![]);
+    assert!(frame.label("Saved pair #1").bottom() < small.y);
+    assert!(frame.label("Show in workflow and mechanism").right() <= small.x);
+    let (_, linked) = frame.panel.expect("linked tailed-primer step");
+    assert!(linked.left() >= 0.5 && linked.right() < 0.8);
+    let frame = frame.click(&mut area, &ctx, small, "Step 4");
+    let (_, product) = frame.panel.expect("product step");
+    assert!(product.left() > linked.right());
+    assert_eq!(engine.read().unwrap().mutation_revision(), before);
+
+    area.primer_design_ui
+        .restriction_cloning
+        .selected_saved_report_id = "missing".into();
+    let frame = DesignerFrame::render(&mut area, &ctx, small, vec![]);
+    assert!(frame.panel.is_none());
+    assert!(frame.labels.iter().any(|(s, _)| s.contains("Cartoon unavailable")));
+    assert_eq!(engine.read().unwrap().mutation_revision(), before);
 }
 
 #[test]

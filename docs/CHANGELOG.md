@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-19 - Fit PCR Designer On Laptop Screens
+
+- Size the initial window to the display, group the paint controls in a
+  wrapping toolbar and keep the design form accessible on narrow screens.
+- Switch from the map to a step-by-step cartoon without adding another
+  panel above the form. Saved handoffs link back to Molecular Workflow.
+
 ## 2026-12-19 - Use The Project Graph Viewport
 
 - Spread graph columns across the viewport, reserve space for names and

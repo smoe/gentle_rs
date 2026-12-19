@@ -4,6 +4,8 @@
 //! and specialist rendering entrypoint while keeping the sequence window itself
 //! as the orchestration parent.
 
+mod designer;
+
 use super::*;
 use crate::engine::{
     PrimerDesignNearMissCapture, PrimerDesignScoreTerm, PrimerPairCharacterizationStatus,
@@ -5748,28 +5750,29 @@ impl MainAreaDna {
         }
     }
 
+    fn render_pcr_mode_choices(&mut self, ui: &mut egui::Ui) {
+        for mode in [
+            PcrDesignerMode::PrimerPairs,
+            PcrDesignerMode::QpcrAssays,
+            PcrDesignerMode::TranscriptPanels,
+            PcrDesignerMode::TerminalExonRtPool,
+            PcrDesignerMode::GeneAssayStudy,
+        ] {
+            if ui
+                .selectable_label(self.pcr_designer_mode == mode, mode.label())
+                .on_hover_text(mode.helper_text())
+                .clicked()
+            {
+                self.pcr_designer_mode = mode;
+                self.save_engine_ops_state();
+            }
+        }
+    }
+
     pub(super) fn render_pcr_designer_mode_selector(&mut self, ui: &mut egui::Ui) {
         ui.group(|ui| {
             ui.label("PCR Designer mode");
-            ui.horizontal_wrapped(|ui| {
-                for mode in [
-                    PcrDesignerMode::PrimerPairs,
-                    PcrDesignerMode::QpcrAssays,
-                    PcrDesignerMode::TranscriptPanels,
-                    PcrDesignerMode::TerminalExonRtPool,
-                    PcrDesignerMode::GeneAssayStudy,
-                ] {
-                    let selected = self.pcr_designer_mode == mode;
-                    if ui
-                        .selectable_label(selected, mode.label())
-                        .on_hover_text(mode.helper_text())
-                        .clicked()
-                    {
-                        self.pcr_designer_mode = mode;
-                        self.save_engine_ops_state();
-                    }
-                }
-            });
+            ui.horizontal_wrapped(|ui| self.render_pcr_mode_choices(ui));
             ui.small(self.pcr_designer_mode.helper_text());
         });
     }
@@ -5777,34 +5780,34 @@ impl MainAreaDna {
     pub(super) fn render_primer_design_ops(
         &mut self,
         ui: &mut egui::Ui,
-        include_qpcr_section: bool,
+        show_mode_selector: bool,
     ) {
         let template = self.seq_id.clone().unwrap_or_default();
         if template.trim().is_empty() {
             ui.small("No active sequence selected.");
             return;
         }
-        if !include_qpcr_section {
-            self.pcr_designer_mode = PcrDesignerMode::PrimerPairs;
-        }
         let primer_task_running = self.primer_design_task.is_some();
-        ui.small(format!(
-            "Template: {} (reports are persisted in project metadata)",
-            template
-        ));
-        ui.group(|ui| {
-            ui.label("Protocol cartoon preview (last operation)");
-            if let Some(preview) = self.last_protocol_cartoon_preview.as_ref() {
-                let op_label = if self.last_protocol_cartoon_preview_op_id.trim().is_empty() {
-                    "-".to_string()
-                } else {
-                    self.last_protocol_cartoon_preview_op_id.clone()
-                };
-                ui.monospace(format!(
-                    "protocol={} | op={} | flank={} bp | overlap={} bp | insert={} bp",
-                    preview.protocol, op_label, preview.flank_bp, preview.overlap_bp, preview.insert_bp
-                ));
-                ui.horizontal(|ui| {
+        if show_mode_selector {
+            ui.small(format!(
+                "Template: {} (reports are persisted in project metadata)",
+                template
+            ));
+        }
+        if let Some(preview) = &self.last_protocol_cartoon_preview {
+            let op_label = self.last_protocol_cartoon_preview_op_id.trim();
+            let summary = format!(
+                "protocol={} | op={} | flank={} bp | overlap={} bp | insert={} bp",
+                preview.protocol,
+                if op_label.is_empty() { "-" } else { op_label },
+                preview.flank_bp,
+                preview.overlap_bp,
+                preview.insert_bp
+            );
+            ui.group(|ui| {
+                ui.label("Protocol cartoon preview (last operation)");
+                ui.monospace(summary);
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .button("Render + Export SVG...")
                         .on_hover_text(
@@ -5824,15 +5827,10 @@ impl MainAreaDna {
                         self.op_status = "Cleared protocol-cartoon preview payload".to_string();
                     }
                 });
-            } else {
-                ui.small(
-                    "No preview payload captured yet. OE mutagenesis insertion/replacement operations attach one automatically.",
-                );
-            }
-        });
-        ui.group(|ui| {
-            ui.label("Primer backend and Primer3 preflight");
-            ui.horizontal(|ui| {
+            });
+        }
+        let mut backend = |ui: &mut egui::Ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("backend").on_hover_text(
                     "Choose how primer designs are computed: auto prefers Primer3 when available, internal always uses GENtle's built-in backend, and primer3 requires the external executable.",
                 );
@@ -5871,7 +5869,7 @@ impl MainAreaDna {
                     "Executable path used by primer3 backend (`primer3_core` when empty)",
                 );
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .button("Apply Primer Backend")
                     .on_hover_text("Persist backend + primer3 executable into engine parameters")
@@ -5904,9 +5902,15 @@ impl MainAreaDna {
                     "Latest explicit Primer3 probe result. When backend=auto and Primer3 is unavailable, GENtle falls back to the internal backend and records that fallback in saved reports.",
                 );
             }
-        });
-        if include_qpcr_section {
+        };
+        if show_mode_selector {
+            ui.group(|ui| {
+                ui.label("Primer backend and Primer3 preflight");
+                backend(ui);
+            });
             self.render_pcr_designer_mode_selector(ui);
+        } else {
+            ui.collapsing("Primer backend and Primer3 preflight", backend);
         }
 
         if self.pcr_designer_mode == PcrDesignerMode::PrimerPairs {
@@ -6518,7 +6522,7 @@ impl MainAreaDna {
             });
         }
 
-        if include_qpcr_section && self.pcr_designer_mode == PcrDesignerMode::QpcrAssays {
+        if self.pcr_designer_mode == PcrDesignerMode::QpcrAssays {
             egui::CollapsingHeader::new("Design qPCR assays")
                 .default_open(true)
                 .show(ui, |ui| {
@@ -6870,7 +6874,7 @@ impl MainAreaDna {
                 });
         }
 
-        if include_qpcr_section && self.pcr_designer_mode == PcrDesignerMode::TranscriptPanels {
+        if self.pcr_designer_mode == PcrDesignerMode::TranscriptPanels {
             egui::CollapsingHeader::new("Design across transcript isoforms")
                 .default_open(true)
                 .show(ui, |ui| {
@@ -6915,8 +6919,9 @@ impl MainAreaDna {
     }
 
     pub(super) fn render_pcr_designer_map_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let width = ui.available_width().max(320.0);
-        let response = ui.add_sized(egui::Vec2::new(width, 220.0), self.map_dna.to_owned());
+        let width = ui.available_width();
+        let height = (ui.available_height() - 112.0).clamp(150.0, 220.0);
+        let response = ui.add_sized(egui::Vec2::new(width, height), self.map_dna.to_owned());
         if response.rect.width().is_finite() && response.rect.width() > 0.0 {
             self.last_linear_map_width_px = response.rect.width();
         }
@@ -7487,164 +7492,126 @@ impl MainAreaDna {
         }
     }
 
-    pub fn render_pcr_designer_specialist(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        // The PCR designer is rendered in its own viewport. Poll the task from
-        // that viewport as well as from the parent DNA viewer so completion is
-        // published even when the parent viewport is idle or occluded.
-        self.poll_primer_design_task(ctx);
-        if self.pcr_designer_mode == PcrDesignerMode::GeneAssayStudy {
-            self.render_gene_assay_study(ui);
-            return;
-        }
-        if self.pcr_designer_mode == PcrDesignerMode::TerminalExonRtPool {
-            self.render_terminal_exon_rt_primer_pool_designer(ui);
-            return;
-        }
+    fn render_designer_map(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let active_seq_id = self.seq_id.clone().unwrap_or_default();
         if self.pcr_designer_mode == PcrDesignerMode::TranscriptPanels {
-            ui.label("Transcript assay-panel designer");
-        } else {
-            ui.label(
-                "Paint-first PCR/qPCR designer. Drag on the linear DNA map with fixed semantic colors: ROI (green), upstream window (red), downstream window (blue).",
-            );
-            self.render_pcr_paint_role_controls(ui, true);
-            ui.small(
-                "Mouse shortcuts: drag paints selected role; Shift+drag on ROI queues immediately; Option/Alt+drag pans.",
-            );
-        }
-        ui.separator();
-        ui.columns(2, |columns| {
-            let active_seq_id = self.seq_id.clone().unwrap_or_default();
-            columns[0].heading(match self.pcr_designer_mode {
-                PcrDesignerMode::PrimerPairs => "Paint + Queue",
-                PcrDesignerMode::QpcrAssays => "Paint + ROI",
-                PcrDesignerMode::TranscriptPanels => "Transcript context",
-                PcrDesignerMode::TerminalExonRtPool => "RT-primer targets",
-                PcrDesignerMode::GeneAssayStudy => "Gene study",
-            });
-            if self.pcr_designer_mode == PcrDesignerMode::TranscriptPanels {
-                if let Some(view) =
-                    self.relevant_qpcr_splicing_view_for_template(&active_seq_id)
-                {
-                    columns[0].monospace(format!(
-                        "{} | feature n-{} | {} transcripts | strand {}",
-                        view.group_label,
-                        view.target_feature_id + 1,
-                        view.transcript_count,
-                        view.strand
-                    ));
-                } else {
-                    columns[0].small("No matching Splicing Expert group is currently open.");
-                }
-                columns[0].separator();
-                self.render_pcr_designer_reference_map_panel(&mut columns[0]);
+            if let Some(view) =
+                self.relevant_qpcr_splicing_view_for_template(&active_seq_id)
+            {
+                ui.monospace(format!(
+                    "{} | feature n-{} | {} transcripts | strand {}",
+                    view.group_label,
+                    view.target_feature_id + 1,
+                    view.transcript_count,
+                    view.strand
+                ));
             } else {
-                self.render_selection_formula_inline_controls(&mut columns[0], 280.0);
-                let selection_roi = self.current_selection_range_0based();
-                columns[0].horizontal_wrapped(|ui| {
-                    let set_clicked = ui
+                ui.small("No matching Splicing Expert group is currently open.");
+            }
+            ui.separator();
+            self.render_pcr_designer_reference_map_panel(ui);
+        } else {
+            ui.horizontal_wrapped(|ui| self.render_pcr_paint_role_controls(ui, true));
+            ui.small("Drag to paint. Shift+drag queues an ROI. Option/Alt+drag pans.");
+            self.render_selection_formula_inline_controls(ui, 280.0);
+            let selection_roi = self.current_selection_range_0based();
+            ui.horizontal_wrapped(|ui| {
+                let set_clicked = ui
+                    .add_enabled(
+                        selection_roi.is_some(),
+                        egui::Button::new("Set ROI from selection"),
+                    )
+                    .on_hover_text(
+                        "Copy current map/text selection into pair-PCR ROI form fields",
+                    )
+                    .clicked();
+                if set_clicked
+                    && let Err(err) = self.set_primer_design_roi_from_current_selection(
+                        "current sequence selection",
+                    )
+                {
+                    self.op_status = err;
+                }
+                if self.pcr_designer_mode == PcrDesignerMode::PrimerPairs {
+                    let queue_clicked = ui
                         .add_enabled(
                             selection_roi.is_some(),
-                            egui::Button::new("Set ROI from selection"),
+                            egui::Button::new("Queue selection"),
                         )
-                        .on_hover_text(
-                            "Copy current map/text selection into pair-PCR ROI form fields",
-                        )
+                        .on_hover_text("Queue current map/text selection as one PCR region")
                         .clicked();
-                    if set_clicked
-                        && let Err(err) = self.set_primer_design_roi_from_current_selection(
-                            "current sequence selection",
-                        )
-                    {
-                        self.op_status = err;
+                    if queue_clicked {
+                        self.queue_current_selection_for_pcr();
                     }
-                    if self.pcr_designer_mode == PcrDesignerMode::PrimerPairs {
-                        let queue_clicked = ui
-                            .add_enabled(
-                                selection_roi.is_some(),
-                                egui::Button::new("Queue selection"),
-                            )
-                            .on_hover_text("Queue current map/text selection as one PCR region")
-                            .clicked();
-                        if queue_clicked {
-                            self.queue_current_selection_for_pcr();
-                        }
-                    }
-                });
-                if let Some((start, end_exclusive)) = selection_roi {
-                    columns[0].small(format!(
-                        "Active selection: {start}..{end_exclusive} (len {} bp)",
-                        end_exclusive.saturating_sub(start)
-                    ));
-                } else {
-                    columns[0].small("No active selection. Use formula or drag-select on map.");
                 }
-                if self.pcr_designer_mode == PcrDesignerMode::QpcrAssays {
-                    columns[0].small(
-                        "qPCR mode reuses the same ROI painting and selection workflow, but queued batch-region actions remain pair-PCR-only in this first pass.",
-                    );
-                }
-                columns[0].separator();
-                self.render_pcr_designer_map_panel(&mut columns[0], ctx);
-                columns[0].separator();
-                self.render_pcr_paint_interval_summary(&mut columns[0]);
-                columns[0].horizontal(|ui| {
-                    if self.pcr_designer_mode == PcrDesignerMode::PrimerPairs
-                        && ui
-                            .button("Queue painted ROI")
-                            .on_hover_text("Queue the currently painted ROI interval")
-                            .clicked()
-                    {
-                        if let Some((start, end_exclusive)) = self.pcr_paint_intervals.roi {
-                            self.queue_painted_roi_from_interval(
-                                start,
-                                end_exclusive,
-                                "painted ROI",
-                            );
-                        } else {
-                            self.op_status =
-                                "Paint an ROI interval first (green role) before queueing"
-                                    .to_string();
-                        }
-                    }
-                    if ui
-                        .button("Set form ROI from paint")
-                        .on_hover_text(
-                            "Copy painted ROI interval into the active PCR/qPCR ROI form fields",
-                        )
-                        .clicked()
-                    {
-                        if let Some((start, end_exclusive)) = self.pcr_paint_intervals.roi {
-                            self.set_primer_design_roi_fields_0based(start, end_exclusive);
-                            self.op_status = format!(
-                                "Set PCR Designer ROI fields from painted interval: {}..{}",
-                                start, end_exclusive
-                            );
-                            self.save_engine_ops_state();
-                        } else {
-                            self.op_status =
-                                "Paint an ROI interval first (green role) before setting form ROI"
-                                    .to_string();
-                        }
-                    }
-                });
-                if self.pcr_designer_mode == PcrDesignerMode::PrimerPairs {
-                    self.render_pcr_queue_compact_table(&mut columns[0]);
-                }
-            }
-
-            columns[1].heading(match self.pcr_designer_mode {
-                PcrDesignerMode::PrimerPairs => "Pair-PCR Constraints + Run",
-                PcrDesignerMode::QpcrAssays => "qPCR Constraints + Run",
-                PcrDesignerMode::TranscriptPanels => "Transcript Panel + Matrix",
-                PcrDesignerMode::TerminalExonRtPool => "RT Primer Pool",
-                PcrDesignerMode::GeneAssayStudy => "Gene study",
             });
-            egui::ScrollArea::vertical()
-                .id_salt("pcr_designer_pair_scroll")
-                .show(&mut columns[1], |ui| {
-                    self.render_primer_design_ops(ui, true);
-                });
-        });
-        self.render_product_primer_pair(ctx);
+            if let Some((start, end_exclusive)) = selection_roi {
+                ui.small(format!(
+                    "Active selection: {start}..{end_exclusive} (len {} bp)",
+                    end_exclusive.saturating_sub(start)
+                ));
+            } else {
+                ui.small("No active selection. Use formula or drag-select on map.");
+            }
+            if self.pcr_designer_mode == PcrDesignerMode::QpcrAssays {
+                ui.small(
+                    "qPCR mode reuses the same ROI painting and selection workflow, but queued batch-region actions remain pair-PCR-only in this first pass.",
+                );
+            }
+            ui.separator();
+            self.render_pcr_designer_map_panel(ui, ctx);
+            ui.separator();
+            if self.pcr_paint_intervals.roi.is_some()
+                || self.pcr_paint_intervals.upstream_window.is_some()
+                || self.pcr_paint_intervals.downstream_window.is_some()
+            {
+                self.render_pcr_paint_interval_summary(ui);
+            }
+            ui.horizontal_wrapped(|ui| {
+                if self.pcr_designer_mode == PcrDesignerMode::PrimerPairs
+                    && ui
+                        .button("Queue painted ROI")
+                        .on_hover_text("Queue the currently painted ROI interval")
+                        .clicked()
+                {
+                    if let Some((start, end_exclusive)) = self.pcr_paint_intervals.roi {
+                        self.queue_painted_roi_from_interval(
+                            start,
+                            end_exclusive,
+                            "painted ROI",
+                        );
+                    } else {
+                        self.op_status =
+                            "Paint an ROI interval first (green role) before queueing"
+                                .to_string();
+                    }
+                }
+                if ui
+                    .button("Set form ROI from paint")
+                    .on_hover_text(
+                        "Copy painted ROI interval into the active PCR/qPCR ROI form fields",
+                    )
+                    .clicked()
+                {
+                    if let Some((start, end_exclusive)) = self.pcr_paint_intervals.roi {
+                        self.set_primer_design_roi_fields_0based(start, end_exclusive);
+                        self.op_status = format!(
+                            "Set PCR Designer ROI fields from painted interval: {}..{}",
+                            start, end_exclusive
+                        );
+                        self.save_engine_ops_state();
+                    } else {
+                        self.op_status =
+                            "Paint an ROI interval first (green role) before setting form ROI"
+                                .to_string();
+                    }
+                }
+            });
+            if self.pcr_designer_mode == PcrDesignerMode::PrimerPairs
+                && !self.pcr_queued_regions_ui.is_empty()
+            {
+                self.render_pcr_queue_compact_table(ui);
+            }
+        }
     }
 }

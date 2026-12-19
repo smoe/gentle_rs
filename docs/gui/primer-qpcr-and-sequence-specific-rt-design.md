@@ -12,6 +12,20 @@ terminal-exon RT-primer-pool modes without moving their biology into the GUI.
 
 Layout:
 
+- In PCR Designer, **Map** and **Cartoon** share a pane beside the design
+  form. Scroll either side independently. In a narrow window, switch to
+  **Design & results** to reach the form without squeezing the map.
+- In **Pair PCR**, paint the ROI and both primer windows on the map. Choose
+  **Cartoon** to inspect one step at a time. The drawing reflects those
+  regions but is not to scale. Until all three are present, the pane
+  shows an example. The **qPCR**
+  illustration also uses example lengths, not a measured assay.
+- Opening a saved restriction-cloning handoff in a fresh Designer view
+  starts on the linked primer step. The pair is the stored pair, but the
+  drawing is schematic, not a map of template coordinates. Choose **Show
+  in workflow and mechanism** for the interactive diagram. A missing or
+  stale link is reported rather than replaced by an example. Switching
+  panes and steps does not edit the project.
 - `Sequence tools…` opens sequence-specific configuration and Engine Ops in a
   separate resizable window instead of expanding the DNA-view toolbar
 - `Shell…` opens the shared shell in that same tools window; horizontal and
@@ -28,7 +42,8 @@ Layout:
 
 Primer backend/preflight controls:
 
-- dedicated `Primer backend and Primer3 preflight` block above the design forms
+- expand `Primer backend and Primer3 preflight` above the design form in PCR
+  Designer; it remains visible by default in Sequence tools
 - configurable fields:
   - `backend` (`auto` / `internal` / `primer3`)
     - `auto` prefers Primer3 when reachable and otherwise falls back to the
@@ -498,8 +513,8 @@ and planned steps. A schematic with no explicit link is not a project record.
 **Show owning operation** opens **Operation History** with the recorded
 handoff operation pinned above recent entries. This is not a record of the
 planned steps. If the operation is absent from the current session's journal,
-GENtle reports that instead. **Open exact report in PCR Designer** returns
-to the saved handoff. Navigation does not run a step or change the project.
+GENtle reports that instead. **Open saved PCR handoff** returns to the
+stored pair in PCR Designer. Navigation does not run a step or change the project.
 
 Persisted primer/qPCR design reports and primer-specificity reports now also
 appear in the project lineage graph/table as analysis artifacts linked from the

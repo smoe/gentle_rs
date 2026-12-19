@@ -8457,6 +8457,18 @@ fn execute_command_palette_action_opens_evidence_preparation_dialog() {
 }
 
 #[test]
+fn pcr_designer_window_leaves_room_for_desktop_and_window_frame() {
+    let laptop = egui::vec2(1280.0, 800.0);
+    let (size, minimum) = GENtleApp::pcr_designer_window_sizes(Some(laptop));
+    assert_eq!(size, egui::vec2(1120.0, 680.0));
+    assert_eq!(minimum, egui::vec2(420.0, 360.0));
+    assert_eq!(GENtleApp::pcr_designer_window_sizes(None), (size, minimum));
+    let (small, minimum) = GENtleApp::pcr_designer_window_sizes(Some(egui::vec2(800.0, 600.0)));
+    assert_eq!(small, egui::vec2(752.0, 480.0));
+    assert!(minimum.x <= small.x && minimum.y <= small.y);
+}
+
+#[test]
 fn execute_command_palette_action_opens_pcr_design_dialog() {
     let mut app = command_palette_test_app_with_sequence();
     let selected_node = app.lineage_graph_selected_node_id.take();
