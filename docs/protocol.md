@@ -17038,8 +17038,15 @@ runtime view. A strand mismatch is stale. A changed or removed primer row is
 stale or unavailable; the resolver must not select the nearest rank or infer a
 row from primer-sequence similarity.
 
+The engine's restriction-cloning specialist resolver applies that rule to the
+saved handoff itself: it validates the saved graph/map scope, requires the
+exact `primer_report_id` and `pair_index`, and compares both complete original
+primer records against the current row. A report reused under the same ID with
+changed primer geometry is therefore stale rather than silently reopened.
+
 The portable address contains neither active-window state nor navigation
 history. Those remain UI-local and may retain the exact address across view
 changes without selecting a new project-command subject, dirtying the project,
 running an operation or granting claim authority. GUI wiring, versioned cartoon
-instances and claim-descriptor attachment remain separate follow-up work.
+instances, app-wide history and claim-descriptor attachment remain separate
+follow-up work.

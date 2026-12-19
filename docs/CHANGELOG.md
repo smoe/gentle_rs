@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-19 - Resolve Saved PCR Specialist Rows Exactly
+
+- Resolve a PCR-Designer focus only through its exact saved restriction-cloning
+  handoff, graph, navigation binding, primer-report ID and zero-based pair index.
+- Compare the complete stored source-primer records with the handoff snapshot.
+  Missing reports fail unavailable; removed, replaced or changed rows fail
+  stale. Resolution remains read-only and never falls back to pair rank or
+  sequence similarity.
+
 ## 2026-12-19 - Give The Project Graph And Table More Room
 
 - Combine the view selector, project name, counts and panel controls in a

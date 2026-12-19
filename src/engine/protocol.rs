@@ -7027,7 +7027,7 @@ pub struct PrimerDesignSideConstraint {
     pub locked_positions: Vec<PrimerDesignBaseLock>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(default)]
 pub struct PrimerDesignPrimerRecord {
     pub sequence: String,
