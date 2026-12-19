@@ -101,10 +101,30 @@ directly with `env -u RUST_MIN_STACK`, one exact test, no ignored tests.
 This is separate from the native stress case below and does not certify
 later changes on `bbdabc05`.
 
+**macOS clipboard: passed for the 03.11 copy.** On macOS 27.3 (26C62),
+arm64, the existing internal.14 build `1797680621724` reported `bbdabc05`
+(binary SHA-256 `e227b1d9acb7b984158cfb520311f8e0930018f17cb4694489776b6f9b0d13ad`).
+With hosted child windows and a fresh profile, chose the template's
+`restriction_directed_copy` handoff ending in `49353b3c9a221147`, opened
+saved pair #1 and used **Copy cloning graph SVG**. The text pasted back
+via macOS matched the XML-validated unselected export from the earlier
+`ca10e5e8` check (13,320 UTF-8 bytes, SHA-256
+`8642394f8fbecc715639c344578d2766689e2a08288039b49e04491461c0828b`).
+The graph ID, 12 node IDs, 11 directed edges and opposite insert/backbone
+end labels matched; no selection outline was copied.
+
+Pasting into **Selection formula** edits persisted input even without
+**Apply**. Discarded that edit and reopened the fixture. Copy alone left
+the title clean, status saved and Undo 0 / Redo 0. The project's SHA-256
+remained `e278a0daff10ca38e22df7f3a51a3eb715de50b640f305484a1c420c6f550fcd`.
+At 800 x 600 the sequence window initially covered the designer;
+**Windows > PCR Designer** raised the correct report. Check focus separately
+on the current build. This run does not cover the later viewer changes or
+native Windows.
+
 On the next native build containing the viewer changes, check the third
 heading, full summary and near-strand clicks at 60%, both workflow branches
-via **From** and **To**, and scrolling a restored graph after saving. Check
-the system clipboard separately from egui's copy command. Preserve the
+via **From** and **To**, and scrolling a restored graph after saving. Preserve the
 unavailable state for unbound mechanisms. Do not repeat the long worker run.
 
 ### macOS Worker And Navigation At ca10e5e8
