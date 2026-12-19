@@ -3029,6 +3029,44 @@
       "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",
       "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+    },
+    {
+      "id": "molecular_workflow_navigation",
+      "title": "Follow a PCR Cartoon Through the Workflow to the Project Record",
+      "path": "docs/tutorial/03-11_molecular_workflow_navigation.md",
+      "group": "03",
+      "group_label": "Cloning & Assembly",
+      "group_order": 3,
+      "group_position": 11,
+      "decimal_id": "03.11",
+      "type": "gui_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "new_users",
+        "cloning_planning"
+      ],
+      "notes": "Follow either strand of a PCR cartoon to a saved record, trace two branches back from a planned join and distinguish the owning operation from experimental evidence. Frozen synthetic project; no execution of planned steps.",
+      "estimated_minutes": 10,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "GUI"
+      ],
+      "starting_state": "Extract baseline.gentle.json from docs/tutorial/inputs/molecular-workflow.zip and open it as a disposable project.",
+      "produces": [
+        "Read-only comparison of two saved handoffs"
+      ],
+      "prerequisites": [
+        "load_branch_reverse_complement_pgex_fasta"
+      ],
+      "next_steps": [
+        "simple_pcr_selection_gui"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
     }
   ]
 }

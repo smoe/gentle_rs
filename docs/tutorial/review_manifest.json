@@ -75,6 +75,15 @@
       "human_reviewer": null
     },
     {
+      "tutorial_id": "molecular_workflow_navigation",
+      "tutorial_kind": "guided_walkthrough",
+      "tutorial_status": "active",
+      "replaced_by": null,
+      "codex_reviewed_at": null,
+      "human_reviewed_at": null,
+      "human_reviewer": null
+    },
+    {
       "tutorial_id": "gene_set_storage_projection",
       "tutorial_kind": "guided_walkthrough",
       "tutorial_status": "active",

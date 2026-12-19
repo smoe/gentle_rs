@@ -61,6 +61,11 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def tutorial_bash_blocks(text):
+    """Only a standalone fence ends a block; a heredoc may write Markdown."""
+    return re.findall(r"^```bash\n(.*?)^```[ \t]*$", text.replace("\r\n", "\n"), re.M | re.S)
+
+
 def tutorial_python(text, invocation):
     """Extract one literal teaching snippet; never execute its shell commands."""
     match = re.search(re.escape(invocation) + r" <<'PY'\n(.*?)\nPY", text.replace("\r\n", "\n"), re.S)
@@ -337,10 +342,21 @@ class SpecialistSourceTests(unittest.TestCase):
                     for name in reports:
                         self.assertIn(f"{name}: sha256:{hashlib.sha256((run / name).read_bytes()).hexdigest()}", sheet)
 
+    def test_09_04_bash_replay_keeps_the_whole_markdown_writer(self):
+        guide = PLANNING_GUIDE.read_text(encoding="utf-8")
+        for newline in ("\n", "\r\n"):
+            blocks = tutorial_bash_blocks(guide.replace("\n", newline))
+            writer, = (b for b in blocks if "## Proposed molecular work" in b)
+            self.assertIn('"```json"', writer)
+            self.assertIn("## Supplier boundary", writer)
+            self.assertIn("\nPY\n", writer)
+            self.assertNotIn("\r", writer)
+
     def test_09_04_main_and_advanced_examples_have_valid_shell_and_visual_boundaries(self):
         for path in (PLANNING_GUIDE, CATALOG_EXERCISE):
             text = path.read_text(encoding="utf-8")
-            blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
+            blocks = tutorial_bash_blocks(text)
+            self.assertTrue(blocks, path)
             result = subprocess.run(["bash", "-n"], input="\n".join(blocks), text=True,
                                     capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -579,7 +595,7 @@ class SpecialistSourceTests(unittest.TestCase):
                           "`select_protein_expression_provider`"):
                 self.assertIn(field, text)
             self.assertNotIn("prepare_geneart_quote_packet_after_review", text)
-            blocks = re.findall(r"```bash\r?\n(.*?)```", text, re.S)
+            blocks = tutorial_bash_blocks(text)
             self.assertTrue(blocks)
             result = subprocess.run(["bash", "-n"], input="\n".join(blocks).replace("\r\n", "\n"),
                                     text=True, capture_output=True, timeout=10)
@@ -703,7 +719,7 @@ class SpecialistSourceTests(unittest.TestCase):
     def test_bash_examples_are_safe_and_syntactically_valid(self):
         for stem in STEMS[:3]:
             text = (TUTORIALS / f"{stem}.md").read_text(encoding="utf-8")
-            blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
+            blocks = tutorial_bash_blocks(text)
             self.assertTrue(blocks)
             commands = "\n".join(blocks)
             result = subprocess.run(["bash", "-n"], input=commands, text=True,
@@ -824,7 +840,7 @@ class SpecialistBinaryTests(unittest.TestCase):
 
         def replay(path, prefix=""):
             text = path.read_text(encoding="utf-8")
-            script = prefix + "\n".join(re.findall(r"```bash\n(.*?)```", text, re.S))
+            script = prefix + "\n".join(tutorial_bash_blocks(text))
             result = subprocess.run([bash, "-eu"], input=script, cwd=ROOT, env=env,
                                     text=True, capture_output=True, timeout=240)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -25,6 +25,7 @@ import tomllib
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+import zipfile
 import zlib
 
 from scripts import check_tutorial_checkouts as checker
@@ -144,6 +145,21 @@ class DocumentationStatusTests(unittest.TestCase):
 
     def test_current_documentation_status_and_links(self):
         self.assertEqual(doc_status.check(), [])
+
+    def test_grouped_tutorial_index_links_each_catalog_entry_once(self):
+        root = checker.ROOT / "docs/tutorial"
+        catalog = json.loads((root / "catalog.json").read_text(encoding="utf-8"))
+        index = (root / "README.md").read_text(encoding="utf-8")
+        grouped = index.split("## Tutorials By Content Group\n", 1)[1].split("\n## ", 1)[0]
+        # A GUI companion can precede its generated reference on the same row.
+        rows = re.findall(r"^- `([^`]+)` (.+)$", grouped, re.M)
+        expected = [(entry.get("decimal_id") or "reference",
+                     Path(entry["path"]).relative_to("docs/tutorial").as_posix())
+                    for entry in catalog["entries"]]
+        paths = {path for _, path in expected}
+        linked = [(number, path) for number, line in rows
+                  for path in re.findall(r"\]\(\./([^)]+)\)", line) if path in paths]
+        self.assertCountEqual(linked, expected)
 
     def test_every_decision_section_has_one_explicit_status(self):
         text = (checker.ROOT / "docs/decisions.md").read_text()
@@ -807,6 +823,60 @@ class TutorialCheckoutTests(unittest.TestCase):
                                  b"evidence.json text eol=lf\n")
         self.assertEqual((fixed / "evidence.json").read_bytes(), self.payload)
         self.assertEqual((self.root / ".gitattributes").read_bytes(), b"# No protection\n")
+
+    def test_molecular_workflow_tutorial_keeps_scoped_links_in_both_checkouts(self):
+        relative = Path("docs/tutorial/inputs/molecular-workflow.zip")
+        chapter = (checker.ROOT / "docs/tutorial/03-11_molecular_workflow_navigation.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("(inputs/molecular-workflow.zip)", chapter)
+        (self.root / relative).parent.mkdir(parents=True, exist_ok=True)
+        for path in (relative, Path(".gitattributes")):
+            shutil.copyfile(checker.ROOT / path, self.root / path)
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "Synthetic molecular workflow tutorial")
+        for mode in checker.MODES:
+            with self.subTest(mode=mode[0]):
+                target = Path(self.tmp.name) / f"workflow-{mode[0]}"
+                checker.prepare_checkout(self.root, target, mode)
+                self.assertIn(b"text: unset", checker.git(target, "check-attr", "text", "--",
+                                                         relative.as_posix()))
+                archive = target / relative
+                self.assertIn(hashlib.sha256(archive.read_bytes()).hexdigest(), chapter)
+                with zipfile.ZipFile(archive) as pack:
+                    self.assertEqual(pack.namelist(), ["baseline.gentle.json"])
+                    project = json.loads(pack.read("baseline.gentle.json"))
+                self.assertEqual(len(project["sequences"]), 14)
+                reports = project["metadata"]["primer_design_reports"]["restriction_cloning_handoffs"]
+                self.assertEqual({r["op_id"] for r in reports.values()}, {"op-4", "op-6"})
+                self.assertEqual(len(reports), 2)
+                for report_id, report in reports.items():
+                    self.assertIn(report_id.rsplit("_", 1)[-1], chapter)
+                    self.assertEqual(report["template"], "tpl")
+                    hints = report["workflow_hints"]
+                    graph, nav = hints["operation_product_graph"], hints["navigation_map"]
+                    self.assertEqual(nav["handoff_id"], report_id)
+                    self.assertEqual(nav["graph_id"], graph["graph_id"])
+                    links = {b["workflow_node_id"]: b for b in nav["bindings"]}
+                    self.assertEqual(set(links), {node["id"] for node in graph["nodes"]})
+                    self.assertEqual({e["from"] for e in graph["edges"]
+                                      if e["to"] == "operation.ligation"},
+                                     {"product.insert_fragment", "product.vector_fragment"})
+                    for direction, similar, complementary in (
+                        ("forward", "top", "bottom"), ("reverse", "bottom", "top")
+                    ):
+                        binding = links[f"product.{direction}_primer"]
+                        self.assertEqual({(t["strand"], t["relation"]) for t in binding["cartoon_targets"]
+                                          if t["feature_id"] == f"{direction}_primer_site"},
+                                         {(similar, "similarity"), (complementary, "complementarity")})
+                        self.assertIn(report[f"extended_{direction}_seq_id"], project["sequences"])
+                        self.assertEqual({t["record_id"] for t in binding["project_targets"]
+                                          if t["kind"] == "sequence_record"},
+                                         {report[f"extended_{direction}_seq_id"]})
+                    for node in ("operation.digest_insert", "operation.digest_vector", "operation.ligation"):
+                        self.assertEqual({t["availability"] for t in links[node]["cartoon_targets"]},
+                                         {"unavailable"})
 
     def test_fus_tutorial_pack_survives_lf_crlf_checkouts(self):
         relative = fus.PACK.relative_to(checker.ROOT)
