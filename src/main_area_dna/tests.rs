@@ -8635,6 +8635,12 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
     for clipped in &output.shapes {
         collect_rendered_text_rects_from_shape(&clipped.shape, &mut labels);
     }
+    let workflow_pos = labels
+        .iter()
+        .find(|(label, _)| label == "Show in workflow and mechanism")
+        .expect("verified molecular navigation action on saved handoff")
+        .1
+        .center();
     let pos = labels.iter()
         .find(|(label, _)| label == "Copy cloning graph SVG")
         .expect("copy action on saved handoff").1.center();
@@ -8645,6 +8651,34 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
         pressed,
         modifiers: Default::default(),
     };
+    frame(vec![
+        egui::Event::PointerMoved(workflow_pos),
+        egui::Event::PointerButton {
+            pos: workflow_pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        },
+    ])
+    .drop_without_applying_deltas();
+    frame(vec![egui::Event::PointerButton {
+        pos: workflow_pos,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    }])
+    .drop_without_applying_deltas();
+    let request = context.data(|data| {
+        data.get_temp::<crate::app::molecular_navigation_ui::MolecularNavigationOpenRequest>(
+            egui::Id::unique("gentle.molecular_navigation.open_request.v1"),
+        )
+    });
+    let request = request.expect("queued molecular navigation request");
+    assert_eq!(request.focus.handoff_id, handoff_id);
+    let instance = request.instance.expect("versioned cartoon instance");
+    assert_eq!(instance.semantic.handoff_id, handoff_id);
+    assert_eq!(instance.semantic.graph_id, request.focus.graph_id);
+    instance.validate().expect("valid cartoon instance descriptor");
     frame(vec![egui::Event::PointerMoved(pos), button(true)]).drop_without_applying_deltas();
     let output = frame(vec![button(false)]);
     let copied: Vec<_> = output.platform_output.commands.iter().filter_map(|command| {

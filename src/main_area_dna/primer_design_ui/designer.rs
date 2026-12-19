@@ -5,6 +5,9 @@ use crate::app::molecular_navigation_ui::{
     diagram_texture, request_molecular_navigation_focus, restriction_cloning_primer_focus,
 };
 use eframe::egui;
+use gentle_protocol::cartoon_instance::{
+    CartoonInstanceDescriptor, CartoonInstanceResolutionStatus,
+};
 use gentle_protocol::molecular_navigation::{MolecularFocusAddress, NavigationAvailability};
 use gentle_render::protocol_cartoon::{
     CartoonRegion, protocol_cartoon_spec_for_kind, render_cartoon_with_regions,
@@ -123,7 +126,12 @@ impl MainAreaDna {
         handoff: &str,
         cartoon_id: &str,
         regions: &[CartoonRegion],
-    ) -> Option<(MolecularFocusAddress, String, usize)> {
+    ) -> Option<(
+        MolecularFocusAddress,
+        CartoonInstanceDescriptor,
+        String,
+        usize,
+    )> {
         let engine = self.engine.as_ref()?.read().ok()?;
         let report = engine.get_restriction_cloning_pcr_handoff(handoff).ok()?;
         if report.report_id != handoff || Some(&report.template) != self.seq_id.as_ref() {
@@ -132,6 +140,16 @@ impl MainAreaDna {
         let focus = restriction_cloning_primer_focus(&report)?;
         if engine.resolve_molecular_specialist_row(&focus).availability
             != NavigationAvailability::Available
+        {
+            return None;
+        }
+        let instance = engine
+            .restriction_cloning_cartoon_instance_descriptor(handoff)
+            .ok()?;
+        if engine
+            .resolve_restriction_cloning_cartoon_instance(handoff, Some(&instance))
+            .status
+            != CartoonInstanceResolutionStatus::Exact
         {
             return None;
         }
@@ -156,7 +174,7 @@ impl MainAreaDna {
         {
             return None;
         }
-        Some((focus, target.event_id.clone(), report.pair_index))
+        Some((focus, instance, target.event_id.clone(), report.pair_index))
     }
 
     fn render_designer_cartoon(&self, ui: &mut egui::Ui, key: egui::Id) -> Result<(), String> {
@@ -191,7 +209,7 @@ impl MainAreaDna {
         let (svg, regions) = render_cartoon_with_regions(&spec, &[]);
         let panels: Vec<_> = regions.iter().filter(|r| r.molecule_id.is_none()).collect();
         let first = if saved {
-            let (focus, event, index) = self.saved_cartoon_focus(handoff, &spec.id, &regions)
+            let (focus, instance, event, index) = self.saved_cartoon_focus(handoff, &spec.id, &regions)
                 .ok_or("Cartoon unavailable: the saved pair or its mechanism link is missing or stale.")?;
             let start = panels
                 .iter()
@@ -201,7 +219,7 @@ impl MainAreaDna {
                 ui.strong(format!("Saved pair #{}", index + 1))
                     .on_hover_text(handoff);
                 if ui.button("Show in workflow and mechanism").clicked() {
-                    request_molecular_navigation_focus(ui.ctx(), focus);
+                    request_molecular_navigation_focus(ui.ctx(), focus, Some(instance));
                 }
             });
             start

@@ -28,6 +28,12 @@ next cartoon integrations; they do not add fields to existing
    a presumed recipe. Use the template version and fingerprints of bound
    records to detect stale links. Never upgrade a legacy schematic to
    project geometry by guessing its inputs.
+   `gentle.cartoon_instance_descriptor.v1` is the portable, non-persisted
+   descriptor for this identity. Its semantic fingerprint covers the explicit
+   template identity, scoped role bindings and bound-record fingerprints. A
+   separate rendered-artifact digest may identify the concrete selection-free
+   SVG; zoom, raster scale, viewport, colour and selection never enter semantic
+   identity. Legacy data without this descriptor remains unverifiable.
 2. **Resolve explicit roles through one portable address contract.**
    Put the common address, strand vocabulary and matching rules in
    `gentle-protocol` so diagrams and headless clients agree. A template

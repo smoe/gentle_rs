@@ -9424,6 +9424,108 @@ fn test_prepare_restriction_cloning_pcr_handoff_creates_extended_artifacts_and_p
     let report = engine
         .get_restriction_cloning_pcr_handoff(&summary.report_id)
         .expect("handoff report");
+    let engine_before_descriptor = serde_json::to_value(&engine).expect("serialize engine");
+    let descriptor = engine
+        .restriction_cloning_cartoon_instance_descriptor(&summary.report_id)
+        .expect("cartoon instance descriptor");
+    assert_eq!(
+        engine
+            .restriction_cloning_cartoon_instance_descriptor(&summary.report_id)
+            .expect("repeat cartoon instance descriptor"),
+        descriptor,
+        "the descriptor must be deterministic"
+    );
+    assert_eq!(
+        serde_json::to_value(&engine).expect("serialize engine after descriptor"),
+        engine_before_descriptor,
+        "cartoon identity inspection must not mutate project or journal state"
+    );
+    assert_eq!(descriptor.semantic.bound_records.len(), 5);
+    assert!(descriptor
+        .semantic
+        .bound_records
+        .iter()
+        .all(|record| record.record_id != "vec"));
+    assert_eq!(
+        engine
+            .resolve_restriction_cloning_cartoon_instance(
+                &summary.report_id,
+                Some(&descriptor)
+            )
+            .status,
+        gentle_protocol::cartoon_instance::CartoonInstanceResolutionStatus::Exact
+    );
+    assert_eq!(
+        engine
+            .resolve_restriction_cloning_cartoon_instance(&summary.report_id, None)
+            .status,
+        gentle_protocol::cartoon_instance::CartoonInstanceResolutionStatus::LegacyUnverifiable
+    );
+
+    let mut changed_sequence = engine.clone();
+    changed_sequence.state.sequences.insert(
+        report.extended_forward_seq_id.clone(),
+        seq("ACGTACGTACGTACGTACGT"),
+    );
+    let changed_descriptor = changed_sequence
+        .restriction_cloning_cartoon_instance_descriptor(&summary.report_id)
+        .expect("changed-sequence descriptor");
+    assert_ne!(
+        changed_descriptor.semantic_fingerprint_sha256,
+        descriptor.semantic_fingerprint_sha256
+    );
+    assert_eq!(
+        changed_descriptor.rendered_artifact,
+        descriptor.rendered_artifact,
+        "project-record drift must not masquerade as renderer drift"
+    );
+    assert_eq!(
+        changed_sequence
+            .resolve_restriction_cloning_cartoon_instance(
+                &summary.report_id,
+                Some(&descriptor)
+            )
+            .status,
+        gentle_protocol::cartoon_instance::CartoonInstanceResolutionStatus::Stale
+    );
+
+    let mut changed_pair = engine.clone();
+    let mut changed_store = changed_pair.read_primer_design_store();
+    changed_store
+        .reports
+        .get_mut(&report.primer_report_id)
+        .expect("primer report to alter")
+        .pairs[report.pair_index]
+        .forward
+        .sequence
+        .push('A');
+    changed_pair
+        .write_primer_design_store(changed_store)
+        .expect("store altered primer row");
+    assert_eq!(
+        changed_pair
+            .resolve_restriction_cloning_cartoon_instance(
+                &summary.report_id,
+                Some(&descriptor)
+            )
+            .status,
+        gentle_protocol::cartoon_instance::CartoonInstanceResolutionStatus::Stale
+    );
+
+    let mut missing_sequence = engine.clone();
+    missing_sequence
+        .state
+        .sequences
+        .remove(&report.extended_forward_seq_id);
+    assert_eq!(
+        missing_sequence
+            .resolve_restriction_cloning_cartoon_instance(
+                &summary.report_id,
+                Some(&descriptor)
+            )
+            .status,
+        gentle_protocol::cartoon_instance::CartoonInstanceResolutionStatus::Unavailable
+    );
     assert_eq!(report.schema, RESTRICTION_CLONING_PCR_HANDOFF_REPORT_SCHEMA);
     assert_eq!(report.destination_vector_seq_id, "vec");
     assert_eq!(report.forward_enzyme, "EcoRI");

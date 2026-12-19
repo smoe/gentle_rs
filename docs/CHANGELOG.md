@@ -6,6 +6,40 @@
   wrapping toolbar and keep the design form accessible on narrow screens.
 - Switch from the map to a step-by-step cartoon without adding another
   panel above the form. Saved handoffs link back to Molecular Workflow.
+- Bind the extracted designer module explicitly through the existing
+  path-based parent module so test and desktop builds resolve it reliably.
+
+## 2026-12-19 - Carry Verified Cartoon Identity Across Views
+
+- Carry the transient, versioned cartoon-instance descriptor beside the
+  portable focus address through app-wide Back/Forward history.
+- Permit transitions among the saved PCR Designer row, workflow and mechanism
+  only while current instance resolution remains exact. Stale, unavailable,
+  ambiguous and legacy-unverifiable instances fail closed without selecting a
+  nearby row, generating a replacement preview or mutating project state.
+
+## 2026-12-19 - Fingerprint Saved PCR Cartoon Instances
+
+- Build the current tailed-PCR cartoon descriptor read-only from the exact
+  saved handoff graph/map, current primer-pair row and explicitly cartoon-bound
+  project sequence records.
+- Fail stale on changed specialist rows or semantic record content and fail
+  unavailable on missing bound records. Keep the selection-free SVG digest
+  separate, so project-record drift does not masquerade as renderer drift.
+- Do not persist the descriptor, mutate project/journal state, infer bindings
+  from sequence equality or expose new GUI actions.
+
+## 2026-12-19 - Identify Bound Cartoon Instances Portably
+
+- Add the non-persisted, serializable
+  `gentle.cartoon_instance_descriptor.v1` contract for a versioned template,
+  scoped explicit roles and bound-record fingerprints.
+- Separate the canonical semantic fingerprint from the concrete rendered-SVG
+  digest. Viewport, zoom, raster scale, colour and selection do not alter
+  semantic identity.
+- Resolve exact, stale, unavailable, legacy-unverifiable and ambiguous states
+  without guessing from labels, colours, sequence similarity or recency. PCR
+  construction, persistence, GUI display and claim badges remain unchanged.
 
 ## 2026-12-19 - Use The Project Graph Viewport
 

@@ -10,6 +10,8 @@ pub mod biological_context;
 pub mod capability_maturity;
 pub mod collection_subjects;
 pub mod construct_reasoning;
+/// Versioned, fingerprint-bound protocol-cartoon instance identities.
+pub mod cartoon_instance;
 pub mod cryptic_splicing;
 pub mod dna_ladder;
 /// Read-only, idealised duplex-end and 5′-resection preview records.

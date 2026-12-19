@@ -17051,5 +17051,48 @@ running an operation or granting claim authority. The desktop app now uses
 that rule for the first closed round trip: an exact saved PCR-Designer pair can
 open its PCR workflow node and mechanism view, and the workflow can reopen the
 same stored pair. Back/Forward carries the address across that window boundary.
-Versioned cartoon instances and claim-descriptor attachment remain separate
-follow-up work.
+Claim-descriptor attachment remains separate follow-up work.
+
+### Transient cartoon instance descriptor
+
+`gentle.cartoon_instance_descriptor.v1` identifies one versioned protocol-
+cartoon instance without persisting it in a project. Its semantic payload
+contains the instance, handoff and graph IDs; a template ID, version and
+content digest; canonical explicit role bindings; and canonical fingerprints
+of bound project records or specialist rows. Role and record-role IDs are
+unique. Labels, colours, pixel positions, sequence similarity, recency and ID
+prefixes are never identity inputs.
+
+The semantic fingerprint uses
+`sha256:canonical-json:gentle.cartoon_instance.semantic.v1`. The executing
+layer computes that digest over the canonical semantic payload. An optional,
+separate rendered-artifact record binds renderer ID/version and the digest of
+the concrete selection-free SVG. Viewport size, zoom, raster scale and
+selection outlines affect neither digest. Render drift can therefore be
+reported without falsely making a semantically identical instance stale.
+
+Resolution is fail-closed: `exact`, `stale`, `unavailable`,
+`legacy_unverifiable` or `ambiguous`. A missing descriptor is
+`legacy_unverifiable`; a navigation map, familiar label or currently rendered
+cartoon cannot upgrade it. More than one descriptor in the same scoped
+instance is ambiguous. Changed template, roles, records or semantic digest is
+stale. The portable protocol layer does not itself build descriptors, persist
+them, alter GUI navigation or attach epistemic badges.
+
+The engine now supplies the first read-only builder for a saved restriction-
+cloning handoff. It requires the exact valid graph/map scope and current
+zero-based primer-pair row. It fingerprints the built-in tailed-PCR template,
+that row and only project sequence records whose workflow nodes have explicit
+available targets in that cartoon. The destination vector is therefore not a
+PCR-cartoon input merely because it belongs to the wider cloning handoff.
+Changed rows or record bytes are stale; missing bound records are unavailable.
+Repeated inspection is deterministic and leaves project state and the journal
+unchanged. The descriptor remains transient and is not added to legacy reports.
+
+The desktop focus history carries that transient descriptor beside the portable
+focus address. A saved PCR view may cross into the workflow or mechanism, and
+back into the exact specialist row, only while current resolution is `exact`.
+`stale`, `unavailable`, `legacy_unverifiable` and `ambiguous` instances remain
+visible as status but cannot activate a nearby row or substitute a fresh
+cartoon. This view-state check changes neither project selection nor project
+data.
