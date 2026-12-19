@@ -1077,7 +1077,6 @@ impl MainAreaDna {
             && let Some(row) = summaries.last()
         {
             self.sequencing_confirmation_ui.selected_report_id = row.report_id.clone();
-            self.save_engine_ops_state();
         }
         let preview_ids = summaries
             .iter()
@@ -1121,6 +1120,7 @@ impl MainAreaDna {
                 return;
             }
         };
+        // Opening a report is navigation. Persisting the form here also discards redo.
         self.sequencing_confirmation_ui.selected_report_id = report.report_id.clone();
         self.sequencing_confirmation_ui.selected_evidence_id =
             Self::sequencing_confirmation_selected_evidence_id(
@@ -1158,7 +1158,6 @@ impl MainAreaDna {
             contradicted,
             insufficient
         );
-        self.save_engine_ops_state();
     }
 
     pub(super) fn export_sequencing_confirmation_report_dialog(&mut self, report_id: &str) {
@@ -4278,7 +4277,6 @@ impl MainAreaDna {
                 if selection_changed {
                     self.sequencing_confirmation_ui.presentation_focus =
                         SequencingConfirmationPresentationFocus::OverallAssessment;
-                    self.save_engine_ops_state();
                 }
                 if ui
                     .button("Export JSON...")

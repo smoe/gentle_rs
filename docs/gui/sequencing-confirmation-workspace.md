@@ -36,7 +36,9 @@ These topic links do not imply identical feature coverage across interfaces.
     - the focused base summary shows called base, confidence, peak index, and
       clip-window status
   - saved-report review is built in:
-    - choose a persisted report for the current expected construct
+    - choose a persisted report for the current expected construct. Opening
+      a report from the project graph or switching reports in the viewer
+      does not mark the project as modified or discard Redo.
     - inspect overall status, target-level outcomes, evidence-level outcomes,
       per-variant rows, and a selected-evidence alignment snapshot
     - compact, neutral presentation badges distinguish the selected expected

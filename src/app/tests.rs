@@ -8630,6 +8630,126 @@ fn open_lineage_analysis_artifact_opens_sequencing_confirmation_dialog() {
 }
 
 #[test]
+fn opening_sequencing_confirmation_from_palette_and_graph_preserves_project_and_redo() {
+    use crate::engine::{
+        SEQUENCING_CONFIRMATION_REPORT_SCHEMA, SEQUENCING_CONFIRMATION_REPORTS_METADATA_KEY,
+        SEQUENCING_TRACE_RECORD_SCHEMA, SEQUENCING_TRACES_METADATA_KEY,
+        SequencingConfirmationEvidenceKind, SequencingConfirmationReadResult,
+        SequencingConfirmationReport, SequencingTraceRecord,
+    };
+
+    let mut app = command_palette_test_app_with_sequence();
+    let project = app.engine.clone();
+    {
+        let mut engine = project.write().unwrap();
+        let state = engine.state_mut();
+        // Keep the DNA viewer's independent reasoning cache out of this snapshot.
+        state.display.show_construct_reasoning_overlay = false;
+        let trace = SequencingTraceRecord {
+            schema: SEQUENCING_TRACE_RECORD_SCHEMA.into(),
+            trace_id: "trace_a".into(),
+            called_bases: "ACGT".into(),
+            ..Default::default()
+        };
+        let report = |id: &str| SequencingConfirmationReport {
+            schema: SEQUENCING_CONFIRMATION_REPORT_SCHEMA.into(),
+            report_id: id.into(),
+            expected_seq_id: "seq1".into(),
+            trace_ids: vec!["trace_a".into()],
+            reads: vec![SequencingConfirmationReadResult {
+                evidence_kind: SequencingConfirmationEvidenceKind::Trace,
+                evidence_id: "trace_a".into(),
+                read_seq_id: "trace_a".into(),
+                trace_id: Some("trace_a".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        state.metadata.insert(
+            SEQUENCING_TRACES_METADATA_KEY.into(),
+            serde_json::json!({"traces": {"trace_a": trace}}),
+        );
+        state.metadata.insert(
+            SEQUENCING_CONFIRMATION_REPORTS_METADATA_KEY.into(),
+            serde_json::json!({"reports": {
+                "seq1_seq_confirm": report("seq1_seq_confirm"),
+                "other_report": report("other_report"),
+            }}),
+        );
+        engine
+            .apply(Operation::CreateSequenceFromText {
+                sequence_text: "ACGT".into(),
+                output_id: Some("redo_probe".into()),
+                name: None,
+                circular: false,
+            })
+            .unwrap();
+        engine.undo_last_operation().unwrap();
+        assert!(engine.redo_available() > 0);
+    }
+    app.mark_clean_snapshot();
+    let snapshot = || {
+        let engine = project.read().unwrap();
+        (
+            engine.mutation_revision(),
+            engine.structural_revision(),
+            engine.execution_revision(),
+            engine.undo_available(),
+            engine.redo_available(),
+            engine.journal_len(),
+            serde_json::to_value(engine.state()).unwrap(),
+        )
+    };
+    let before = snapshot();
+    let ctx = egui::Context::default();
+    assert!(app.execute_command_palette_action(
+        &ctx,
+        CommandPaletteAction::UiIntent(UiIntentTarget::SequencingConfirmation),
+    ));
+    assert!(app.show_sequencing_confirmation_dialog);
+    let window = Arc::new(RwLock::new(app.new_windows.pop().unwrap()));
+    app.windows
+        .insert(egui::ViewportId::from_hash_of("seq1"), window.clone());
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            window.write().unwrap().update_embedded(ui);
+        })
+        .drop_without_applying_deltas();
+        if !window.read().unwrap().is_sequence_opening() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "sequence did not finish loading");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(window.read().unwrap().sequence_opening_phase(), "ready");
+
+    let check_review = |app: &mut GENtleApp, report_id: &str| {
+        let mut labels = Vec::new();
+        for _ in 0..2 {
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                app.render_sequencing_confirmation_contents(ui, &ctx);
+            });
+            labels.clear();
+            for clipped in &output.shapes {
+                collect_rendered_text_from_shape(&clipped.shape, &mut labels);
+            }
+            output.drop_without_applying_deltas();
+        }
+        assert!(labels.contains(&format!("report_id={report_id}")));
+        assert_eq!(snapshot(), before);
+        assert!(!app.is_project_dirty());
+    };
+    check_review(&mut app, "seq1_seq_confirm");
+    app.open_lineage_analysis_artifact(
+        LineageAnalysisKind::SequencingConfirmation,
+        "seq1",
+        "other_report",
+    );
+    check_review(&mut app, "other_report");
+}
+
+#[test]
 fn open_lineage_analysis_artifact_opens_primer_design_dialog() {
     let mut state = ProjectState::default();
     state.sequences.insert(

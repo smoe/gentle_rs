@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-19 - Open Saved Sequencing Confirmations Without Editing
+
+- Keep report selection local when listing, opening or switching saved
+  reports. Reviewing a report no longer writes form defaults into the
+  project or clears redo history.
+
 ## 2026-12-19 - Keep Trace Evidence With Its Read
 
 - In Sequencing Confirmation, switching reads clears unrelated variant focus.
