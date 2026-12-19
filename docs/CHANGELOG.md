@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-19 - Classify Typed Evidence For Read-Only Presentation
+
+- Add a shared, non-persisted descriptor for Record, Plan, Computed,
+  Observation, Assessment, Decision, Export and Unknown using resolved types
+  and stored bindings, not lineage-name heuristics.
+- Separate observation sources from computations and scoped assessments;
+  preserve missing evidence and native outcomes. Add synthetic regressions
+  without adding GUI, agent routes or persistence fields.
+
 ## 2026-12-18 - Compact Background Jobs
 
 - Keep job names, states and controls on one line when space permits. Show

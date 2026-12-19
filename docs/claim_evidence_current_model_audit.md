@@ -48,9 +48,9 @@ not a new universal persistent claim type.
 | `MolecularOperationProductGraph` product node | project record, prediction or observation | Product geometry and binding status within that handoff. | Physical material merely because a sequence-equivalent preview exists. |
 | `GelImageRecord` | observation source | Immutable original image bytes and acquisition-level image identity are retained. | A band identity, size conclusion or biological claim. |
 | `GelImageAnalysisReport` | measurement analysis | Calibration-bound size estimates and their warnings. | Complete construct identity or confirmation beyond the measured gel resolution. |
-| observed-read `Observation` / read result | observation | Alignment geometry, bases, skips, coverage and source identity for one observation. | A gene-, isoform- or construct-level conclusion without the enclosing assessment. |
+| observed-read `Observation` / read result | observation source or computed interpretation | Retained input evidence and the computed alignment geometry, bases, skips and coverage must remain distinguishable. | Experimental acquisition from a sequence-only input, or a gene-, isoform- or construct-level conclusion without the enclosing assessment. |
 | `SequencingConfirmationTargetSpec` | verification intent / expected signal | What region or junction is intended to be tested and the acceptance thresholds. | That the target is present. |
-| `SequencingConfirmationReadResult` | analysed observation | How one bound sequence or trace aligns and which discrepancies were observed. | A construct-level verdict by itself. |
+| `SequencingConfirmationReadResult` | computed interpretation | How one bound sequence or trace aligns and which discrepancies were found. | Experimental acquisition, or a construct-level verdict by itself. |
 | `SequencingConfirmationTargetResult` and variant rows | scoped assessment | Supported, contradicted or insufficient evidence for a declared target or difference. | Unqualified whole-construct validation or physical sample identity. |
 | `GenomicMotifEvidenceReport` | computed/annotation evidence | A provenance-bound motif query, coverage state and returned computed hits. | In-vivo binding, regulation or experimental observation. |
 | `DesignEvidence` | design-reasoning input | Sequence/context evidence with class, provenance and editable status for a stated objective. | Universal experimental evidence; it may be annotation, context, hypothesis or override. |
@@ -144,15 +144,17 @@ explicit type and stored fields:
 | **Record** | sequences, containers, arrangements | Say “project record”; never “material” unless a future explicit material binding exists. |
 | **Plan** | construct candidates, planned molecular operations, target specifications | Show objective and expected outcome separately. |
 | **Computed** | dotplots, motif scans, idealised products, design facts | Show algorithm/model and inputs; do not use an observation icon. |
-| **Observation** | retained gel image, bound read/trace result | Show source identity and acquisition/import provenance before interpretation. |
+| **Observation** | retained gel image or sequencing trace source | Show source identity and recorded import provenance before interpretation; the badge does not authenticate acquisition or establish physical sample identity. |
 | **Assessment** | sequencing target verdict, calibrated band estimate, scoped comparison | Show outcome, scope, thresholds, warnings and supporting observation IDs. |
 | **Decision** | construct-reasoning decision node or accepted/rejected review state | Show method and input evidence/fact IDs; do not imply execution. |
 | **Export** | SVG/report publication artifact | Show generator and source report; never promote export creation to scientific evidence. |
 
-If a record does not fit exactly, retain **Analysis** and explain that no more
-specific presentation class is available. Do not classify by user-visible
-name, report filename, colour, path, graph position or a substring such as
-`evidence`.
+If a record does not fit exactly, return an explicit **Unknown** descriptor;
+the existing **Analysis** navigation label can remain. Do not classify by
+user-visible name, report filename, colour, path, graph position or a substring
+such as `evidence`. In particular, do not use
+`infer_lineage_analysis_kind_from_row` for this: its legacy ID/origin fallbacks
+are navigation conveniences, not evidence.
 
 ## Inspector Mapping With Existing Fields
 
@@ -195,12 +197,16 @@ assessment, not by changing a planned node after the fact.
 
 This is the closest current model to the proposed chain:
 
-**target specification → bound sequence/trace → read-level observation →
+**target specification → bound sequence/trace → computed read alignment →
 target/variant assessment**
 
 The project graph currently collapses that chain into one Analysis node. A
 read-only expanded inspector can expose the existing sub-identities without
 changing storage.
+
+The sequence input may be synthetic; the alignment remains a computation even
+when a retained trace supplies the input. A trace record can carry an
+Observation badge describing that source without certifying physical origin.
 
 ### Gel image analysis
 
@@ -213,9 +219,46 @@ subject and expected signal.
 ### Construct reasoning
 
 This graph already models **evidence → fact → decision → candidate**. It should
-not be relabelled as experimental validation. Its evidence class and editable
-status must accompany any Evidence badge, and an accepted candidate remains a
-design decision rather than a physical product.
+not be relabelled as experimental validation. A design-evidence input is a
+Record, with its native evidence class and editable status; a derived fact is
+Computed, a reasoning step is a Decision, and a candidate is a Plan rather
+than a physical product.
+
+## Stage 1 Descriptor Boundary
+
+`src/engine/claim_presentation.rs` contains the first non-persisted, headless
+Rust presentation helper. It consumes resolved typed objects and returns a
+badge, narrow description, non-claim and optional native status/evidence class.
+There is no new JSON contract, operation, GUI or agent route.
+
+- Classify molecular nodes inside a validated graph using their actual claim
+  and binding statuses. A declared experimental observation without a bound
+  observation-source record stays Unknown. An executed-operation node is a
+  statement in that workflow, not proof of journal or laboratory execution.
+  An idealised state with a planned-placeholder binding stays a Plan; only
+  the sequence-equivalent preview is Computed.
+- Classify report components independently of their enclosing report. A
+  restriction-cloning handoff is a Plan; its computed products, recorded
+  references and planned steps retain distinct roles. A mixed reasoning graph
+  has no single specific badge.
+- Keep unavailable and incomplete source data explicit. Insufficient-evidence
+  variant rows without a source ID are legitimate assessments; positive or
+  negative outcomes missing their required source references remain Unknown.
+  Native statuses describe the supplied record, not independently verified
+  truth. Deserialization defaults are not evidence of acquisition, success or
+  raw field presence.
+- The descriptor does not resolve source IDs, check current applicability,
+  authenticate image or trace acquisition, recalculate estimates, or verify
+  exported files. The later inspector must retain the actual report and
+  evidence IDs (including contradicting IDs), warnings and native outcomes.
+  Untyped or unreviewed report families remain Unknown; no claim is inferred
+  from a path, label or navigation classification. Resolve and classify at
+  the report/selection boundary, not on every repaint.
+
+Synthetic regressions cover the roles, missing bindings, unsupported schemas,
+synthetic/read-versus-trace data, incomplete sizing and motif evidence,
+label/ID independence and unchanged project revisions/history. Build and
+test execution are delegated to the main integration worktree.
 
 ## Recommended Sequence
 

@@ -1264,6 +1264,10 @@ pub(crate) use operation_lifecycle::operation_approval_policy;
 mod operation_journal;
 use operation_journal::OperationJournal;
 
+/// Read-only, non-persisted classification of typed project and report objects.
+#[doc(hidden)]
+pub mod claim_presentation;
+
 #[path = "engine/ops/candidate_guides.rs"]
 mod candidate_guides;
 #[path = "engine/analysis/candidate_metrics.rs"]

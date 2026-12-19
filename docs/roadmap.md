@@ -133,6 +133,7 @@ Resolve the [PCR navigation](glen_molecular_navigation_prompt.md) unsaved marker
 top-down intent and bottom-up project evidence in cartoons.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
 and expanded sequential/parallel branches.
+Verify [claim descriptors](claim_evidence_current_model_audit.md#stage-1-descriptor-boundary); defer inspector/schema integration.
 
 ## Phase C: Engine And Protocol Parity Hardening
 

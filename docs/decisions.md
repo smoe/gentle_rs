@@ -1,5 +1,20 @@
 # GENtle Decisions
 
+## Claim Presentation Is Not Claim Authority
+
+Status: active, 2026-12-19.
+
+The [claim/evidence audit](claim_evidence_current_model_audit.md) defines a
+read-only presentation vocabulary over existing typed records. Classify
+resolved objects and their constituent rows, never their names, paths or
+navigation heuristics. Record, plan, computation, observation source,
+assessment, decision and export are distinct roles, not a confidence scale.
+Unknown bindings remain Unknown, and native outcomes and their evidence limits
+remain separate from the badge. A computed alignment is not experimental
+acquisition; a retained source record is not proof of a physical sample.
+Presentation cannot grant execution authority or change project state. The
+universal persisted claim schema and adapter integration remain deferred.
+
 ## Molecular Navigation Across Project, Workflow And Cartoon
 
 Status: active design constraints, 2026-12-18. These decisions govern the
