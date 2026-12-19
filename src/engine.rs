@@ -1269,6 +1269,9 @@ pub(crate) use operation_lifecycle::operation_approval_policy;
 mod operation_journal;
 use operation_journal::OperationJournal;
 
+#[path = "engine/cartoon_instance.rs"]
+mod cartoon_instance;
+
 /// Read-only, non-persisted classification of typed project and report objects.
 #[doc(hidden)]
 pub mod claim_presentation;

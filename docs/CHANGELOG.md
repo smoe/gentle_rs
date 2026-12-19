@@ -7,6 +7,17 @@
 - Switch from the map to a step-by-step cartoon without adding another
   panel above the form. Saved handoffs link back to Molecular Workflow.
 
+## 2026-12-19 - Fingerprint Saved PCR Cartoon Instances
+
+- Build the current tailed-PCR cartoon descriptor read-only from the exact
+  saved handoff graph/map, current primer-pair row and explicitly cartoon-bound
+  project sequence records.
+- Fail stale on changed specialist rows or semantic record content and fail
+  unavailable on missing bound records. Keep the selection-free SVG digest
+  separate, so project-record drift does not masquerade as renderer drift.
+- Do not persist the descriptor, mutate project/journal state, infer bindings
+  from sequence equality or expose new GUI actions.
+
 ## 2026-12-19 - Identify Bound Cartoon Instances Portably
 
 - Add the non-persisted, serializable

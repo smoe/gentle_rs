@@ -17076,5 +17076,15 @@ Resolution is fail-closed: `exact`, `stale`, `unavailable`,
 `legacy_unverifiable`; a navigation map, familiar label or currently rendered
 cartoon cannot upgrade it. More than one descriptor in the same scoped
 instance is ambiguous. Changed template, roles, records or semantic digest is
-stale. This portable layer does not yet build a descriptor from a saved PCR
-handoff, persist one, alter GUI navigation or attach epistemic badges.
+stale. The portable protocol layer does not itself build descriptors, persist
+them, alter GUI navigation or attach epistemic badges.
+
+The engine now supplies the first read-only builder for a saved restriction-
+cloning handoff. It requires the exact valid graph/map scope and current
+zero-based primer-pair row. It fingerprints the built-in tailed-PCR template,
+that row and only project sequence records whose workflow nodes have explicit
+available targets in that cartoon. The destination vector is therefore not a
+PCR-cartoon input merely because it belongs to the wider cloning handoff.
+Changed rows or record bytes are stale; missing bound records are unavailable.
+Repeated inspection is deterministic and leaves project state and the journal
+unchanged. The descriptor remains transient and is not added to legacy reports.
