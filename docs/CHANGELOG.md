@@ -9,6 +9,17 @@
   of long identifiers, with fixed headers and full IDs on hover. Apply
   compact graph labels to small projects as well as large ones.
 
+## 2026-12-19 - Address Molecular Views Without Granting Availability
+
+- Add a transient, serializable `gentle.molecular_focus_address.v1` shared by
+  workflow nodes, project targets, strand-specific cartoon targets and typed
+  PCR-Designer primer-pair rows. Scope every address by handoff, graph and
+  navigation binding; do not persist selection or change project state.
+- Treat stored target availability only as an upper bound. Current project
+  records, rendered regions and saved specialist rows must resolve exactly at
+  use time; missing, changed, legacy-defaulted and opposite-strand targets fail
+  closed as unavailable or stale.
+
 ## 2026-12-19 - Keep Saved Handoff Navigation Read-Only
 
 - Opening a saved handoff in PCR Designer no longer marks the project as
