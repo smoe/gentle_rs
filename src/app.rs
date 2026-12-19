@@ -1620,6 +1620,9 @@ struct BackgroundJobEvent {
     job_id: Option<u64>,
     kind: BackgroundJobKind,
     phase: BackgroundJobEventPhase,
+    // Restoring history does not restore the live form that can retry this job.
+    #[serde(skip)]
+    retryable: bool,
     emitted_at_unix_ms: u128,
     summary: String,
 }
@@ -5397,6 +5400,17 @@ Error: `{err}`"
         job_id: Option<u64>,
         summary: S,
     ) {
+        self.record_job_event(kind, phase, job_id, summary, false);
+    }
+
+    fn record_job_event(
+        &mut self,
+        kind: BackgroundJobKind,
+        phase: BackgroundJobEventPhase,
+        job_id: Option<u64>,
+        summary: impl Into<String>,
+        retryable: bool,
+    ) {
         let summary = summary.into();
         let trimmed = summary.trim();
         if trimmed.is_empty() {
@@ -5406,6 +5420,7 @@ Error: `{err}`"
             job_id,
             kind,
             phase,
+            retryable,
             emitted_at_unix_ms: Self::now_unix_ms(),
             summary: trimmed.to_string(),
         });
@@ -12096,13 +12111,13 @@ Error: `{err}`"
         }
     }
 
-    fn format_prepare_failure_status(
+    fn prepare_failure_status_and_retry(
         message: &str,
         elapsed_secs: f64,
         cancellation_requested: bool,
         timeout_seconds: Option<u64>,
         mode: GenomePrepareLaunchMode,
-    ) -> String {
+    ) -> (String, bool) {
         let action = match mode {
             GenomePrepareLaunchMode::Prepare => "Prepare genome",
             GenomePrepareLaunchMode::ReindexCachedFiles => "Reindex genome",
@@ -12114,13 +12129,20 @@ Error: `{err}`"
         let timebox_elapsed = timeout_seconds
             .map(|limit| elapsed_secs >= limit as f64)
             .unwrap_or(false);
-        if timed_out_hint || (!cancellation_requested && cancelled_hint && timebox_elapsed) {
-            format!("{action} timed out after {:.1}s: {}", elapsed_secs, message)
-        } else if cancellation_requested || cancelled_hint {
-            format!("{action} cancelled after {:.1}s: {}", elapsed_secs, message)
-        } else {
-            format!("{action} failed after {:.1}s: {}", elapsed_secs, message)
-        }
+        let (outcome, retryable) =
+            if timed_out_hint || (!cancellation_requested && cancelled_hint && timebox_elapsed) {
+                ("timed out", true)
+            } else if cancellation_requested || cancelled_hint {
+                ("cancelled", false)
+            } else {
+                ("failed", true)
+            };
+        (
+            format!("{action} {outcome} after {elapsed_secs:.1}s: {message}"),
+            retryable
+                && !cancellation_requested
+                && mode != GenomePrepareLaunchMode::RefreshFromSources,
+        )
     }
 
     fn prepare_plan_for_mode(
@@ -13062,14 +13084,15 @@ Error: `{err}`"
                         } else {
                             None
                         };
-                    self.genome_prepare_status = Self::format_prepare_failure_status(
+                    let (status, retryable) = Self::prepare_failure_status_and_retry(
                         &e.message,
                         elapsed,
                         cancellation_requested,
                         timeout_seconds,
                         mode,
                     );
-                    self.push_job_event(
+                    self.genome_prepare_status = status;
+                    self.record_job_event(
                         BackgroundJobKind::PrepareGenome,
                         BackgroundJobEventPhase::Failed,
                         Some(job_id),
@@ -13083,6 +13106,7 @@ Error: `{err}`"
                             elapsed,
                             e.message
                         ),
+                        retryable,
                     );
                 }
             }
@@ -13459,7 +13483,7 @@ Error: `{err}`"
                     } else {
                         self.genome_track_status = status;
                     }
-                    self.push_job_event(
+                    self.record_job_event(
                         BackgroundJobKind::TrackImport,
                         if stale {
                             BackgroundJobEventPhase::IgnoredStale
@@ -13468,6 +13492,9 @@ Error: `{err}`"
                         },
                         Some(job_id),
                         format!("{label} failed in {:.1}s: {}", elapsed, e.message),
+                        !stale
+                            && !cancellation_requested
+                            && matches!(task_kind, GenomeTrackTaskKind::SelectedImport),
                     );
                 }
             }
@@ -14160,7 +14187,7 @@ Error: `{err}`"
                             batch.failed_queries.len(),
                             batch.failed_queries.join(" | ")
                         );
-                        self.push_job_event(
+                        self.record_job_event(
                             BackgroundJobKind::BlastGenome,
                             BackgroundJobEventPhase::Failed,
                             Some(job_id),
@@ -14174,27 +14201,29 @@ Error: `{err}`"
                                     "ies"
                                 }
                             ),
+                            true,
                         );
                     }
                 }
                 Err(e) => {
                     self.genome_blast_results.clear();
                     self.genome_blast_selected_result = 0;
-                    if cancellation_requested
+                    let cancelled = cancellation_requested
                         || crate::genomes::is_blast_cancelled_error(&e)
-                        || e.to_ascii_lowercase().contains("cancel")
-                    {
+                        || e.to_ascii_lowercase().contains("cancel");
+                    if cancelled {
                         self.genome_blast_status =
                             format!("BLAST cancelled after {:.1}s: {}", elapsed, e);
                     } else {
                         self.genome_blast_status =
                             format!("BLAST failed after {:.1}s: {}", elapsed, e);
                     }
-                    self.push_job_event(
+                    self.record_job_event(
                         BackgroundJobKind::BlastGenome,
                         BackgroundJobEventPhase::Failed,
                         Some(job_id),
                         format!("BLAST failed in {:.1}s: {}", elapsed, e),
+                        !cancelled,
                     );
                 }
             }
@@ -23508,6 +23537,302 @@ Error: `{err}`"
         self.show_command_palette_dialog = open;
     }
 
+    fn render_inactive_job(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: BackgroundJobKind,
+        hint: &str,
+        arguments: fn(&Self) -> serde_json::Value,
+        restart: fn(&mut Self),
+    ) {
+        let can_retry = self
+            .job_event_log
+            .iter()
+            .rev()
+            .find(|event| event.kind == kind)
+            .is_some_and(|event| event.phase == BackgroundJobEventPhase::Failed && event.retryable);
+        if !can_retry {
+            ui.small(self.tr("agent.ui.idle"));
+            return;
+        }
+
+        ui.small("Last run failed");
+        if ui
+            .button(self.tr("agent.ui.retry"))
+            .on_hover_text(hint)
+            .clicked()
+        {
+            let snapshot_id =
+                self.capture_retry_snapshot(kind, "background jobs panel", arguments(self));
+            self.push_job_event(
+                kind,
+                BackgroundJobEventPhase::Retried,
+                None,
+                format!(
+                    "Retry requested from background jobs panel (retry snapshot #{snapshot_id})"
+                ),
+            );
+            restart(self);
+        }
+    }
+
+    fn render_background_job_rows(&mut self, ui: &mut egui::Ui) {
+        let mut cancel_prepare_clicked = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Prepare Genome");
+            if let Some(task) = &self.genome_prepare_task {
+                ui.add(egui::Spinner::new());
+                ui.label(format!(
+                    "{} '{}' ({:.1}s)",
+                    task.mode.progress_label(),
+                    task.genome_id,
+                    task.started.elapsed().as_secs_f32()
+                ));
+                cancel_prepare_clicked = ui
+                    .button("Cancel")
+                    .on_hover_text("Request cancellation of genome prepare job")
+                    .clicked();
+            } else {
+                if self.genome_prepare_failure_recovery.is_some() {
+                    ui.small("Last reindex needs reinstall");
+                    if ui
+                        .button("Reinstall...")
+                        .on_hover_text(
+                            "Open the reinstall confirmation for the last inconsistent reindex",
+                        )
+                        .clicked()
+                    {
+                        self.queue_prepare_failure_reinstall(
+                            PreparedGenomeReinstallDialogHost::Root,
+                        );
+                    }
+                } else {
+                    self.render_inactive_job(
+                        ui,
+                        BackgroundJobKind::PrepareGenome,
+                        "Run the prepare/reindex action again using the current dialog settings",
+                        Self::current_prepare_retry_arguments,
+                        Self::start_prepare_reference_genome_for_current_selection,
+                    );
+                }
+                if let Some(context) = &self.genome_prepare_context {
+                    ui.small(format!("Last task: '{}'", context.genome_id));
+                }
+            }
+        });
+        if self.genome_prepare_task.is_some() {
+            if let Some((current_step, completed_steps, total_steps, overall, eta)) =
+                self.prepare_step_summary()
+            {
+                let mut step_summary = format!(
+                    "Current step: {} ({}/{})",
+                    current_step, completed_steps, total_steps
+                );
+                if let Some(eta) = eta {
+                    step_summary
+                        .push_str(&format!(" • ETA {}", Self::format_duration_compact(eta)));
+                }
+                ui.small(step_summary);
+                ui.add(
+                    egui::ProgressBar::new(overall)
+                        .show_percentage()
+                        .text(format!("{}/{} steps", completed_steps, total_steps)),
+                );
+            } else if let Some(progress) = &self.genome_prepare_progress {
+                ui.small(format!(
+                    "Current phase: {} ({})",
+                    progress.phase, progress.item
+                ));
+            }
+        }
+        if cancel_prepare_clicked {
+            self.request_prepare_task_cancel("background jobs panel");
+        }
+        if !self.genome_prepare_status.trim().is_empty() {
+            ui.small(self.genome_prepare_status.clone());
+        }
+
+        ui.separator();
+        let mut cancel_blast_clicked = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("BLAST");
+            if let Some(task) = &self.genome_blast_task {
+                ui.add(egui::Spinner::new());
+                ui.label(format!(
+                    "Running ({:.1}s)",
+                    task.started.elapsed().as_secs_f32()
+                ));
+                if task.cancel_requested.load(Ordering::Relaxed) {
+                    ui.small("Cancellation requested...");
+                } else if ui
+                    .button("Cancel")
+                    .on_hover_text("Request cancellation of running BLAST job")
+                    .clicked()
+                {
+                    cancel_blast_clicked = true;
+                }
+            } else {
+                self.render_inactive_job(
+                    ui,
+                    BackgroundJobKind::BlastGenome,
+                    "Run BLAST again using current BLAST dialog settings",
+                    Self::current_blast_retry_arguments,
+                    Self::start_reference_genome_blast,
+                );
+            }
+        });
+        if self.genome_blast_task.is_some() {
+            if let Some(fraction) = self.genome_blast_progress_fraction {
+                ui.add(
+                    egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
+                        .show_percentage()
+                        .text(self.genome_blast_progress_label.clone()),
+                );
+            }
+        }
+        if cancel_blast_clicked {
+            self.request_blast_task_cancel("background jobs panel");
+        }
+        if !self.genome_blast_status.trim().is_empty() {
+            ui.small(self.genome_blast_status.clone());
+        }
+
+        ui.separator();
+        let mut cancel_track_import_clicked = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Genome Track Import");
+            if let Some(task) = self.genome_track_import_task.as_ref() {
+                let cooperative_cancel = task.kind.supports_cooperative_cancel();
+                let task_label = task.kind.label();
+                ui.add(egui::Spinner::new());
+                if let Some(progress) = &self.genome_track_import_progress {
+                    ui.label(format!(
+                        "{} '{}' parsed={} imported={} skipped={}",
+                        progress.source,
+                        progress.seq_id,
+                        progress.parsed_records,
+                        progress.imported_features,
+                        progress.skipped_records
+                    ));
+                } else {
+                    ui.label(format!("Running {task_label}..."));
+                }
+                if ui
+                    .button(if cooperative_cancel {
+                        "Cancel"
+                    } else {
+                        "Stop waiting"
+                    })
+                    .on_hover_text(if cooperative_cancel {
+                        "Request cancellation of running track-import job"
+                    } else {
+                        "Stop waiting and ignore the late result; this operation has no cooperative cancellation hook"
+                    })
+                    .clicked()
+                {
+                    cancel_track_import_clicked = true;
+                }
+            } else {
+                self.render_inactive_job(
+                    ui,
+                    BackgroundJobKind::TrackImport,
+                    "Run track import again for the currently selected anchored sequence",
+                    Self::current_track_import_retry_arguments,
+                    Self::import_genome_bed_track_for_selected_sequence,
+                );
+            }
+        });
+        if cancel_track_import_clicked {
+            self.request_track_import_task_cancel("background jobs panel");
+        }
+        if !self.genome_track_status.trim().is_empty() {
+            ui.small(self.genome_track_status.clone());
+        }
+
+        ui.separator();
+        let mut cancel_tutorial_clicked = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Tutorial Project");
+            if let Some(task) = &self.tutorial_project_task {
+                ui.add(egui::Spinner::new());
+                ui.label(format!(
+                    "Opening '{}' ({:.1}s)",
+                    task.chapter_title,
+                    task.started.elapsed().as_secs_f32()
+                ))
+                .on_hover_text(&self.tutorial_project_status);
+                if task.cancel_requested.load(Ordering::Relaxed) {
+                    ui.small("Cancellation requested...");
+                } else {
+                    cancel_tutorial_clicked = ui
+                        .button("Cancel")
+                        .on_hover_text("Request cancellation of the running tutorial-project build")
+                        .clicked();
+                }
+                if self.tutorial_project_progress_fraction.is_none()
+                    && !self.tutorial_project_progress_label.trim().is_empty()
+                {
+                    ui.small(&self.tutorial_project_progress_label);
+                }
+            } else {
+                ui.small("Idle");
+            }
+        });
+        if self.tutorial_project_task.is_some() {
+            if let Some(fraction) = self.tutorial_project_progress_fraction {
+                ui.add(
+                    egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
+                        .show_percentage()
+                        .text(self.tutorial_project_progress_label.clone()),
+                );
+            }
+        } else if !self.tutorial_project_status.trim().is_empty() {
+            ui.small(&self.tutorial_project_status);
+        }
+        if cancel_tutorial_clicked {
+            self.request_tutorial_project_task_cancel("background jobs panel");
+        }
+
+        ui.separator();
+        let mut cancel_agent_clicked = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(self.tr("agent.title"));
+            if let Some(task) = &self.agent_task {
+                ui.add(egui::Spinner::new());
+                ui.label(self.trf(
+                    "agent.display.running",
+                    &[(
+                        "elapsed",
+                        &format!("{:.1}", task.started.elapsed().as_secs_f32()),
+                    )],
+                ));
+                if ui
+                    .button(self.tr("agent.ui.stop"))
+                    .on_hover_text(self.tr("agent.ui.stop_hover"))
+                    .clicked()
+                {
+                    cancel_agent_clicked = true;
+                }
+            } else {
+                self.render_inactive_job(
+                    ui,
+                    BackgroundJobKind::AgentAssist,
+                    &self.tr("agent.ui.retry_hover"),
+                    Self::current_agent_retry_arguments,
+                    Self::start_agent_assistant_request,
+                );
+            }
+        });
+        if cancel_agent_clicked {
+            self.request_agent_task_cancel("background jobs panel");
+        }
+        if !self.agent_status.trim().is_empty() {
+            self.render_agent_status_message(ui, &self.agent_status, false);
+        }
+
+        self.render_gene_set_collection_operation_background_job(ui);
+    }
+
     fn render_jobs_panel(&mut self, ctx: &egui::Context) {
         if !self.show_jobs_panel {
             return;
@@ -23522,339 +23847,17 @@ Error: `{err}`"
             Vec2::new(520.0, 320.0),
         );
         crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
-            help_topics::button(ui, HelpTopic::Jobs);
-            crate::agent_help::render_agent_help_button(
-                ui,
-                "Background Jobs",
-                "window.background_jobs",
-            );
+            ui.horizontal_wrapped(|ui| {
+                help_topics::button(ui, HelpTopic::Jobs);
+                crate::agent_help::render_agent_help_button(
+                    ui,
+                    "Background Jobs",
+                    "window.background_jobs",
+                );
+                ui.label("Centralized progress, cancellation, and completion summaries");
+            });
             ui.separator();
-            ui.label("Centralized progress, cancellation, and completion summaries");
-            ui.separator();
-
-            ui.strong("Prepare Genome");
-            if self.genome_prepare_task.is_none()
-                && let Some(context) = &self.genome_prepare_context
-            {
-                ui.small(format!("Last task: '{}'", context.genome_id));
-            }
-            let mut cancel_prepare_clicked = false;
-            if self.genome_prepare_task.is_some() {
-                if let Some(task) = &self.genome_prepare_task {
-                    ui.horizontal(|ui| {
-                        ui.add(egui::Spinner::new());
-                        ui.label(format!(
-                            "{} '{}' ({:.1}s)",
-                            task.mode.progress_label(),
-                            task.genome_id,
-                            task.started.elapsed().as_secs_f32()
-                        ));
-                        if ui
-                            .button("Cancel")
-                            .on_hover_text("Request cancellation of genome prepare job")
-                            .clicked()
-                        {
-                            cancel_prepare_clicked = true;
-                        }
-                    });
-                }
-                if let Some((current_step, completed_steps, total_steps, overall, eta)) =
-                    self.prepare_step_summary()
-                {
-                    let mut step_summary = format!(
-                        "Current step: {} ({}/{})",
-                        current_step, completed_steps, total_steps
-                    );
-                    if let Some(eta) = eta {
-                        step_summary
-                            .push_str(&format!(" • ETA {}", Self::format_duration_compact(eta)));
-                    }
-                    ui.small(step_summary);
-                    ui.add(
-                        egui::ProgressBar::new(overall)
-                            .show_percentage()
-                            .text(format!("{}/{} steps", completed_steps, total_steps)),
-                    );
-                } else if let Some(progress) = &self.genome_prepare_progress {
-                    ui.small(format!(
-                        "Current phase: {} ({})",
-                        progress.phase, progress.item
-                    ));
-                }
-            } else {
-                ui.horizontal(|ui| {
-                        if self.genome_prepare_failure_recovery.is_some() {
-                            ui.small("Last reindex needs reinstall");
-                            if ui
-                                .button("Reinstall...")
-                                .on_hover_text(
-                                    "Open the reinstall confirmation flow for the last inconsistent prepared-genome reindex.",
-                                )
-                                .clicked()
-                            {
-                                self.queue_prepare_failure_reinstall(
-                                    PreparedGenomeReinstallDialogHost::Root,
-                                );
-                            }
-                        } else {
-                            ui.small("Idle");
-                        }
-                        if ui
-                            .button("Retry")
-                            .on_hover_text(
-                                "Run the current prepare/reindex action again using the current dialog settings",
-                            )
-                            .clicked()
-                        {
-                            let snapshot_id = self.capture_retry_snapshot(
-                                BackgroundJobKind::PrepareGenome,
-                                "background jobs panel",
-                                self.current_prepare_retry_arguments(),
-                            );
-                            self.push_job_event(
-                                BackgroundJobKind::PrepareGenome,
-                                BackgroundJobEventPhase::Retried,
-                                None,
-                                format!(
-                                    "Retry requested from background jobs panel (retry snapshot #{snapshot_id})"
-                                ),
-                            );
-                            self.start_prepare_reference_genome_for_current_selection();
-                        }
-                    });
-            }
-            if cancel_prepare_clicked {
-                self.request_prepare_task_cancel("background jobs panel");
-            }
-            if !self.genome_prepare_status.trim().is_empty() {
-                ui.small(self.genome_prepare_status.clone());
-            }
-
-            ui.separator();
-            ui.strong("BLAST");
-            let mut cancel_blast_clicked = false;
-            if let Some(task) = &self.genome_blast_task {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new());
-                    ui.label(format!(
-                        "Running ({:.1}s)",
-                        task.started.elapsed().as_secs_f32()
-                    ));
-                    if task.cancel_requested.load(Ordering::Relaxed) {
-                        ui.small("Cancellation requested...");
-                    } else if ui
-                        .button("Cancel")
-                        .on_hover_text("Request cancellation of running BLAST job")
-                        .clicked()
-                    {
-                        cancel_blast_clicked = true;
-                    }
-                });
-                if let Some(fraction) = self.genome_blast_progress_fraction {
-                    ui.add(
-                        egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
-                            .show_percentage()
-                            .text(self.genome_blast_progress_label.clone()),
-                    );
-                }
-            } else {
-                ui.horizontal(|ui| {
-                        ui.small("Idle");
-                        if ui
-                            .button("Retry")
-                            .on_hover_text("Run BLAST again using current BLAST dialog settings")
-                            .clicked()
-                        {
-                            let snapshot_id = self.capture_retry_snapshot(
-                                BackgroundJobKind::BlastGenome,
-                                "background jobs panel",
-                                self.current_blast_retry_arguments(),
-                            );
-                            self.push_job_event(
-                                BackgroundJobKind::BlastGenome,
-                                BackgroundJobEventPhase::Retried,
-                                None,
-                                format!(
-                                    "Retry requested from background jobs panel (retry snapshot #{snapshot_id})"
-                                ),
-                            );
-                            self.start_reference_genome_blast();
-                        }
-                    });
-            }
-            if cancel_blast_clicked {
-                self.request_blast_task_cancel("background jobs panel");
-            }
-            if !self.genome_blast_status.trim().is_empty() {
-                ui.small(self.genome_blast_status.clone());
-            }
-
-            ui.separator();
-            ui.strong("Genome Track Import");
-            let mut cancel_track_import_clicked = false;
-            if let Some(task) = self.genome_track_import_task.as_ref() {
-                let cooperative_cancel = task.kind.supports_cooperative_cancel();
-                let task_label = task.kind.label();
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new());
-                    if let Some(progress) = &self.genome_track_import_progress {
-                        ui.label(format!(
-                            "{} '{}' parsed={} imported={} skipped={}",
-                            progress.source,
-                            progress.seq_id,
-                            progress.parsed_records,
-                            progress.imported_features,
-                            progress.skipped_records
-                        ));
-                    } else {
-                        ui.label(format!("Running {task_label}..."));
-                    }
-                    if ui
-                        .button(if cooperative_cancel {
-                            "Cancel"
-                        } else {
-                            "Stop waiting"
-                        })
-                        .on_hover_text(if cooperative_cancel {
-                            "Request cancellation of running track-import job"
-                        } else {
-                            "Stop waiting and ignore the late result; this operation has no cooperative cancellation hook"
-                        })
-                        .clicked()
-                    {
-                        cancel_track_import_clicked = true;
-                    }
-                });
-            } else {
-                ui.horizontal(|ui| {
-                        ui.small("Idle");
-                        if ui
-                            .button("Retry")
-                            .on_hover_text(
-                                "Run track import again for the currently selected anchored sequence",
-                            )
-                            .clicked()
-                        {
-                            let snapshot_id = self.capture_retry_snapshot(
-                                BackgroundJobKind::TrackImport,
-                                "background jobs panel",
-                                self.current_track_import_retry_arguments(),
-                            );
-                            self.push_job_event(
-                                BackgroundJobKind::TrackImport,
-                                BackgroundJobEventPhase::Retried,
-                                None,
-                                format!(
-                                    "Retry requested from background jobs panel (retry snapshot #{snapshot_id})"
-                                ),
-                            );
-                            self.import_genome_bed_track_for_selected_sequence();
-                        }
-                    });
-            }
-            if cancel_track_import_clicked {
-                self.request_track_import_task_cancel("background jobs panel");
-            }
-            if !self.genome_track_status.trim().is_empty() {
-                ui.small(self.genome_track_status.clone());
-            }
-
-            ui.separator();
-            ui.strong("Tutorial Project");
-            let mut cancel_tutorial_clicked = false;
-            if let Some(task) = &self.tutorial_project_task {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new());
-                    ui.label(format!(
-                        "Opening '{}' ({:.1}s)",
-                        task.chapter_title,
-                        task.started.elapsed().as_secs_f32()
-                    ));
-                    if task.cancel_requested.load(Ordering::Relaxed) {
-                        ui.small("Cancellation requested...");
-                    } else if ui
-                        .button("Cancel")
-                        .on_hover_text("Request cancellation of the running tutorial-project build")
-                        .clicked()
-                    {
-                        cancel_tutorial_clicked = true;
-                    }
-                });
-                if let Some(fraction) = self.tutorial_project_progress_fraction {
-                    ui.add(
-                        egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
-                            .show_percentage()
-                            .text(self.tutorial_project_progress_label.clone()),
-                    );
-                } else if !self.tutorial_project_progress_label.trim().is_empty() {
-                    ui.small(self.tutorial_project_progress_label.clone());
-                }
-            } else {
-                ui.small("Idle");
-            }
-            if cancel_tutorial_clicked {
-                self.request_tutorial_project_task_cancel("background jobs panel");
-            }
-            if !self.tutorial_project_status.trim().is_empty() {
-                ui.small(self.tutorial_project_status.clone());
-            }
-
-            ui.separator();
-            ui.strong(self.tr("agent.title"));
-            let mut cancel_agent_clicked = false;
-            if let Some(task) = &self.agent_task {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new());
-                    ui.label(self.trf(
-                        "agent.display.running",
-                        &[(
-                            "elapsed",
-                            &format!("{:.1}", task.started.elapsed().as_secs_f32()),
-                        )],
-                    ));
-                    if ui
-                        .button(self.tr("agent.ui.stop"))
-                        .on_hover_text(self.tr("agent.ui.stop_hover"))
-                        .clicked()
-                    {
-                        cancel_agent_clicked = true;
-                    }
-                });
-            } else {
-                ui.horizontal(|ui| {
-                    ui.small(self.tr("agent.ui.idle"));
-                    if ui
-                        .button(self.tr("agent.ui.retry"))
-                        .on_hover_text(
-                            self.tr("agent.ui.retry_hover"),
-                        )
-                        .clicked()
-                    {
-                        let snapshot_id = self.capture_retry_snapshot(
-                            BackgroundJobKind::AgentAssist,
-                            "background jobs panel",
-                            self.current_agent_retry_arguments(),
-                        );
-                        self.push_job_event(
-                            BackgroundJobKind::AgentAssist,
-                            BackgroundJobEventPhase::Retried,
-                            None,
-                            format!(
-                                "Retry requested from background jobs panel (retry snapshot #{snapshot_id})"
-                            ),
-                        );
-                        self.start_agent_assistant_request();
-                    }
-                });
-            }
-            if cancel_agent_clicked {
-                self.request_agent_task_cancel("background jobs panel");
-            }
-            if !self.agent_status.trim().is_empty() {
-                self.render_agent_status_message(ui, &self.agent_status, false);
-            }
-
-            self.render_gene_set_collection_operation_background_job(ui);
+            self.render_background_job_rows(ui);
 
             ui.separator();
             ui.strong("Recent job events");

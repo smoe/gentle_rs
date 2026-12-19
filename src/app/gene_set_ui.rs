@@ -2387,10 +2387,10 @@ impl GENtleApp {
 
     pub(super) fn render_gene_set_collection_operation_background_job(&mut self, ui: &mut Ui) {
         ui.separator();
-        ui.strong("Gene-set Collection Operation");
         let mut discard_clicked = false;
-        if let Some(task) = self.gene_set_inspector.task.as_ref() {
-            ui.horizontal_wrapped(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Gene-set Collection Operation");
+            if let Some(task) = self.gene_set_inspector.task.as_ref() {
                 ui.add(egui::Spinner::new());
                 ui.label(format!(
                     "Running #{} {} for '{}' ({:.1}s)",
@@ -2410,9 +2410,7 @@ impl GENtleApp {
                 {
                     discard_clicked = true;
                 }
-            });
-        } else {
-            ui.horizontal_wrapped(|ui| {
+            } else {
                 ui.small("Idle");
                 if ui
                     .button("Open inspector")
@@ -2423,8 +2421,8 @@ impl GENtleApp {
                 {
                     self.open_gene_set_inspector_dialog();
                 }
-            });
-        }
+            }
+        });
         if discard_clicked {
             self.request_gene_set_collection_operation_discard("background jobs panel");
         }

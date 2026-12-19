@@ -25,6 +25,13 @@ Global productivity controls:
     imports or analyses cannot race against state restoration.
 - `Window -> Show Background Jobs` opens a centralized progress panel for
   long-running tasks (prepare/import/BLAST).
+  - Each row shows the job name, state and available controls together, wrapping
+    on narrow screens. `Idle` means nothing is running. The panel updates
+    automatically.
+  - `Retry` appears after a retryable failure in the current session. It starts
+    a new run with the **current** settings, not the original arguments. Restored
+    history and batch or automatic track imports do not offer this shortcut.
+  - While a tutorial opens, hover over its title for the full worker status.
   - When opening a tutorial, `cancel-requested` records your request.
     A terminal `cancelled` event means the tutorial did not replace your
     project. A worker error is recorded as `failed`, even if you also

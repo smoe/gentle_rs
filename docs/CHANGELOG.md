@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-18 - Compact Background Jobs
+
+- Keep job names, states and controls on one line when space permits. Show
+  tutorial progress once and reserve Retry for failed jobs that can be run
+  again from the current settings, never idle rows.
+
 ## 2026-12-18 - Welcome At The BMFZ And Remember Odin
 
 - Replace the former Neuer Markt main-window default with a people-free night

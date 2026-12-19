@@ -5003,11 +5003,12 @@ impl GENtleApp {
                             ("error", &(err).to_string()),
                         ],
                     );
-                    self.push_job_event(
+                    self.record_job_event(
                         BackgroundJobKind::AgentAssist,
                         BackgroundJobEventPhase::Failed,
                         Some(job_id),
                         format!("Agent request failed in {:.1}s: {}", elapsed, err),
+                        true,
                     );
                 }
             }

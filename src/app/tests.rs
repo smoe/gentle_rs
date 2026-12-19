@@ -2723,6 +2723,166 @@ fn project_overview_focus_targets_adjust_lineage_workspace() {
     assert!(app.lineage_main_split_fraction > DEFAULT_LINEAGE_MAIN_SPLIT_FRACTION);
 }
 
+fn background_job_row_labels(app: &mut GENtleApp, width: f32) -> Vec<(String, egui::Pos2)> {
+    fn collect(shape: &egui::epaint::Shape, labels: &mut Vec<(String, egui::Pos2)>) {
+        match shape {
+            egui::epaint::Shape::Text(text) => {
+                labels.push((
+                    text.galley.job.text.clone(),
+                    text.pos + text.galley.size() * 0.5,
+                ));
+            }
+            egui::epaint::Shape::Vec(shapes) => {
+                for child in shapes {
+                    collect(child, labels);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let ctx = egui::Context::default();
+    ctx.begin_pass(egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(width, 480.0),
+        )),
+        ..Default::default()
+    });
+    crate::egui_compat::show_central_panel_for_test_context(
+        &ctx,
+        egui::CentralPanel::default(),
+        |ui| app.render_background_job_rows(ui),
+    );
+    let mut labels = Vec::new();
+    for clipped in crate::egui_compat::end_test_pass(&ctx).shapes {
+        collect(&clipped.shape, &mut labels);
+    }
+    labels
+}
+
+#[test]
+fn background_jobs_idle_rows_are_inline_without_retry() {
+    let mut app = GENtleApp::default();
+    let idle = app.tr("agent.ui.idle");
+    let retry = app.tr("agent.ui.retry");
+    let agent = app.tr("agent.title");
+    for width in [520.0, 760.0] {
+        let labels = background_job_row_labels(&mut app, width);
+        assert!(!labels.iter().any(|(s, _)| s == &retry || s == "Retry"));
+        for name in [
+            "Prepare Genome",
+            "BLAST",
+            "Genome Track Import",
+            "Tutorial Project",
+            agent.as_str(),
+            "Gene-set Collection Operation",
+        ] {
+            let (_, title) = labels.iter().find(|(s, _)| s == name).expect(name);
+            assert!(
+                labels.iter().any(|(s, pos)| {
+                    (s == &idle || s == "Idle") && pos.x > title.x && (pos.y - title.y).abs() < 4.0
+                }),
+                "{name} at {width}: {labels:?}"
+            );
+        }
+        assert!(labels.iter().any(|(s, _)| s == "Open inspector"));
+    }
+    assert!(app.job_event_log.is_empty());
+    assert!(app.retry_argument_snapshots.is_empty());
+}
+
+#[test]
+fn background_jobs_retry_requires_a_current_retryable_failure() {
+    for (mode, message, retryable) in [
+        (GenomePrepareLaunchMode::Prepare, "cancelled", false),
+        (GenomePrepareLaunchMode::ReindexCachedFiles, "timeout", true),
+        (
+            GenomePrepareLaunchMode::RefreshFromSources,
+            "timeout",
+            false,
+        ),
+    ] {
+        let (_, can_retry) =
+            GENtleApp::prepare_failure_status_and_retry(message, 1.0, false, None, mode);
+        assert_eq!(can_retry, retryable);
+    }
+
+    let mut app = GENtleApp::default();
+    let retry = app.tr("agent.ui.retry");
+    let retry_count = |app: &mut GENtleApp| {
+        background_job_row_labels(app, 760.0)
+            .iter()
+            .filter(|(s, _)| s == &retry)
+            .count()
+    };
+    for (job_id, cancelled) in [(1, true), (2, false)] {
+        let (tx, rx) = mpsc::channel();
+        app.genome_blast_task = Some(GenomeBlastTask {
+            job_id,
+            started: Instant::now(),
+            cancel_requested: Arc::new(AtomicBool::new(cancelled)),
+            runtime_frame: test_runtime_frame("background-jobs-retry"),
+            receiver: rx,
+        });
+        assert_eq!(retry_count(&mut app), 0);
+        tx.send(GenomeBlastTaskMessage::Done {
+            job_id,
+            result: Err("offline fixture".into()),
+        })
+        .unwrap();
+        app.poll_reference_genome_blast_task(&egui::Context::default());
+        assert_eq!(retry_count(&mut app), usize::from(!cancelled));
+    }
+    app.load_background_job_history_from_state();
+    assert_eq!(
+        app.job_event_log.last().unwrap().phase,
+        BackgroundJobEventPhase::Failed
+    );
+    assert_eq!(retry_count(&mut app), 0, "history is not a live form");
+
+    for (kind, expected) in [
+        (GenomeTrackTaskKind::SelectedImport, 1),
+        (GenomeTrackTaskKind::AllAnchoredImport, 0),
+    ] {
+        let (tx, receiver) = mpsc::channel();
+        app.genome_track_import_task = Some(GenomeTrackImportTask {
+            job_id: 3,
+            kind,
+            started: Instant::now(),
+            cancel_requested: Arc::new(AtomicBool::new(false)),
+            runtime_frame: test_runtime_frame("background-jobs-track"),
+            receiver,
+        });
+        drop(tx);
+        app.poll_genome_track_import_task(&egui::Context::default());
+        assert_eq!(retry_count(&mut app), expected);
+    }
+    assert!(app.retry_argument_snapshots.is_empty());
+}
+
+#[test]
+fn background_jobs_running_tutorial_shows_progress_once_and_keeps_cancel_inline() {
+    let mut app = GENtleApp::default();
+    let (_tx, receiver) = mpsc::channel();
+    app.tutorial_project_task = Some(TutorialProjectTask {
+        job_id: 4,
+        started: Instant::now(),
+        cancel_requested: Arc::new(AtomicBool::new(false)),
+        runtime_frame: test_runtime_frame("background-jobs-tutorial"),
+        chapter_id: "offline".into(),
+        chapter_title: "Offline example".into(),
+        receiver,
+    });
+    app.tutorial_project_progress_label = "Operations completed: 3/7".into();
+    app.tutorial_project_status = "Opening Offline example (Operations completed: 3/7)".into();
+    let labels = background_job_row_labels(&mut app, 760.0);
+    let y = |name: &str| labels.iter().find(|(s, _)| s == name).expect(name).1.y;
+    assert!((y("Cancel") - y("Tutorial Project")).abs() < 4.0);
+    assert_eq!(labels.iter().filter(|(s, _)| s.contains("3/7")).count(), 1);
+    assert!(app.tutorial_project_task.is_some());
+}
+
 #[test]
 fn push_job_event_persists_background_job_history_metadata() {
     let mut app = GENtleApp::default();
