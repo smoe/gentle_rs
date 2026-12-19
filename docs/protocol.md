@@ -2016,6 +2016,49 @@ rather than silently linearizing coordinates. Scientific calibration, additional
 host profiles, approximate matching, circular wrap support, Pol III and dedicated
 GUI presentation remain separate work.
 
+## Local Promoter Reference Inspection
+
+`InspectPromoterReferences { request }` / `promoters reference-inspect REQUEST_JSON_OR_@FILE`
+returns `OpResult.promoter_references` (`gentle.promoter_reference_inspection.v1`).
+See the [request example](cli/promoters.md#local-epdnew-promoter-references).
+The MCP `op` tool requires confirmation. No project sequence, network request,
+saved report, annotation, TATA classification or TSS collection is involved.
+Successful operations publish one journal entry and advance execution identity
+without changing project content, mutation/structural revisions or undo/redo.
+
+The request declares one EPDnew module (`H_sapiens`), release (`006`),
+taxon (9606) and assembly (`hg38`) for all inputs. These are assertions,
+not assembly verification. Each file has a local path, optional
+`expected_sha256` (`sha256:` plus lowercase hex over the original bytes)
+and optional `expected_rows`. Both expectations are needed for `verified`.
+Files must be UTF-8 without BOM or NUL, at most 32 MiB and 1..100000 data
+rows each, without headers. Invalid data, mismatched expectations and
+missing BED fail the operation; no partial report on parse errors.
+
+- `promoter_id`: exact ID in unique-ID, eight-field, score-900 hg38 BED
+  (chr1..chr22, chrX or chrY). `gene_symbol`: exact release name from the
+  second column of the three-column tab-separated symbol file; the third
+  column may be empty. `ensembl_gene_id`: direct links only from two-column
+  tab-separated pairs, unversioned ENSG and eleven digits. No prefix, alias,
+  transcript or suffix inference. A query contains exactly one key.
+- Each table joins by full promoter ID. Keep distinct links, count repeats,
+  unmapped BED IDs, orphan IDs and multi-valued mappings. Conflicting symbols
+  for a promoter fail. Retain each matching promoter, including coincident
+  positions. `candidate_gene_ids` is the sorted union of directly linked
+  IDs on the hits, not a selection. Known release errata are linked, not applied.
+- File status is `not_supplied`, `missing`, `unpinned` or `verified`.
+  `query_files_verified` covers BED and the table required for that key only.
+  Null mapping coverage means unavailable, not zero. Positive `matches` can
+  be previews. For zero hits, `not_listed_in_module` requires verified
+  promoter/symbol inputs with 29,598 BED IDs and no gaps in the required
+  symbol mapping. `no_direct_mapping` is scoped to the verified Ensembl
+  links without orphans, never to all biology. Otherwise `not_assessable`.
+- Order by original contig bytes, genomic TSS, strand and ID bytes.
+  `tss_0based` is BED thickStart on plus and thickEnd minus one on minus.
+  `tss_1based` is also the exclusive end of the one-base interval.
+  Preserve the 60-base display window separately. Do not project to a locus,
+  infer activity or use relative EPD cross-references as coordinates.
+
 ## TATA-Box Evidence
 
 `ScreenTataBoxes { request, path? }` produces the non-persisted

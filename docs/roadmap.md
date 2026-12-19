@@ -56,8 +56,8 @@ remains source-bound.
 3. Carry only remaining read-end/exon-locus, C1-C4, RNA and native-platform gaps;
    do not repeat the completed reader, barcode, VM or bound-artifact campaigns.
    [Detailed boundaries](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
-4. Complete TSS/tutorial native inspection, source-coherent exports and
-   live-host acceptance without treating synthetic geometry as scientific proof.
+4. Verify [EPDnew P1](promoter_database_epdnew_006_p0.md), native TSS/tutorials, source-coherent exports and
+   live-host acceptance. Synthetic geometry is not proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
 5. Confirm the Rust worker regression without `RUST_MIN_STACK`.

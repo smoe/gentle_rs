@@ -41355,6 +41355,7 @@ impl GentleEngine {
             jaspar_entry_presentation: None,
             sequence_context_view: None,
             cryptic_splicing_screen: None,
+            promoter_references: None,
             tata_box_screen: None,
             transcription_termination_screen: None,
             cryptic_splicing_evidence_overlay: None,
@@ -42470,6 +42471,9 @@ impl GentleEngine {
                     }
                     result.messages.push("Applied selected reviewed termination evidence".into());
                     result.transcription_termination_screen = Some(Box::new(report));
+                }
+                Operation::InspectPromoterReferences { request } => {
+                    result.promoter_references = Some(Box::new(self.inspect_promoter_references(&request)?));
                 }
                 Operation::ScreenTataBoxes { request, path } => {
                     let report = self.screen_tata_boxes(&request)?;

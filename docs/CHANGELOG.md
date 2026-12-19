@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-19 - Inspect Local EPDnew Promoter References
+
+- Add `promoters reference-inspect` for exact promoter IDs, release symbols
+  and direct Ensembl gene links in human EPDnew 006 hg38. Report the strand,
+  reference start, source checks and mapping gaps without editing a project.
+- Share the BED reader with TATA screening without requiring a motif table
+  for lookup. Keep TP73_2 as a symbol hit without inventing a gene-ID link.
+
 ## 2026-12-19 - Give The Project Graph And Table More Room
 
 - Combine the view selector, project name, counts and panel controls in a
