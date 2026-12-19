@@ -39,6 +39,16 @@ These topic links do not imply identical feature coverage across interfaces.
     - choose a persisted report for the current expected construct
     - inspect overall status, target-level outcomes, evidence-level outcomes,
       per-variant rows, and a selected-evidence alignment snapshot
+    - compact, neutral presentation badges distinguish the selected expected
+      target (`Plan`), retained trace source (`Observation`), calculated
+      alignment (`Computed`), and target/variant/overall conclusions
+      (`Assessment`)
+    - expand `What does this element mean?` to inspect what the selected
+      element establishes, what it must not imply, and which explicit stored
+      fields support the classification; rule and element-address details stay
+      in an optional technical disclosure
+    - `Unknown` remains visible for unresolved coverage elements or incomplete
+      bindings; it is not converted into a negative result
     - a construct overview strip now projects targets, evidence spans, coverage
       gaps, variant loci, and selected-evidence discrepancies onto the expected
       construct span so review can start from the construct rather than from
@@ -88,6 +98,9 @@ These topic links do not imply identical feature coverage across interfaces.
       chromatogram curves can be reviewed
     - chromatogram review is now browseable by called base, but it is still
       not a full whole-trace editor or base-calling workbench
+    - presentation badges are a read-only explanation of existing report
+      elements, not a quality scale, a second confirmation verdict, or a new
+      persisted claim model
   - shared UI-intent parity:
     - `ui open sequencing-confirmation`
     - `ui focus sequencing-confirmation`

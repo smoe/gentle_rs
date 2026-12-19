@@ -62,6 +62,10 @@ pub enum PresentationSubject<'a> {
         report_id: &'a str,
         target: &'a SequencingConfirmationTargetSpec,
     },
+    ConfirmationTargetPlan {
+        report_id: &'a str,
+        target: &'a SequencingConfirmationTargetResult,
+    },
     ConfirmationRead {
         report_id: &'a str,
         read: &'a SequencingConfirmationReadResult,
@@ -266,6 +270,13 @@ pub fn describe(subject: PresentationSubject<'_>) -> PresentationDescriptor {
             "sequencing_confirmation.target_spec.v1", &["report_id", "target_id", "target_kind"],
             "Requested confirmation target.", "Presence of the expected target.",
         ),
+        PresentationSubject::ConfirmationTargetPlan { report_id, target } if identified(report_id) && identified(&target.target_id) => descriptor(
+            component_address(Kind::SequencingConfirmationTargetSpec, report_id, &target.target_id), Plan,
+            "sequencing_confirmation.stored_target_definition.v1",
+            &["report_id", "target_id", "kind", "start_0based", "end_0based_exclusive", "junction_left_end_0based", "expected_bases", "baseline_bases", "required"],
+            "Stored expected confirmation target.",
+            "Presence of the target or a successful construct assessment.",
+        ),
         PresentationSubject::ConfirmationRead { report_id, read } => describe_confirmation_read(report_id, read),
         PresentationSubject::ConfirmationTarget { report_id, target } => describe_confirmation_target(report_id, target),
         PresentationSubject::ConfirmationVariant { report_id, variant } => describe_confirmation_variant(report_id, variant),
@@ -370,6 +381,11 @@ fn fallback_address(subject: &PresentationSubject<'_>) -> PresentationElementAdd
         }
         PresentationSubject::Trace(v) => address(Kind::SequencingTrace, &v.trace_id),
         PresentationSubject::ConfirmationTargetSpec { report_id, target } => component_address(
+            Kind::SequencingConfirmationTargetSpec,
+            report_id,
+            &target.target_id,
+        ),
+        PresentationSubject::ConfirmationTargetPlan { report_id, target } => component_address(
             Kind::SequencingConfirmationTargetSpec,
             report_id,
             &target.target_id,

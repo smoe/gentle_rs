@@ -300,12 +300,20 @@ fn claim_presentation_separates_confirmation_targets_computations_sources_and_ve
         .badge,
         Computed
     );
+    let target_plan = describe(PresentationSubject::ConfirmationTargetPlan {
+        report_id: &report.report_id,
+        target: &report.targets[0],
+    });
+    let target_assessment = describe(PresentationSubject::ConfirmationTarget {
+        report_id: &report.report_id,
+        target: &report.targets[0],
+    });
+    assert_eq!(target_plan.badge, Plan);
+    assert_eq!(target_assessment.badge, Assessment);
+    assert_ne!(target_plan.address.kind, target_assessment.address.kind);
     for descriptor in [
         describe(PresentationSubject::ConfirmationReport(&report)),
-        describe(PresentationSubject::ConfirmationTarget {
-            report_id: &report.report_id,
-            target: &report.targets[0],
-        }),
+        target_assessment,
     ] {
         assert_eq!(descriptor.badge, Assessment);
         assert_eq!(
