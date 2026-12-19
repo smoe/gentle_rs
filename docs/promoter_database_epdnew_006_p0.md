@@ -194,3 +194,16 @@ Der zweite Befehl muss einen Originaldatentest ausführen. Er erwartet BED,
 `db/gene_description.txt` und `db/promoter_ensembl.txt` mit obigen Prüfsummen.
 Keine SGA-, DAT- oder Motivdatei ist für die neue Suche notwendig. Der
 TATA-Leser benötigt die Motivdatei weiterhin.
+
+Für [P2](cli/promoters.md#compare-with-annotated-starts-in-a-loaded-locus)
+enthält der Filter `promoter_reference` auch die synthetischen Locusfälle.
+Die 24 primären Chromosomen gegen die oben benannte lokale UCSC-Datei prüfen:
+
+```sh
+GENTLE_TEST_EPD_006_DIR="${EPD_DIR:?}" \
+cargo test --locked --offline --lib promoter_reference_locus_p0_chromosomes -- --ignored
+```
+
+Zusätzlich offen: Vergleich mit einem echten verankerten Projektlocus und
+der zugehörigen lokalen Präparation. Die P0-Dateien allein belegen weder
+die Herkunft der Projektsequenz noch die Kompatibilität ihrer Annotation.

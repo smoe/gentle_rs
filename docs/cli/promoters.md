@@ -55,6 +55,37 @@ Use `hits[].tss_1based` for display, including on the minus strand. The BED
 window is not a functional boundary; none of these records establishes
 expression in a sample. See the [report contract](../protocol.md#local-promoter-reference-inspection).
 
+### Compare with annotated starts in a loaded locus
+
+For example, to compare the three TP73 entries with an annotated gene
+in your project, keep the same `source` and `query` above. Add this third
+top-level field, substituting your actual sequence ID and preparation path:
+
+```json
+{
+  "locus": {
+    "seq_id": "tp73_locus",
+    "gene_query": "TP73",
+    "prepared_manifest_path": "/path/to/prepared/genome/manifest.json"
+  }
+}
+```
+
+Run `promoters reference-inspect @request.json` in the shell with that
+project open. GENtle checks the current bases against that exact local
+preparation. It does not prepare a genome or select a substitute. Supported
+sources are the catalog's human GRCh38 Ensembl 113/116 and NCBI RefSeq
+GCF_000001405.40 FASTAs, on primary chromosomes only. Use pinned EPD inputs.
+
+Read `locus_comparison` separately from the EPD lookup. If unavailable, check
+the reason: the EPD hits are still valid as lookup results. Otherwise each
+row identifies its EPD promoter, with all comparable annotated starts linked
+by `tss_id` to `inventory.rows`. A negative `offset_bp` means EPD is upstream
+of the annotated start, a positive value downstream, on either strand.
+Zero means the positions coincide. The two gene selectors are independent:
+this is a positional comparison, **not** a new link to a gene or isoform.
+No project sequences, annotations or TSS collections are created.
+
 ## Project promoters
 
 - Shared shell:

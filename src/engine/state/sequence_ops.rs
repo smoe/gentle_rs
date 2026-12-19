@@ -2755,6 +2755,10 @@ impl GentleEngine {
                 for file in source.symbols.iter().chain(&source.ensembl) {
                     Self::push_unique_token(&mut summary.file_paths, &file.path);
                 }
+                if let Some(locus) = &request.locus {
+                    Self::push_unique_token(&mut summary.sequence_ids, &locus.seq_id);
+                    Self::push_unique_token(&mut summary.file_paths, &locus.prepared_manifest_path);
+                }
             }
             Operation::ImportSequenceFileRecords { request } => {
                 Self::push_unique_token(&mut summary.file_paths, &request.path);

@@ -2021,8 +2021,9 @@ GUI presentation remain separate work.
 `InspectPromoterReferences { request }` / `promoters reference-inspect REQUEST_JSON_OR_@FILE`
 returns `OpResult.promoter_references` (`gentle.promoter_reference_inspection.v1`).
 See the [request example](cli/promoters.md#local-epdnew-promoter-references).
-The MCP `op` tool requires confirmation. No project sequence, network request,
-saved report, annotation, TATA classification or TSS collection is involved.
+The MCP `op` tool requires confirmation. No project sequence is required
+unless `locus` is requested. No network request, saved report, annotation
+edit, TATA classification or TSS collection creation is involved.
 Successful operations publish one journal entry and advance execution identity
 without changing project content, mutation/structural revisions or undo/redo.
 
@@ -2056,8 +2057,41 @@ missing BED fail the operation; no partial report on parse errors.
 - Order by original contig bytes, genomic TSS, strand and ID bytes.
   `tss_0based` is BED thickStart on plus and thickEnd minus one on minus.
   `tss_1based` is also the exclusive end of the one-base interval.
-  Preserve the 60-base display window separately. Do not project to a locus,
-  infer activity or use relative EPD cross-references as coordinates.
+  Preserve the 60-base display window separately. Do not infer activity
+  or use relative EPD cross-references as coordinates.
+
+### Optional EPD locus comparison
+
+Omitting `locus` omits `locus_comparison` and leaves the reference-only wire
+format unchanged. Otherwise supply nonblank `seq_id`, `gene_query` and
+`prepared_manifest_path`. The two selectors are independent. Compare
+coordinates, never infer gene or transcript membership from proximity.
+
+- Require pinned query files and a latest typed, verified genome extraction
+  agreeing with the live anchor, including orientation and exact interval.
+  The catalog key only checks continuity. Source identity comes from the
+  **exact** retained and prepared FASTA URL for human GRCh38 Ensembl 113/116
+  or NCBI RefSeq GCF_000001405.40. Match Ensembl primary names or versioned
+  RefSeq accessions to hg38 via the 24 primary rows of the
+  [P0 UCSC crosswalk](promoter_database_epdnew_006_p0.md#bezug-und-prüfsummen).
+  No free-form alias, assembly-family fallback or liftover.
+- Require the same preparation key, source and recorded FASTA SHA-1 in the
+  manifest and extraction. Open only the adjacent local FASTA and index.
+  Require a unique exact index key and matching FASTA header; compare the
+  entire anchored interval (ACGTN, case insensitive, oriented once) against
+  current project bases. Report the uppercase genomic-forward interval
+  SHA-256. This checks a local interval, not a fresh whole-genome checksum,
+  authenticity of local metadata or the origin of individual annotations.
+- Reuse `InspectTssInventory` with zero flanks, retaining source-separated rows,
+  shared starts, exclusions and warnings. Above 65,536 candidate pairs return
+  `unavailable`, never truncate. Missing proof, lookup hits or usable inventory
+  also return `unavailable` with a reason; the original lookup stays intact.
+- `evaluated` retains one row per hit in lookup order. `different_contig` and
+  `outside_locus` have no local coordinate. `no_exact_starts` and
+  `no_same_strand_start` have no offsets. `compared` includes **all** exact
+  same-strand inventory starts, joined by `tss_id`. On plus, `offset_bp` is
+  genomic EPD TSS minus annotated TSS; on minus, negate that difference.
+  Reversing the anchor affects local position, not this genomic sign rule.
 
 ## TATA-Box Evidence
 

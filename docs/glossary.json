@@ -2709,7 +2709,7 @@
          "engine_operations": ["InspectPromoterReferences"],
          "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "promoters reference-inspect",
-         "summary": "Read exact local EPDnew Human 006 hg38 promoter, symbol or direct Ensembl gene matches. Reports reference TSS positions and mapping gaps, not activity or project annotation.",
+         "summary": "Read exact local EPDnew Human 006 hg38 promoter, symbol or direct Ensembl gene matches. Optionally compare annotated starts on a rechecked locus. No activity claim or project edits.",
          "usage": "promoters reference-inspect REQUEST_JSON_OR_@FILE"
       },
       {

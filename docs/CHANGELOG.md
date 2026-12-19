@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-19 - Compare EPDnew Starts With A Loaded Locus
+
+- Optionally compare local promoter hits with every same-strand annotated
+  start in the selected gene inventory. Keep ties, source identity, excluded
+  transcripts and offsets in transcription direction.
+- Recheck the retained extraction against the explicit local preparation and
+  current sequence. Preserve the reference lookup when comparison is not
+  possible. No annotation edits, collection creation or new network access.
+
 ## 2026-12-19 - Inspect Local EPDnew Promoter References
 
 - Add `promoters reference-inspect` for exact promoter IDs, release symbols

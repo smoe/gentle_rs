@@ -22215,9 +22215,9 @@ fn promoter_reference_descriptor(id: &str) -> Value {
         "id": id, "kind": "operation", "mutating": "external",
         "requires_confirmation": true,
         "args": [{"name": "REQUEST_JSON_OR_@FILE", "required": true, "subject_kind": "other",
-            "detail": "PromoterReferenceRequest: local EPDnew H_sapiens 006 hg38 BED and optional symbols/Ensembl tables; exactly one promoter_id, gene_symbol or ensembl_gene_id."}],
+            "detail": "PromoterReferenceRequest: local EPDnew H_sapiens 006 hg38 BED and optional symbols/Ensembl tables; exactly one promoter_id, gene_symbol or ensembl_gene_id. Optional locus: seq_id, gene_query and prepared_manifest_path."}],
         "reads": [], "effects": [], "precondition_expr": {"all": []},
-        "description": "Inspect reference transcription starts without a loaded sequence or project edits. Exact release symbols and direct gene links are distinct. Missing links do not establish promoter absence.",
+        "description": "Inspect reference starts without project edits. Optionally compare all exact same-strand annotated starts on a rechecked loaded locus. Missing links do not establish promoter absence.",
         "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
     })
 }

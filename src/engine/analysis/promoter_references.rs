@@ -5,6 +5,9 @@ use super::{EngineError, ErrorCode, GentleEngine, sha256_prefixed_str};
 use gentle_protocol::promoter_references::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "promoter_locus.rs"]
+mod locus;
+
 const SOURCE_URL: &str = "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/";
 // Published module size, not the number of direct Ensembl mappings (see P0).
 const HUMAN_006_PROMOTERS: usize = 29_598;
@@ -24,6 +27,19 @@ fn gene_id(value: &str) -> bool {
 }
 
 fn validate_request(request: &PromoterReferenceRequest) -> Result<(), EngineError> {
+    if let Some(locus) = &request.locus
+        && [
+            &locus.seq_id,
+            &locus.gene_query,
+            &locus.prepared_manifest_path,
+        ]
+        .iter()
+        .any(|value| value.trim().is_empty() || value.trim() != value.as_str())
+    {
+        return Err(invalid(
+            "Expected an explicit sequence ID, gene query and local preparation manifest without surrounding whitespace",
+        ));
+    }
     let source = &request.source;
     if source.module != "H_sapiens"
         || source.release != "006"
@@ -196,7 +212,7 @@ fn erratum(id: &str) -> Option<String> {
 }
 
 impl GentleEngine {
-    /// Inspect local reference entries without assuming a loaded genome or making a project edit.
+    /// Inspect local entries and optionally compare a loaded locus without editing the project.
     pub fn inspect_promoter_references(
         &self,
         request: &PromoterReferenceRequest,
@@ -322,6 +338,16 @@ impl GentleEngine {
                 _ => PromoterReferenceStatus::NotAssessable,
             }
         };
+        let locus_comparison = request
+            .locus
+            .as_ref()
+            .map(|locus| locus::compare(self, locus, &hits, query_files_verified));
+        if let Some(PromoterLocusComparison::Unavailable { detail, .. }) = &locus_comparison {
+            warnings.push(format!("Locus comparison unavailable: {detail}"));
+        }
+        if request.locus.is_some() {
+            warnings.push("Offsets compare independently selected positions only; proximity or equality does not assign a promoter to a gene or transcript.".into());
+        }
         warnings.sort();
         Ok(PromoterReferenceReport {
             schema: PROMOTER_REFERENCE_SCHEMA.into(),
@@ -337,6 +363,7 @@ impl GentleEngine {
             status,
             hits,
             candidate_gene_ids: candidates.into_iter().collect(),
+            locus_comparison,
             warnings,
             non_claim: concat!(
                 "Declared H_sapiens 006 hg38 only. A reference TSS is not evidence of sample ",

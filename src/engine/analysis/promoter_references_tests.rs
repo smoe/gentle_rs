@@ -25,6 +25,7 @@ fn write_file(dir: &Path, name: &str, body: &str) -> PromoterReferenceFile {
 
 fn request(dir: &Path) -> PromoterReferenceRequest {
     PromoterReferenceRequest {
+        locus: None,
         query: PromoterReferenceQuery::GeneSymbol("GENE".into()),
         source: EpdReferenceSource {
             module: "H_sapiens".into(),
@@ -261,6 +262,301 @@ fn promoter_reference_operation_only_advances_journal_and_execution() {
     engine.redo_last_operation().unwrap();
 }
 
+// Exercise the real manifest / FAI / interval readers in a temporary directory.
+// All bases, coordinates, metadata and checksum tokens are synthetic. The source
+// string selects the catalog policy; no provider file is fetched or installed.
+fn locus_case(dir: &Path, reverse: bool) -> (GentleEngine, PromoterReferenceRequest) {
+    let mut engine = crate::engine::synthetic_tss_engine(reverse);
+    let source = "https://ftp.ensembl.org/pub/release-116/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna_sm.toplevel.fa.gz";
+    let checksum = "a".repeat(40);
+    let extraction =
+        &mut engine.state.metadata.get_mut("provenance").unwrap()["genome_extractions"][0];
+    for (key, value) in [
+        ("genome_id", serde_json::json!("toy_catalog_key")),
+        ("recorded_at_unix_ms", serde_json::json!(1)),
+        ("operation", serde_json::json!("ExtractGenomeRegion")),
+        ("catalog_path", serde_json::json!("synthetic.json")),
+        ("anchor_verified", serde_json::json!(true)),
+        ("sequence_source", serde_json::json!(source)),
+        ("sequence_sha1", serde_json::json!(checksum)),
+    ] {
+        extraction[key] = value;
+    }
+    let fasta = dir.join("sequence.fa");
+    let index = dir.join("sequence.fa.fai");
+    let manifest = dir.join("manifest.json");
+    let genomic = if reverse { "TCACGGTT" } else { "AACCGTGA" }.repeat(125);
+    std::fs::write(&fasta, format!(">1\n{}{}\n", "N".repeat(1000), genomic)).unwrap();
+    std::fs::write(&index, "1\t2000\t3\t2000\t2001\n").unwrap();
+    let prepared = serde_json::json!({
+        "genome_id":"toy_catalog_key", "sequence_source":source, "sequence_sha1":checksum,
+        "sequence_path":fasta, "fasta_index_path":index, "annotation_source":"synthetic",
+        "annotation_path":"unused", "installed_at_unix_ms":1
+    });
+    std::fs::write(&manifest, prepared.to_string()).unwrap();
+
+    let mut req = request(dir);
+    req.source.ensembl = None;
+    req.source.symbols = Some(write_file(
+        dir,
+        "names.txt",
+        "A\tGENE\t\nB\tGENE\t\nC\tGENE\t\nD\tGENE\t\nE\tGENE\t\n",
+    ));
+    req.source.bed = write_file(
+        dir,
+        "entries.bed",
+        concat!(
+            "chr1 1251 1311 A 900 + 1300 1311\n",
+            "chr1 1301 1361 B 900 + 1350 1361\n",
+            "chr1 1639 1699 C 900 - 1639 1650\n",
+            "chr1 950 1010 D 900 + 999 1010\n",
+            "chr2 1301 1361 E 900 + 1350 1361\n",
+        ),
+    );
+    req.locus = Some(PromoterLocusRequest {
+        seq_id: "locus".into(),
+        gene_query: "TOY".into(),
+        prepared_manifest_path: manifest.to_str().unwrap().into(),
+    });
+    (engine, req)
+}
+
+#[test]
+fn promoter_reference_locus_all_starts_ties_and_reversed_anchor() {
+    for reverse in [false, true] {
+        let dir = tempdir().unwrap();
+        let (mut engine, req) = locus_case(dir.path(), reverse);
+        let before = serde_json::to_value(engine.snapshot()).unwrap();
+        let expected = engine.inspect_promoter_references(&req).unwrap();
+        let op = Operation::InspectPromoterReferences {
+            request: Box::new(req.clone()),
+        };
+        assert_eq!(
+            engine.apply(op).unwrap().promoter_references.as_deref(),
+            Some(&expected)
+        );
+        let arg = crate::engine_shell::quote_shell_arg(&serde_json::to_string(&req).unwrap());
+        let command =
+            crate::engine_shell::parse_shell_line(&format!("promoters reference-inspect {arg}"))
+                .unwrap();
+        let output = crate::engine_shell::execute_shell_command(&mut engine, &command).unwrap();
+        assert!(!output.state_changed);
+        assert_eq!(
+            output.output["result"]["promoter_references"],
+            serde_json::to_value(&expected).unwrap()
+        );
+        assert_eq!(serde_json::to_value(engine.snapshot()).unwrap(), before);
+        assert_eq!(engine.undo_available(), 0);
+        let Some(PromoterLocusComparison::Evaluated {
+            binding,
+            inventory,
+            rows,
+        }) = &expected.locus_comparison
+        else {
+            panic!("Unexpected comparison: {:?}", expected.locus_comparison);
+        };
+        assert_eq!(binding.epd_contig, "chr1");
+        assert_eq!(binding.refseq_contig, "NC_000001.11");
+        assert_eq!(inventory.rows.len(), 2);
+        assert_eq!(
+            inventory
+                .rows
+                .iter()
+                .map(|r| r.transcript_ids.len())
+                .sum::<usize>(),
+            3
+        );
+        assert_eq!(rows.len(), expected.hits.len());
+        let row = |id: &str| rows.iter().find(|r| r.promoter_id == id).unwrap();
+        let offsets = |id: &str| {
+            row(id)
+                .offsets
+                .iter()
+                .map(|s| (s.annotated_tss_1based, s.offset_bp))
+                .collect::<Vec<_>>()
+        };
+        let tied = row(if reverse { "C" } else { "B" });
+        assert_eq!(tied.status, PromoterLocusStatus::Compared);
+        assert_eq!(tied.tss_local_0based, Some(350));
+        for (pair, start) in tied.offsets.iter().zip(&inventory.rows) {
+            assert_eq!(pair.tss_id, start.tss_id);
+        }
+        if reverse {
+            assert_eq!(offsets("C"), [(1600, -50), (1700, 50)]);
+            assert_eq!(row("B").status, PromoterLocusStatus::NoSameStrandStart);
+            assert!(offsets("B").is_empty());
+        } else {
+            assert_eq!(offsets("A"), [(1301, 0), (1401, -100)]);
+            assert_eq!(offsets("B"), [(1301, 50), (1401, -50)]);
+            assert_eq!(row("C").status, PromoterLocusStatus::NoSameStrandStart);
+            assert!(offsets("C").is_empty());
+        }
+        assert_eq!(row("D").status, PromoterLocusStatus::OutsideLocus);
+        assert_eq!(row("E").status, PromoterLocusStatus::DifferentContig);
+        for id in ["D", "E"] {
+            assert_eq!(row(id).tss_local_0based, None);
+            assert!(offsets(id).is_empty());
+        }
+        let mut plain = req.clone();
+        plain.locus = None;
+        let plain = engine.inspect_promoter_references(&plain).unwrap();
+        assert_eq!(expected.hits, plain.hits);
+        let json = serde_json::to_value(plain).unwrap();
+        assert!(json.get("locus_comparison").is_none());
+        assert!(json["request"].get("locus").is_none());
+    }
+}
+
+#[test]
+fn promoter_reference_locus_same_interval_reoriented_and_truncated_starts() {
+    let dir = tempdir().unwrap();
+    let (mut engine, req) = locus_case(dir.path(), false);
+    let compare = |engine: &GentleEngine| {
+        let report = engine.inspect_promoter_references(&req).unwrap();
+        let Some(PromoterLocusComparison::Evaluated {
+            inventory, rows, ..
+        }) = report.locus_comparison
+        else {
+            panic!("Expected an evaluated interval")
+        };
+        (
+            inventory,
+            rows.into_iter().find(|r| r.promoter_id == "B").unwrap(),
+        )
+    };
+    let (_, forward) = compare(&engine);
+    let dna = engine.state.sequences.get_mut("locus").unwrap();
+    *dna = crate::dna_sequence::DNAsequence::from_genbank_seq(dna.clone_seq_record().revcomp());
+    engine.state.metadata.get_mut("provenance").unwrap()["genome_extractions"][0]["anchor_strand"] =
+        serde_json::json!("-");
+    let (_, reversed) = compare(&engine);
+    assert_eq!(forward.tss_local_0based, Some(350));
+    assert_eq!(reversed.tss_local_0based, Some(649));
+    assert_eq!(forward.offsets.len(), 2);
+    assert_eq!(forward.offsets, reversed.offsets);
+
+    for feature in engine
+        .state
+        .sequences
+        .get_mut("locus")
+        .unwrap()
+        .features_mut()
+    {
+        if feature.qualifier_values("gene").any(|name| name == "TOY") {
+            feature
+                .qualifiers
+                .push(("gentle_transcript_5prime_truncated".into(), None));
+        }
+    }
+    let (inventory, truncated) = compare(&engine);
+    assert_eq!(inventory.excluded_transcripts.len(), 3);
+    assert_eq!(truncated.status, PromoterLocusStatus::NoExactStarts);
+    assert!(truncated.offsets.is_empty());
+}
+
+fn assert_blocked(
+    engine: &GentleEngine,
+    req: &PromoterReferenceRequest,
+    blocker: PromoterComparisonBlocker,
+) {
+    let report = engine.inspect_promoter_references(req).unwrap();
+    assert_eq!(report.status, PromoterReferenceStatus::Matches);
+    assert_eq!(ids(&report), ["D", "A", "B", "C", "E"]);
+    match report.locus_comparison {
+        Some(PromoterLocusComparison::Unavailable { reason, .. }) => assert_eq!(reason, blocker),
+        other => panic!("Expected comparison to be blocked, got {other:?}"),
+    }
+}
+
+#[test]
+fn promoter_reference_locus_refuses_unsupported_or_stale_extractions_without_losing_hits() {
+    use PromoterComparisonBlocker::*;
+    for (key, wrong, blocker) in [
+        (
+            "anchor_verified",
+            serde_json::json!(false),
+            AnchorUnverified,
+        ),
+        ("anchor_strand", serde_json::json!(null), AnchorUnverified),
+        ("end_1based", serde_json::json!(1999), AnchorUnverified),
+        ("sequence_sha1", serde_json::json!(null), AnchorUnverified),
+        (
+            "sequence_sha1",
+            serde_json::json!("b".repeat(40)),
+            PreparedReferenceMismatch,
+        ),
+        (
+            "sequence_source",
+            serde_json::json!(
+                "https://ftp.ensembl.org/pub/grch37/current/fasta/homo_sapiens/dna/Homo_sapiens.GRCh37.dna_sm.toplevel.fa.gz"
+            ),
+            UnsupportedReference,
+        ),
+        (
+            "sequence_source",
+            serde_json::json!("Mouse GRCm39"),
+            UnsupportedReference,
+        ),
+        (
+            "chromosome",
+            serde_json::json!("chr1"),
+            UnsupportedReference,
+        ),
+        (
+            "chromosome",
+            serde_json::json!("NC_000001.10"),
+            UnsupportedReference,
+        ),
+        (
+            "chromosome",
+            serde_json::json!("2"),
+            PreparedReferenceMismatch,
+        ),
+        (
+            "genome_id",
+            serde_json::json!("GRCh38"),
+            PreparedReferenceMismatch,
+        ),
+    ] {
+        let dir = tempdir().unwrap();
+        let (mut engine, req) = locus_case(dir.path(), false);
+        let extractions =
+            &mut engine.state.metadata.get_mut("provenance").unwrap()["genome_extractions"];
+        let mut newest = extractions[0].clone();
+        newest["recorded_at_unix_ms"] = serde_json::json!(2);
+        newest[key] = wrong;
+        extractions.as_array_mut().unwrap().push(newest);
+        assert_blocked(&engine, &req, blocker);
+    }
+}
+
+#[test]
+fn promoter_reference_locus_refuses_missing_files_wrong_header_and_changed_bases() {
+    use PromoterComparisonBlocker::*;
+    let dir = tempdir().unwrap();
+    let (engine, mut req) = locus_case(dir.path(), false);
+    req.locus.as_mut().unwrap().gene_query = "NOT_HERE".into();
+    assert_blocked(&engine, &req, InventoryUnavailable);
+    req.locus.as_mut().unwrap().gene_query = "TOY".into();
+    let index = dir.path().join("sequence.fa.fai");
+    let record = std::fs::read_to_string(&index).unwrap();
+    std::fs::write(&index, record.repeat(2)).unwrap();
+    assert_blocked(&engine, &req, PreparedReferenceMismatch);
+    std::fs::write(&index, record).unwrap();
+    let fasta = dir.path().join("sequence.fa");
+    let mut bytes = std::fs::read(&fasta).unwrap();
+    bytes[1003] = b'T';
+    std::fs::write(&fasta, &bytes).unwrap();
+    assert_blocked(&engine, &req, SequenceMismatch);
+    bytes[1] = b'2';
+    std::fs::write(&fasta, &bytes).unwrap();
+    assert_blocked(&engine, &req, PreparedReferenceMismatch);
+    std::fs::remove_file(dir.path().join("manifest.json")).unwrap();
+    assert_blocked(&engine, &req, PreparedReferenceMismatch);
+    req.source.bed.expected_sha256 = None;
+    assert_blocked(&engine, &req, UnverifiedQueryFiles);
+}
+
 #[test]
 #[ignore = "requires original H_sapiens 006 files in GENTLE_TEST_EPD_006_DIR"]
 fn promoter_reference_epdnew_006_p0() {
@@ -298,6 +594,7 @@ fn promoter_reference_epdnew_006_p0() {
     let inspect = |query| {
         engine
             .inspect_promoter_references(&PromoterReferenceRequest {
+                locus: None,
                 source: source.clone(),
                 query,
             })

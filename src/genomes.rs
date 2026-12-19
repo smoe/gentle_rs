@@ -12886,7 +12886,74 @@ pub(crate) fn fasta_index_lengths(path: &Path) -> Result<BTreeMap<String, u64>, 
     })
 }
 
+/// Re-read one interval from the exact retained preparation, without catalog
+/// discovery, compatible-genome fallback, chromosome aliases or preparation.
+pub(crate) fn read_bound_prepared_interval(
+    manifest_path: &Path,
+    genome_id: &str,
+    source: &str,
+    prepared_sha1: &str,
+    chromosome: &str,
+    start_1based: usize,
+    end_1based: usize,
+) -> Result<String, String> {
+    let manifest_meta = fs::metadata(manifest_path).map_err(|e| e.to_string())?;
+    if !manifest_meta.is_file() || manifest_meta.len() > 1024 * 1024 {
+        return Err("Expected a local preparation manifest up to 1 MiB".into());
+    }
+    let manifest = GenomeCatalog::load_manifest(manifest_path)?;
+    if manifest.genome_id != genome_id
+        || manifest.sequence_source != source
+        || manifest.sequence_sha1.as_deref() != Some(prepared_sha1)
+    {
+        return Err("Prepared genome key, source or checksum differs from the extraction".into());
+    }
+    // Never follow a project-supplied path into another installation.
+    let manifest_path = manifest_path.canonicalize().map_err(|e| e.to_string())?;
+    let local_file = |path: &str| -> Result<PathBuf, String> {
+        let path = Path::new(path).canonicalize().map_err(|e| e.to_string())?;
+        if path.parent() != manifest_path.parent() || !path.is_file() {
+            return Err("Expected the FASTA and index beside the preparation manifest".into());
+        }
+        Ok(path)
+    };
+    let fasta = local_file(&manifest.sequence_path)?;
+    let index = local_file(&manifest.fasta_index_path)?;
+    if fs::metadata(&index).map_err(|e| e.to_string())?.len() > 32 * 1024 * 1024 {
+        return Err("FASTA index exceeds 32 MiB".into());
+    }
+    let entries = load_fasta_index_checked(&index, true)?;
+    let entry = entries
+        .get(chromosome)
+        .ok_or("Exact chromosome missing from prepared index")?;
+    if start_1based == 0 || end_1based < start_1based || end_1based as u64 > entry.length {
+        return Err("Interval outside the exact chromosome".into());
+    }
+    // A stale index must not redirect a valid chromosome key to another record.
+    let mut file = File::open(&fasta).map_err(|e| e.to_string())?;
+    let mut header = vec![0; entry.offset.min(8192) as usize];
+    file.seek(SeekFrom::Start(entry.offset - header.len() as u64))
+        .and_then(|_| file.read_exact(&mut header))
+        .map_err(|e| e.to_string())?;
+    let name = header
+        .strip_suffix(b"\n")
+        .and_then(|s| s.rsplit(|b| *b == b'\n').next())
+        .and_then(|s| s.strip_prefix(b">"))
+        .and_then(|s| s.split(|b| b.is_ascii_whitespace()).next());
+    if name != Some(chromosome.as_bytes()) {
+        return Err("Prepared FASTA header disagrees with its index".into());
+    }
+    read_fasta_slice(&fasta, entry, start_1based as u64, end_1based as u64)
+}
+
 fn load_fasta_index(path: &Path) -> Result<HashMap<String, FastaIndexEntry>, String> {
+    load_fasta_index_checked(path, false)
+}
+
+fn load_fasta_index_checked(
+    path: &Path,
+    require_unique: bool,
+) -> Result<HashMap<String, FastaIndexEntry>, String> {
     let file = File::open(path)
         .map_err(|e| format!("Could not open FASTA index '{}': {e}", path.display()))?;
     let reader = BufReader::new(file);
@@ -12945,6 +13012,9 @@ fn load_fasta_index(path: &Path) -> Result<HashMap<String, FastaIndexEntry>, Str
                 i + 1,
                 path.display()
             ));
+        }
+        if require_unique && map.contains_key(&name) {
+            return Err(format!("Duplicate FASTA index entry '{name}'"));
         }
         map.insert(
             name,
