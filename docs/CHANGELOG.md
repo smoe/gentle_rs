@@ -1,5 +1,26 @@
 # GENtle Changelog
 
+## 2026-12-19 - Follow One Saved PCR Subject Across Molecular Views
+
+- Carry the portable molecular focus address in the app-wide read-only
+  navigation history while keeping window state and Back/Forward outside the
+  persisted project protocol.
+- Link an exact saved PCR-Designer primer-pair row to its PCR workflow node and
+  mechanism view, and return to the same stored row across a window boundary.
+  Missing or changed rows fail closed instead of selecting a nearby rank.
+- Keep project selection, the active sequence-tool subject, dirty state,
+  journal and revisions unchanged. Use the zero-based saved pair index as
+  identity; pair rank remains presentation metadata only.
+
+## 2026-12-19 - Resolve Saved PCR Specialist Rows Exactly
+
+- Resolve a PCR-Designer focus only through its exact saved restriction-cloning
+  handoff, graph, navigation binding, primer-report ID and zero-based pair index.
+- Compare the complete stored source-primer records with the handoff snapshot.
+  Missing reports fail unavailable; removed, replaced or changed rows fail
+  stale. Resolution remains read-only and never falls back to pair rank or
+  sequence similarity.
+
 ## 2026-12-19 - Give The Project Graph And Table More Room
 
 - Combine the view selector, project name, counts and panel controls in a
@@ -8,6 +29,17 @@
 - Allocate space only to populated sections. Keep container actions ahead
   of long identifiers, with fixed headers and full IDs on hover. Apply
   compact graph labels to small projects as well as large ones.
+
+## 2026-12-19 - Address Molecular Views Without Granting Availability
+
+- Add a transient, serializable `gentle.molecular_focus_address.v1` shared by
+  workflow nodes, project targets, strand-specific cartoon targets and typed
+  PCR-Designer primer-pair rows. Scope every address by handoff, graph and
+  navigation binding; do not persist selection or change project state.
+- Treat stored target availability only as an upper bound. Current project
+  records, rendered regions and saved specialist rows must resolve exactly at
+  use time; missing, changed, legacy-defaulted and opposite-strand targets fail
+  closed as unavailable or stale.
 
 ## 2026-12-19 - Keep Saved Handoff Navigation Read-Only
 

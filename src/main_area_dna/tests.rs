@@ -8451,6 +8451,12 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
     assert_eq!(
         area.primer_design_ui
             .restriction_cloning
+            .selected_pair_rank_1based,
+        "1"
+    );
+    assert_eq!(
+        area.primer_design_ui
+            .restriction_cloning
             .destination_vector_seq_id,
         "vec"
     );

@@ -17,7 +17,7 @@ universal persisted claim schema and adapter integration remain deferred.
 
 ## Molecular Navigation Across Project, Workflow And Cartoon
 
-Status: active design constraints, 2026-12-18. These decisions govern the
+Status: active design constraints, updated 2026-12-19. These decisions govern the
 next cartoon integrations; they do not add fields to existing
 [`gentle.molecular_navigation_map.v1` reports](protocol.md#molecular-workflow-navigation-map).
 
@@ -38,7 +38,13 @@ next cartoon integrations; they do not add fields to existing
    are not identity. A click on an unbound feature may select its explicitly
    linked molecule in the same event, never create a feature binding.
    Preview highlights and navigation history do not select a new subject
-   for project commands.
+   for project commands. Transient does not mean GUI-private: the serializable
+   `gentle.molecular_focus_address.v1` lives in `gentle-protocol`, while active
+   view and Back/Forward history remain UI-local. Stored availability is only
+   an upper bound; current records, rendered regions and specialist rows must
+   resolve exactly before a link becomes active. Restoring an address across
+   views must not retarget project selection or the active sequence-tool
+   subject.
 3. **Separate strand relation from provenance and evidence.** Identity,
    similarity and complementarity describe a relationship to a particular
    strand. Schematic, project-bound, computed and observed describe the

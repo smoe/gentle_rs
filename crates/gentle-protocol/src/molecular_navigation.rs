@@ -9,8 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MOLECULAR_NAVIGATION_MAP_SCHEMA: &str = "gentle.molecular_navigation_map.v1";
+pub const MOLECULAR_FOCUS_ADDRESS_SCHEMA: &str = "gentle.molecular_focus_address.v1";
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, Default,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum NavigationAvailability {
     #[default]
@@ -40,7 +43,9 @@ pub struct ProjectNavigationTarget {
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, Default,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum CartoonStrand {
     Top,
@@ -92,6 +97,186 @@ pub struct MolecularNavigationMap {
     pub graph_id: String,
     pub bindings: Vec<MolecularNavigationBinding>,
 }
+
+/// A portable address for one semantic subject projected across molecular views.
+///
+/// The address is transient but serializable. It identifies a subject; it does
+/// not assert that the referenced project record, rendered region or specialist
+/// row still exists. Call [`resolve_focus_address`] with current runtime evidence
+/// before offering an active navigation link.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(deny_unknown_fields)]
+pub struct MolecularFocusAddress {
+    pub schema: String,
+    pub handoff_id: String,
+    pub graph_id: String,
+    pub binding_id: String,
+    pub element: MolecularFocusElement,
+}
+
+impl Default for MolecularFocusAddress {
+    fn default() -> Self {
+        Self {
+            schema: MOLECULAR_FOCUS_ADDRESS_SCHEMA.into(),
+            handoff_id: String::new(),
+            graph_id: String::new(),
+            binding_id: String::new(),
+            element: MolecularFocusElement::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MolecularFocusElement {
+    #[default]
+    Unknown,
+    WorkflowNode {
+        node_id: String,
+    },
+    ProjectTarget {
+        target_id: String,
+    },
+    CartoonTarget {
+        target_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        strand: Option<CartoonStrand>,
+    },
+    SpecialistRow {
+        view: MolecularSpecialistView,
+        row: MolecularSpecialistRow,
+    },
+}
+
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, Default,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum MolecularSpecialistView {
+    #[default]
+    PcrDesigner,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MolecularSpecialistRow {
+    PrimerPair {
+        primer_report_id: String,
+        pair_index: usize,
+    },
+}
+
+impl Default for MolecularSpecialistRow {
+    fn default() -> Self {
+        Self::PrimerPair {
+            primer_report_id: String::new(),
+            pair_index: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MolecularFocusResolution {
+    pub availability: NavigationAvailability,
+    pub reason: Option<String>,
+    pub binding_id: String,
+    pub workflow_node_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MolecularFocusTargetState {
+    pub availability: NavigationAvailability,
+    pub reason: Option<String>,
+}
+
+impl MolecularFocusTargetState {
+    pub fn available() -> Self {
+        Self {
+            availability: NavigationAvailability::Available,
+            reason: None,
+        }
+    }
+
+    pub fn unavailable(availability: NavigationAvailability, reason: impl Into<String>) -> Self {
+        assert_ne!(availability, NavigationAvailability::Available);
+        Self {
+            availability,
+            reason: Some(reason.into()),
+        }
+    }
+}
+
+impl MolecularFocusResolution {
+    fn available(binding: &MolecularNavigationBinding) -> Self {
+        Self {
+            availability: NavigationAvailability::Available,
+            reason: None,
+            binding_id: binding.binding_id.clone(),
+            workflow_node_id: binding.workflow_node_id.clone(),
+        }
+    }
+
+    fn unavailable(
+        availability: NavigationAvailability,
+        reason: impl Into<String>,
+        binding: Option<&MolecularNavigationBinding>,
+    ) -> Self {
+        debug_assert_ne!(availability, NavigationAvailability::Available);
+        Self {
+            availability,
+            reason: Some(reason.into()),
+            binding_id: binding.map_or_else(String::new, |value| value.binding_id.clone()),
+            workflow_node_id: binding
+                .map_or_else(String::new, |value| value.workflow_node_id.clone()),
+        }
+    }
+}
+
+/// Runtime evidence required to activate targets outside the portable graph.
+///
+/// Implementations must resolve exact stored identities. Sequence equality,
+/// labels, colours, paths, screen geometry and the most recent preview are not
+/// valid substitutes.
+pub trait MolecularFocusRuntime {
+    fn resolve_project_target(
+        &self,
+        _address: &MolecularFocusAddress,
+        _target: &ProjectNavigationTarget,
+    ) -> MolecularFocusTargetState {
+        MolecularFocusTargetState::unavailable(
+            NavigationAvailability::Unavailable,
+            "Project target was not resolved against current project state.",
+        )
+    }
+
+    fn resolve_cartoon_target(
+        &self,
+        _address: &MolecularFocusAddress,
+        _target: &CartoonNavigationTarget,
+    ) -> MolecularFocusTargetState {
+        MolecularFocusTargetState::unavailable(
+            NavigationAvailability::Unavailable,
+            "Cartoon target was not resolved against current rendered regions.",
+        )
+    }
+
+    fn resolve_specialist_row(
+        &self,
+        _address: &MolecularFocusAddress,
+        _view: MolecularSpecialistView,
+        _row: &MolecularSpecialistRow,
+    ) -> MolecularFocusTargetState {
+        MolecularFocusTargetState::unavailable(
+            NavigationAvailability::Unavailable,
+            "Specialist row was not resolved against its stored report.",
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoMolecularFocusRuntime;
+
+impl MolecularFocusRuntime for NoMolecularFocusRuntime {}
 
 impl MolecularNavigationMap {
     pub fn validate(&self, graph: &MolecularOperationProductGraph) -> Result<(), String> {
@@ -204,6 +389,175 @@ impl MolecularNavigationMap {
     }
 }
 
+/// Resolve one focus address against the validated map and current view state.
+///
+/// Stored target availability is an upper bound. Targets declared unavailable,
+/// stale or ambiguous retain that state. Targets declared (or legacy-defaulted)
+/// available become active only when the runtime resolver confirms the exact
+/// current target.
+pub fn resolve_focus_address(
+    map: &MolecularNavigationMap,
+    graph: &MolecularOperationProductGraph,
+    address: &MolecularFocusAddress,
+    runtime: &impl MolecularFocusRuntime,
+) -> Result<MolecularFocusResolution, String> {
+    map.validate(graph)?;
+    validate_focus_address(address)?;
+    if address.handoff_id != map.handoff_id || address.graph_id != map.graph_id {
+        return Ok(MolecularFocusResolution::unavailable(
+            NavigationAvailability::Unavailable,
+            "Focus address belongs to a different handoff or workflow graph.",
+            None,
+        ));
+    }
+    let Some(binding) = map
+        .bindings
+        .iter()
+        .find(|binding| binding.binding_id == address.binding_id)
+    else {
+        return Ok(MolecularFocusResolution::unavailable(
+            NavigationAvailability::Unavailable,
+            "Focus address references an unknown navigation binding.",
+            None,
+        ));
+    };
+
+    let runtime_result = match &address.element {
+        MolecularFocusElement::Unknown => {
+            return Ok(MolecularFocusResolution::unavailable(
+                NavigationAvailability::Unavailable,
+                "Unknown focus elements cannot be navigated.",
+                Some(binding),
+            ));
+        }
+        MolecularFocusElement::WorkflowNode { node_id } => {
+            return Ok(if node_id == &binding.workflow_node_id {
+                MolecularFocusResolution::available(binding)
+            } else {
+                MolecularFocusResolution::unavailable(
+                    NavigationAvailability::Unavailable,
+                    "Workflow node does not belong to the addressed navigation binding.",
+                    Some(binding),
+                )
+            });
+        }
+        MolecularFocusElement::ProjectTarget { target_id } => {
+            let Some(target) = binding
+                .project_targets
+                .iter()
+                .find(|target| target.target_id == *target_id)
+            else {
+                return Ok(MolecularFocusResolution::unavailable(
+                    NavigationAvailability::Unavailable,
+                    "Project target does not belong to the addressed navigation binding.",
+                    Some(binding),
+                ));
+            };
+            if target.availability != NavigationAvailability::Available {
+                return Ok(MolecularFocusResolution::unavailable(
+                    target.availability,
+                    target
+                        .reason
+                        .as_deref()
+                        .unwrap_or("Stored project target is not available."),
+                    Some(binding),
+                ));
+            }
+            runtime.resolve_project_target(address, target)
+        }
+        MolecularFocusElement::CartoonTarget { target_id, strand } => {
+            let Some(target) = binding
+                .cartoon_targets
+                .iter()
+                .find(|target| target.target_id == *target_id)
+            else {
+                return Ok(MolecularFocusResolution::unavailable(
+                    NavigationAvailability::Unavailable,
+                    "Cartoon target does not belong to the addressed navigation binding.",
+                    Some(binding),
+                ));
+            };
+            if strand.is_some() && strand != &target.strand {
+                return Ok(MolecularFocusResolution::unavailable(
+                    NavigationAvailability::Stale,
+                    "Cartoon strand no longer matches the stored target.",
+                    Some(binding),
+                ));
+            } else if target.availability != NavigationAvailability::Available {
+                return Ok(MolecularFocusResolution::unavailable(
+                    target.availability,
+                    target
+                        .reason
+                        .as_deref()
+                        .unwrap_or("Stored cartoon target is not available."),
+                    Some(binding),
+                ));
+            }
+            runtime.resolve_cartoon_target(address, target)
+        }
+        MolecularFocusElement::SpecialistRow { view, row } => {
+            runtime.resolve_specialist_row(address, *view, row)
+        }
+    };
+    Ok(bind_runtime_state(runtime_result, binding))
+}
+
+fn bind_runtime_state(
+    state: MolecularFocusTargetState,
+    binding: &MolecularNavigationBinding,
+) -> MolecularFocusResolution {
+    MolecularFocusResolution {
+        availability: state.availability,
+        reason: if state.availability == NavigationAvailability::Available {
+            None
+        } else {
+            state
+                .reason
+                .filter(|reason| !reason.is_empty())
+                .or_else(|| Some("Current target resolution failed closed.".into()))
+        },
+        binding_id: binding.binding_id.clone(),
+        workflow_node_id: binding.workflow_node_id.clone(),
+    }
+}
+
+fn validate_focus_address(address: &MolecularFocusAddress) -> Result<(), String> {
+    if address.schema != MOLECULAR_FOCUS_ADDRESS_SCHEMA {
+        return Err(format!(
+            "Unsupported molecular focus address schema '{}'",
+            address.schema
+        ));
+    }
+    if address.handoff_id.trim().is_empty()
+        || address.graph_id.trim().is_empty()
+        || address.binding_id.trim().is_empty()
+    {
+        return Err("Molecular focus addresses require handoff_id, graph_id and binding_id".into());
+    }
+    let require_id = |value: &str, label: &str| {
+        if value.trim().is_empty() {
+            Err(format!("Molecular focus {label} must be non-empty"))
+        } else {
+            Ok(())
+        }
+    };
+    match &address.element {
+        MolecularFocusElement::Unknown => Ok(()),
+        MolecularFocusElement::WorkflowNode { node_id } => require_id(node_id, "node_id"),
+        MolecularFocusElement::ProjectTarget { target_id }
+        | MolecularFocusElement::CartoonTarget { target_id, .. } => {
+            require_id(target_id, "target_id")
+        }
+        MolecularFocusElement::SpecialistRow {
+            row:
+                MolecularSpecialistRow::PrimerPair {
+                    primer_report_id, ..
+                },
+            ..
+        } => require_id(primer_report_id, "primer_report_id"),
+    }
+}
+
 fn validate_project_target(target: &ProjectNavigationTarget) -> Result<(), String> {
     if target.target_id.trim().is_empty() {
         return Err("Project navigation target_id must be non-empty".into());
@@ -304,9 +658,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn resolves_the_same_binding_in_both_directions() {
-        let map = MolecularNavigationMap {
+    fn navigation_map() -> MolecularNavigationMap {
+        MolecularNavigationMap {
             schema: MOLECULAR_NAVIGATION_MAP_SCHEMA.into(),
             handoff_id: "handoff".into(),
             graph_id: "handoff.graph".into(),
@@ -319,13 +672,108 @@ mod tests {
                     ..Default::default()
                 }],
                 cartoon_targets: vec![CartoonNavigationTarget {
-                    target_id: "handoff:pcr:product".into(),
+                    target_id: "handoff:pcr:forward:top".into(),
                     cartoon_id: "pcr_assay_pair_with_tail".into(),
-                    event_id: "product".into(),
+                    event_id: "anneal".into(),
+                    molecule_id: Some("template".into()),
+                    feature_id: Some("forward_primer".into()),
+                    strand: Some(CartoonStrand::Top),
                     ..Default::default()
                 }],
             }],
-        };
+        }
+    }
+
+    fn focus(element: MolecularFocusElement) -> MolecularFocusAddress {
+        MolecularFocusAddress {
+            handoff_id: "handoff".into(),
+            graph_id: "handoff.graph".into(),
+            binding_id: "handoff:operation.pcr".into(),
+            element,
+            ..Default::default()
+        }
+    }
+
+    #[derive(Default)]
+    struct RuntimeTargets {
+        project: bool,
+        cartoon: bool,
+        primer_report_id: Option<String>,
+        pair_index: Option<usize>,
+    }
+
+    fn runtime_result(
+        availability: NavigationAvailability,
+        reason: Option<&str>,
+    ) -> MolecularFocusTargetState {
+        MolecularFocusTargetState {
+            availability,
+            reason: reason.map(str::to_string),
+        }
+    }
+
+    impl MolecularFocusRuntime for RuntimeTargets {
+        fn resolve_project_target(
+            &self,
+            _address: &MolecularFocusAddress,
+            _target: &ProjectNavigationTarget,
+        ) -> MolecularFocusTargetState {
+            if self.project {
+                runtime_result(NavigationAvailability::Available, None)
+            } else {
+                runtime_result(
+                    NavigationAvailability::Unavailable,
+                    Some("Project record is missing."),
+                )
+            }
+        }
+
+        fn resolve_cartoon_target(
+            &self,
+            _address: &MolecularFocusAddress,
+            _target: &CartoonNavigationTarget,
+        ) -> MolecularFocusTargetState {
+            if self.cartoon {
+                runtime_result(NavigationAvailability::Available, None)
+            } else {
+                runtime_result(
+                    NavigationAvailability::Unavailable,
+                    Some("Rendered region is missing."),
+                )
+            }
+        }
+
+        fn resolve_specialist_row(
+            &self,
+            _address: &MolecularFocusAddress,
+            _view: MolecularSpecialistView,
+            row: &MolecularSpecialistRow,
+        ) -> MolecularFocusTargetState {
+            let MolecularSpecialistRow::PrimerPair {
+                primer_report_id,
+                pair_index,
+            } = row;
+            match (&self.primer_report_id, self.pair_index) {
+                (Some(current_report), Some(current_index))
+                    if current_report == primer_report_id && current_index == *pair_index =>
+                {
+                    runtime_result(NavigationAvailability::Available, None)
+                }
+                (Some(current_report), _) if current_report == primer_report_id => runtime_result(
+                    NavigationAvailability::Stale,
+                    Some("Stored primer-pair row changed or was removed."),
+                ),
+                _ => runtime_result(
+                    NavigationAvailability::Unavailable,
+                    Some("Stored primer report is missing."),
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn resolves_the_same_binding_in_both_directions() {
+        let map = navigation_map();
         map.validate(&graph()).unwrap();
         assert_eq!(
             map.binding_for_workflow_node("operation.pcr")
@@ -338,9 +786,200 @@ mod tests {
             "operation.pcr"
         );
         assert_eq!(
-            map.bindings_for_cartoon_target("handoff:pcr:product")[0].workflow_node_id,
+            map.bindings_for_cartoon_target("handoff:pcr:forward:top")[0].workflow_node_id,
             "operation.pcr"
         );
+    }
+
+    #[test]
+    fn focus_address_round_trips_without_losing_scope_or_strand() {
+        let address = focus(MolecularFocusElement::CartoonTarget {
+            target_id: "handoff:pcr:forward:top".into(),
+            strand: Some(CartoonStrand::Top),
+        });
+        let json = serde_json::to_string(&address).unwrap();
+        let decoded: MolecularFocusAddress = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, address);
+        let mut unknown = serde_json::to_value(&address).unwrap();
+        unknown["screen_x"] = serde_json::json!(42);
+        assert!(serde_json::from_value::<MolecularFocusAddress>(unknown).is_err());
+        let mut missing_schema = serde_json::to_value(&address).unwrap();
+        missing_schema.as_object_mut().unwrap().remove("schema");
+        assert!(serde_json::from_value::<MolecularFocusAddress>(missing_schema).is_err());
+        let resolved = resolve_focus_address(
+            &navigation_map(),
+            &graph(),
+            &decoded,
+            &RuntimeTargets {
+                cartoon: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(resolved.availability, NavigationAvailability::Available);
+        assert_eq!(resolved.binding_id, "handoff:operation.pcr");
+        assert_eq!(resolved.workflow_node_id, "operation.pcr");
+    }
+
+    #[test]
+    fn focus_address_never_mixes_handoffs_with_the_same_local_node_names() {
+        let mut address = focus(MolecularFocusElement::WorkflowNode {
+            node_id: "operation.pcr".into(),
+        });
+        address.handoff_id = "other-handoff".into();
+        let resolved = resolve_focus_address(
+            &navigation_map(),
+            &graph(),
+            &address,
+            &NoMolecularFocusRuntime,
+        )
+        .unwrap();
+        assert_eq!(resolved.availability, NavigationAvailability::Unavailable);
+        assert!(resolved.binding_id.is_empty());
+    }
+
+    #[test]
+    fn legacy_available_target_still_requires_current_runtime_evidence() {
+        let mut json = serde_json::to_value(navigation_map()).unwrap();
+        json["bindings"][0]["project_targets"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("availability");
+        let legacy: MolecularNavigationMap = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            legacy.bindings[0].project_targets[0].availability,
+            NavigationAvailability::Available
+        );
+        let address = focus(MolecularFocusElement::ProjectTarget {
+            target_id: "handoff:owner".into(),
+        });
+        let unresolved =
+            resolve_focus_address(&legacy, &graph(), &address, &NoMolecularFocusRuntime).unwrap();
+        assert_eq!(unresolved.availability, NavigationAvailability::Unavailable);
+        let resolved = resolve_focus_address(
+            &legacy,
+            &graph(),
+            &address,
+            &RuntimeTargets {
+                project: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(resolved.availability, NavigationAvailability::Available);
+    }
+
+    #[test]
+    fn stored_unavailability_is_an_upper_bound_on_runtime_resolution() {
+        let mut map = navigation_map();
+        let target = &mut map.bindings[0].cartoon_targets[0];
+        target.availability = NavigationAvailability::Stale;
+        target.reason = Some("Legacy map lacks a current cartoon instance.".into());
+        let target_id = target.target_id.clone();
+        let strand = target.strand;
+        let resolved = resolve_focus_address(
+            &map,
+            &graph(),
+            &focus(MolecularFocusElement::CartoonTarget { target_id, strand }),
+            &RuntimeTargets {
+                cartoon: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(resolved.availability, NavigationAvailability::Stale);
+        assert_eq!(
+            resolved.reason.as_deref(),
+            Some("Legacy map lacks a current cartoon instance.")
+        );
+    }
+
+    #[test]
+    fn specialist_pair_is_exact_and_changed_or_deleted_rows_fail_closed() {
+        let address = focus(MolecularFocusElement::SpecialistRow {
+            view: MolecularSpecialistView::PcrDesigner,
+            row: MolecularSpecialistRow::PrimerPair {
+                primer_report_id: "primer-report".into(),
+                pair_index: 2,
+            },
+        });
+        let current = RuntimeTargets {
+            primer_report_id: Some("primer-report".into()),
+            pair_index: Some(2),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_focus_address(&navigation_map(), &graph(), &address, &current)
+                .unwrap()
+                .availability,
+            NavigationAvailability::Available
+        );
+        let changed = RuntimeTargets {
+            primer_report_id: Some("primer-report".into()),
+            pair_index: Some(1),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_focus_address(&navigation_map(), &graph(), &address, &changed)
+                .unwrap()
+                .availability,
+            NavigationAvailability::Stale
+        );
+        assert_eq!(
+            resolve_focus_address(
+                &navigation_map(),
+                &graph(),
+                &address,
+                &RuntimeTargets::default()
+            )
+            .unwrap()
+            .availability,
+            NavigationAvailability::Unavailable
+        );
+    }
+
+    #[test]
+    fn cartoon_strand_mismatch_is_stale_even_when_region_exists() {
+        let address = focus(MolecularFocusElement::CartoonTarget {
+            target_id: "handoff:pcr:forward:top".into(),
+            strand: Some(CartoonStrand::Bottom),
+        });
+        let resolved = resolve_focus_address(
+            &navigation_map(),
+            &graph(),
+            &address,
+            &RuntimeTargets {
+                cartoon: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(resolved.availability, NavigationAvailability::Stale);
+    }
+
+    #[test]
+    fn runtime_ambiguity_is_preserved_instead_of_choosing_a_target() {
+        struct Ambiguous;
+        impl MolecularFocusRuntime for Ambiguous {
+            fn resolve_cartoon_target(
+                &self,
+                _address: &MolecularFocusAddress,
+                _target: &CartoonNavigationTarget,
+            ) -> MolecularFocusTargetState {
+                MolecularFocusTargetState::unavailable(
+                    NavigationAvailability::Ambiguous,
+                    "Two rendered regions carry the exact declared target.",
+                )
+            }
+        }
+        let address = focus(MolecularFocusElement::CartoonTarget {
+            target_id: "handoff:pcr:forward:top".into(),
+            strand: Some(CartoonStrand::Top),
+        });
+        let resolved =
+            resolve_focus_address(&navigation_map(), &graph(), &address, &Ambiguous).unwrap();
+        assert_eq!(resolved.availability, NavigationAvailability::Ambiguous);
+        assert!(resolved.reason.unwrap().contains("Two rendered regions"));
     }
 
     #[test]

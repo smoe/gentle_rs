@@ -129,8 +129,8 @@ awaits shared read-only contracts and tests.
 Scope routine preflight, replayable macros and protocol packs to selected workflows.
 Keep portable records, auditable candidates and engine-owned biology; never
 silently optimize constructs.
-[PCR navigation](glen_molecular_navigation_prompt.md): check clipboard SVG and cartoon clipping. Later combine
-top-down intent and bottom-up project evidence in cartoons.
+[PCR navigation](glen_molecular_navigation_prompt.md): wire focus addresses into app history and GUI;
+check SVG clipboard/clipping. Later combine intent and evidence.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
 and expanded sequential/parallel branches.
 Verify [claim descriptors](claim_evidence_current_model_audit.md#stage-1-descriptor-boundary); defer inspector/schema integration.

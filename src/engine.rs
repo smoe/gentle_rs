@@ -101,6 +101,11 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+use gentle_protocol::molecular_navigation::{
+    MolecularFocusAddress, MolecularFocusElement, MolecularFocusTargetState,
+    MolecularSpecialistRow, MolecularSpecialistView, NavigationAvailability,
+};
+
 pub use gentle_protocol::{
     AnnotationCandidate, AnnotationCandidateSummary, AnnotationCandidateWriteback, Arrangement,
     ArrangementMode, ConstructCandidate, ConstructObjective, ConstructReasoningGraph,
@@ -15350,6 +15355,92 @@ impl GentleEngine {
 
                 cause_chain: vec![],
             })
+    }
+
+    /// Resolve one specialist row against the exact saved handoff and source
+    /// report. This is read-only and never substitutes pair rank, sequence
+    /// similarity or a newer preview for the addressed zero-based row.
+    pub fn resolve_molecular_specialist_row(
+        &self,
+        address: &MolecularFocusAddress,
+    ) -> MolecularFocusTargetState {
+        let MolecularFocusElement::SpecialistRow {
+            view: MolecularSpecialistView::PcrDesigner,
+            row:
+                MolecularSpecialistRow::PrimerPair {
+                    primer_report_id,
+                    pair_index,
+                },
+        } = &address.element
+        else {
+            return MolecularFocusTargetState::unavailable(
+                NavigationAvailability::Unavailable,
+                "The focus address does not identify a supported specialist row.",
+            );
+        };
+        let handoff = match self.get_restriction_cloning_pcr_handoff(&address.handoff_id) {
+            Ok(report) => report,
+            Err(_) => {
+                return MolecularFocusTargetState::unavailable(
+                    NavigationAvailability::Unavailable,
+                    "The addressed restriction-cloning handoff is missing.",
+                );
+            }
+        };
+        let Some(graph) = handoff.workflow_hints.operation_product_graph.as_deref() else {
+            return MolecularFocusTargetState::unavailable(
+                NavigationAvailability::Unavailable,
+                "The saved handoff has no operation/product graph.",
+            );
+        };
+        let Some(map) = handoff.workflow_hints.navigation_map.as_deref() else {
+            return MolecularFocusTargetState::unavailable(
+                NavigationAvailability::Unavailable,
+                "The saved handoff has no molecular navigation map.",
+            );
+        };
+        let binding = map
+            .bindings
+            .iter()
+            .find(|binding| binding.binding_id == address.binding_id);
+        if map.validate(graph).is_err()
+            || map.handoff_id != address.handoff_id
+            || map.graph_id != address.graph_id
+            || binding.is_none_or(|binding| binding.workflow_node_id != "operation.pcr_advanced")
+        {
+            return MolecularFocusTargetState::unavailable(
+                NavigationAvailability::Stale,
+                "The saved handoff no longer matches the addressed graph and binding.",
+            );
+        }
+        if handoff.primer_report_id != *primer_report_id || handoff.pair_index != *pair_index {
+            return MolecularFocusTargetState::unavailable(
+                NavigationAvailability::Stale,
+                "The specialist address no longer matches the handoff's primer-pair reference.",
+            );
+        }
+        let report = match self.get_primer_design_report(primer_report_id) {
+            Ok(report) => report,
+            Err(_) => {
+                return MolecularFocusTargetState::unavailable(
+                    NavigationAvailability::Unavailable,
+                    "The addressed primer-design report is missing.",
+                );
+            }
+        };
+        let Some(pair) = report.pairs.get(*pair_index) else {
+            return MolecularFocusTargetState::unavailable(
+                NavigationAvailability::Stale,
+                "The addressed primer-pair row was removed.",
+            );
+        };
+        if pair.forward != handoff.original_forward || pair.reverse != handoff.original_reverse {
+            return MolecularFocusTargetState::unavailable(
+                NavigationAvailability::Stale,
+                "The addressed primer-pair row changed since the handoff was saved.",
+            );
+        }
+        MolecularFocusTargetState::available()
     }
 
     pub fn export_restriction_cloning_pcr_handoff(

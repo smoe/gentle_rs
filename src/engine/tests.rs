@@ -9616,6 +9616,67 @@ fn test_prepare_restriction_cloning_pcr_handoff_creates_extended_artifacts_and_p
         serde_json::from_value(legacy_payload).expect("deserialize legacy handoff report");
     assert!(legacy_report.workflow_hints.operation_product_graph.is_none());
     assert!(legacy_report.workflow_hints.navigation_map.is_none());
+
+    let focus = MolecularFocusAddress {
+        handoff_id: report.report_id.clone(),
+        graph_id: graph.graph_id.clone(),
+        binding_id: pcr_binding.binding_id.clone(),
+        element: MolecularFocusElement::SpecialistRow {
+            view: MolecularSpecialistView::PcrDesigner,
+            row: MolecularSpecialistRow::PrimerPair {
+                primer_report_id: report.primer_report_id.clone(),
+                pair_index: report.pair_index,
+            },
+        },
+        ..Default::default()
+    };
+    let before_resolution = engine.mutation_revision();
+    assert_eq!(
+        engine
+            .resolve_molecular_specialist_row(&focus)
+            .availability,
+        NavigationAvailability::Available
+    );
+    assert_eq!(engine.mutation_revision(), before_resolution);
+    let mut wrong_binding = focus.clone();
+    wrong_binding.binding_id = digest_binding.binding_id.clone();
+    assert_eq!(
+        engine
+            .resolve_molecular_specialist_row(&wrong_binding)
+            .availability,
+        NavigationAvailability::Stale
+    );
+
+    let mut store = engine.read_primer_design_store();
+    store
+        .reports
+        .get_mut(&report.primer_report_id)
+        .expect("primer report")
+        .pairs[report.pair_index]
+        .forward
+        .sequence
+        .push('A');
+    engine
+        .write_primer_design_store(store)
+        .expect("replace primer report in synthetic test state");
+    assert_eq!(
+        engine
+            .resolve_molecular_specialist_row(&focus)
+            .availability,
+        NavigationAvailability::Stale
+    );
+
+    let mut store = engine.read_primer_design_store();
+    store.reports.remove(&report.primer_report_id);
+    engine
+        .write_primer_design_store(store)
+        .expect("remove primer report in synthetic test state");
+    assert_eq!(
+        engine
+            .resolve_molecular_specialist_row(&focus)
+            .availability,
+        NavigationAvailability::Unavailable
+    );
 }
 
 #[test]

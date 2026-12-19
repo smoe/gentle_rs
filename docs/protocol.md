@@ -17014,3 +17014,42 @@ project products may additionally bind their stored sequence record. A tailed
 PCR cartoon is explicitly schematic; its example dimensions are not project
 measurements. Mechanism panels not stored for digest or ligation are reported
 as unavailable and are not inferred from labels, colours or sequence matches.
+
+### Transient molecular focus address
+
+`gentle.molecular_focus_address.v1` is a serializable but non-persisted address
+for one semantic subject viewed through the project graph, Molecular Workflow,
+mechanism cartoon or a specialist. It carries the owning `handoff_id`,
+`graph_id` and navigation `binding_id`, plus exactly one element:
+
+- a workflow-node ID;
+- a project-target ID;
+- a cartoon-target ID and optional strand; or
+- a typed specialist row. The first specialist row is a PCR Designer primer
+  pair addressed by `primer_report_id` and zero-based `pair_index`.
+
+The address does not itself establish that a target still exists. Portable
+resolution first validates its map and scope, then requires current runtime
+evidence for project records, rendered cartoon regions and specialist rows.
+An old target whose omitted `availability` deserializes as `available` remains
+inactive until that exact current target resolves. Stored `unavailable`,
+`stale` or `ambiguous` states are upper bounds and cannot be promoted by a
+runtime view. A strand mismatch is stale. A changed or removed primer row is
+stale or unavailable; the resolver must not select the nearest rank or infer a
+row from primer-sequence similarity.
+
+The engine's restriction-cloning specialist resolver applies that rule to the
+saved handoff itself: it validates the saved graph/map scope, requires the
+exact `primer_report_id` and `pair_index`, and compares both complete original
+primer records against the current row. A report reused under the same ID with
+changed primer geometry is therefore stale rather than silently reopened.
+
+The portable address contains neither active-window state nor navigation
+history. Those remain UI-local and may retain the exact address across view
+changes without selecting a new project-command subject, dirtying the project,
+running an operation or granting claim authority. The desktop app now uses
+that rule for the first closed round trip: an exact saved PCR-Designer pair can
+open its PCR workflow node and mechanism view, and the workflow can reopen the
+same stored pair. Back/Forward carries the address across that window boundary.
+Versioned cartoon instances and claim-descriptor attachment remain separate
+follow-up work.
