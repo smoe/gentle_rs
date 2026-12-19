@@ -4,6 +4,7 @@
 //! and specialist rendering entrypoint while keeping the sequence window itself
 //! as the orchestration parent.
 
+#[path = "primer_design_ui/designer.rs"]
 mod designer;
 
 use super::*;

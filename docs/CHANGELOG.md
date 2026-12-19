@@ -6,6 +6,8 @@
   wrapping toolbar and keep the design form accessible on narrow screens.
 - Switch from the map to a step-by-step cartoon without adding another
   panel above the form. Saved handoffs link back to Molecular Workflow.
+- Bind the extracted designer module explicitly through the existing
+  path-based parent module so test and desktop builds resolve it reliably.
 
 ## 2026-12-19 - Carry Verified Cartoon Identity Across Views
 
