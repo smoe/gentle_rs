@@ -11,7 +11,8 @@ use std::{
 
 const DEFAULT_BACKDROP_MANIFEST: &str =
     include_str!("../../../assets/backgrounds/window_backdrops.tsv");
-const DEFAULT_MAIN_IMAGE_PATH: &str = "assets/backgrounds/Rostock_Neuer_Markt.jpeg";
+const PREVIOUS_MAIN_IMAGE_PATH: &str = "assets/backgrounds/Rostock_Neuer_Markt.jpeg";
+const DEFAULT_MAIN_IMAGE_PATH: &str = "assets/backgrounds/BMFZ_atrium_exterior_at_night.jpg";
 const PREVIOUS_SEQUENCE_IMAGE_PATH: &str = "assets/backgrounds/Lab_PCR_Machines.jpg";
 const PREVIOUS_POOL_IMAGE_PATH: &str = "assets/backgrounds/Lab_Plates_Piles.jpg";
 const PREVIOUS_CONFIGURATION_IMAGE_PATH: &str = "assets/backgrounds/Lab_Glas_Dry.jpg";
@@ -390,6 +391,11 @@ impl WindowBackdropSettings {
     }
 
     pub fn apply_runtime_defaults_if_legacy(&mut self) {
+        self.main_image_path = migrate_builtin_default_path(
+            &self.main_image_path,
+            PREVIOUS_MAIN_IMAGE_PATH,
+            DEFAULT_MAIN_IMAGE_PATH,
+        );
         self.sequence_image_path = migrate_builtin_default_path(
             &self.sequence_image_path,
             PREVIOUS_SEQUENCE_IMAGE_PATH,
@@ -995,15 +1001,16 @@ pub fn with_window_content_inset<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut 
 mod tests {
     use super::{
         DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_BACKDROP_MANIFEST,
-        DEFAULT_CONFIGURATION_IMAGE_PATH, DEFAULT_HELP_IMAGE_PATH, DEFAULT_POOL_IMAGE_PATH,
-        DEFAULT_SEQUENCE_IMAGE_PATH, DEFAULT_SPLICING_IMAGE_PATH,
+        DEFAULT_CONFIGURATION_IMAGE_PATH, DEFAULT_HELP_IMAGE_PATH, DEFAULT_MAIN_IMAGE_PATH,
+        DEFAULT_POOL_IMAGE_PATH, DEFAULT_SEQUENCE_IMAGE_PATH, DEFAULT_SPLICING_IMAGE_PATH,
         DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH, MISSING_IMAGE_GRADIENT_END_RGB,
         MISSING_IMAGE_GRADIENT_OPACITY, MISSING_IMAGE_GRADIENT_START_RGB,
-        PREVIOUS_CONFIGURATION_IMAGE_PATH, PREVIOUS_POOL_IMAGE_PATH, PREVIOUS_SEQUENCE_IMAGE_PATH,
-        WindowBackdropKind, WindowBackdropSettings, backdrop_gradient_colors, cover_uv_rect,
-        default_tint_rgb_for_kind, kind_content_veil_opacity, kind_image_opacity_scale,
-        kind_tint_opacity_scale, manifest_image_path_from, manifest_presets_from,
-        protein_evidence_logo_rect, resolve_runtime_asset_uri, resolve_window_backdrop_paint_rect,
+        PREVIOUS_CONFIGURATION_IMAGE_PATH, PREVIOUS_MAIN_IMAGE_PATH, PREVIOUS_POOL_IMAGE_PATH,
+        PREVIOUS_SEQUENCE_IMAGE_PATH, WindowBackdropKind, WindowBackdropSettings,
+        backdrop_gradient_colors, cover_uv_rect, default_tint_rgb_for_kind,
+        kind_content_veil_opacity, kind_image_opacity_scale, kind_tint_opacity_scale,
+        manifest_image_path_from, manifest_presets_from, protein_evidence_logo_rect,
+        resolve_runtime_asset_uri, resolve_window_backdrop_paint_rect,
     };
     use egui::{Rect, Vec2};
 
@@ -1168,7 +1175,7 @@ mod tests {
     }
 
     #[test]
-    fn bundled_manifest_declares_each_window_once_and_drives_defaults() {
+    fn bundled_manifest_declares_unique_roles_and_presets_and_drives_defaults() {
         let rows = DEFAULT_BACKDROP_MANIFEST
             .lines()
             .skip(1)
@@ -1178,7 +1185,7 @@ mod tests {
             .iter()
             .map(|line| line.split('\t').next().unwrap())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(rows.len(), 8);
+        assert_eq!(rows.len(), 11);
         assert_eq!(ids.len(), rows.len());
         assert_eq!(
             ids,
@@ -1188,6 +1195,9 @@ mod tests {
                 "help",
                 "main",
                 "pool",
+                "preset_bmfz_interior",
+                "preset_odin",
+                "preset_rostock_market",
                 "sequence",
                 "splicing",
                 "synthetic_biology",
@@ -1197,6 +1207,11 @@ mod tests {
         );
 
         let settings = WindowBackdropSettings::default();
+        assert_eq!(settings.main_image_path, DEFAULT_MAIN_IMAGE_PATH);
+        assert_eq!(
+            settings.main_image_path,
+            "assets/backgrounds/BMFZ_atrium_exterior_at_night.jpg"
+        );
         assert_eq!(settings.help_image_path, DEFAULT_HELP_IMAGE_PATH);
         assert_eq!(
             settings.help_image_path,
@@ -1241,6 +1256,19 @@ mod tests {
         let bytes = include_bytes!("../../../assets/backgrounds/iegt-atrium-interior-at-night.jpg");
         assert!(bytes.len() > 1_000);
         assert_eq!(&bytes[..3], &[0xff, 0xd8, 0xff]);
+    }
+
+    #[test]
+    fn bundled_bmfz_and_odin_presets_are_jpeg_assets() {
+        for bytes in [
+            include_bytes!("../../../assets/backgrounds/BMFZ_atrium_exterior_at_night.jpg")
+                .as_slice(),
+            include_bytes!("../../../assets/backgrounds/BMFZ_atrium_interior_IEGT.jpg").as_slice(),
+            include_bytes!("../../../assets/backgrounds/Odin_newfoundland_portrait.jpg").as_slice(),
+        ] {
+            assert!(bytes.len() > 50_000);
+            assert_eq!(&bytes[..3], &[0xff, 0xd8, 0xff]);
+        }
     }
 
     #[test]
@@ -1335,8 +1363,9 @@ mod tests {
     }
 
     #[test]
-    fn runtime_defaults_upgrade_only_the_previous_bundled_l3003_paths() {
+    fn runtime_defaults_upgrade_only_previous_bundled_paths() {
         let mut settings = WindowBackdropSettings {
+            main_image_path: PREVIOUS_MAIN_IMAGE_PATH.to_string(),
             sequence_image_path: PREVIOUS_SEQUENCE_IMAGE_PATH.to_string(),
             pool_image_path: PREVIOUS_POOL_IMAGE_PATH.to_string(),
             configuration_image_path: PREVIOUS_CONFIGURATION_IMAGE_PATH.to_string(),
@@ -1346,6 +1375,7 @@ mod tests {
 
         settings.apply_runtime_defaults_if_legacy();
 
+        assert_eq!(settings.main_image_path, DEFAULT_MAIN_IMAGE_PATH);
         assert_eq!(settings.sequence_image_path, DEFAULT_SEQUENCE_IMAGE_PATH);
         assert_eq!(settings.pool_image_path, DEFAULT_POOL_IMAGE_PATH);
         assert_eq!(
@@ -1353,6 +1383,18 @@ mod tests {
             DEFAULT_CONFIGURATION_IMAGE_PATH
         );
         assert_eq!(settings.splicing_image_path, "my/custom/lab.jpg");
+    }
+
+    #[test]
+    fn runtime_defaults_preserve_custom_main_image_path() {
+        let mut settings = WindowBackdropSettings {
+            main_image_path: "my/custom/welcome.jpg".to_string(),
+            ..WindowBackdropSettings::default()
+        };
+
+        settings.apply_runtime_defaults_if_legacy();
+
+        assert_eq!(settings.main_image_path, "my/custom/welcome.jpg");
     }
 
     #[test]

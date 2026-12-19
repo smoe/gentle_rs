@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-18 - Welcome At The BMFZ And Remember Odin
+
+- Replace the former Neuer Markt main-window default with a people-free night
+  view through the BMFZ atrium entrance, representing the building that houses
+  the IEGT on its third floor.
+- Bundle a complementary interior atrium view toward the IEGT gallery and a
+  text-free portrait of Odin the Newfoundland as optional image presets. Keep
+  the Neuer Markt photograph available as a preset.
+- Migrate only the previous built-in main-window path; preserve every custom
+  user-selected image path.
+
 ## 2026-12-18 - Separate Genetic-Circuit Intent, Compilation And Evidence
 
 - Keep DNA-origami assembly work as the selected implementation line while
