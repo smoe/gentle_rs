@@ -3353,6 +3353,9 @@ impl GentleEngine {
             | Operation::PcrOverlapExtensionMutagenesis {
                 template: input, ..
             }
+            | Operation::WholePlasmidSiteDirectedMutagenesis {
+                template: input, ..
+            }
             | Operation::DesignQpcrAssays {
                 template: input, ..
             }

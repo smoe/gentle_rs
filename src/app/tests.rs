@@ -15707,6 +15707,7 @@ fn poll_prepare_success_after_cancel_request_reports_completion_prefix() {
     tx.send(GenomePrepareTaskMessage::Done {
         job_id: 54,
         result: Ok(OpResult {
+            site_directed_mutagenesis: None,
             guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,
@@ -16052,6 +16053,7 @@ fn poll_track_import_refreshes_only_changed_sequence_windows() {
     tx.send(GenomeTrackImportTaskMessage::Done {
         job_id: 91,
         result: Ok(GenomeTrackTaskResult::Operation(OpResult {
+            site_directed_mutagenesis: None,
             guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,
@@ -16281,6 +16283,7 @@ fn poll_track_import_refreshes_all_open_windows_when_changed_ids_missing() {
     tx.send(GenomeTrackImportTaskMessage::Done {
         job_id: 92,
         result: Ok(GenomeTrackTaskResult::Operation(OpResult {
+            site_directed_mutagenesis: None,
             guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,
@@ -16732,6 +16735,7 @@ fn poll_track_autosync_marks_stale_result_and_allows_new_key_retry() {
 #[test]
 fn format_extract_region_status_includes_annotation_fallback_reason() {
     let status = GENtleApp::format_extract_region_status(&OpResult {
+        site_directed_mutagenesis: None,
         guide_off_target_report: None,
         rna_primer_panel: None,
         rt_primer_assessment: None,

@@ -12721,6 +12721,7 @@ Error: `{err}`"
                 }
             })
             .map(|report| OpResult {
+                site_directed_mutagenesis: None,
                 guide_off_target_report: None,
                 rna_primer_panel: None,
                 rt_primer_assessment: None,
@@ -25229,6 +25230,20 @@ Error: `{err}`"
                 mutations.len(),
                 require_all_mutations.unwrap_or(false),
                 unique.unwrap_or(false)
+            ),
+            Operation::WholePlasmidSiteDirectedMutagenesis {
+                template,
+                position_0based,
+                desired_base,
+                diagnostic_enzyme_names,
+                output_id,
+                ..
+            } => format!(
+                "Whole-plasmid site-directed mutagenesis: template={template}, position_1based={}, desired_base={}, diagnostic_enzymes={}, output={}",
+                position_0based + 1,
+                desired_base,
+                diagnostic_enzyme_names.len(),
+                output_id.as_deref().unwrap_or("auto")
             ),
             Operation::FilterByMolecularWeight {
                 inputs,

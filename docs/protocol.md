@@ -13028,6 +13028,47 @@ Simple PCR constraint handoff:
     `flank_bp`/`overlap_bp`/`insert_bp` geometry and bound template overrides
     (`gentle.protocol_cartoon_template_bindings.v1`) for adapter rendering.
 
+`WholePlasmidSiteDirectedMutagenesis` contract (implemented engine slice):
+
+- Purpose:
+  - plan one nucleotide substitution on a circular plasmid/construct with
+    complementary mutagenic primer candidates, then materialize a predicted
+    corrected construct through the normal operation graph.
+- Operation payload shape (accepted by the generic `op`/workflow JSON parser):
+
+```json
+{
+  "WholePlasmidSiteDirectedMutagenesis": {
+    "template": "plasmid_seq_id",
+    "position_0based": 127,
+    "desired_base": "G",
+    "constraints": {
+      "min_primer_length_bp": 25,
+      "max_primer_length_bp": 45,
+      "target_tm_c": 78.0,
+      "min_gc_fraction": 0.3,
+      "max_gc_fraction": 0.7,
+      "candidate_limit": 5
+    },
+    "diagnostic_enzyme_names": ["EcoRI", "BamHI"],
+    "output_id": "plasmid_corrected"
+  }
+}
+```
+
+- Baseline behavior:
+  - requires a circular non-empty template and a non-no-op A/C/G/T
+    substitution;
+  - ranks transparent Wallace-Tm/GC primer candidates under configurable
+    constraints and retains candidate-level warnings;
+  - reports bounded strand-aware CDS codon/amino-acid consequences;
+  - models DpnI parental-template removal, optional diagnostic restriction-site
+    gain/loss, and sequencing verification as distinct downstream concepts;
+  - creates one predicted corrected derived construct with normal From/To
+    lineage, journal, dirty-state, and undo/redo behavior;
+  - does not claim genomic correction, clone isolation, complete parental
+    removal, or experimental verification.
+
 `DesignQpcrAssays` contract (implemented baseline):
 
 - Purpose:

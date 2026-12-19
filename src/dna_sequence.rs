@@ -842,6 +842,20 @@ impl DNAsequence {
         self.seq.clone()
     }
 
+    /// Clone this annotated molecule while replacing only its primary sequence.
+    pub(crate) fn clone_with_replaced_sequence(&self, sequence: &str) -> Self {
+        let mut record = self.seq.clone();
+        record.seq = sequence.as_bytes().to_vec();
+        record.len = Some(record.seq.len());
+        let mut replaced = Self::from_genbank_seq(record);
+        replaced.overhang = self.overhang.clone();
+        replaced.methylation_mode = self.methylation_mode.clone();
+        replaced.max_restriction_enzyme_sites = self.max_restriction_enzyme_sites;
+        replaced.restriction_enzymes = self.restriction_enzymes.clone();
+        replaced.update_computed_features();
+        replaced
+    }
+
     pub fn name(&self) -> &Option<String> {
         &self.seq.name
     }

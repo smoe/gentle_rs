@@ -41208,6 +41208,7 @@ impl GentleEngine {
         let op_id = self.next_op_id();
         let mut parent_seq_ids: Vec<SeqId> = vec![];
         let mut result = OpResult {
+            site_directed_mutagenesis: None,
             guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,
@@ -48499,6 +48500,66 @@ impl GentleEngine {
                         constraints,
                         output_prefix,
                     )?;
+                }
+                Operation::WholePlasmidSiteDirectedMutagenesis {
+                    template,
+                    position_0based,
+                    desired_base,
+                    constraints,
+                    diagnostic_enzyme_names,
+                    output_id,
+                } => {
+                    let source = self.state.sequences.get(&template).cloned().ok_or_else(|| {
+                        EngineError::new(ErrorCode::NotFound, format!("Sequence '{template}' not found"))
+                    })?;
+                    let catalog = crate::restriction_enzyme::restriction_enzyme_catalog(
+                        self.state.sequences.values(),
+                    );
+                    let mut diagnostic_enzymes = Vec::new();
+                    for name in diagnostic_enzyme_names {
+                        let normalized =
+                            crate::restriction_enzyme::normalize_restriction_enzyme_name(&name);
+                        let enzyme = catalog.values().find(|enzyme| {
+                            crate::restriction_enzyme::normalize_restriction_enzyme_name(&enzyme.name)
+                                == normalized
+                        }).cloned().ok_or_else(|| EngineError::new(
+                            ErrorCode::NotFound,
+                            format!("Diagnostic restriction enzyme '{name}' not found"),
+                        ))?;
+                        diagnostic_enzymes.push(enzyme);
+                    }
+                    let (mut report, corrected_sequence) =
+                        super::site_directed_mutagenesis::plan(
+                            &template,
+                            &source,
+                            position_0based,
+                            desired_base,
+                            &constraints,
+                            &diagnostic_enzymes,
+                        ).map_err(|message| EngineError::new(ErrorCode::InvalidInput, message))?;
+                    let mut corrected = source.clone_with_replaced_sequence(&corrected_sequence);
+                    let base_id = output_id.as_deref().map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| {
+                            format!("{template}_sdm_{}{}", position_0based + 1, desired_base)
+                        });
+                    let seq_id = self.unique_seq_id(&base_id);
+                    corrected.set_name(seq_id.clone());
+                    Self::prepare_sequence(&mut corrected);
+                    self.state.sequences.insert(seq_id.clone(), corrected);
+                    self.add_lineage_node(&seq_id, SequenceOrigin::Derived, Some(&result.op_id));
+                    parent_seq_ids.push(template.clone());
+                    result.created_seq_ids.push(seq_id.clone());
+                    report.output_seq_id = Some(seq_id.clone());
+                    result.warnings.extend(report.warnings.clone());
+                    result.messages.push(format!(
+                        "Planned whole-plasmid site-directed mutagenesis {template}:{} {}>{}; materialized predicted corrected construct '{seq_id}'. DpnI parent-template removal and sequencing verification remain explicit downstream steps",
+                        position_0based + 1,
+                        report.reference_base,
+                        report.desired_base,
+                    ));
+                    result.site_directed_mutagenesis = Some(Box::new(report));
                 }
                 Operation::DesignQpcrAssays {
                     template,

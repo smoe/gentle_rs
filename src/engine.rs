@@ -1398,6 +1398,8 @@ mod rna_reads;
 mod sequence_design;
 #[path = "engine/analysis/synonymous_restriction.rs"]
 mod synonymous_restriction;
+#[path = "engine/analysis/site_directed_mutagenesis.rs"]
+mod site_directed_mutagenesis;
 #[path = "engine/analysis/taxonomy.rs"]
 mod taxonomy;
 #[path = "engine/analysis/genomic_codon_profile.rs"]
@@ -5212,6 +5214,16 @@ pub enum Operation {
         #[serde(default)]
         constraints: OverlapExtensionMutagenesisConstraints,
         output_prefix: Option<String>,
+    },
+    WholePlasmidSiteDirectedMutagenesis {
+        template: SeqId,
+        position_0based: usize,
+        desired_base: char,
+        #[serde(default)]
+        constraints: SiteDirectedMutagenesisConstraints,
+        #[serde(default)]
+        diagnostic_enzyme_names: Vec<String>,
+        output_id: Option<String>,
     },
     DesignQpcrAssays {
         template: SeqId,
