@@ -3164,6 +3164,84 @@ fn sequencing_confirmation_presentation_options_keep_mixed_roles_element_scoped(
 }
 
 #[test]
+fn sequencing_confirmation_inspector_follows_read_without_reusing_a_variant_trace() {
+    let mut report = sequencing_confirmation_mixed_presentation_test_report();
+    let mut other = report.reads[0].clone();
+    other.evidence_id = "trace_c".into();
+    other.read_seq_id = "trace_c".into();
+    other.trace_id = Some("trace_c".into());
+    other.best_alignment.query_seq_id = "trace_c".into();
+    report.reads.push(other);
+    report.trace_ids.push("trace_c".into());
+
+    let mut state = ProjectState::default();
+    let dna = DNAsequence::from_sequence(&"ACGT".repeat(8)).unwrap();
+    state
+        .sequences
+        .insert(report.expected_seq_id.clone(), dna.clone());
+    let traces: BTreeMap<_, _> = report
+        .trace_ids
+        .iter()
+        .map(|id| {
+            let trace = SequencingTraceRecord {
+                schema: SEQUENCING_TRACE_RECORD_SCHEMA.into(),
+                trace_id: id.clone(),
+                called_bases: "ACGT".into(),
+                ..Default::default()
+            };
+            (id.clone(), trace)
+        })
+        .collect();
+    state.metadata.insert(
+        crate::engine::SEQUENCING_TRACES_METADATA_KEY.into(),
+        json!({ "traces": traces }),
+    );
+    state.metadata.insert(
+        crate::engine::SEQUENCING_CONFIRMATION_REPORTS_METADATA_KEY.into(),
+        json!({ "reports": { (report.report_id.clone()): report } }),
+    );
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some(report.expected_seq_id.clone()), Some(engine));
+    area.sequencing_confirmation_ui.selected_report_id = report.report_id.clone();
+    let ctx = egui::Context::default();
+    let render = |area: &mut MainAreaDna| {
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            area.render_sequencing_confirmation_specialist(ui, &ctx);
+        });
+        let mut labels = Vec::new();
+        for clipped in &output.shapes {
+            collect_rendered_text_from_shape(&clipped.shape, &mut labels);
+        }
+        output.drop_without_applying_deltas();
+        labels
+    };
+
+    area.sequencing_confirmation_sync_evidence_selection(&report, "trace_a");
+    render(&mut area);
+    assert!(render(&mut area).iter().any(|s| s.starts_with("Trace source ")));
+    assert_eq!(area.sequencing_confirmation_ui.selected_variant_id, "variant_a");
+
+    area.sequencing_confirmation_sync_evidence_selection(&report, "evidence_b");
+    for _ in 0..2 {
+        let labels = render(&mut area);
+        assert!(labels.iter().any(|s| s == "Computed alignment: evidence_b"));
+        assert!(!labels.iter().any(|s| s.starts_with("Trace source ")));
+        assert!(area.sequencing_confirmation_ui.selected_variant_id.is_empty());
+    }
+
+    area.sequencing_confirmation_sync_evidence_selection(&report, "trace_c");
+    // Independent trace browsing and a stale variant ID cannot override read C.
+    area.sequencing_confirmation_ui.selected_trace_id = "trace_a".into();
+    area.sequencing_confirmation_ui.selected_variant_id = "variant_a".into();
+    area.sequencing_confirmation_ui.presentation_focus =
+        SequencingConfirmationPresentationFocus::TraceObservation;
+    let labels = render(&mut area);
+    assert!(labels.iter().any(|s| s == "Sequencing trace source: trace_c"));
+    assert!(area.sequencing_confirmation_ui.selected_variant_id.is_empty());
+    assert_eq!(area.sequencing_confirmation_ui.selected_trace_id, "trace_a");
+}
+
+#[test]
 fn sequencing_confirmation_presentation_options_fail_closed_and_never_reuse_old_components() {
     use crate::engine::claim_presentation::PresentationBadge;
 
@@ -3189,14 +3267,23 @@ fn sequencing_confirmation_presentation_options_fail_closed_and_never_reuse_old_
 
     let mut broken = report.clone();
     broken.reads[0].best_alignment.schema.clear();
+    let unrelated = SequencingTraceRecord {
+        schema: SEQUENCING_TRACE_RECORD_SCHEMA.into(),
+        trace_id: "trace_b".into(),
+        called_bases: "ACGT".into(),
+        ..Default::default()
+    };
     let broken_options = MainAreaDna::sequencing_confirmation_presentation_options(
         &broken,
         broken.targets.first(),
         broken.reads.first(),
-        None,
+        Some(&unrelated),
         None,
         true,
     );
+    assert!(!broken_options.iter().any(|option| {
+        option.focus == SequencingConfirmationPresentationFocus::TraceObservation
+    }));
     let read = broken_options
         .iter()
         .find(|option| option.focus == SequencingConfirmationPresentationFocus::ReadComputation)

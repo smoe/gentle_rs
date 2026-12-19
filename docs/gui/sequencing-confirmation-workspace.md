@@ -43,6 +43,10 @@ These topic links do not imply identical feature coverage across interfaces.
       target (`Plan`), retained trace source (`Observation`), calculated
       alignment (`Computed`), and target/variant/overall conclusions
       (`Assessment`)
+    - the inspector shows a trace source only when its ID matches the selected
+      read's explicit trace binding. A read without a variant clears the old
+      variant focus. Browsing a different chromatogram does not change the
+      source of the selected alignment.
     - expand `What does this element mean?` to inspect what the selected
       element establishes, what it must not imply, and which explicit stored
       fields support the classification; rule and element-address details stay

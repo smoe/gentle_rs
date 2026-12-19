@@ -5,7 +5,8 @@
 
 use super::*;
 use crate::engine::claim_presentation::{
-    PresentationDescriptor, PresentationSubject, describe as describe_presentation,
+    PresentationDescriptor, PresentationSubject, confirmation_evidence_bound,
+    describe as describe_presentation,
 };
 
 const SEQUENCING_CONFIRMATION_TARGET_ORDER_CACHE_CAPACITY: usize = 2;
@@ -1354,7 +1355,16 @@ impl MainAreaDna {
                 }),
             });
         }
-        if let Some(trace) = selected_trace {
+        if let Some(trace) = selected_trace
+            && selected_read.is_some_and(|read| {
+                read.trace_id.as_deref() == Some(trace.trace_id.as_str())
+                    && confirmation_evidence_bound(
+                        read.evidence_kind,
+                        &read.evidence_id,
+                        read.trace_id.as_deref(),
+                    )
+            })
+        {
             options.push(SequencingConfirmationPresentationOption {
                 focus: SequencingConfirmationPresentationFocus::TraceObservation,
                 title: format!("Sequencing trace source: {}", trace.trace_id),
@@ -2035,6 +2045,18 @@ impl MainAreaDna {
         }
     }
 
+    fn sequencing_confirmation_read_variant<'a>(
+        report: &'a SequencingConfirmationReport,
+        read: &SequencingConfirmationReadResult,
+    ) -> Option<&'a SequencingConfirmationVariantRow> {
+        report.variants.iter().find(|row| {
+            !read.evidence_id.is_empty()
+                && row.evidence_id == read.evidence_id
+                && row.evidence_kind == read.evidence_kind
+                && row.trace_id == read.trace_id
+        })
+    }
+
     pub(super) fn sequencing_confirmation_sync_evidence_selection(
         &mut self,
         report: &SequencingConfirmationReport,
@@ -2064,15 +2086,10 @@ impl MainAreaDna {
         {
             self.sequencing_confirmation_ui.selected_target_id = target_id.clone();
         }
-        if let Some(variant) = report.variants.iter().find(|row| {
-            row.evidence_id
-                .eq_ignore_ascii_case(selected.evidence_id.as_str())
-        }) {
-            self.sequencing_confirmation_ui.selected_variant_id = variant.variant_id.clone();
-            if let Some(trace_id) = variant.trace_id.as_deref() {
-                self.sequencing_confirmation_ui.selected_trace_id = trace_id.to_string();
-            }
-        }
+        self.sequencing_confirmation_ui.selected_variant_id =
+            Self::sequencing_confirmation_read_variant(report, selected)
+                .map(|variant| variant.variant_id.clone())
+                .unwrap_or_default();
     }
 
     pub(super) fn sequencing_confirmation_sync_variant_selection(
@@ -2742,35 +2759,6 @@ impl MainAreaDna {
                         .ok()
                 })
         };
-        let selected_variant_id_missing = self
-            .sequencing_confirmation_ui
-            .selected_variant_id
-            .trim()
-            .is_empty()
-            || !selected_report.as_ref().is_some_and(|report| {
-                report.variants.iter().any(|row| {
-                    row.variant_id.eq_ignore_ascii_case(
-                        self.sequencing_confirmation_ui.selected_variant_id.trim(),
-                    )
-                })
-            });
-        if selected_variant_id_missing
-            && let Some(row) = selected_report
-                .as_ref()
-                .and_then(|report| report.variants.first())
-        {
-            self.sequencing_confirmation_ui.selected_variant_id = row.variant_id.clone();
-            if let Some(trace_id) = row.trace_id.as_deref() {
-                self.sequencing_confirmation_ui.selected_trace_id = trace_id.to_string();
-            }
-        }
-        let selected_variant = selected_report.as_ref().and_then(|report| {
-            report.variants.iter().find(|row| {
-                row.variant_id.eq_ignore_ascii_case(
-                    self.sequencing_confirmation_ui.selected_variant_id.trim(),
-                )
-            })
-        });
         let selected_target_id_missing = self
             .sequencing_confirmation_ui
             .selected_target_id
@@ -2832,6 +2820,33 @@ impl MainAreaDna {
                 report,
                 &self.sequencing_confirmation_ui.selected_evidence_id,
             )
+        });
+        let selected_variant = selected_report.as_ref().and_then(|report| {
+            let state = &mut self.sequencing_confirmation_ui;
+            if state.selected_review_focus_kind
+                == Some(SequencingConfirmationReviewFocusKind::Evidence)
+            {
+                // No variant for this read is a valid selection, even on the next frame.
+                let variant = selected_read
+                    .and_then(|read| Self::sequencing_confirmation_read_variant(report, read));
+                let id = variant.map_or("", |row| row.variant_id.as_str());
+                if state.selected_variant_id != id {
+                    state.selected_variant_id = id.to_owned();
+                }
+                return variant;
+            }
+            if let Some(row) = report.variants.iter().find(|row| {
+                row.variant_id
+                    .eq_ignore_ascii_case(state.selected_variant_id.trim())
+            }) {
+                return Some(row);
+            }
+            let row = report.variants.first()?;
+            state.selected_variant_id = row.variant_id.clone();
+            if let Some(trace_id) = &row.trace_id {
+                state.selected_trace_id = trace_id.clone();
+            }
+            Some(row)
         });
         let trace_summaries = self.sequencing_trace_summaries();
         let selected_trace_id_missing = self
@@ -2911,13 +2926,15 @@ impl MainAreaDna {
                 .chromatogram_trace_base_index = 0;
         }
 
-        let presentation_trace = selected_variant_trace.as_ref().or_else(|| {
-            let trace = selected_trace.as_ref()?;
-            selected_read
-                .and_then(|read| read.trace_id.as_deref())
-                .is_some_and(|trace_id| trace_id.eq_ignore_ascii_case(&trace.trace_id))
-                .then_some(trace)
-        });
+        // The trace browser and variant viewer can legitimately be on other records.
+        let read_trace_id = selected_read.and_then(|read| read.trace_id.as_deref());
+        let loaded_trace = selected_trace
+            .iter()
+            .chain(selected_variant_trace.iter())
+            .find(|trace| Some(trace.trace_id.as_str()) == read_trace_id);
+        let read_trace = read_trace_id
+            .filter(|_| loaded_trace.is_none())
+            .and_then(|id| self.sequencing_trace_record(id));
         let presentation_options = selected_report
             .as_ref()
             .map(|report| {
@@ -2925,7 +2942,7 @@ impl MainAreaDna {
                     report,
                     selected_target,
                     selected_read,
-                    presentation_trace,
+                    loaded_trace.or(read_trace.as_ref()),
                     selected_variant,
                     selected_gap.is_some(),
                 )
@@ -5093,6 +5110,10 @@ impl MainAreaDna {
                                         .changed();
                                 }
                             });
+                            if selection_changed {
+                                let id = self.sequencing_confirmation_ui.selected_evidence_id.clone();
+                                self.sequencing_confirmation_sync_evidence_selection(report, &id);
+                            }
                             let selected_index = selected_read.and_then(|selected| {
                                 report.reads.iter().position(|row| {
                                     row.evidence_id.eq_ignore_ascii_case(selected.evidence_id.as_str())

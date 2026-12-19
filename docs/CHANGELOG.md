@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-19 - Keep Trace Evidence With Its Read
+
+- In Sequencing Confirmation, switching reads clears unrelated variant focus.
+  The inspector no longer borrows a trace from the previous variant or the
+  independent chromatogram browser.
+
 ## 2026-12-19 - Explain Sequencing-Confirmation Evidence Roles
 
 - Project the shared read-only presentation descriptor into the existing

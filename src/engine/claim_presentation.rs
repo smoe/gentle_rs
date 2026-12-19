@@ -549,7 +549,7 @@ fn describe_confirmation_read(
     )
 }
 
-fn confirmation_evidence_bound(
+pub(crate) fn confirmation_evidence_bound(
     kind: SequencingConfirmationEvidenceKind,
     evidence_id: &str,
     trace_id: Option<&str>,
