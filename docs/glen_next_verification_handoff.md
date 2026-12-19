@@ -43,13 +43,12 @@ not `failed`. No project replacement, sequences or lineage; saved, Undo 0 /
 Redo 0. Explicit Save wrote view/job metadata, not a byte-identical project.
 The preview source did not change. This does not clear the default-stack failure.
 
-**Worker repair, verification pending:** The subsequent change gives
+**Worker repair:** The subsequent change gives
 `gentle-tutorial-project` its own 16 MiB stack. On a build containing the fix,
 check `app::tests::tutorial_project_worker_opens_offline_chapter_without_stack_override`.
 It opens offline chapter 02.01 through the GUI controller without inheriting
-Cargo's stack override. Separately repeat the long macOS case above with the
-app launched directly and no override. Record the new SHA and result;
-neither check has run on the repair yet.
+Cargo's stack override. See the [subsequent native check](#macos-worker-and-navigation-at-99676f94)
+for the long case; it is not evidence for the Rust test.
 
 **Native GUI cases:** isolated project, synthetic data, embedded child windows,
 no stack override. The extra import for the comparison was deliberate; the
@@ -92,6 +91,46 @@ overlap gave 170/170 and 169/169 scored codons (means 0.848 and 0.802).
 Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
 usage. The local helper message change produced byte-identical files; three
 focused Python tests passed. No provider tables were added to the repository.
+
+### macOS Worker And Navigation At 99676f94
+
+2026-12-18, macOS 27.3 (26C62), arm64, isolated internal.14 debug app,
+build `1797602512659`, source `99676f947a7e20f0c97759065bd6f9273c6d8b99`,
+GUI SHA-256 `70d64675ddae58c12310834c52d5a9e3056ccbdfcbf6a33d295dc638d03af3ca`.
+This predates the compact Background Jobs rows. No Windows GUI or packaged
+release verification.
+
+**Worker: native scenario passed.** Launched outside Cargo without
+`RUST_MIN_STACK`. Repeated the 8,001-operation offline case described above.
+Switched Graph to Table at 810, opened and closed the read-only preview of
+`toy.small.gb` during the run (2,456), and saved at 2,749. The preview source
+hash was unchanged. Jobs recorded cancel-requested then cancelled at 3,757
+(164.3 s), not failed. The saved project retained zero sequences, Undo 0 /
+Redo 0. No stack abort or project replacement. The same process subsequently
+opened offline chapter 02.01 with its guide and three sequences. This tests
+cancellation, not completion of all 8,001 operations.
+
+**Molecular navigation: partial, unsaved marker reproduced.** The synthetic
+directed EcoRI/HindIII fixture used two handoffs sharing the same template
+and 12 local node IDs. The chooser distinguished owners `op-6` and `op-4`
+across save/reopen. Both branches and the ligation join were selectable;
+Back/Forward restored the insert fragment and join. Neither digest nor
+ligation fabricated a mechanism. Direct cartoon clicks selected each primer
+and its top/bottom strand relationship. Escape cleared the selection, not
+the workflow. The copied handoff opened the matching saved report.
+
+- Reproduce from a saved project: shared template -> Open related Molecular
+  Workflow -> choose handoff -> Open exact report in PCR Designer -> close
+  Designer and template. The project shows `*` with Undo 0 / Redo 0, even
+  without edits or export.
+- Comparing the first explicit save with the CLI fixture found differences
+  only in `display.linear_view_span_bp` (0 to 125), `gui.engine_ops.tpl`
+  metadata and `restriction_enzyme_groups` on sequences. Bases, lineage and
+  saved graph records matched. The comparison does not isolate which fields
+  triggered the marker.
+- Still open: isolate that change, test stale-preview clearing and cancellation,
+  explicit return to the project selection, nonempty Undo/Redo, and compare
+  the copied SVG's identities with the UI. Clicking Copy alone is not proof.
 
 ### Native Molecular Navigation Sample (2026-12-17)
 
