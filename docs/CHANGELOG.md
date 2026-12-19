@@ -6,6 +6,15 @@
   unsaved or clears redo. Loading the template, restoring display filters
   and focusing the report update the window without saving form settings.
 
+## 2026-12-19 - Classify Typed Evidence For Read-Only Presentation
+
+- Add a shared, non-persisted descriptor for Record, Plan, Computed,
+  Observation, Assessment, Decision, Export and Unknown using resolved types
+  and stored bindings, not lineage-name heuristics.
+- Separate observation sources from computations and scoped assessments;
+  preserve missing evidence and native outcomes. Add synthetic regressions
+  without adding GUI, agent routes or persistence fields.
+
 ## 2026-12-18 - Compact Background Jobs
 
 - Keep job names, states and controls on one line when space permits. Show
@@ -50,6 +59,13 @@
   original JPEG bytes and record their provenance and hashes.
 - Offer every bundled backdrop through a per-window preset menu while retaining
   arbitrary local image paths and the explicit Apply step.
+
+## 2026-12-18 - Audit Current Claim And Evidence Semantics
+
+- Map current project, workflow, observation, assessment and reasoning records
+  to the laboratory-language lanes without changing schemas or product code.
+- Identify safe display-only badges and inspector fields, while keeping
+  software execution, computed evidence and experimental observation distinct.
 
 ## 2026-12-17 - Keep Linear DNA Map Labels Off The Strands
 
