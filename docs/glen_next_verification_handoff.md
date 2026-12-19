@@ -1,5 +1,48 @@
 # Glen: Next Verification And Return
 
+## Linux Molecular-Navigation Recheck At aa1270bd (2026-12-19)
+
+Debian forky x86_64, native X11 under isolated Xvfb/Openbox profiles, using a
+screenshot-feature-disabled `desktop-gui` build from `aa1270bd`. The disposable
+03.11 two-handoff fixture was opened directly; external captures were inspected
+locally and are not repository assets. This is Linux GUI evidence, not macOS,
+Windows or packaged-application acceptance.
+
+- At 60% the PCR cartoon retained all text. `Primers + Shift Compensation`
+  wrapped within its third panel, and the panel summaries and terminal model
+  caption remained readable. The check exposed and then verified the repair of
+  a Linux preview-font bug: native SVG previews now configure the same generic
+  font-family fallbacks as headless rendering instead of dropping text.
+- A near-strand click at the forward-primer site selected the explicit
+  **Extended forward primer**, not the parent PCR operation. The inspector
+  exposed top-strand similarity and bottom-strand complementarity separately.
+- Explicit **From**/**To** buttons traversed both branches: insert fragment via
+  insert digest, and vector backbone via destination-vector digest, with both
+  paths returning to ligation. Digest selections continued to report mechanism
+  unavailable instead of preserving or inventing a PCR drawing.
+- After explicit save and reopen, the project graph remained scrollable. Graph
+  scrolling kept the title clean and the project file byte-identical. At an
+  800 x 600 main-window size, **Windows > PCR Designer — tpl** raised the exact
+  saved specialist window above the template and workflow windows.
+- Opening and following the workflow before explicit save kept the title clean.
+  The only native diagnostics were expected software-rendering DRI3 warnings;
+  no panic or fatal diagnostic occurred.
+
+The explicit save itself reordered 14 existing `restriction_enzyme_groups`
+arrays while leaving lineage, reports and the journal unchanged. That
+pre-existing save normalization is separate from the read-only dirty-state fix
+and is not treated as navigation acceptance or silently described as byte
+preservation.
+
+On the same source, the exact tutorial-worker regression passed 1/1 with the
+child process removing `RUST_MIN_STACK`. Operation-journal tests passed 5/5;
+background-engine tests passed 18/18 with one intentionally ignored test. The
+ignored current-source snapshot probe passed separately. Median milliseconds
+for (read-lock fork, write-lock commit) were: journal 0 `(0.087, 0.006)`, 100
+`(0.078, 0.009)`, 1,000 `(0.076, 0.006)` and 10,000 `(0.086, 0.007)`. This is a
+current-source sanity measurement, not the still-unperformed matched historical
+`bffdce83` versus `d9baab83` speedup comparison.
+
 ## Next Push: Desktop Evidence
 
 Follow routine macOS and Windows CI for each exact pushed SHA. Report the

@@ -3768,7 +3768,7 @@ impl MainAreaDna {
 
     fn refresh_construct_reasoning_overlay(&mut self) -> bool {
         let overlay = if let (Some(engine), Some(seq_id)) = (&self.engine, self.seq_id.as_deref()) {
-            let Ok(mut guard) = engine.try_write() else {
+            let Ok(guard) = engine.try_read() else {
                 return false;
             };
             // Lazy windows can initialize before the app checks viewport admission.
@@ -3782,9 +3782,11 @@ impl MainAreaDna {
                     .filter(|graph| graph.seq_id.eq_ignore_ascii_case(seq_id))
                     .or_else(|| guard.construct_reasoning_graph_for_seq_id(seq_id).ok())
             } else {
-                guard
-                    .refresh_construct_reasoning_graph_for_seq_id(seq_id)
-                    .ok()
+                // Rendering an optional overlay is inspection, not an instruction to
+                // create or refresh a persisted scientific artifact. In particular,
+                // opening a sequence or specialist window must not synthesize a
+                // construct-reasoning graph behind the user's back.
+                guard.construct_reasoning_graph_for_seq_id(seq_id).ok()
             };
             graph.map(|graph| ConstructReasoningOverlay::from_graph(&graph))
         } else {

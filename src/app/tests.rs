@@ -8494,6 +8494,9 @@ fn execute_command_palette_action_opens_pcr_design_dialog() {
 #[test]
 fn execute_command_palette_action_opens_sequencing_confirmation_dialog() {
     let mut app = command_palette_test_app_with_sequence();
+    app.mark_clean_snapshot();
+    let revision = app.current_state_change_stamp();
+    let metadata = app.engine.read().unwrap().state().metadata.clone();
     let selected_node = app.lineage_graph_selected_node_id.take();
 
     app.execute_command_palette_action(
@@ -8512,6 +8515,9 @@ fn execute_command_palette_action_opens_sequencing_confirmation_dialog() {
 
     assert!(app.show_sequencing_confirmation_dialog);
     assert_eq!(app.sequencing_confirmation_seq_id, "seq1");
+    assert!(!app.is_project_dirty());
+    assert_eq!(app.current_state_change_stamp(), revision);
+    assert_eq!(app.engine.read().unwrap().state().metadata, metadata);
 }
 
 #[test]

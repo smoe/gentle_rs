@@ -24,6 +24,22 @@
   inspection leave the active sequence subject, project, journal, revisions,
   undo/redo and dirty state unchanged.
 
+## 2026-12-19 - Keep Text In Native SVG Previews
+
+- Configure the native preview font database with the same generic-family
+  fallbacks as headless SVG-to-PNG rendering. Linux PCR cartoons, Gibson
+  previews and gel previews no longer silently drop `sans-serif` text when
+  preferred platform fonts are absent.
+- Reject a text-bearing preview when no font face is available, rather than
+  showing scientifically incomplete artwork without its labels.
+
+## 2026-12-19 - Keep Read-Only Views Read-Only
+
+- Project an existing construct-reasoning graph into sequence and specialist
+  views without creating or refreshing a persisted graph during window setup.
+- Opening Sequencing Confirmation now preserves project metadata, mutation
+  revision, journal, undo/redo history and clean/dirty state.
+
 ## 2026-12-19 - Compare EPDnew Starts With A Loaded Locus
 
 - Optionally compare local promoter hits with every same-strand annotated

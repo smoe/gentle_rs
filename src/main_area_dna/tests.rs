@@ -3396,6 +3396,121 @@ fn sequencing_confirmation_presentation_navigation_is_project_state_neutral() {
 }
 
 #[test]
+fn sequencing_confirmation_first_render_preserves_clean_project_state() {
+    let dna = DNAsequence::from_sequence(&"ACGT".repeat(24)).expect("sequence");
+    let mut report = sequencing_confirmation_presentation_test_report();
+    report.expected_seq_id = "expected_seq".to_string();
+    let mut state = ProjectState::default();
+    state
+        .sequences
+        .insert("expected_seq".to_string(), dna.clone());
+    state.metadata.insert(
+        crate::engine::SEQUENCING_CONFIRMATION_REPORTS_METADATA_KEY.to_string(),
+        serde_json::json!({
+            "schema": "gentle.sequencing_confirmation_reports.v1",
+            "updated_at_unix_ms": 42,
+            "reports": {
+                report.report_id.clone(): serde_json::to_value(&report)
+                    .expect("serialize confirmation report")
+            }
+        }),
+    );
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let baseline = {
+        let guard = engine.read().expect("engine");
+        (
+            guard.mutation_revision(),
+            guard.state().metadata.clone(),
+            guard.journal_len(),
+            guard.undo_available(),
+            guard.redo_available(),
+        )
+    };
+
+    let mut area = MainAreaDna::new(
+        dna,
+        Some("expected_seq".to_string()),
+        Some(engine.clone()),
+    );
+    let after_construction = {
+        let guard = engine.read().expect("engine");
+        (
+            guard.mutation_revision(),
+            guard.state().metadata.clone(),
+            guard.journal_len(),
+            guard.undo_available(),
+            guard.redo_available(),
+        )
+    };
+    assert_eq!(
+        after_construction, baseline,
+        "constructing the view must be read-only"
+    );
+
+    let ctx = egui::Context::default();
+    ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 600.0),
+            )),
+            ..Default::default()
+        },
+        |ui| area.render_sequencing_confirmation_specialist(ui, &ctx),
+    )
+    .drop_without_applying_deltas();
+
+    let after_render = {
+        let guard = engine.read().expect("engine");
+        (
+            guard.mutation_revision(),
+            guard.state().metadata.clone(),
+            guard.journal_len(),
+            guard.undo_available(),
+            guard.redo_available(),
+        )
+    };
+    assert_eq!(
+        after_render, baseline,
+        "opening and rendering the specialist must be read-only"
+    );
+}
+
+#[test]
+fn sequence_view_projects_an_existing_construct_reasoning_graph_read_only() {
+    let dna = DNAsequence::from_sequence(&"ACGT".repeat(24)).expect("sequence");
+    let mut state = ProjectState::default();
+    state
+        .sequences
+        .insert("expected_seq".to_string(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    engine
+        .write()
+        .expect("engine")
+        .refresh_construct_reasoning_graph_for_seq_id("expected_seq")
+        .expect("reasoning graph");
+    let baseline = serde_json::to_value(engine.read().unwrap().state()).unwrap();
+
+    let area = MainAreaDna::new(
+        dna,
+        Some("expected_seq".to_string()),
+        Some(engine.clone()),
+    );
+
+    assert!(
+        area.dna_display
+            .read()
+            .expect("display")
+            .construct_reasoning_overlay()
+            .is_some()
+    );
+    assert_eq!(
+        serde_json::to_value(engine.read().unwrap().state()).unwrap(),
+        baseline
+    );
+}
+
+#[test]
 fn sequencing_confirmation_target_review_order_cache_reuses_indices_and_tracks_sort_mode() {
     let dna = DNAsequence::from_sequence("ACGT").expect("dna");
     let mut area = MainAreaDna::new(dna, Some("expected_seq".to_string()), None);
@@ -19630,6 +19745,11 @@ fn sync_from_engine_display_does_not_rebuild_construct_reasoning_overlay_each_fr
         .sequences
         .insert("seq_reasoning_sync".to_string(), dna.clone());
     let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    engine
+        .write()
+        .expect("engine")
+        .refresh_construct_reasoning_graph_for_seq_id("seq_reasoning_sync")
+        .expect("explicit reasoning graph build");
     let mut area = MainAreaDna::new(
         dna,
         Some("seq_reasoning_sync".to_string()),
@@ -19640,7 +19760,7 @@ fn sync_from_engine_display_does_not_rebuild_construct_reasoning_overlay_each_fr
         .read()
         .expect("engine")
         .construct_reasoning_graph_for_seq_id("seq_reasoning_sync")
-        .expect("graph generated during initial sync")
+        .expect("explicit graph projected during initial sync")
         .generated_at_unix_ms;
     std::thread::sleep(Duration::from_millis(2));
 
