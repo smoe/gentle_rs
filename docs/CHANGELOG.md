@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-19 - Follow One Saved PCR Subject Across Molecular Views
+
+- Carry the portable molecular focus address in the app-wide read-only
+  navigation history while keeping window state and Back/Forward outside the
+  persisted project protocol.
+- Link an exact saved PCR-Designer primer-pair row to its PCR workflow node and
+  mechanism view, and return to the same stored row across a window boundary.
+  Missing or changed rows fail closed instead of selecting a nearby rank.
+- Keep project selection, the active sequence-tool subject, dirty state,
+  journal and revisions unchanged. Use the zero-based saved pair index as
+  identity; pair rank remains presentation metadata only.
+
 ## 2026-12-19 - Resolve Saved PCR Specialist Rows Exactly
 
 - Resolve a PCR-Designer focus only through its exact saved restriction-cloning

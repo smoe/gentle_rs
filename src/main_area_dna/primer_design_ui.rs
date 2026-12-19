@@ -2374,7 +2374,7 @@ impl MainAreaDna {
             "Restriction-cloning handoff '{}' template='{}' pair=#{} vector='{}' mode={} enzymes={}/{} status={} warnings={} blocking={} workflow_hints={}",
             report.report_id,
             report.template,
-            report.pair_rank.max(report.pair_index + 1),
+            report.pair_index + 1,
             report.destination_vector_seq_id,
             report.mode.as_str(),
             report.forward_enzyme,
@@ -2685,7 +2685,7 @@ impl MainAreaDna {
         self.primer_design_ui.report_id = report.primer_report_id.clone();
         self.primer_design_ui
             .restriction_cloning
-            .selected_pair_rank_1based = report.pair_rank.max(report.pair_index + 1).to_string();
+            .selected_pair_rank_1based = (report.pair_index + 1).to_string();
         self.primer_design_ui
             .restriction_cloning
             .destination_vector_seq_id = report.destination_vector_seq_id.clone();
@@ -3868,11 +3868,14 @@ impl MainAreaDna {
 
             if let Some(saved) = selected_report {
                 ui.separator();
-                ui.label("Saved handoff preview");
+                ui.label("Saved handoff preview (read-only)");
+                ui.small(
+                    "The controls above describe a new editable request; they do not modify this stored report.",
+                );
                 ui.small(format!(
                     "report={} pair=#{} vector={} mode={} status={}",
                     saved.report_id,
-                    saved.pair_rank.max(saved.pair_index + 1),
+                    saved.pair_index + 1,
                     saved.destination_vector_seq_id,
                     saved.mode.as_str(),
                     saved.compatibility.status
@@ -3942,11 +3945,17 @@ impl MainAreaDna {
                     ui.small(
                         "Planned dataflow only: independent preparation branches converge at ligation. Scroll the native-scale drawing in either direction; it does not claim workflow execution, physical material, or experimental success.",
                     );
-                    if ui.button("Show in project plan").clicked() {
-                        crate::app::molecular_navigation_ui::request_molecular_navigation_open(
-                            ui.ctx(),
-                            saved.report_id.clone(),
-                            Some("operation.pcr_advanced".to_string()),
+                    if let Some(focus) =
+                        crate::app::molecular_navigation_ui::restriction_cloning_primer_focus(&saved)
+                        && ui
+                            .button("Show in workflow and mechanism")
+                            .on_hover_text(
+                                "Follow this exact saved primer-pair row to its PCR operation and mechanism",
+                            )
+                            .clicked()
+                    {
+                        crate::app::molecular_navigation_ui::request_molecular_navigation_focus(
+                            ui.ctx(), focus,
                         );
                     }
                     match Self::restriction_cloning_operation_product_graph_svg(&saved) {

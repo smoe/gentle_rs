@@ -42,7 +42,9 @@ next cartoon integrations; they do not add fields to existing
    `gentle.molecular_focus_address.v1` lives in `gentle-protocol`, while active
    view and Back/Forward history remain UI-local. Stored availability is only
    an upper bound; current records, rendered regions and specialist rows must
-   resolve exactly before a link becomes active.
+   resolve exactly before a link becomes active. Restoring an address across
+   views must not retarget project selection or the active sequence-tool
+   subject.
 3. **Separate strand relation from provenance and evidence.** Identity,
    similarity and complementarity describe a relationship to a particular
    strand. Schematic, project-bound, computed and observed describe the

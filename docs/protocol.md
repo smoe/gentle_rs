@@ -17047,6 +17047,9 @@ changed primer geometry is therefore stale rather than silently reopened.
 The portable address contains neither active-window state nor navigation
 history. Those remain UI-local and may retain the exact address across view
 changes without selecting a new project-command subject, dirtying the project,
-running an operation or granting claim authority. GUI wiring, versioned cartoon
-instances, app-wide history and claim-descriptor attachment remain separate
+running an operation or granting claim authority. The desktop app now uses
+that rule for the first closed round trip: an exact saved PCR-Designer pair can
+open its PCR workflow node and mechanism view, and the workflow can reopen the
+same stored pair. Back/Forward carries the address across that window boundary.
+Versioned cartoon instances and claim-descriptor attachment remain separate
 follow-up work.

@@ -4,8 +4,10 @@ use super::{GENtleApp, LineageAnalysisKind};
 use crate::engine::protocol::RestrictionCloningPcrHandoffReport;
 use eframe::egui::{self, Context, Id, Ui, Vec2};
 use gentle_protocol::molecular_navigation::{
-    CartoonNavigationTarget, CartoonRelation, CartoonStrand, MolecularNavigationBinding,
-    MolecularNavigationMap, NavigationAvailability, ProjectNavigationKind,
+    CartoonNavigationTarget, CartoonRelation, CartoonStrand, MolecularFocusAddress,
+    MolecularFocusElement, MolecularFocusRuntime, MolecularFocusTargetState,
+    MolecularNavigationBinding, MolecularNavigationMap, MolecularSpecialistRow,
+    MolecularSpecialistView, NavigationAvailability, ProjectNavigationKind, resolve_focus_address,
 };
 use gentle_render::protocol_cartoon::{CartoonRegion, render_cartoon_with_regions};
 use resvg::{tiny_skia, usvg};
@@ -122,24 +124,29 @@ pub(crate) fn show_molecular_diagram(ui: &mut Ui, slot: &'static str, svg: &str,
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MolecularNavigationOpenRequest {
-    pub handoff_id: String,
-    pub workflow_node_id: Option<String>,
+    pub focus: MolecularFocusAddress,
 }
 
-pub(crate) fn request_molecular_navigation_open(
-    ctx: &Context,
-    handoff_id: impl Into<String>,
-    workflow_node_id: Option<String>,
-) {
+pub(crate) fn request_molecular_navigation_focus(ctx: &Context, focus: MolecularFocusAddress) {
     ctx.data_mut(|data| {
         data.insert_temp(
             Id::unique(OPEN_REQUEST_ID),
-            MolecularNavigationOpenRequest {
-                handoff_id: handoff_id.into(),
-                workflow_node_id,
-            },
+            MolecularNavigationOpenRequest { focus },
         )
     });
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum MolecularViewKind {
+    #[default]
+    Workflow,
+    Specialist,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct MolecularViewFocus {
+    address: MolecularFocusAddress,
+    active_view: MolecularViewKind,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,6 +178,7 @@ impl Pick {
 struct Visit {
     handoff: String,
     picks: Vec<Pick>,
+    focus: Option<MolecularViewFocus>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -235,6 +243,7 @@ impl MolecularNavigationUiState {
 
     fn select(&mut self, pick: Pick, extend: bool) {
         let mut next = self.current.clone();
+        next.focus = None;
         if extend {
             if let Some(i) = next.picks.iter().position(|p| p == &pick) {
                 next.picks.remove(i);
@@ -251,6 +260,7 @@ impl MolecularNavigationUiState {
         self.visit(Visit {
             handoff: self.current.handoff.clone(),
             picks: vec![],
+            focus: None,
         });
     }
 
@@ -263,16 +273,131 @@ impl MolecularNavigationUiState {
     }
 }
 
+struct EngineMolecularFocusRuntime<'a>(&'a crate::engine::GentleEngine);
+
+impl MolecularFocusRuntime for EngineMolecularFocusRuntime<'_> {
+    fn resolve_specialist_row(
+        &self,
+        address: &MolecularFocusAddress,
+        _view: MolecularSpecialistView,
+        _row: &MolecularSpecialistRow,
+    ) -> MolecularFocusTargetState {
+        self.0.resolve_molecular_specialist_row(address)
+    }
+}
+
+pub(crate) fn restriction_cloning_primer_focus(
+    report: &RestrictionCloningPcrHandoffReport,
+) -> Option<MolecularFocusAddress> {
+    let map = report.workflow_hints.navigation_map.as_deref()?;
+    let binding = map.binding_for_workflow_node("operation.pcr_advanced")?;
+    Some(MolecularFocusAddress {
+        handoff_id: report.report_id.clone(),
+        graph_id: map.graph_id.clone(),
+        binding_id: binding.binding_id.clone(),
+        element: MolecularFocusElement::SpecialistRow {
+            view: MolecularSpecialistView::PcrDesigner,
+            row: MolecularSpecialistRow::PrimerPair {
+                primer_report_id: report.primer_report_id.clone(),
+                pair_index: report.pair_index,
+            },
+        },
+        ..MolecularFocusAddress::default()
+    })
+}
+
 impl GENtleApp {
     fn consume_molecular_navigation_request(&mut self, ctx: &Context) {
         let request = ctx.data_mut(|data| {
             data.remove_temp::<MolecularNavigationOpenRequest>(Id::unique(OPEN_REQUEST_ID))
         });
         if let Some(request) = request {
-            self.open_molecular_navigation_for_handoff(
-                &request.handoff_id,
-                request.workflow_node_id,
-            );
+            self.open_molecular_navigation_for_focus(request.focus);
+        }
+    }
+
+    fn open_molecular_navigation_for_focus(&mut self, focus: MolecularFocusAddress) {
+        let resolved = self.engine.read().ok().and_then(|engine| {
+            let report = engine
+                .get_restriction_cloning_pcr_handoff(&focus.handoff_id)
+                .ok()?;
+            let graph = report.workflow_hints.operation_product_graph.as_deref()?;
+            let map = report.workflow_hints.navigation_map.as_deref()?;
+            resolve_focus_address(map, graph, &focus, &EngineMolecularFocusRuntime(&engine)).ok()
+        });
+        let handoff_id = focus.handoff_id.clone();
+        match resolved {
+            Some(resolution) if resolution.availability == NavigationAvailability::Available => {
+                self.molecular_navigation.show = true;
+                self.molecular_navigation.visit(Visit {
+                    handoff: handoff_id,
+                    picks: vec![Pick::node(&resolution.workflow_node_id)],
+                    focus: Some(MolecularViewFocus {
+                        address: focus,
+                        active_view: MolecularViewKind::Workflow,
+                    }),
+                });
+            }
+            Some(resolution) => {
+                self.open_molecular_navigation_for_handoff(&handoff_id, None);
+                self.molecular_navigation.status = resolution
+                    .reason
+                    .unwrap_or_else(|| "The addressed molecular view is unavailable.".into());
+            }
+            None => {
+                self.open_molecular_navigation_for_handoff(&handoff_id, None);
+                self.molecular_navigation.status =
+                    "The addressed handoff, workflow graph or navigation map is unavailable."
+                        .into();
+            }
+        }
+    }
+
+    fn open_molecular_specialist_focus(&mut self, focus: MolecularFocusAddress) {
+        let mut next = self.molecular_navigation.current.clone();
+        next.focus = Some(MolecularViewFocus {
+            address: focus,
+            active_view: MolecularViewKind::Specialist,
+        });
+        self.molecular_navigation.visit(next);
+        self.activate_current_molecular_view();
+    }
+
+    fn travel_molecular_navigation(&mut self, forward: bool) {
+        self.molecular_navigation.travel(forward);
+        self.activate_current_molecular_view();
+    }
+
+    fn activate_current_molecular_view(&mut self) {
+        let Some(focus) = self.molecular_navigation.current.focus.clone() else {
+            return;
+        };
+        match focus.active_view {
+            MolecularViewKind::Workflow => self.molecular_navigation.show = true,
+            MolecularViewKind::Specialist => {
+                let report = self.engine.read().ok().and_then(|engine| {
+                    (engine
+                        .resolve_molecular_specialist_row(&focus.address)
+                        .availability
+                        == NavigationAvailability::Available)
+                        .then(|| {
+                            engine
+                                .get_restriction_cloning_pcr_handoff(&focus.address.handoff_id)
+                                .ok()
+                        })
+                        .flatten()
+                });
+                if let Some(report) = report {
+                    self.open_lineage_analysis_artifact(
+                        LineageAnalysisKind::RestrictionCloningPcrHandoff,
+                        &report.template,
+                        &report.report_id,
+                    );
+                } else {
+                    self.molecular_navigation.status =
+                        "The saved PCR Designer row is unavailable or stale.".into();
+                }
+            }
         }
     }
 
@@ -455,40 +580,46 @@ impl GENtleApp {
     }
 
     fn navigation_toolbar(&mut self, ui: &mut Ui) {
-        let nav = &mut self.molecular_navigation;
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(!nav.back.is_empty(), egui::Button::new("Back"))
-                .clicked()
-            {
-                nav.travel(false);
-            }
-            if ui
-                .add_enabled(!nav.forward.is_empty(), egui::Button::new("Forward"))
-                .clicked()
-            {
-                nav.travel(true);
-            }
-            if ui.button("Clear selection").clicked()
-                || (!nav.current.picks.is_empty() && take_navigation_escape(ui))
-            {
-                nav.clear();
-            }
-            let mut pct = nav.zoom.unwrap_or(1.0) * 100.0;
-            if ui
-                .add(
-                    egui::Slider::new(&mut pct, 60.0..=250.0)
-                        .suffix("%")
-                        .text("Diagram zoom"),
-                )
-                .changed()
-            {
-                nav.zoom = Some(pct / 100.0);
-            }
-            if ui.button("100%").clicked() {
-                nav.zoom = None;
-            }
-        });
+        let mut travel = None;
+        {
+            let nav = &mut self.molecular_navigation;
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(!nav.back.is_empty(), egui::Button::new("Back"))
+                    .clicked()
+                {
+                    travel = Some(false);
+                }
+                if ui
+                    .add_enabled(!nav.forward.is_empty(), egui::Button::new("Forward"))
+                    .clicked()
+                {
+                    travel = Some(true);
+                }
+                if ui.button("Clear selection").clicked()
+                    || (!nav.current.picks.is_empty() && take_navigation_escape(ui))
+                {
+                    nav.clear();
+                }
+                let mut pct = nav.zoom.unwrap_or(1.0) * 100.0;
+                if ui
+                    .add(
+                        egui::Slider::new(&mut pct, 60.0..=250.0)
+                            .suffix("%")
+                            .text("Diagram zoom"),
+                    )
+                    .changed()
+                {
+                    nav.zoom = Some(pct / 100.0);
+                }
+                if ui.button("100%").clicked() {
+                    nav.zoom = None;
+                }
+            });
+        }
+        if let Some(forward) = travel {
+            self.travel_molecular_navigation(forward);
+        }
     }
 
     fn render_molecular_navigation_contents(&mut self, ui: &mut Ui) {
@@ -567,12 +698,25 @@ impl GENtleApp {
             map.handoff_id, map.graph_id
         ));
         ui.label("Planned dataflow only. Navigation never executes a step or creates a vial.");
-        if ui.button("Open exact report in PCR Designer").clicked() {
-            self.open_lineage_analysis_artifact(
-                LineageAnalysisKind::RestrictionCloningPcrHandoff,
-                &report.template,
-                &report.report_id,
-            );
+        let specialist_focus = restriction_cloning_primer_focus(&report);
+        let specialist_available = specialist_focus.as_ref().is_some_and(|focus| {
+            self.engine.read().is_ok_and(|engine| {
+                engine.resolve_molecular_specialist_row(focus).availability
+                    == NavigationAvailability::Available
+            })
+        });
+        if ui
+            .add_enabled(
+                specialist_available,
+                egui::Button::new("Open saved PCR handoff"),
+            )
+            .on_hover_text(
+                "Open the exact stored primer-pair row in PCR Designer; never substitute a newer preview",
+            )
+            .clicked()
+        {
+            let focus = specialist_focus.expect("enabled only for a resolved specialist focus");
+            self.open_molecular_specialist_focus(focus);
         }
         let nav = &mut self.molecular_navigation;
         let mut hovered = Vec::new();
@@ -748,6 +892,7 @@ impl GENtleApp {
         self.molecular_navigation.visit(Visit {
             handoff: handoff_id.to_owned(),
             picks: node_id.as_deref().map(Pick::node).into_iter().collect(),
+            focus: None,
         });
     }
 
@@ -820,22 +965,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn opening_two_handoffs_keeps_local_node_selection_scoped_and_project_unchanged() {
-        let mut app = GENtleApp::default();
-        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
-        app.open_molecular_navigation_for_handoff(
-            "second-handoff",
-            Some("operation.pcr_advanced".into()),
-        );
-        assert_eq!(app.molecular_navigation.current.handoff, "second-handoff");
+    fn exact_saved_focus_opens_pcr_node_and_history_restores_the_same_address() {
+        let (mut app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let focus = restriction_cloning_primer_focus(&report).unwrap();
+        let snapshot = |app: &GENtleApp| {
+            let engine = app.engine.read().unwrap();
+            serde_json::to_value((
+                engine.state(),
+                engine.history_summary(),
+                engine.operation_log(),
+                engine.mutation_revision(),
+                engine.execution_revision(),
+            ))
+            .unwrap()
+        };
+        let before = snapshot(&app);
+        let previous_subject = app.capture_palette_subject().context;
         let ctx = Context::default();
-        request_molecular_navigation_open(
-            &ctx,
-            "first-handoff",
-            Some("operation.pcr_advanced".into()),
-        );
+        request_molecular_navigation_focus(&ctx, focus.clone());
         app.consume_molecular_navigation_request(&ctx);
-        assert_eq!(app.molecular_navigation.current.handoff, "first-handoff");
+        assert_eq!(app.molecular_navigation.current.handoff, report.report_id);
         assert_eq!(
             app.molecular_navigation
                 .current
@@ -844,8 +994,81 @@ mod tests {
                 .map(|p| p.node.as_str()),
             Some("operation.pcr_advanced")
         );
-        let after = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        assert_eq!(
+            app.molecular_navigation
+                .current
+                .focus
+                .as_ref()
+                .map(|value| (&value.address, value.active_view)),
+            Some((&focus, MolecularViewKind::Workflow))
+        );
+        app.molecular_navigation
+            .select(Pick::node("product.template"), false);
+        assert!(app.molecular_navigation.current.focus.is_none());
+        app.molecular_navigation.travel(false);
+        assert_eq!(
+            app.molecular_navigation
+                .current
+                .focus
+                .as_ref()
+                .map(|value| &value.address),
+            Some(&focus)
+        );
+        app.open_molecular_specialist_focus(focus.clone());
+        assert_eq!(
+            app.molecular_navigation
+                .current
+                .focus
+                .as_ref()
+                .map(|value| (&value.address, value.active_view)),
+            Some((&focus, MolecularViewKind::Specialist))
+        );
+        app.travel_molecular_navigation(false);
+        assert_eq!(
+            app.molecular_navigation
+                .current
+                .focus
+                .as_ref()
+                .map(|value| (&value.address, value.active_view)),
+            Some((&focus, MolecularViewKind::Workflow))
+        );
+        app.travel_molecular_navigation(true);
+        assert_eq!(
+            app.molecular_navigation
+                .current
+                .focus
+                .as_ref()
+                .map(|value| (&value.address, value.active_view)),
+            Some((&focus, MolecularViewKind::Specialist))
+        );
+        assert_eq!(app.capture_palette_subject().context, previous_subject);
+        let after = snapshot(&app);
         assert_eq!(before, after, "navigation must not mutate project data");
+    }
+
+    #[test]
+    fn stale_saved_focus_fails_closed_without_selecting_a_nearby_row() {
+        let (mut app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let mut focus = restriction_cloning_primer_focus(&report).unwrap();
+        let MolecularFocusElement::SpecialistRow {
+            row: MolecularSpecialistRow::PrimerPair { pair_index, .. },
+            ..
+        } = &mut focus.element
+        else {
+            unreachable!()
+        };
+        *pair_index += 1;
+        let ctx = Context::default();
+        request_molecular_navigation_focus(&ctx, focus);
+        app.consume_molecular_navigation_request(&ctx);
+        assert!(app.molecular_navigation.current.picks.is_empty());
+        assert!(app.molecular_navigation.current.focus.is_none());
+        assert!(
+            app.molecular_navigation
+                .status
+                .contains("no longer matches")
+        );
     }
 
     pub(super) fn workflow_app() -> (GENtleApp, String) {
@@ -1212,6 +1435,7 @@ mod tests {
         nav.visit(Visit {
             handoff: "one".into(),
             picks: vec![first.clone()],
+            focus: None,
         });
         nav.follow(&[first.clone(), second.clone()], false);
         assert_eq!(nav.alternatives.len(), 2);
@@ -1222,6 +1446,7 @@ mod tests {
         nav.visit(Visit {
             handoff: "two".into(),
             picks: vec![first.clone()],
+            focus: None,
         });
         nav.travel(false);
         assert_eq!(nav.current, both);
