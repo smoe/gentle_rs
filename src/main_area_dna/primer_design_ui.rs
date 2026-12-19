@@ -3947,17 +3947,31 @@ impl MainAreaDna {
                     ui.small(
                         "Planned dataflow only: independent preparation branches converge at ligation. Scroll the native-scale drawing in either direction; it does not claim workflow execution, physical material, or experimental success.",
                     );
-                    if let Some(focus) =
-                        crate::app::molecular_navigation_ui::restriction_cloning_primer_focus(&saved)
-                        && ui
-                            .button("Show in workflow and mechanism")
-                            .on_hover_text(
-                                "Follow this exact saved primer-pair row to its PCR operation and mechanism",
-                            )
-                            .clicked()
+                    let focus =
+                        crate::app::molecular_navigation_ui::restriction_cloning_primer_focus(
+                            &saved,
+                        );
+                    let instance = self.engine.as_ref().and_then(|engine| {
+                        engine
+                            .read()
+                            .ok()?
+                            .restriction_cloning_cartoon_instance_descriptor(&saved.report_id)
+                            .ok()
+                    });
+                    if ui
+                        .add_enabled(
+                            focus.is_some() && instance.is_some(),
+                            egui::Button::new("Show in workflow and mechanism"),
+                        )
+                        .on_hover_text(
+                            "Follow this exact saved primer-pair row and verified cartoon instance to its PCR operation and mechanism",
+                        )
+                        .clicked()
                     {
                         crate::app::molecular_navigation_ui::request_molecular_navigation_focus(
-                            ui.ctx(), focus,
+                            ui.ctx(),
+                            focus.expect("enabled only with an exact molecular focus"),
+                            instance,
                         );
                     }
                     match Self::restriction_cloning_operation_product_graph_svg(&saved) {

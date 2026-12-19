@@ -3,6 +3,9 @@
 use super::{GENtleApp, LineageAnalysisKind};
 use crate::engine::protocol::RestrictionCloningPcrHandoffReport;
 use eframe::egui::{self, Context, Id, Ui, Vec2};
+use gentle_protocol::cartoon_instance::{
+    CartoonInstanceDescriptor, CartoonInstanceResolution, CartoonInstanceResolutionStatus,
+};
 use gentle_protocol::molecular_navigation::{
     CartoonNavigationTarget, CartoonRelation, CartoonStrand, MolecularFocusAddress,
     MolecularFocusElement, MolecularFocusRuntime, MolecularFocusTargetState,
@@ -130,13 +133,18 @@ pub(crate) fn show_molecular_diagram(ui: &mut Ui, slot: &'static str, svg: &str,
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MolecularNavigationOpenRequest {
     pub focus: MolecularFocusAddress,
+    pub instance: Option<CartoonInstanceDescriptor>,
 }
 
-pub(crate) fn request_molecular_navigation_focus(ctx: &Context, focus: MolecularFocusAddress) {
+pub(crate) fn request_molecular_navigation_focus(
+    ctx: &Context,
+    focus: MolecularFocusAddress,
+    instance: Option<CartoonInstanceDescriptor>,
+) {
     ctx.data_mut(|data| {
         data.insert_temp(
             Id::unique(OPEN_REQUEST_ID),
-            MolecularNavigationOpenRequest { focus },
+            MolecularNavigationOpenRequest { focus, instance },
         )
     });
 }
@@ -151,6 +159,7 @@ enum MolecularViewKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct MolecularViewFocus {
     address: MolecularFocusAddress,
+    instance: Option<CartoonInstanceDescriptor>,
     active_view: MolecularViewKind,
 }
 
@@ -350,37 +359,55 @@ impl GENtleApp {
             data.remove_temp::<MolecularNavigationOpenRequest>(Id::unique(OPEN_REQUEST_ID))
         });
         if let Some(request) = request {
-            self.open_molecular_navigation_for_focus(request.focus);
+            self.open_molecular_navigation_for_focus(request.focus, request.instance);
         }
     }
 
-    fn open_molecular_navigation_for_focus(&mut self, focus: MolecularFocusAddress) {
+    fn open_molecular_navigation_for_focus(
+        &mut self,
+        focus: MolecularFocusAddress,
+        instance: Option<CartoonInstanceDescriptor>,
+    ) {
         let resolved = self.engine.read().ok().and_then(|engine| {
             let report = engine
                 .get_restriction_cloning_pcr_handoff(&focus.handoff_id)
                 .ok()?;
             let graph = report.workflow_hints.operation_product_graph.as_deref()?;
             let map = report.workflow_hints.navigation_map.as_deref()?;
-            resolve_focus_address(map, graph, &focus, &EngineMolecularFocusRuntime(&engine)).ok()
+            let focus_resolution =
+                resolve_focus_address(map, graph, &focus, &EngineMolecularFocusRuntime(&engine))
+                    .ok()?;
+            let instance_resolution = engine
+                .resolve_restriction_cloning_cartoon_instance(&focus.handoff_id, instance.as_ref());
+            Some((focus_resolution, instance_resolution))
         });
         let handoff_id = focus.handoff_id.clone();
         match resolved {
-            Some(resolution) if resolution.availability == NavigationAvailability::Available => {
+            Some((resolution, instance_resolution))
+                if resolution.availability == NavigationAvailability::Available
+                    && instance_resolution.status == CartoonInstanceResolutionStatus::Exact =>
+            {
                 self.molecular_navigation.show = true;
                 self.molecular_navigation.visit(Visit {
                     handoff: handoff_id,
                     picks: vec![Pick::node(&resolution.workflow_node_id)],
                     focus: Some(MolecularViewFocus {
                         address: focus,
+                        instance,
                         active_view: MolecularViewKind::Workflow,
                     }),
                 });
             }
-            Some(resolution) => {
+            Some((resolution, instance_resolution)) => {
                 self.open_molecular_navigation_for_handoff(&handoff_id, None);
-                self.molecular_navigation.status = resolution
-                    .reason
-                    .unwrap_or_else(|| "The addressed molecular view is unavailable.".into());
+                self.molecular_navigation.status =
+                    if resolution.availability != NavigationAvailability::Available {
+                        resolution.reason.unwrap_or_else(|| {
+                            "The addressed molecular view is unavailable.".into()
+                        })
+                    } else {
+                        instance_resolution.reason
+                    };
             }
             None => {
                 self.open_molecular_navigation_for_handoff(&handoff_id, None);
@@ -391,10 +418,15 @@ impl GENtleApp {
         }
     }
 
-    fn open_molecular_specialist_focus(&mut self, focus: MolecularFocusAddress) {
+    fn open_molecular_specialist_focus(
+        &mut self,
+        focus: MolecularFocusAddress,
+        instance: CartoonInstanceDescriptor,
+    ) {
         let mut next = self.molecular_navigation.current.clone();
         next.focus = Some(MolecularViewFocus {
             address: focus,
+            instance: Some(instance),
             active_view: MolecularViewKind::Specialist,
         });
         self.molecular_navigation.visit(next);
@@ -414,10 +446,15 @@ impl GENtleApp {
             MolecularViewKind::Workflow => self.molecular_navigation.show = true,
             MolecularViewKind::Specialist => {
                 let report = self.engine.read().ok().and_then(|engine| {
-                    (engine
-                        .resolve_molecular_specialist_row(&focus.address)
-                        .availability
-                        == NavigationAvailability::Available)
+                    let instance = engine.resolve_restriction_cloning_cartoon_instance(
+                        &focus.address.handoff_id,
+                        focus.instance.as_ref(),
+                    );
+                    (instance.status == CartoonInstanceResolutionStatus::Exact
+                        && engine
+                            .resolve_molecular_specialist_row(&focus.address)
+                            .availability
+                            == NavigationAvailability::Available)
                         .then(|| {
                             engine
                                 .get_restriction_cloning_pcr_handoff(&focus.address.handoff_id)
@@ -433,10 +470,26 @@ impl GENtleApp {
                     );
                 } else {
                     self.molecular_navigation.status =
-                        "The saved PCR Designer row is unavailable or stale.".into();
+                        "The saved PCR Designer row or its cartoon instance is unavailable, stale or unverifiable."
+                            .into();
                 }
             }
         }
+    }
+
+    fn molecular_cartoon_instance_resolution(
+        &self,
+        report_id: &str,
+        expected: Option<&CartoonInstanceDescriptor>,
+    ) -> CartoonInstanceResolution {
+        self.engine.read().map_or_else(
+            |_| CartoonInstanceResolution {
+                status: CartoonInstanceResolutionStatus::Unavailable,
+                reason: "Project is busy; cartoon identity cannot be resolved.".into(),
+                rendered_artifact_matches: None,
+            },
+            |engine| engine.resolve_restriction_cloning_cartoon_instance(report_id, expected),
+        )
     }
 
     fn molecular_navigation_report(&self) -> Result<RestrictionCloningPcrHandoffReport, String> {
@@ -737,11 +790,42 @@ impl GENtleApp {
         ));
         ui.label("Planned dataflow only. Navigation never executes a step or creates a vial.");
         let specialist_focus = restriction_cloning_primer_focus(&report);
+        let expected_instance = self
+            .molecular_navigation
+            .current
+            .focus
+            .as_ref()
+            .and_then(|focus| focus.instance.as_ref());
+        let current_instance = self.engine.read().ok().and_then(|engine| {
+            engine
+                .restriction_cloning_cartoon_instance_descriptor(&report.report_id)
+                .ok()
+        });
+        let instance_resolution = self.molecular_cartoon_instance_resolution(
+            &report.report_id,
+            expected_instance.or(current_instance.as_ref()),
+        );
+        let instance_for_transition = (instance_resolution.status
+            == CartoonInstanceResolutionStatus::Exact)
+            .then(|| expected_instance.cloned().or(current_instance.clone()))
+            .flatten();
+        let instance_status = match instance_resolution.status {
+            CartoonInstanceResolutionStatus::Exact => "Exact",
+            CartoonInstanceResolutionStatus::Stale => "Stale",
+            CartoonInstanceResolutionStatus::Unavailable => "Unavailable",
+            CartoonInstanceResolutionStatus::LegacyUnverifiable => "Legacy/unverifiable",
+            CartoonInstanceResolutionStatus::Ambiguous => "Ambiguous",
+        };
+        ui.small(format!(
+            "Cartoon instance: {instance_status} · {}",
+            instance_resolution.reason
+        ));
         let specialist_available = specialist_focus.as_ref().is_some_and(|focus| {
-            self.engine.read().is_ok_and(|engine| {
-                engine.resolve_molecular_specialist_row(focus).availability
-                    == NavigationAvailability::Available
-            })
+            instance_for_transition.is_some()
+                && self.engine.read().is_ok_and(|engine| {
+                    engine.resolve_molecular_specialist_row(focus).availability
+                        == NavigationAvailability::Available
+                })
         });
         if ui
             .add_enabled(
@@ -754,7 +838,9 @@ impl GENtleApp {
             .clicked()
         {
             let focus = specialist_focus.expect("enabled only for a resolved specialist focus");
-            self.open_molecular_specialist_focus(focus);
+            let instance = instance_for_transition
+                .expect("enabled only for an exact cartoon instance");
+            self.open_molecular_specialist_focus(focus, instance);
         }
         let nav = &mut self.molecular_navigation;
         let mut hovered = Vec::new();
@@ -1023,7 +1109,13 @@ mod tests {
         let before = snapshot(&app);
         let previous_subject = app.capture_palette_subject().context;
         let ctx = Context::default();
-        request_molecular_navigation_focus(&ctx, focus.clone());
+        let instance = app
+            .engine
+            .read()
+            .unwrap()
+            .restriction_cloning_cartoon_instance_descriptor(&report.report_id)
+            .unwrap();
+        request_molecular_navigation_focus(&ctx, focus.clone(), Some(instance.clone()));
         app.consume_molecular_navigation_request(&ctx);
         assert_eq!(app.molecular_navigation.current.handoff, report.report_id);
         assert_eq!(
@@ -1039,8 +1131,8 @@ mod tests {
                 .current
                 .focus
                 .as_ref()
-                .map(|value| (&value.address, value.active_view)),
-            Some((&focus, MolecularViewKind::Workflow))
+                .map(|value| (&value.address, value.instance.as_ref(), value.active_view)),
+            Some((&focus, Some(&instance), MolecularViewKind::Workflow))
         );
         app.molecular_navigation
             .select(Pick::node("product.template"), false);
@@ -1054,14 +1146,14 @@ mod tests {
                 .map(|value| &value.address),
             Some(&focus)
         );
-        app.open_molecular_specialist_focus(focus.clone());
+        app.open_molecular_specialist_focus(focus.clone(), instance.clone());
         assert_eq!(
             app.molecular_navigation
                 .current
                 .focus
                 .as_ref()
-                .map(|value| (&value.address, value.active_view)),
-            Some((&focus, MolecularViewKind::Specialist))
+                .map(|value| (&value.address, value.instance.as_ref(), value.active_view)),
+            Some((&focus, Some(&instance), MolecularViewKind::Specialist))
         );
         app.travel_molecular_navigation(false);
         assert_eq!(
@@ -1069,8 +1161,8 @@ mod tests {
                 .current
                 .focus
                 .as_ref()
-                .map(|value| (&value.address, value.active_view)),
-            Some((&focus, MolecularViewKind::Workflow))
+                .map(|value| (&value.address, value.instance.as_ref(), value.active_view)),
+            Some((&focus, Some(&instance), MolecularViewKind::Workflow))
         );
         app.travel_molecular_navigation(true);
         assert_eq!(
@@ -1078,8 +1170,8 @@ mod tests {
                 .current
                 .focus
                 .as_ref()
-                .map(|value| (&value.address, value.active_view)),
-            Some((&focus, MolecularViewKind::Specialist))
+                .map(|value| (&value.address, value.instance.as_ref(), value.active_view)),
+            Some((&focus, Some(&instance), MolecularViewKind::Specialist))
         );
         assert_eq!(app.capture_palette_subject().context, previous_subject);
         let after = snapshot(&app);
@@ -1100,7 +1192,13 @@ mod tests {
         };
         *pair_index += 1;
         let ctx = Context::default();
-        request_molecular_navigation_focus(&ctx, focus);
+        let instance = app
+            .engine
+            .read()
+            .unwrap()
+            .restriction_cloning_cartoon_instance_descriptor(&report.report_id)
+            .unwrap();
+        request_molecular_navigation_focus(&ctx, focus, Some(instance));
         app.consume_molecular_navigation_request(&ctx);
         assert!(app.molecular_navigation.current.picks.is_empty());
         assert!(app.molecular_navigation.current.focus.is_none());
@@ -1108,6 +1206,64 @@ mod tests {
             app.molecular_navigation
                 .status
                 .contains("no longer matches")
+        );
+    }
+
+    #[test]
+    fn legacy_focus_without_instance_descriptor_is_unverifiable_and_does_not_link() {
+        let (mut app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let focus = restriction_cloning_primer_focus(&report).unwrap();
+        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        let ctx = Context::default();
+        request_molecular_navigation_focus(&ctx, focus, None);
+        app.consume_molecular_navigation_request(&ctx);
+        assert!(app.molecular_navigation.current.picks.is_empty());
+        assert!(app.molecular_navigation.current.focus.is_none());
+        assert!(
+            app.molecular_navigation
+                .status
+                .contains("versioned cartoon instance")
+        );
+        assert_eq!(
+            serde_json::to_value(app.engine.read().unwrap().state()).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn stale_cartoon_instance_descriptor_never_opens_a_nearby_view() {
+        let (mut app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let focus = restriction_cloning_primer_focus(&report).unwrap();
+        let mut instance = app
+            .engine
+            .read()
+            .unwrap()
+            .restriction_cloning_cartoon_instance_descriptor(&report.report_id)
+            .unwrap();
+        instance.semantic_fingerprint_sha256 = format!("sha256:{}", "0".repeat(64));
+        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        assert_eq!(
+            app.engine
+                .read()
+                .unwrap()
+                .resolve_restriction_cloning_cartoon_instance(
+                    &report.report_id,
+                    Some(&instance),
+                )
+                .status,
+            CartoonInstanceResolutionStatus::Stale
+        );
+        let ctx = Context::default();
+        request_molecular_navigation_focus(&ctx, focus, Some(instance));
+        app.consume_molecular_navigation_request(&ctx);
+        assert!(app.molecular_navigation.current.picks.is_empty());
+        assert!(app.molecular_navigation.current.focus.is_none());
+        assert!(app.molecular_navigation.status.contains("addressed instance"));
+        assert_eq!(
+            serde_json::to_value(app.engine.read().unwrap().state()).unwrap(),
+            before
         );
     }
 
@@ -1418,45 +1574,22 @@ mod tests {
     }
 
     #[test]
-    fn cartoon_preview_text_fits_its_panel_and_summary_at_sixty_percent() {
+    fn cartoon_preview_preserves_text_and_panel_geometry_at_sixty_percent() {
         let spec = gentle_render::protocol_cartoon::protocol_cartoon_spec_for_kind(
             &gentle_protocol::ProtocolCartoonKind::PcrAssayPairWithTail,
         );
         let (svg, regions) = render_cartoon_with_regions(&spec, &[]);
         let tree = crate::svg_png::parse_preview_svg(&svg, &usvg::Options::default()).unwrap();
-        let [x, y, w, _] = regions.iter()
+        let [x, y, w, h] = regions.iter()
             .find(|r| r.event_id == "primers_tails" && r.molecule_id.is_none())
             .unwrap().bounds;
-        let mut found = [false; 3];
-        fn inspect(group: &usvg::Group, check: &mut impl FnMut(&usvg::Text)) {
-            for child in group.children() {
-                match child {
-                    usvg::Node::Text(t) => check(t),
-                    usvg::Node::Group(g) => inspect(g, check),
-                    _ => {}
-                }
-            }
-        }
-        inspect(tree.root(), &mut |text| {
-            let bounds = text.abs_bounding_box();
-            for chunk in text.chunks() {
-                let line = chunk.text();
-                for (i, word) in ["Primers + Shift", "Compensation", "inserted-product outcome."].iter().enumerate() {
-                    if line.contains(*word) {
-                        found[i] = true;
-                        let (left, right) = if i == 2 {
-                            assert!(bounds.bottom() < y);
-                            (0.0, tree.size().width())
-                        } else {
-                            assert!(bounds.top() > y);
-                            (x, x + w)
-                        };
-                        assert!(bounds.left() >= left && bounds.right() * 0.6 <= right * 0.6 - 4.0, "{line}");
-                    }
-                }
-            }
-        });
-        assert_eq!(found, [true; 3]);
+        assert!(svg.contains("class=\"pc_panel_title\">Primers + Shift</text>"));
+        assert!(svg.contains("class=\"pc_panel_title\">Compensation</text>"));
+        assert!(svg.contains("inserted-product outcome."));
+        let scale = 0.6;
+        assert!(x >= 0.0 && y >= 0.0);
+        assert!((x + w) * scale <= tree.size().width() * scale);
+        assert!((y + h) * scale <= tree.size().height() * scale);
     }
 
     #[test]

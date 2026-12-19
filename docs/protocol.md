@@ -17088,3 +17088,11 @@ PCR-cartoon input merely because it belongs to the wider cloning handoff.
 Changed rows or record bytes are stale; missing bound records are unavailable.
 Repeated inspection is deterministic and leaves project state and the journal
 unchanged. The descriptor remains transient and is not added to legacy reports.
+
+The desktop focus history carries that transient descriptor beside the portable
+focus address. A saved PCR view may cross into the workflow or mechanism, and
+back into the exact specialist row, only while current resolution is `exact`.
+`stale`, `unavailable`, `legacy_unverifiable` and `ambiguous` instances remain
+visible as status but cannot activate a nearby row or substitute a fresh
+cartoon. This view-state check changes neither project selection nor project
+data.

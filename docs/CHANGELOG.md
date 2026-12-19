@@ -7,6 +7,15 @@
 - Switch from the map to a step-by-step cartoon without adding another
   panel above the form. Saved handoffs link back to Molecular Workflow.
 
+## 2026-12-19 - Carry Verified Cartoon Identity Across Views
+
+- Carry the transient, versioned cartoon-instance descriptor beside the
+  portable focus address through app-wide Back/Forward history.
+- Permit transitions among the saved PCR Designer row, workflow and mechanism
+  only while current instance resolution remains exact. Stale, unavailable,
+  ambiguous and legacy-unverifiable instances fail closed without selecting a
+  nearby row, generating a replacement preview or mutating project state.
+
 ## 2026-12-19 - Fingerprint Saved PCR Cartoon Instances
 
 - Build the current tailed-PCR cartoon descriptor read-only from the exact
