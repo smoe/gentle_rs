@@ -5822,6 +5822,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cryptic_splicing_screen: Option<Box<CrypticSplicingScreenView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promoter_references: Option<Box<gentle_protocol::promoter_references::PromoterReferenceReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tata_box_screen: Option<Box<gentle_protocol::tata_boxes::TataBoxScreenReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcription_termination_screen: Option<Box<gentle_protocol::transcription_termination::TerminationScreenReport>>,

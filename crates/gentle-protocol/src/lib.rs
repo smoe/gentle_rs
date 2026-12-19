@@ -50,6 +50,8 @@ pub mod labware;
 pub mod rack_equipment;
 pub mod orthologs;
 pub mod promoter_cofactors;
+/// Read-only promoter database queries and source-specific coverage.
+pub mod promoter_references;
 pub mod region_homology;
 pub mod regulatory_partners;
 pub mod reporter;
@@ -6042,6 +6044,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectCrypticSplicingScreen",
     "ScreenTranscriptionTermination",
     "MaterializeTranscriptionTerminationFeatures",
+    "InspectPromoterReferences",
     "ScreenTataBoxes",
     "MaterializeTataBoxFeatures",
     "RenderCrypticSplicingScreenSvg",
@@ -8329,6 +8332,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
             | "ReviewLocalAnnotationReference"
             | "ApplyLocalReferenceAnnotations"
             | "PreviewPrimerLibrary"
+            | "InspectPromoterReferences"
             | "PreviewSequenceFileRecords"
             | "InspectNanostructureDesign"
             | "ImportSequenceFileRecords"

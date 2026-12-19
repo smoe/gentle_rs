@@ -1347,6 +1347,10 @@ mod exact_reference;
 mod termination_predictions;
 #[path = "engine/analysis/transcription_termination.rs"]
 mod transcription_termination;
+#[path = "engine/analysis/epd.rs"]
+mod epd;
+#[path = "engine/analysis/promoter_references.rs"]
+mod promoter_references;
 #[path = "engine/analysis/tata_boxes.rs"]
 mod tata_boxes;
 #[path = "engine/analysis/tss_profiles.rs"]
@@ -4899,6 +4903,9 @@ pub enum Operation {
     },
     MaterializeTranscriptionTerminationFeatures {
         request: gentle_protocol::transcription_termination::TerminationMaterializeRequest,
+    },
+    InspectPromoterReferences {
+        request: Box<gentle_protocol::promoter_references::PromoterReferenceRequest>,
     },
     ScreenTataBoxes {
         request: gentle_protocol::tata_boxes::TataBoxScreenRequest,
@@ -10712,6 +10719,7 @@ impl GentleEngine {
                 | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
                 | Operation::RenderFeatureExpertSvg { .. }
                 | Operation::InspectCrypticSplicingScreen { .. }
+                | Operation::InspectPromoterReferences { .. }
                 | Operation::ScreenTataBoxes { .. }
                 | Operation::ScreenTranscriptionTermination { .. }
                 | Operation::RenderCrypticSplicingScreenSvg { .. }

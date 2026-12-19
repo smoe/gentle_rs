@@ -5,6 +5,58 @@ Related GUI reference: [Loading and creating sequences](../gui/loading-and-creat
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
 
+## Local EPDnew promoter references
+
+`gentle_cli promoters reference-inspect @request.json` looks up reference
+transcription starts without a loaded sequence, motif data or project edits.
+It reads local files only. Run from your [EPDnew Human 006](https://epd.expasy.org/ftp/epdnew/H_sapiens/006/)
+directory or adjust the paths in this example. Relative paths refer to the
+working directory, not the JSON file. The expected values are from the
+[P0 file audit](../promoter_database_epdnew_006_p0.md).
+
+```json
+{
+  "source": {
+    "module": "H_sapiens",
+    "release": "006",
+    "taxon_id": 9606,
+    "assembly": "hg38",
+    "bed": {
+      "path": "Hs_EPDnew_006_hg38.bed",
+      "expected_sha256": "sha256:3ecac81b26ed99cc4d91e84f9dedd123de250a42981920d8d065e09c2ca114f8",
+      "expected_rows": 29598
+    },
+    "symbols": {
+      "path": "db/gene_description.txt",
+      "expected_sha256": "sha256:5596af6893a49aa6331b88247c1cf612dcab27fa1f86a000cebcaf185b55966e",
+      "expected_rows": 29598
+    },
+    "ensembl": {
+      "path": "db/promoter_ensembl.txt",
+      "expected_sha256": "sha256:a06ad839dd09a7ae211515abec5eb9b08c9e9cf7bc6b46042f06d1ddc1f93dd4",
+      "expected_rows": 27064
+    }
+  },
+  "query": {
+    "gene_symbol": "TP73"
+  }
+}
+```
+
+Choose **one** exact, case-sensitive key. `{"promoter_id":"TP73_1"}`
+needs only BED. `{"gene_symbol":"TP73"}` also needs the symbol table and
+returns three entries. `{"ensembl_gene_id":"ENSG00000078900"}` instead needs
+the Ensembl table and returns two: `TP73_2` has no direct gene-ID link.
+Additional tables supply context, never fallback matches. A missing table
+is not a negative result. Without expected hashes and counts, treat hits
+as a preview. Review warnings and any linked errata before reuse.
+
+Use `hits[].tss_1based` for display, including on the minus strand. The BED
+window is not a functional boundary; none of these records establishes
+expression in a sample. See the [report contract](../protocol.md#local-promoter-reference-inspection).
+
+## Project promoters
+
 - Shared shell:
   - Commands:
     - `promoters tss-list`: sorted registry metadata (`gentle.tss_collection_list.v1`), including legacy/invalid entries. Members are `not_checked`; use `promoters tss-collection ID` to validate explicitly.

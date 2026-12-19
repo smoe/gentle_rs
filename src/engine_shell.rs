@@ -22210,6 +22210,18 @@ fn tss_view_svg_capability_descriptor(id: &str) -> Value {
     })
 }
 
+fn promoter_reference_descriptor(id: &str) -> Value {
+    json!({
+        "id": id, "kind": "operation", "mutating": "external",
+        "requires_confirmation": true,
+        "args": [{"name": "REQUEST_JSON_OR_@FILE", "required": true, "subject_kind": "other",
+            "detail": "PromoterReferenceRequest: local EPDnew H_sapiens 006 hg38 BED and optional symbols/Ensembl tables; exactly one promoter_id, gene_symbol or ensembl_gene_id."}],
+        "reads": [], "effects": [], "precondition_expr": {"all": []},
+        "description": "Inspect reference transcription starts without a loaded sequence or project edits. Exact release symbols and direct gene links are distinct. Missing links do not establish promoter absence.",
+        "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn tata_capability_descriptor(id: &str, mutating: bool) -> Value {
     json!({
         "id": id, "kind": "operation", "mutating": if mutating { "true" } else { "false" },
@@ -22806,6 +22818,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         tss_workspace_capability_descriptor("ForgetTssCollection", true, true),
         tss_workspace_capability_descriptor("promoters tss-forget", true, true),
         tss_workspace_capability_descriptor("ui open tss-view --collection", false, true),
+        promoter_reference_descriptor("promoters reference-inspect"),
+        promoter_reference_descriptor("InspectPromoterReferences"),
         tata_capability_descriptor("promoters tata-screen", false),
         tata_capability_descriptor("ScreenTataBoxes", false),
         tata_capability_descriptor("promoters tata-materialize", true),
@@ -33076,6 +33090,8 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "RenderGenomicRegionHomologySvg"
         | "promoters assess-conserved-modules"
         | "AssessPromoterConservedModules"
+        | "promoters reference-inspect"
+        | "InspectPromoterReferences"
         | "promoters tata-screen"
         | "ScreenTataBoxes"
         | "promoters tata-materialize"
@@ -44730,7 +44746,7 @@ fn parse_terminators_command(tokens: &[String]) -> Result<ShellCommand, String> 
 fn parse_promoters_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "promoters requires a subcommand: tata-screen, tata-materialize, assess-conserved-modules, compose-study, compare-architectures, panel-readiness, panel-plan, panel-materialize, regulatory-panel-plan, regulatory-panel-render, regulatory-products-plan, or regulatory-products-materialize"
+            "promoters requires a subcommand: reference-inspect, tata-screen, tata-materialize, assess-conserved-modules, compose-study, compare-architectures, panel-readiness, panel-plan, panel-materialize, regulatory-panel-plan, regulatory-panel-render, regulatory-products-plan, or regulatory-products-materialize"
                 .to_string(),
         );
     }
@@ -44883,6 +44899,17 @@ fn parse_promoters_command(tokens: &[String]) -> Result<ShellCommand, String> {
                 _ => Operation::GetTssCollection {
                     collection_id: tokens[2].clone(),
                 },
+            };
+            Ok(ShellCommand::Op {
+                payload: serde_json::to_string(&operation).map_err(|e| e.to_string())?,
+            })
+        }
+        "reference-inspect" => {
+            if tokens.len() != 3 {
+                return Err("promoters reference-inspect REQUEST_JSON_OR_@FILE".into());
+            }
+            let operation = Operation::InspectPromoterReferences {
+                request: parse_required_json_payload(&tokens[2], "promoter reference request")?,
             };
             Ok(ShellCommand::Op {
                 payload: serde_json::to_string(&operation).map_err(|e| e.to_string())?,
@@ -67917,6 +67944,7 @@ fn execute_op_command(
             | Operation::PreviewPrimerLibrary { .. }
             | Operation::InspectProductPrimerPair { .. }
             | Operation::InspectSequenceMapComparison { .. }
+            | Operation::InspectPromoterReferences { .. }
             | Operation::RenderInlineSequenceSvg { .. }
             | Operation::RenderInlineRnaStructureSvg { .. }
             | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }

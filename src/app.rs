@@ -12765,6 +12765,7 @@ Error: `{err}`"
                 dna_sequence_design_receipt: None,
                 primer_group_target_design: None,
                 cryptic_splicing_screen: None,
+                promoter_references: None,
                 tata_box_screen: None,
                 transcription_termination_screen: None,
                 cryptic_splicing_evidence_overlay: None,

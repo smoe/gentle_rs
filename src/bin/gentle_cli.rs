@@ -1949,6 +1949,42 @@ mod tests {
     }
 
     #[test]
+    fn promoter_reference_cli_forwarded_and_direct_preserve_project() {
+        let dir = tempdir().unwrap();
+        let bed = dir.path().join("reference with spaces.bed");
+        let path = dir.path().join("promoter request.json");
+        // A single synthetic local entry, no catalog or remote resources.
+        fs::write(&bed, "chr1 51 111 TEST_1 900 + 100 111\n").unwrap();
+        let request = json!({
+            "source": {"module":"H_sapiens","release":"006","taxon_id":9606,
+                "assembly":"hg38","bed":{"path":bed}},
+            "query":{"promoter_id":"TEST_1"}
+        });
+        fs::write(&path, request.to_string()).unwrap();
+        let (changed, output, _) = execute_forwarded_like_cli(
+            ProjectState::default(),
+            vec![
+                "gentle_cli".into(),
+                "promoters".into(),
+                "reference-inspect".into(),
+                format!("@{}", path.display()),
+            ],
+        );
+        assert!(!changed);
+        let state = dir.path().join("not created.json");
+        let op = serde_json::from_value(json!({"InspectPromoterReferences":{"request":request}}))
+            .unwrap();
+        let direct = execute_direct_operation(op, state.to_str().unwrap(), None).unwrap();
+        let report = direct.promoter_references.unwrap();
+        assert_eq!(report.hits[0].tss_1based, 101);
+        assert_eq!(
+            output["result"]["promoter_references"],
+            serde_json::to_value(report).unwrap()
+        );
+        assert!(!state.exists());
+    }
+
+    #[test]
     fn test_parse_forwarded_shell_command_routes_nanostructure_inspection() {
         let args = vec!["gentle_cli".to_string(), "nanostructures".to_string(), "inspect".to_string(), "design.sc".to_string(), "--format".to_string(), "scadnano".to_string()];
         let command = parse_forwarded_shell_command(&args, 1).unwrap().unwrap();

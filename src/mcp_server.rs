@@ -1514,6 +1514,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "splicing cryptic-protein",
             "promoters compose-study",
             "promoters assess-conserved-modules",
+            "promoters reference-inspect",
             "promoters tata-screen",
             "promoters tata-materialize",
             "terminators screen",
@@ -6909,6 +6910,38 @@ mod tests {
                 .is_some_and(|code| !code.is_empty()),
             "typed engine error must survive the MCP boundary: {failed:#}"
         );
+    }
+
+    #[test]
+    fn promoter_reference_mcp_confirms_local_reads_and_does_not_save() {
+        let dir = tempdir().unwrap();
+        let state = dir.path().join("unused project.json");
+        let bed = dir.path().join("reference.bed");
+        // Synthetic local EPD geometry, regenerated from this literal.
+        fs::write(&bed, "chr1 51 111 TEST_1 900 + 100 111\n").unwrap();
+        let operation = json!({"InspectPromoterReferences":{"request":{
+            "source":{"module":"H_sapiens","release":"006","taxon_id":9606,
+                      "assembly":"hg38","bed":{"path":bed}},
+            "query":{"promoter_id":"TEST_1"}
+        }}});
+        let path = state.to_str().unwrap();
+        let denied = op_tool_result(path, &json!({"operation":operation}));
+        assert_eq!(denied["isError"], true);
+        assert!(denied.to_string().contains("confirm=true"));
+        let run = || op_tool_result(path, &json!({"operation":operation,"confirm":true}));
+        let response = run();
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["promoter_references"];
+        assert_eq!(report["hits"][0]["tss_1based"], 101);
+        assert_eq!(report["query_files_verified"], false);
+        assert!(!state.exists());
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        assert_eq!(
+            &run()["structuredContent"]["result"]["promoter_references"],
+            report
+        );
+        assert_eq!(fs::read(&state).unwrap(), before);
     }
 
     #[test]

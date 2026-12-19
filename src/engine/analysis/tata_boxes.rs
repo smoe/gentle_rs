@@ -2,8 +2,8 @@
 //! No external software or network access is needed; EPD files are optional.
 
 use super::*;
+use super::epd::{EpdPromoter, parse_epd_bed, text_file};
 use gentle_protocol::tata_boxes::*;
-use std::io::Read;
 
 fn invalid(message: impl Into<String>) -> EngineError {
     EngineError::new(ErrorCode::InvalidInput, message)
@@ -27,24 +27,6 @@ fn exact_location(location: &gb_io::seq::Location) -> bool {
     }
 }
 
-fn text_file(path: &str) -> Result<Option<String>, EngineError> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(invalid(format!("Cannot read EPD file '{path}': {e}"))),
-    };
-    let mut bytes = Vec::new();
-    file.take(32 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| invalid(format!("Cannot read EPD file '{path}': {e}")))?;
-    if bytes.len() > 32 * 1024 * 1024 {
-        return Err(invalid("EPD input exceeds 32 MiB bound"));
-    }
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|e| invalid(format!("EPD input is not UTF-8: {e}")))
-}
-
 fn assembly_family(value: &str) -> Option<(&'static str, u64)> {
     let tokens = value
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -63,14 +45,6 @@ fn assembly_family(value: &str) -> Option<(&'static str, u64)> {
         }
     }
     None
-}
-
-#[derive(Debug)]
-struct EpdPromoter {
-    chromosome: String,
-    tss: usize,
-    reverse: bool,
-    id: String,
 }
 
 fn parse_epd(
@@ -109,57 +83,7 @@ fn parse_epd(
             return Err(invalid("Duplicate EPD motif promoter ID"));
         }
     }
-    let mut promoters = Vec::new();
-    let mut ids = BTreeSet::new();
-    for (line_index, line) in bed.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty()
-            || line.starts_with('#')
-            || line.starts_with("track ")
-            || line.starts_with("browser ")
-        {
-            continue;
-        }
-        let fields = line.split_whitespace().collect::<Vec<_>>();
-        let error = || {
-            invalid(format!(
-                "Invalid EPD BED8 line {}: expected official 60-bp promoter / 11-bp thick TSS segment",
-                line_index + 1
-            ))
-        };
-        if fields.len() < 8 {
-            return Err(error());
-        }
-        let number = |i: usize| fields[i].parse::<usize>().map_err(|_| error());
-        let (start, end, thick_start, thick_end) = (number(1)?, number(2)?, number(6)?, number(7)?);
-        let reverse = match fields[5] {
-            "+" => false,
-            "-" => true,
-            _ => return Err(error()),
-        };
-        if end.checked_sub(start) != Some(60)
-            || thick_end.checked_sub(thick_start) != Some(11)
-            || thick_start < start
-            || thick_end > end
-            || (reverse && thick_start != start)
-            || (!reverse && thick_end != end)
-        {
-            return Err(error());
-        }
-        if !ids.insert(fields[3].to_string()) {
-            return Err(invalid("Duplicate EPD BED promoter ID"));
-        }
-        promoters.push(EpdPromoter {
-            chromosome: fields[0].to_string(),
-            tss: if reverse { thick_end - 1 } else { thick_start },
-            reverse,
-            id: fields[3].to_string(),
-        });
-    }
-    if promoters.is_empty() {
-        return Err(invalid("EPD BED has no promoter records"));
-    }
-    Ok((promoters, classes))
+    Ok((parse_epd_bed(bed)?, classes))
 }
 
 fn associated_tss(
@@ -926,6 +850,11 @@ mod tests {
                 None
             );
             assert!(report.epd_bed_sha256.is_some() && report.epd_motifs_sha256.is_some());
+            assert_eq!(report.request.epd.as_ref(), Some(&source));
+            let mut original = report.clone();
+            original.content_sha256.clear();
+            assert_eq!(report.content_sha256, json_hash(&original).unwrap());
+            assert_eq!(report, engine.screen_tata_boxes(&request).unwrap());
         }
     }
 
@@ -973,6 +902,26 @@ mod tests {
         let bed = "chr1 51 111 X 900 + 100 111\n";
         assert!(parse_epd(bed, "#Name TATA-box\nX 1\nX 0\n").is_err());
         assert!(parse_epd(bed, "#Name TATA-box\nX NA\n").is_err());
+        let motifs = "#Name TATA-box\nX 1\n";
+        assert!(parse_epd(&bed.repeat(2), motifs).is_err());
+        for malformed in [
+            "chr1 52 111 X 900 + 100 111",
+            "chr1 50 111 X 900 + 100 111",
+            "chr1 51 111 X 900 + 101 111",
+            "chr1 51 111 X 900 + 99 111",
+            "chr1 51 111 X 900 + 51 62",
+            "chr1 51 111 X 900 - 100 111",
+        ] {
+            assert!(parse_epd(malformed, motifs).is_err(), "{malformed}");
+        }
+        // The existing TATA path validates motifs first and accepts trailing BED fields.
+        assert!(
+            parse_epd("bad", "")
+                .unwrap_err()
+                .to_string()
+                .contains("Empty EPD motif table")
+        );
+        assert!(parse_epd("chr1 51 111 X 0 + 100 111 extra", motifs).is_ok());
     }
 
     #[test]

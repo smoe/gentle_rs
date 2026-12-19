@@ -1259,6 +1259,57 @@ fn termination_discovery_registers_both_routes_and_preserves_runtime_catalog_req
 }
 
 #[test]
+fn promoter_reference_shell_matches_direct_with_quoted_file_and_no_project() {
+    let dir = tempdir().unwrap();
+    let bed = dir.path().join("owner's reference.bed");
+    let path = dir.path().join("owner's request.json");
+    // Synthetic BED and request: no repository or network dependency.
+    std::fs::write(&bed, "chr1 51 111 TEST_1 900 - 51 62\n").unwrap();
+    let mut raw = json!({
+        "source":{"module":"H_sapiens","release":"006","taxon_id":9606,
+            "assembly":"hg38","bed":{"path":bed}},
+        "query":{"promoter_id":"TEST_1"}
+    });
+    std::fs::write(&path, raw.to_string()).unwrap();
+    let mut engine = GentleEngine::new();
+    let expected = engine
+        .inspect_promoter_references(&serde_json::from_value(raw.clone()).unwrap())
+        .unwrap();
+    for arg in [format!("@{}", path.display()), raw.to_string()] {
+        let line = format!("promoters reference-inspect {}", quote_shell_arg(&arg));
+        let command = parse_shell_line(&line).unwrap();
+        assert!(
+            command.is_state_mutating(),
+            "local file access keeps the agent confirmation gate"
+        );
+        let before = engine.history_summary().operation_log_count;
+        let output = execute_shell_command(&mut engine, &command).unwrap();
+        assert!(!output.state_changed);
+        assert_eq!(
+            output.output["result"]["promoter_references"],
+            serde_json::to_value(&expected).unwrap()
+        );
+        assert_eq!(engine.history_summary().operation_log_count, before + 1);
+        assert_eq!(engine.undo_available(), 0);
+    }
+    raw["query"]["gene_symbol"] = json!("TEST");
+    let line = format!(
+        "promoters reference-inspect {}",
+        quote_shell_arg(&raw.to_string())
+    );
+    assert!(parse_shell_line(&line).is_err());
+    assert!(parse_shell_line("promoters reference-inspect").is_err());
+    let descriptors = annotated_introspection_capability_descriptors();
+    for id in ["promoters reference-inspect", "InspectPromoterReferences"] {
+        let descriptor = descriptors.iter().find(|d| d["id"] == id).unwrap();
+        assert_eq!(descriptor["annotation_status"], "fact_annotated");
+        assert_eq!(descriptor["requires_confirmation"], true);
+        assert_eq!(descriptor["mutating"], "external");
+        assert_eq!(capability_precondition_atoms(id), Some(vec![]));
+    }
+}
+
+#[test]
 fn tata_shell_routes_share_engine_results_and_require_reviewed_selection() {
     let _lock = crate::tf_motifs::test_registry_lock()
         .lock()
