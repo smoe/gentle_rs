@@ -2074,6 +2074,12 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         "rna-reads panel-demo" => Some("rna-reads panel-demo synthetic-demo"),
         "rna-reads panel-show" => Some("rna-reads panel-show synthetic-report.json --rows 4"),
         "racks set-carrier-pitch" => Some("racks set-carrier-pitch demo 14"),
+        // Parser-only fixture; execution still verifies and reads the declared local BED.
+        "promoters reference-inspect" => Some(concat!(
+            "promoters reference-inspect '",
+            r#"{"source":{"module":"H_sapiens","release":"006","taxon_id":9606,"assembly":"hg38","bed":{"path":"synthetic promoters.bed"}},"query":{"promoter_id":"SYN_1"}}"#,
+            "'",
+        )),
         "primers transcript-assay-specificity-multi-handoff" => Some(concat!(
             "primers transcript-assay-specificity-multi-handoff '",
             r#"{"schema":"gentle.transcript_assay_panel_multi_reference_request.v1","panel_report_id":"synthetic_panel","#,
@@ -2696,6 +2702,31 @@ fn glossary_fragment_candidates_smoke_retains_typed_request_and_output_path() {
         let error = parse_shell_line(line).expect_err("an empty object is not a typed request");
         assert!(error.contains("missing field `schema`"), "{error}");
     }
+}
+
+#[test]
+fn glossary_promoter_reference_smoke_retains_typed_source_and_query() {
+    let line = smoke_command_override("promoters reference-inspect").expect("typed fixture");
+    let ShellCommand::Op { payload } =
+        parse_shell_line(line).expect("promoter reference parser fixture")
+    else {
+        panic!("expected the shared operation route");
+    };
+    let Operation::InspectPromoterReferences { request } =
+        serde_json::from_str::<Operation>(&payload).expect("typed promoter reference operation")
+    else {
+        panic!("expected promoter reference inspection");
+    };
+    assert_eq!(request.source.module, "H_sapiens");
+    assert_eq!(request.source.release, "006");
+    assert_eq!(request.source.taxon_id, 9606);
+    assert_eq!(request.source.assembly, "hg38");
+    assert_eq!(request.source.bed.path, "synthetic promoters.bed");
+    assert_eq!(
+        request.query,
+        gentle_protocol::promoter_references::PromoterReferenceQuery::PromoterId("SYN_1".into())
+    );
+    assert!(parse_shell_line("promoters reference-inspect '{}'").is_err());
 }
 
 #[test]
