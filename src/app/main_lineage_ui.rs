@@ -12,15 +12,23 @@ struct LineageContextSubject {
     node_id: Option<String>,
 }
 
-fn lineage_graph_canvas_width(base_width: f32, graph_zoom: f32, viewport_width: f32) -> f32 {
-    (base_width * graph_zoom + 280.0 * graph_zoom).max(viewport_width.max(1.0))
+fn lineage_column_spacing(layers: usize, zoom: f32, viewport: f32) -> (f32, f32) {
+    let gaps = layers.saturating_sub(1) as f32;
+    let left = 80.0 * zoom;
+    let right = (260.0 * zoom).max(160.0);
+    let pitch = (300.0 * zoom).max((viewport - left - right) / gaps.max(1.0));
+    (pitch, (left + gaps * pitch + right).max(viewport))
 }
 
 const LINEAGE_DIVIDER_HEIGHT: f32 = 12.0;
 
 fn lineage_id_cell(ui: &mut Ui, id: &str) {
-    ui.add(egui::Label::new(egui::RichText::new(id).monospace()).truncate())
-        .on_hover_text(id);
+    ui.add(egui::Label::new(egui::RichText::new(id).monospace())
+        .truncate().show_tooltip_when_elided(false))
+        .on_hover_ui(|ui| {
+            ui.set_max_width((ui.ctx().content_rect().width() - 48.0).clamp(64.0, 480.0));
+            ui.add(egui::Label::new(egui::RichText::new(id).monospace()).wrap());
+        });
 }
 
 fn lineage_glyph_half_width(row: &LineageRow) -> f32 {
@@ -948,7 +956,7 @@ impl GENtleApp {
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let name = self.current_project_display_name();
-                    ui.add(egui::Label::new(egui::RichText::new(&name).heading()).truncate())
+                    ui.add(egui::Label::new(egui::RichText::new(&name).heading()).truncate().show_tooltip_when_elided(false))
                         .on_hover_text(format!("{}: {name}", self.tr("project.label")));
                 });
             });
@@ -967,7 +975,7 @@ impl GENtleApp {
         ui.horizontal_wrapped(|ui| {
             if self
                 .track_hover_status(
-                    ui.button("−").on_hover_text("Zoom out"),
+                    ui.button("−").on_hover_text(self.tr("lineage.home.zoom_out")),
                     "Lineage Graph > Zoom Out",
                 )
                 .clicked()
@@ -979,10 +987,10 @@ impl GENtleApp {
                     .logarithmic(true)
                     .show_value(false),
             )
-            .on_hover_text("Zoom");
+            .on_hover_text(self.tr("lineage.home.zoom_percent"));
             if self
                 .track_hover_status(
-                    ui.button("+").on_hover_text("Zoom in"),
+                    ui.button("+").on_hover_text(self.tr("lineage.home.zoom_in")),
                     "Lineage Graph > Zoom In",
                 )
                 .clicked()
@@ -1002,10 +1010,10 @@ impl GENtleApp {
                             .map(|n| n / 100.0)
                     }),
             )
-            .on_hover_text("Edit zoom percentage");
+            .on_hover_text(self.tr("lineage.home.zoom_percent"));
             if self
                 .track_hover_status(
-                    ui.button("1:1").on_hover_text("Reset zoom to 100%"),
+                    ui.button("1:1").on_hover_text(self.tr("lineage.home.zoom_reset")),
                     "Lineage Graph > Zoom Reset",
                 )
                 .clicked()
@@ -1015,19 +1023,17 @@ impl GENtleApp {
             fit = self
                 .track_hover_status(
                     ui.button(self.tr("lineage.home.fit"))
-                        .on_hover_text("Fit graph to the available space"),
+                        .on_hover_text(self.tr("lineage.home.fit_hint")),
                     "Lineage Graph > Fit",
                 )
                 .clicked();
             ui.separator();
             ui.checkbox(compact, self.tr("lineage.home.compact"))
-                .on_hover_text(
-                    "Shorten names and operation labels. Hover over a node for details.",
-                );
+                .on_hover_text(self.tr("lineage.home.compact_hint"));
             if self
                 .track_hover_status(
                     ui.button(self.tr("lineage.home.reset_layout"))
-                        .on_hover_text("Reset manually moved node positions"),
+                        .on_hover_text(self.tr("lineage.home.reset_hint")),
                     "Lineage Graph > Reset Layout",
                 )
                 .clicked()
@@ -1040,22 +1046,22 @@ impl GENtleApp {
             ui.menu_button(self.tr("lineage.home.legend"), |ui| {
                 let palette = SciencePalette::default();
                 for (symbol, color, label) in [
-                    ("●", palette.sequence_node, "Single sequence"),
-                    ("◆", palette.pool_node, "Pool"),
-                    ("▭", palette.macro_node, "Macro run"),
-                    ("▭", palette.arrangement_node, "Arrangement"),
-                    ("▣", palette.retrieval_node, "Retrieval pattern"),
-                    ("◻", palette.node_group, "Node group"),
+                    ("●", palette.sequence_node, "lineage.home.single"),
+                    ("◆", palette.pool_node, "lineage.home.pool"),
+                    ("▭", palette.macro_node, "lineage.home.macro"),
+                    ("▭", palette.arrangement_node, "lineage.home.arrangement"),
+                    ("▣", palette.retrieval_node, "lineage.home.retrieval"),
+                    ("◻", palette.node_group, "lineage.home.group"),
                 ] {
                     ui.horizontal(|ui| {
                         ui.colored_label(color, symbol);
-                        ui.label(label);
+                        ui.label(self.tr(label));
                     });
                 }
                 ui.separator();
-                ui.label("Shift or Cmd/Ctrl + scroll: zoom");
-                ui.label("Option + drag or Space + drag on background: pan");
-                ui.label("Drag a node to reposition it.");
+                ui.label(self.tr("lineage.home.zoom_hint"));
+                ui.label(self.tr("lineage.home.pan_hint"));
+                ui.label(self.tr("lineage.home.move_hint"));
             });
         });
         fit
@@ -1107,7 +1113,6 @@ impl GENtleApp {
         );
         let mut graph_compact_labels = self.lineage_graph_compact_labels;
         let mut persist_workspace_after_frame = false;
-        let mut scroll_clamped_by_layout = false;
         let valid_lineage_node_ids: HashSet<String> = self
             .lineage_rows
             .iter()
@@ -1422,17 +1427,18 @@ impl GENtleApp {
                             let layout_by_node = &projection_cache.layout_by_node;
                             let layer_count = projection_cache.layer_count;
                             let max_nodes_in_layer = projection_cache.max_nodes_in_layer;
-                            let base_width = (layer_count.max(1) as f32) * 220.0 + 220.0;
+                            let base_width = layer_count.saturating_sub(1) as f32 * 300.0 + 340.0;
                             let top_inset = if lineage_groups.is_empty() { 48.0 } else { 80.0 };
-                            let last_rank_y = max_nodes_in_layer.saturating_sub(1) as f32 * 110.0;
+                            let row_pitch = if graph_compact_labels && max_nodes_in_layer > 6 { 72.0 } else { 110.0 };
+                            let last_rank_y = max_nodes_in_layer.saturating_sub(1) as f32 * row_pitch;
                             let base_height = top_inset + last_rank_y + 64.0;
                             if request_fit {
                                 let fit_x = (graph_canvas_viewport_width - 24.0).max(1.0) / base_width;
                                 let fit_y = (graph_canvas_viewport_height - 24.0).max(1.0) / base_height;
                                 graph_zoom = fit_x.min(fit_y).clamp(0.35, 4.0);
                             }
-                            let width = lineage_graph_canvas_width(
-                                base_width,
+                            let (column_pitch, width) = lineage_column_spacing(
+                                layer_count,
                                 graph_zoom,
                                 graph_canvas_viewport_width,
                             );
@@ -1441,7 +1447,7 @@ impl GENtleApp {
                             let mut below = 0.0_f32;
                             for (id, offset) in &self.lineage_graph_node_offsets {
                                 if let Some((_, rank)) = layout_by_node.get(id) {
-                                    let y = *rank as f32 * 110.0 * graph_zoom + offset.y;
+                                    let y = *rank as f32 * row_pitch * graph_zoom + offset.y;
                                     above = above.max(-y);
                                     below = below.max(y - last_rank_y * graph_zoom);
                                 }
@@ -1511,6 +1517,23 @@ impl GENtleApp {
                                 1
                             };
                             let rect = resp.rect;
+                            if rows.is_empty() && !panels.visible() {
+                                let center = rect.intersect(painter.clip_rect()).center();
+                                let file = self.tr("menu.file");
+                                for (i, line) in [
+                                    self.tr("lineage.home.empty"),
+                                    format!("{file} > {}", self.tr("menu.file.open_project")),
+                                    format!("{file} > {}", self.tr("menu.file.open_tutorial_project")),
+                                ].into_iter().enumerate() {
+                                    painter.text(
+                                        center + Vec2::new(0.0, (i as f32 - 1.0) * 24.0),
+                                        egui::Align2::CENTER_CENTER,
+                                        line,
+                                        egui::FontId::proportional(if i == 0 { 15.0 } else { 13.0 }),
+                                        ui.visuals().text_color(),
+                                    );
+                                }
+                            }
                             let edge_stroke_width = (1.0 * graph_zoom).clamp(1.0, 2.5);
                             let node_id_font_size = (10.0 * graph_zoom).clamp(8.0, 15.0);
                             let op_font_size = if simplify_labels {
@@ -1537,10 +1560,10 @@ impl GENtleApp {
                                     .copied()
                                     .unwrap_or(Vec2::ZERO);
                                 let x = rect.left()
-                                    + (120.0 + layer as f32 * 220.0) * graph_zoom
+                                    + 80.0 * graph_zoom + layer as f32 * column_pitch
                                     + manual_offset.x;
                                 let y = rect.top()
-                                    + (top_inset + rank as f32 * 110.0) * graph_zoom + above
+                                    + (top_inset + rank as f32 * row_pitch) * graph_zoom + above
                                     + manual_offset.y;
                                 pos_by_node.insert(row.node_id.clone(), Pos2::new(x, y));
                             }
@@ -1610,7 +1633,9 @@ impl GENtleApp {
                             let node_name = |row: &LineageRow, pos: Pos2| {
                                 let dx = lineage_name_offset(row);
                                 let width = if simplify_labels {
-                                    (220.0 - dx - 44.0) * graph_zoom
+                                    (column_pitch * 0.5 - dx * graph_zoom - 12.0)
+                                        .min(rect.right() - pos.x - dx * graph_zoom - 8.0)
+                                        .max(24.0)
                                 } else {
                                     f32::INFINITY
                                 };
@@ -1870,7 +1895,15 @@ impl GENtleApp {
                                     })
                                     .map(|(node_id, _)| node_id)
                             });
-                            let mut used_label_rects: Vec<egui::Rect> = Vec::new();
+                            let mut used_label_rects = Vec::new();
+                            for row in rows {
+                                let pos = pos_by_node[&row.node_id];
+                                let (anchor, name) = node_name(row, pos);
+                                used_label_rects.push(egui::Rect::from_min_size(anchor, name.size()).expand(2.0));
+                                used_label_rects.push(egui::Rect::from_center_size(
+                                    pos, Vec2::new(2.0 * lineage_glyph_half_width(row), 36.0) * graph_zoom,
+                                ));
+                            }
                             if self.molecular_navigation.show {
                                 self.molecular_navigation.project_hover = hovered_node_id.clone();
                             }
@@ -1879,6 +1912,18 @@ impl GENtleApp {
                             let mut retrieval_badge_rects: HashMap<String, egui::Rect> =
                                 HashMap::new();
                             let edge_groups = Self::lineage_edge_groups(lineage_edges);
+                            // Paint every connector before any text or clickable operation.
+                            let op_node_size = (14.0 * graph_zoom).clamp(10.0, 20.0);
+                            for (from, to, ids) in &edge_groups {
+                                if let (Some(a), Some(b)) = (pos_by_node.get(from), pos_by_node.get(to)) {
+                                    painter.line_segment([*a, *b], egui::Stroke::new(edge_stroke_width, egui::Color32::GRAY));
+                                    if !Self::is_lineage_operation_hub_connector(ids) {
+                                        used_label_rects.push(egui::Rect::from_center_size(
+                                            a.lerp(*b, 0.5), Vec2::splat(op_node_size + 4.0),
+                                        ));
+                                    }
+                                }
+                            }
                             for (edge_idx, (from_node, to_node, op_ids)) in
                                 edge_groups.iter().enumerate()
                             {
@@ -1898,13 +1943,8 @@ impl GENtleApp {
                                 }
                                 let edge_dir = edge / edge_len;
                                 if Self::is_lineage_operation_hub_connector(op_ids) {
-                                    painter.line_segment(
-                                        [*from, *to],
-                                        egui::Stroke::new(edge_stroke_width, egui::Color32::GRAY),
-                                    );
                                     continue;
                                 }
-                                let op_node_size = (14.0 * graph_zoom).clamp(10.0, 20.0);
                                 let op_rect =
                                     egui::Rect::from_center_size(mid, Vec2::splat(op_node_size));
                                 let is_reopenable_gibson_op = op_ids.len() == 1
@@ -1939,22 +1979,6 @@ impl GENtleApp {
                                     reopen_gibson_from_operation = Some(op_ids[0].clone());
                                 } else if is_reopenable_pcr_op && op_response.clicked() {
                                     reopen_pcr_from_operation = Some(op_ids[0].clone());
-                                }
-                                let op_gap = op_node_size * 0.5 + 2.0 * graph_zoom;
-                                if edge_len > op_gap * 2.0 + 2.0 * graph_zoom {
-                                    painter.line_segment(
-                                        [*from, mid - edge_dir * op_gap],
-                                        egui::Stroke::new(edge_stroke_width, egui::Color32::GRAY),
-                                    );
-                                    painter.line_segment(
-                                        [mid + edge_dir * op_gap, *to],
-                                        egui::Stroke::new(edge_stroke_width, egui::Color32::GRAY),
-                                    );
-                                } else {
-                                    painter.line_segment(
-                                        [*from, *to],
-                                        egui::Stroke::new(edge_stroke_width, egui::Color32::GRAY),
-                                    );
                                 }
                                 let (op_symbol, op_fill_color) = Self::lineage_operation_glyph(&op_labels);
                                 painter.rect_filled(op_rect, 2.0 * graph_zoom, op_fill_color);
@@ -1991,7 +2015,6 @@ impl GENtleApp {
                                     egui::FontId::monospace(op_symbol_font_size),
                                     egui::Color32::WHITE,
                                 );
-                                used_label_rects.push(op_rect.expand(2.0 * graph_zoom));
                                 if edge_label_stride > 1 && edge_idx % edge_label_stride != 0 {
                                     continue;
                                 }
@@ -2024,7 +2047,7 @@ impl GENtleApp {
                                             galley.size().y + 6.0 * graph_zoom,
                                         ),
                                     );
-                                    if !used_label_rects
+                                    if rect.contains_rect(candidate_rect) && !used_label_rects
                                         .iter()
                                         .any(|r| r.intersects(candidate_rect))
                                     {
@@ -2032,22 +2055,12 @@ impl GENtleApp {
                                         break;
                                     }
                                 }
-                                let (label_center, bg_rect) = placed.unwrap_or_else(|| {
-                                    let fallback_center = mid + perp * 12.0 * graph_zoom;
-                                    let rect = egui::Rect::from_center_size(
-                                        fallback_center,
-                                        Vec2::new(
-                                            galley.size().x + 10.0 * graph_zoom,
-                                            galley.size().y + 6.0 * graph_zoom,
-                                        ),
-                                    );
-                                    (fallback_center, rect)
-                                });
+                                let Some((label_center, bg_rect)) = placed else { continue };
                                 used_label_rects.push(bg_rect);
                                 painter.rect_filled(
                                     bg_rect,
                                     3.0 * graph_zoom,
-                                    egui::Color32::from_rgba_premultiplied(245, 245, 245, 235),
+                                    egui::Color32::from_gray(245),
                                 );
                                 painter.text(
                                     label_center,
@@ -2366,6 +2379,10 @@ impl GENtleApp {
                                     }
                                 }
                                 let (anchor, galley) = node_name(row, pos);
+                                painter.rect_filled(
+                                    egui::Rect::from_min_size(anchor, galley.size()).expand(1.0),
+                                    1.0, ui.visuals().panel_fill,
+                                );
                                 painter.galley(anchor, galley, name_color);
                                 if !simplify_labels {
                                     let detail_text = match row.kind {
@@ -3072,7 +3089,6 @@ impl GENtleApp {
                                 }
                                 if resp.drag_stopped() {
                                     self.lineage_graph_pan_origin = None;
-                                    persist_workspace_after_frame = true;
                                 }
                             }
                             if self.lineage_graph_pan_origin.is_none()
@@ -3171,7 +3187,6 @@ impl GENtleApp {
                                 && !ui.input(|i| i.pointer.primary_down())
                             {
                                 self.lineage_graph_pan_origin = None;
-                                persist_workspace_after_frame = true;
                             }
                         });
                     let max_scroll_x =
@@ -3187,12 +3202,6 @@ impl GENtleApp {
                         let mut measured_offset = graph_scroll_output.state.clamped_offset();
                         measured_offset.x = measured_offset.x.clamp(0.0, max_scroll_x);
                         measured_offset.y = measured_offset.y.clamp(0.0, max_scroll_y);
-                        // A larger viewport can reduce the maximum offset without a pan.
-                        // That is not a request to save a new workspace in the project.
-                        let clamped = self.lineage_graph_scroll_offset
-                            .clamp(Vec2::ZERO, Vec2::new(max_scroll_x, max_scroll_y));
-                        scroll_clamped_by_layout = !request_fit
-                            && (measured_offset - clamped).length_sq() <= 0.25;
                         graph_scroll_offset = measured_offset;
                     }
                     });
@@ -4270,8 +4279,7 @@ impl GENtleApp {
                                     ] {
                                         header.col(|ui| {
                                             let title = self.tr(key);
-                                            ui.add(egui::Label::new(egui::RichText::new(&title).strong()).truncate())
-                                                .on_hover_text(title);
+                                            ui.add(egui::Label::new(egui::RichText::new(&title).strong()).truncate());
                                         });
                                     }
                                 })
@@ -4282,18 +4290,19 @@ impl GENtleApp {
                                         row.col(|ui| { ui.label(&c.kind); });
                                         row.col(|ui| {
                                             let exclusive = c.declared_contents_exclusive;
-                                            let mode = Self::container_contents_mode_label(exclusive);
+                                            let mode = self.tr(if exclusive { "lineage.home.declared" } else { "lineage.home.subset" });
+                                            let hint = |all| self.tr(if all { "lineage.home.declared_hint" } else { "lineage.home.subset_hint" });
                                             ui.push_id(&c.container_id, |ui| {
                                                 ui.menu_button(format!("{mode} ▾"), |ui| {
-                                                    let action = if exclusive { "Mark subset" } else { "Mark exhaustive" };
+                                                    let action = self.tr(if exclusive { "lineage.home.mark_subset" } else { "lineage.home.mark_all" });
                                                     if ui.button(action)
-                                                        .on_hover_text(Self::container_contents_mode_hover(!exclusive))
+                                                        .on_hover_text(hint(!exclusive))
                                                         .clicked()
                                                     {
                                                         set_container_exclusivity = Some((c.container_id.clone(), !exclusive));
                                                         ui.close();
                                                     }
-                                                }).response.on_hover_text(Self::container_contents_mode_hover(exclusive));
+                                                }).response.on_hover_text(hint(exclusive));
                                             });
                                         });
                                         row.col(|ui| { ui.monospace(c.member_count.to_string()); });
@@ -4301,7 +4310,7 @@ impl GENtleApp {
                                             if c.member_count > 1 {
                                                 if ui
                                                     .button(self.tr("lineage.action.open_pool"))
-                                                    .on_hover_text("Open this container as a pool view")
+                                                    .on_hover_text(self.tr("lineage.home.open_pool"))
                                                     .clicked()
                                                 {
                                                     open_pool = Some((
@@ -4312,9 +4321,7 @@ impl GENtleApp {
                                             } else if !c.representative.is_empty() {
                                                 if ui
                                                     .button(self.tr("lineage.action.open_seq"))
-                                                    .on_hover_text(
-                                                        "Open this representative sequence",
-                                                    )
+                                                    .on_hover_text(self.tr("lineage.home.open_seq"))
                                                     .clicked()
                                                 {
                                                     open_seq = Some(c.representative.clone());
@@ -4435,7 +4442,7 @@ impl GENtleApp {
                                     Self::rack_label_sheet_preset_label(preset),
                                 );
                             }
-                        }).response.on_hover_text("Used by arrangement-scoped and rack-wide label SVG export.");
+                        }).response.on_hover_text(self.tr("lineage.home.labels_hint"));
                     ui.label(self.tr("lineage.arrangements.carrier_preset"));
                     egui::ComboBox::from_id_salt("arrangement_carrier_label_preset_combo")
                         .selected_text(Self::rack_carrier_label_preset_label(
@@ -4453,7 +4460,7 @@ impl GENtleApp {
                                     Self::rack_carrier_label_preset_label(preset),
                                 );
                             }
-                        }).response.on_hover_text("Used by arrangement-scoped carrier/front-strip SVG export.");
+                        }).response.on_hover_text(self.tr("lineage.home.carrier_hint"));
                 });
                 egui::ScrollArea::both()
                     .id_salt("lineage_arrangement_grid_scroll")
@@ -4709,10 +4716,9 @@ impl GENtleApp {
             self.lineage_graph_compact_labels = graph_compact_labels;
             persist_workspace_after_frame = true;
         }
-        if (self.lineage_graph_scroll_offset - graph_scroll_offset).length_sq() > 0.25 {
-            self.lineage_graph_scroll_offset = graph_scroll_offset;
-            persist_workspace_after_frame |= !scroll_clamped_by_layout;
-        }
+        // Panning, inertia and restored scroll offsets are observations, not edits.
+        // The current offset still travels with an explicit workspace change.
+        self.lineage_graph_scroll_offset = graph_scroll_offset;
         self.render_lineage_node_rename_window(ui.ctx(), &mut persist_workspace_after_frame);
         self.render_lineage_node_remove_confirm_window(
             ui.ctx(),
@@ -4799,7 +4805,7 @@ mod tests {
     use super::{
         ContainerRow, GENtleApp, LINEAGE_DIVIDER_HEIGHT, LineageContextSubject, LineagePanels,
         ProjectOverviewTarget, clipped_semantic_interaction_rect, container_pool_export_readiness,
-        lineage_graph_canvas_width,
+        lineage_column_spacing,
     };
     use eframe::egui;
 
@@ -4899,6 +4905,30 @@ mod tests {
     }
 
     #[test]
+    fn lineage_home_empty_graph_points_to_localized_project_actions() {
+        use crate::i18n::{I18n, UiLanguage};
+        for language in [UiLanguage::DeDe, UiLanguage::EnGb] {
+            let mut app = GENtleApp::default();
+            app.i18n = I18n::for_test_language(language);
+            let ctx = egui::Context::default();
+            let output = ctx.run_ui(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO, egui::vec2(420.0, 600.0),
+                )),
+                ..Default::default()
+            }, |ui| app.render_main_lineage(ui));
+            for key in ["menu.file.open_project", "menu.file.open_tutorial_project"] {
+                let path = format!("{} > {}", app.tr("menu.file"), app.tr(key));
+                assert!(output.shapes.iter().any(|s| matches!(&s.shape,
+                    egui::epaint::Shape::Text(t) if t.galley.job.text == path
+                        && s.clip_rect.contains_rect(t.visual_bounding_rect())
+                )), "{path}");
+            }
+            output.drop_without_applying_deltas();
+        }
+    }
+
+    #[test]
     fn lineage_home_hidden_panels_keep_workspace_preferences_and_can_be_recalled() {
         let mut app = home_with_long_ids();
         app.lineage_main_split_fraction = 0.62;
@@ -4971,20 +5001,13 @@ mod tests {
     }
 
     #[test]
-    fn lineage_graph_canvas_width_uses_parent_viewport_snapshot() {
-        let base_width = 440.0;
-        let zoom = 1.0;
-        let parent_viewport_width = 720.0;
-        let inflated_child_available_width = 1280.0;
-
-        assert_eq!(
-            lineage_graph_canvas_width(base_width, zoom, parent_viewport_width),
-            parent_viewport_width
-        );
-        assert_ne!(
-            lineage_graph_canvas_width(base_width, zoom, parent_viewport_width),
-            inflated_child_available_width
-        );
+    fn lineage_home_column_spacing_uses_parent_viewport_without_phantom_scroll() {
+        let (pitch, width) = lineage_column_spacing(2, 0.35, 1440.0);
+        assert!(pitch > 1000.0);
+        assert_eq!(width, 1440.0);
+        assert_eq!(lineage_column_spacing(1, 1.0, 720.0).1, 720.0);
+        let (pitch, width) = lineage_column_spacing(4, 1.0, 420.0);
+        assert!(pitch >= 300.0 && width > 420.0);
     }
 
     #[test]

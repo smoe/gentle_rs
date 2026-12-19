@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-19 - Use The Project Graph Viewport
+
+- Spread graph columns across the viewport, reserve space for names and
+  symbols, and draw connectors behind labels. Scrolling and panning alone
+  no longer mark the project unsaved.
+- Show localized starting points on an empty graph, translate legend and
+  table controls, and show one wrapping tooltip for long container IDs.
+
 ## 2026-12-19 - Readable Cartoons And Workflow Navigation
 
 - Wrap cartoon headings, summaries and captions before positioning panels

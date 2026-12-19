@@ -123,7 +123,9 @@ In **Graph** view, open **Legend & controls** to see the symbols and gestures.
   - `Shift + wheel` over the graph (primary)
   - `Cmd/Ctrl + wheel` also zooms (legacy alias kept for compatibility)
   - use `-`, `+`, the slider or the editable percentage to zoom
-  - **1:1** resets zoom to 100%; **Fit** adjusts zoom to the graph area
+  - **1:1** resets zoom to 100%; **Fit** adjusts zoom to the graph area.
+    Columns spread across spare horizontal space. A very tall graph may
+    still need scrolling at the minimum zoom.
   - **Reset layout** restores default node placement after manual moves
 - Pan:
   - scrollbars, wheel, or touchpad scrolling
@@ -153,10 +155,12 @@ In **Graph** view, open **Legend & controls** to see the symbols and gestures.
   - collapsed group representative nodes display a compact hidden-internals
     badge: total hidden operation count plus top hidden operation-family chips
     (same symbol/color set as transition squares)
-  - edge text labels remain secondary annotations for detailed operation names
+  - edge labels are omitted where they would overlap a reserved label or
+    symbol. Hover over the operation square for its full name.
 - Workspace persistence:
-  - graph node positions, zoom, compact-label toggle, graph scroll/pan offset,
-    and preferred lineage/container split are stored in project metadata
+  - changing node positions, zoom, compact labels or the preferred split
+    also stores the current scroll position in the project workspace.
+    Scrolling or panning alone does not edit the project or mark it unsaved.
   - the lineage page itself is vertically scrollable; oversized graph areas no
     longer hide the containers/arrangements section
   - in both `Table` and `Graph` view, drag the lower edge of the lineage pane

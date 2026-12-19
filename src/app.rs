@@ -7360,14 +7360,6 @@ Error: `{err}`"
         }
     }
 
-    fn container_contents_mode_hover(exclusive: bool) -> &'static str {
-        if exclusive {
-            "This container is declared exhaustive: the listed members are intended to be the whole known contents."
-        } else {
-            "This container is non-exclusive: the listed members are known/measured constituents, but other compounds may also be present."
-        }
-    }
-
     fn arrangement_lane_menu_hover(row: &ContainerRow) -> String {
         if row.member_count > 1 {
             format!(

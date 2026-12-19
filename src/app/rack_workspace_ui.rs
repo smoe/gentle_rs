@@ -855,12 +855,12 @@ impl GENtleApp {
         }
     }
 
-    pub(super) fn rack_label_sheet_preset_label(preset: RackLabelSheetPreset) -> &'static str {
-        match preset {
-            RackLabelSheetPreset::CompactCards => "Compact cards",
-            RackLabelSheetPreset::PrintA4 => "Print A4",
-            RackLabelSheetPreset::WideCards => "Wide cards",
-        }
+    pub(super) fn rack_label_sheet_preset_label(preset: RackLabelSheetPreset) -> String {
+        crate::i18n::tr(match preset {
+            RackLabelSheetPreset::CompactCards => "lineage.home.compact_cards",
+            RackLabelSheetPreset::PrintA4 => "lineage.home.a4",
+            RackLabelSheetPreset::WideCards => "lineage.home.wide_cards",
+        })
     }
 
     pub(super) fn rack_supports_carrier_pitch(template: RackPhysicalTemplateKind) -> bool {
@@ -891,12 +891,12 @@ impl GENtleApp {
         }
     }
 
-    pub(super) fn rack_carrier_label_preset_label(preset: RackCarrierLabelPreset) -> &'static str {
-        match preset {
-            RackCarrierLabelPreset::FrontStripAndCards => "Front strip + cards",
-            RackCarrierLabelPreset::FrontStripOnly => "Front strip only",
-            RackCarrierLabelPreset::ModuleCardsOnly => "Module cards only",
-        }
+    pub(super) fn rack_carrier_label_preset_label(preset: RackCarrierLabelPreset) -> String {
+        crate::i18n::tr(match preset {
+            RackCarrierLabelPreset::FrontStripAndCards => "lineage.home.both",
+            RackCarrierLabelPreset::FrontStripOnly => "lineage.home.strip",
+            RackCarrierLabelPreset::ModuleCardsOnly => "lineage.home.cards",
+        })
     }
 
     pub(super) fn rack_coordinate_for_slot(

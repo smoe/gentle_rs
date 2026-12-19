@@ -239,6 +239,52 @@ fn first_lineage_render_does_not_dirty_a_clean_loaded_project() {
 }
 
 #[test]
+fn lineage_home_scroll_after_workspace_restore_is_not_a_project_edit() {
+    let mut app = GENtleApp::default();
+    for i in 0..18 {
+        app.engine.write().unwrap().apply(Operation::CreateSequenceFromText {
+            sequence_text: "ACGT".into(),
+            output_id: Some(format!("scroll_row_{i}")),
+            name: None,
+            circular: false,
+        }).unwrap();
+    }
+    app.lineage_graph_scroll_offset = egui::vec2(0.0, 80.0);
+    app.persist_lineage_graph_workspace_to_state();
+    app.mark_clean_snapshot();
+    let revision = app.current_state_change_stamp();
+    let metadata = app.engine.read().unwrap().state().metadata.clone();
+    let ctx = egui::Context::default();
+    let frame = |app: &mut GENtleApp, events| {
+        ctx.run_ui(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800., 600.))),
+            events,
+            ..Default::default()
+        }, |ui| app.render_main_lineage(ui)).drop_without_applying_deltas();
+    };
+    frame(&mut app, vec![]);
+    app.load_lineage_graph_workspace_from_state();
+    frame(&mut app, vec![]);
+    let initial = app.lineage_graph_scroll_offset.y;
+    assert!(initial > 0.0);
+    frame(&mut app, vec![
+        egui::Event::PointerMoved(egui::pos2(360., 170.)),
+        egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            source: egui::MouseWheelSource::Unknown,
+            delta: egui::vec2(0., -120.),
+            phase: egui::TouchPhase::Move,
+            modifiers: Default::default(),
+        },
+    ]);
+    frame(&mut app, vec![]);
+    assert!(app.lineage_graph_scroll_offset.y > initial);
+    assert!(!app.is_project_dirty());
+    assert_eq!(app.current_state_change_stamp(), revision);
+    assert_eq!(app.engine.read().unwrap().state().metadata, metadata);
+}
+
+#[test]
 fn sequence_window_open_status_tracks_queued_and_registered_windows() {
     let mut app = GENtleApp::default();
     assert!(!app.sequence_window_open_in_progress());

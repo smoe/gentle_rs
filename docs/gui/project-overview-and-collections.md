@@ -11,7 +11,9 @@ background and choose **Table**.
 
 - `Table`: tabular lineage view with per-sequence actions
 - `Graph`: node/edge lineage visualization; this is the default for fresh
-  projects and sessions without a saved lineage workspace preference
+  projects and sessions without a saved lineage workspace preference.
+  An empty graph shows the File menu paths to an existing project and a
+  tutorial project. These are directions, not automatic imports.
 - the project header shows counts for sequences, pools, analyses, containers
   and arrangements. On smaller windows, open **Overview** for those counts.
   Click a nonzero count to focus the corresponding area:
