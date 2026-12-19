@@ -4,6 +4,9 @@
 //! helpers, chromatogram review helpers, and specialist rendering entrypoint.
 
 use super::*;
+use crate::engine::claim_presentation::{
+    PresentationDescriptor, PresentationSubject, describe as describe_presentation,
+};
 
 const SEQUENCING_CONFIRMATION_TARGET_ORDER_CACHE_CAPACITY: usize = 2;
 
@@ -64,6 +67,8 @@ pub(super) struct SequencingConfirmationUiState {
     pub(super) selected_trace_id: String,
     pub(super) selected_variant_id: String,
     pub(super) selected_review_focus_kind: Option<SequencingConfirmationReviewFocusKind>,
+    #[serde(skip)]
+    pub(super) presentation_focus: SequencingConfirmationPresentationFocus,
     pub(super) selected_gap_start_0based: Option<usize>,
     pub(super) selected_gap_end_0based_exclusive: Option<usize>,
     pub(super) review_unresolved_first: bool,
@@ -113,6 +118,7 @@ impl Default for SequencingConfirmationUiState {
             selected_trace_id: String::new(),
             selected_variant_id: String::new(),
             selected_review_focus_kind: None,
+            presentation_focus: SequencingConfirmationPresentationFocus::OverallAssessment,
             selected_gap_start_0based: None,
             selected_gap_end_0based_exclusive: None,
             review_unresolved_first: false,
@@ -166,6 +172,39 @@ pub(super) enum SequencingConfirmationReviewFocusKind {
     Evidence,
     Variant,
     CoverageGap,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(super) enum SequencingConfirmationPresentationFocus {
+    #[default]
+    OverallAssessment,
+    TargetPlan,
+    TargetAssessment,
+    ReadComputation,
+    TraceObservation,
+    VariantAssessment,
+    Unknown,
+}
+
+impl SequencingConfirmationPresentationFocus {
+    fn label(self) -> &'static str {
+        match self {
+            Self::OverallAssessment => "Overall assessment",
+            Self::TargetPlan => "Expected target",
+            Self::TargetAssessment => "Target assessment",
+            Self::ReadComputation => "Read alignment",
+            Self::TraceObservation => "Trace source",
+            Self::VariantAssessment => "Variant assessment",
+            Self::Unknown => "Unresolved element",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct SequencingConfirmationPresentationOption {
+    pub(super) focus: SequencingConfirmationPresentationFocus,
+    pub(super) title: String,
+    pub(super) descriptor: PresentationDescriptor,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1284,6 +1323,170 @@ impl MainAreaDna {
         }
     }
 
+    pub(super) fn sequencing_confirmation_presentation_options(
+        report: &SequencingConfirmationReport,
+        selected_target: Option<&SequencingConfirmationTargetResult>,
+        selected_read: Option<&SequencingConfirmationReadResult>,
+        selected_trace: Option<&SequencingTraceRecord>,
+        selected_variant: Option<&SequencingConfirmationVariantRow>,
+        include_unknown: bool,
+    ) -> Vec<SequencingConfirmationPresentationOption> {
+        let mut options = vec![SequencingConfirmationPresentationOption {
+            focus: SequencingConfirmationPresentationFocus::OverallAssessment,
+            title: "Overall construct assessment".into(),
+            descriptor: describe_presentation(PresentationSubject::ConfirmationReport(report)),
+        }];
+        if let Some(target) = selected_target {
+            options.push(SequencingConfirmationPresentationOption {
+                focus: SequencingConfirmationPresentationFocus::TargetPlan,
+                title: format!("Expected target: {}", target.label),
+                descriptor: describe_presentation(PresentationSubject::ConfirmationTargetPlan {
+                    report_id: &report.report_id,
+                    target,
+                }),
+            });
+            options.push(SequencingConfirmationPresentationOption {
+                focus: SequencingConfirmationPresentationFocus::TargetAssessment,
+                title: format!("Target assessment: {}", target.label),
+                descriptor: describe_presentation(PresentationSubject::ConfirmationTarget {
+                    report_id: &report.report_id,
+                    target,
+                }),
+            });
+        }
+        if let Some(trace) = selected_trace {
+            options.push(SequencingConfirmationPresentationOption {
+                focus: SequencingConfirmationPresentationFocus::TraceObservation,
+                title: format!("Sequencing trace source: {}", trace.trace_id),
+                descriptor: describe_presentation(PresentationSubject::Trace(trace)),
+            });
+        }
+        if let Some(read) = selected_read {
+            options.push(SequencingConfirmationPresentationOption {
+                focus: SequencingConfirmationPresentationFocus::ReadComputation,
+                title: format!("Computed alignment: {}", read.evidence_id),
+                descriptor: describe_presentation(PresentationSubject::ConfirmationRead {
+                    report_id: &report.report_id,
+                    read,
+                }),
+            });
+        }
+        if let Some(variant) = selected_variant {
+            options.push(SequencingConfirmationPresentationOption {
+                focus: SequencingConfirmationPresentationFocus::VariantAssessment,
+                title: format!("Variant assessment: {}", variant.label),
+                descriptor: describe_presentation(PresentationSubject::ConfirmationVariant {
+                    report_id: &report.report_id,
+                    variant,
+                }),
+            });
+        }
+        if include_unknown {
+            options.push(SequencingConfirmationPresentationOption {
+                focus: SequencingConfirmationPresentationFocus::Unknown,
+                title: "Coverage gap without a reviewed presentation rule".into(),
+                descriptor: describe_presentation(PresentationSubject::Unknown),
+            });
+        }
+        options
+    }
+
+    pub(super) fn sequencing_confirmation_render_presentation_inspector(
+        ui: &mut egui::Ui,
+        options: &[SequencingConfirmationPresentationOption],
+        selected_focus: &mut SequencingConfirmationPresentationFocus,
+    ) {
+        if !options.iter().any(|option| option.focus == *selected_focus) {
+            *selected_focus = SequencingConfirmationPresentationFocus::OverallAssessment;
+        }
+        egui::CollapsingHeader::new("What does this element mean?")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.small("Selected evidence chain");
+                    for option in options {
+                        let label = format!(
+                            "{} · {}",
+                            option.focus.label(),
+                            option.descriptor.badge.label()
+                        );
+                        ui.selectable_value(selected_focus, option.focus, label)
+                            .on_hover_text(&option.title);
+                    }
+                });
+                let selected = options
+                    .iter()
+                    .find(|option| option.focus == *selected_focus)
+                    .or_else(|| options.first());
+                let Some(selected) = selected else {
+                    ui.small("No typed report element is available.");
+                    return;
+                };
+                ui.group(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong("What is this?");
+                        ui.monospace(selected.descriptor.badge.label());
+                        ui.separator();
+                        ui.label(&selected.title);
+                    });
+                    ui.label(egui::RichText::new("What does it establish?").strong());
+                    ui.small(&selected.descriptor.establishes);
+                    ui.label(egui::RichText::new("What does it not establish?").strong());
+                    ui.small(&selected.descriptor.must_not_imply);
+                    ui.label(egui::RichText::new("What is this classification based on?").strong());
+                    ui.small(format!(
+                        "Typed {} element and {} explicit stored field(s); never its name, colour, path, position, or sequence similarity.",
+                        selected.descriptor.badge.label(),
+                        selected.descriptor.basis.explicit_fields.len()
+                    ));
+                    if let Some(status) = selected.descriptor.native_status.as_deref() {
+                        ui.small(format!("Native status: {status}"));
+                    }
+                    if let Some(class) = selected.descriptor.native_evidence_class.as_deref() {
+                        ui.small(format!("Native evidence class: {class}"));
+                    }
+                    ui.collapsing("Classification details", |ui| {
+                        ui.monospace(format!("rule={}", selected.descriptor.basis.rule_id));
+                        ui.monospace(format!(
+                            "record={} component={}",
+                            selected.descriptor.address.record_id,
+                            selected
+                                .descriptor
+                                .address
+                                .component_id
+                                .as_deref()
+                                .unwrap_or("-")
+                        ));
+                        ui.monospace(format!(
+                            "fields={}",
+                            selected.descriptor.basis.explicit_fields.join(", ")
+                        ));
+                    });
+                });
+            });
+    }
+
+    fn sequencing_confirmation_render_presentation_badge(
+        ui: &mut egui::Ui,
+        options: &[SequencingConfirmationPresentationOption],
+        focus: SequencingConfirmationPresentationFocus,
+    ) {
+        if let Some(option) = options.iter().find(|option| option.focus == focus) {
+            egui::Frame::new()
+                .stroke(egui::Stroke::new(1.0, egui::Color32::from_gray(150)))
+                .corner_radius(3.0)
+                .inner_margin(egui::Margin::symmetric(4, 1))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(option.descriptor.badge.label())
+                            .small()
+                            .monospace(),
+                    )
+                    .on_hover_text(&option.descriptor.establishes);
+                });
+        }
+    }
+
     pub(super) fn sequencing_confirmation_selected_read<'a>(
         report: &'a SequencingConfirmationReport,
         selected_evidence_id: &str,
@@ -1844,6 +2047,8 @@ impl MainAreaDna {
         };
         self.sequencing_confirmation_ui.selected_review_focus_kind =
             Some(SequencingConfirmationReviewFocusKind::Evidence);
+        self.sequencing_confirmation_ui.presentation_focus =
+            SequencingConfirmationPresentationFocus::ReadComputation;
         self.sequencing_confirmation_ui.selected_gap_start_0based = None;
         self.sequencing_confirmation_ui
             .selected_gap_end_0based_exclusive = None;
@@ -1885,6 +2090,8 @@ impl MainAreaDna {
         };
         self.sequencing_confirmation_ui.selected_review_focus_kind =
             Some(SequencingConfirmationReviewFocusKind::Variant);
+        self.sequencing_confirmation_ui.presentation_focus =
+            SequencingConfirmationPresentationFocus::VariantAssessment;
         self.sequencing_confirmation_ui.selected_gap_start_0based = None;
         self.sequencing_confirmation_ui
             .selected_gap_end_0based_exclusive = None;
@@ -1920,6 +2127,8 @@ impl MainAreaDna {
         };
         self.sequencing_confirmation_ui.selected_review_focus_kind =
             Some(SequencingConfirmationReviewFocusKind::Target);
+        self.sequencing_confirmation_ui.presentation_focus =
+            SequencingConfirmationPresentationFocus::TargetAssessment;
         self.sequencing_confirmation_ui.selected_gap_start_0based = None;
         self.sequencing_confirmation_ui
             .selected_gap_end_0based_exclusive = None;
@@ -1983,6 +2192,8 @@ impl MainAreaDna {
             ) => {
                 self.sequencing_confirmation_ui.selected_review_focus_kind =
                     Some(SequencingConfirmationReviewFocusKind::CoverageGap);
+                self.sequencing_confirmation_ui.presentation_focus =
+                    SequencingConfirmationPresentationFocus::Unknown;
                 self.sequencing_confirmation_ui.selected_gap_start_0based = Some(start_0based);
                 self.sequencing_confirmation_ui
                     .selected_gap_end_0based_exclusive = Some(end_0based_exclusive);
@@ -1995,6 +2206,10 @@ impl MainAreaDna {
                     self.sequencing_confirmation_ui.selected_gap_start_0based = Some(start_0based);
                     self.sequencing_confirmation_ui
                         .selected_gap_end_0based_exclusive = Some(end_0based_exclusive);
+                    self.sequencing_confirmation_ui.selected_review_focus_kind =
+                        Some(SequencingConfirmationReviewFocusKind::CoverageGap);
+                    self.sequencing_confirmation_ui.presentation_focus =
+                        SequencingConfirmationPresentationFocus::Unknown;
                     true
                 } else {
                     true
@@ -2695,6 +2910,27 @@ impl MainAreaDna {
             self.sequencing_confirmation_ui
                 .chromatogram_trace_base_index = 0;
         }
+
+        let presentation_trace = selected_variant_trace.as_ref().or_else(|| {
+            let trace = selected_trace.as_ref()?;
+            selected_read
+                .and_then(|read| read.trace_id.as_deref())
+                .is_some_and(|trace_id| trace_id.eq_ignore_ascii_case(&trace.trace_id))
+                .then_some(trace)
+        });
+        let presentation_options = selected_report
+            .as_ref()
+            .map(|report| {
+                Self::sequencing_confirmation_presentation_options(
+                    report,
+                    selected_target,
+                    selected_read,
+                    presentation_trace,
+                    selected_variant,
+                    selected_gap.is_some(),
+                )
+            })
+            .unwrap_or_default();
 
         ui.label(
             "Construct-confirmation specialist for already-loaded sequencing reads and imported trace evidence. Target entry uses the same shared engine contract as `seq-confirm run`.",
@@ -3835,6 +4071,11 @@ impl MainAreaDna {
                         columns[1].group(|ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(egui::RichText::new(&variant.label).strong());
+                                Self::sequencing_confirmation_render_presentation_badge(
+                                    ui,
+                                    &presentation_options,
+                                    SequencingConfirmationPresentationFocus::VariantAssessment,
+                                );
                                 ui.separator();
                                 ui.colored_label(
                                     Self::sequencing_confirmation_variant_color(
@@ -4018,6 +4259,8 @@ impl MainAreaDna {
                     }
                 });
                 if selection_changed {
+                    self.sequencing_confirmation_ui.presentation_focus =
+                        SequencingConfirmationPresentationFocus::OverallAssessment;
                     self.save_engine_ops_state();
                 }
                 if ui
@@ -4084,6 +4327,11 @@ impl MainAreaDna {
                             Self::sequencing_confirmation_status_color(report.overall_status),
                             report.overall_status.as_str(),
                         );
+                        Self::sequencing_confirmation_render_presentation_badge(
+                            ui,
+                            &presentation_options,
+                            SequencingConfirmationPresentationFocus::OverallAssessment,
+                        );
                         ui.separator();
                         ui.small(format!("report_id={}", report.report_id));
                         ui.separator();
@@ -4114,6 +4362,11 @@ impl MainAreaDna {
                         report.min_target_coverage_fraction
                     ));
                     });
+                    Self::sequencing_confirmation_render_presentation_inspector(
+                        &mut columns[1],
+                        &presentation_options,
+                        &mut self.sequencing_confirmation_ui.presentation_focus,
+                    );
                     if !report.warnings.is_empty() {
                         columns[1].collapsing("Warnings", |ui| {
                         for warning in &report.warnings {
@@ -4295,6 +4548,16 @@ impl MainAreaDna {
                         columns[1].group(|ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(egui::RichText::new(&target.label).strong());
+                                Self::sequencing_confirmation_render_presentation_badge(
+                                    ui,
+                                    &presentation_options,
+                                    SequencingConfirmationPresentationFocus::TargetPlan,
+                                );
+                                Self::sequencing_confirmation_render_presentation_badge(
+                                    ui,
+                                    &presentation_options,
+                                    SequencingConfirmationPresentationFocus::TargetAssessment,
+                                );
                                 ui.separator();
                                 ui.small(target.kind.as_str());
                                 ui.separator();
@@ -4783,6 +5046,16 @@ impl MainAreaDna {
                     } else {
                         columns[1].horizontal_wrapped(|ui| {
                             ui.label("Evidence focus");
+                            Self::sequencing_confirmation_render_presentation_badge(
+                                ui,
+                                &presentation_options,
+                                SequencingConfirmationPresentationFocus::ReadComputation,
+                            );
+                            Self::sequencing_confirmation_render_presentation_badge(
+                                ui,
+                                &presentation_options,
+                                SequencingConfirmationPresentationFocus::TraceObservation,
+                            );
                             let mut selection_changed = false;
                             egui::ComboBox::from_id_salt((
                                 "seq_confirm_selected_evidence",

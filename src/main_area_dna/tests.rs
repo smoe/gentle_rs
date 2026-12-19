@@ -691,7 +691,8 @@ use super::{
     PcrDesignerMode, PcrPaintRole, PrimaryMapMode, QpcrTranscriptIntentUiMode,
     RnaReadConcatemerSubsetMode, RnaReadInterpretOpsUiState, RnaReadTask, RnaReadTaskMessage,
     RnaReadTaskOutcome, SPLICING_ATTRACT_EAGER_BOUNDARY_THRESHOLD,
-    SequencingConfirmationOverviewSelection, SequencingConfirmationReviewFocusKind,
+    SequencingConfirmationOverviewSelection, SequencingConfirmationPresentationFocus,
+    SequencingConfirmationReviewFocusKind,
     SplicingIntronSignalKey, SplicingIntronSignalRow, SplicingLaneCanvasStyle,
     ViewSvgExportProfile,
     auxiliary_workspaces::LocusEvidenceResourceReadiness,
@@ -743,8 +744,10 @@ use crate::{
         RnaReadInterpretationReportSummary, RnaReadIsoformSupportRow, RnaReadIsoformTriageBin,
         RnaReadMappingHit, RnaReadOriginMode, RnaReadReportMode, RnaReadScoreDensityVariant,
         RnaReadSeedFilterConfig, RnaReadSeedHistogramBin, RnaReadTopHitPreview,
-        RnaSeedHashCatalogEntry, RnaSeedHashTemplateAuditEntry, SequenceAlignmentReport,
-        SequenceGenomeAnchorSummary, SequencingConfirmationReadResult,
+        RnaSeedHashCatalogEntry, RnaSeedHashTemplateAuditEntry,
+        SEQUENCING_CONFIRMATION_REPORT_SCHEMA, SEQUENCING_TRACE_RECORD_SCHEMA,
+        SequenceAlignmentReport, SequenceGenomeAnchorSummary, SequencingConfirmationEvidenceKind,
+        SequencingConfirmationReadResult,
         SequencingConfirmationReport, SequencingConfirmationStatus,
         SequencingConfirmationTargetKind, SequencingConfirmationTargetResult,
         SequencingConfirmationVariantRow, SequencingPrimerOrientation,
@@ -3000,6 +3003,309 @@ fn sequencing_confirmation_presentation_test_report() -> SequencingConfirmationR
         ],
         ..Default::default()
     }
+}
+
+fn sequencing_confirmation_mixed_presentation_test_report() -> SequencingConfirmationReport {
+    SequencingConfirmationReport {
+        schema: SEQUENCING_CONFIRMATION_REPORT_SCHEMA.to_string(),
+        report_id: "confirm_large".to_string(),
+        expected_seq_id: "expected_seq".to_string(),
+        generated_at_unix_ms: 42,
+        overall_status: SequencingConfirmationStatus::InsufficientEvidence,
+        target_count: 3,
+        targets: vec![
+            SequencingConfirmationTargetResult {
+                target_id: "confirmed_target".to_string(),
+                label: "Confirmed".to_string(),
+                kind: SequencingConfirmationTargetKind::FullSpan,
+                status: SequencingConfirmationStatus::Confirmed,
+                start_0based: 0,
+                end_0based_exclusive: 10,
+                target_length_bp: 10,
+                covered_bp: 10,
+                required: true,
+                support_read_ids: vec!["trace_a".to_string()],
+                ..Default::default()
+            },
+            SequencingConfirmationTargetResult {
+                target_id: "insufficient_target".to_string(),
+                label: "Insufficient".to_string(),
+                kind: SequencingConfirmationTargetKind::FullSpan,
+                status: SequencingConfirmationStatus::InsufficientEvidence,
+                start_0based: 10,
+                end_0based_exclusive: 20,
+                target_length_bp: 10,
+                required: true,
+                ..Default::default()
+            },
+            SequencingConfirmationTargetResult {
+                target_id: "contradicted_target".to_string(),
+                label: "Contradicted".to_string(),
+                kind: SequencingConfirmationTargetKind::Junction,
+                status: SequencingConfirmationStatus::Contradicted,
+                start_0based: 20,
+                end_0based_exclusive: 30,
+                target_length_bp: 10,
+                covered_bp: 10,
+                required: true,
+                contradicting_read_ids: vec!["evidence_b".to_string()],
+                ..Default::default()
+            },
+        ],
+        reads: vec![
+            SequencingConfirmationReadResult {
+                evidence_kind: SequencingConfirmationEvidenceKind::Trace,
+                evidence_id: "trace_a".to_string(),
+                read_seq_id: "trace_a".to_string(),
+                trace_id: Some("trace_a".to_string()),
+                usable: true,
+                best_alignment: SequenceAlignmentReport {
+                    schema: "gentle.sequence_alignment_report.v1".to_string(),
+                    query_seq_id: "trace_a".to_string(),
+                    target_seq_id: "expected_seq".to_string(),
+                    ..Default::default()
+                },
+                confirmed_target_ids: vec!["confirmed_target".to_string()],
+                ..Default::default()
+            },
+            SequencingConfirmationReadResult {
+                evidence_kind: SequencingConfirmationEvidenceKind::Sequence,
+                evidence_id: "evidence_b".to_string(),
+                read_seq_id: "evidence_b".to_string(),
+                usable: true,
+                best_alignment: SequenceAlignmentReport {
+                    schema: "gentle.sequence_alignment_report.v1".to_string(),
+                    query_seq_id: "evidence_b".to_string(),
+                    target_seq_id: "expected_seq".to_string(),
+                    ..Default::default()
+                },
+                contradicted_target_ids: vec!["contradicted_target".to_string()],
+                ..Default::default()
+            },
+        ],
+        variants: vec![SequencingConfirmationVariantRow {
+            variant_id: "variant_a".to_string(),
+            label: "Expected edit".to_string(),
+            target_id: Some("confirmed_target".to_string()),
+            status: SequencingConfirmationStatus::Confirmed,
+            evidence_kind: SequencingConfirmationEvidenceKind::Trace,
+            evidence_id: "trace_a".to_string(),
+            trace_id: Some("trace_a".to_string()),
+            read_seq_id: "trace_a".to_string(),
+            ..Default::default()
+        }],
+        trace_ids: vec!["trace_a".to_string()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn sequencing_confirmation_presentation_options_keep_mixed_roles_element_scoped() {
+    use crate::engine::claim_presentation::PresentationBadge;
+
+    let report = sequencing_confirmation_mixed_presentation_test_report();
+    let trace = SequencingTraceRecord {
+        schema: SEQUENCING_TRACE_RECORD_SCHEMA.to_string(),
+        trace_id: "trace_a".to_string(),
+        called_bases: "ACGT".to_string(),
+        ..Default::default()
+    };
+    let options = MainAreaDna::sequencing_confirmation_presentation_options(
+        &report,
+        report.targets.first(),
+        report.reads.first(),
+        Some(&trace),
+        report.variants.first(),
+        false,
+    );
+    assert_eq!(
+        options
+            .iter()
+            .map(|option| (option.focus, option.descriptor.badge))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                SequencingConfirmationPresentationFocus::OverallAssessment,
+                PresentationBadge::Assessment,
+            ),
+            (
+                SequencingConfirmationPresentationFocus::TargetPlan,
+                PresentationBadge::Plan,
+            ),
+            (
+                SequencingConfirmationPresentationFocus::TargetAssessment,
+                PresentationBadge::Assessment,
+            ),
+            (
+                SequencingConfirmationPresentationFocus::TraceObservation,
+                PresentationBadge::Observation,
+            ),
+            (
+                SequencingConfirmationPresentationFocus::ReadComputation,
+                PresentationBadge::Computed,
+            ),
+            (
+                SequencingConfirmationPresentationFocus::VariantAssessment,
+                PresentationBadge::Assessment,
+            ),
+        ]
+    );
+    for option in &options {
+        option.descriptor.validate().unwrap();
+    }
+    assert_ne!(
+        options[1].descriptor.address.kind,
+        options[2].descriptor.address.kind
+    );
+    assert_eq!(
+        options[1].descriptor.address.component_id.as_deref(),
+        Some("confirmed_target")
+    );
+}
+
+#[test]
+fn sequencing_confirmation_presentation_options_fail_closed_and_never_reuse_old_components() {
+    use crate::engine::claim_presentation::PresentationBadge;
+
+    let report = sequencing_confirmation_mixed_presentation_test_report();
+    let first = MainAreaDna::sequencing_confirmation_presentation_options(
+        &report,
+        report.targets.first(),
+        report.reads.first(),
+        None,
+        None,
+        false,
+    );
+    let second = MainAreaDna::sequencing_confirmation_presentation_options(
+        &report,
+        report.targets.get(1),
+        report.reads.get(1),
+        None,
+        None,
+        false,
+    );
+    assert_ne!(first[1].descriptor.address, second[1].descriptor.address);
+    assert_ne!(first[3].descriptor.address, second[3].descriptor.address);
+
+    let mut broken = report.clone();
+    broken.reads[0].best_alignment.schema.clear();
+    let broken_options = MainAreaDna::sequencing_confirmation_presentation_options(
+        &broken,
+        broken.targets.first(),
+        broken.reads.first(),
+        None,
+        None,
+        true,
+    );
+    let read = broken_options
+        .iter()
+        .find(|option| option.focus == SequencingConfirmationPresentationFocus::ReadComputation)
+        .unwrap();
+    let gap = broken_options
+        .iter()
+        .find(|option| option.focus == SequencingConfirmationPresentationFocus::Unknown)
+        .unwrap();
+    assert_eq!(read.descriptor.badge, PresentationBadge::Unknown);
+    assert_eq!(gap.descriptor.badge, PresentationBadge::Unknown);
+}
+
+#[test]
+fn sequencing_confirmation_presentation_inspector_renders_at_small_and_large_sizes() {
+    let report = sequencing_confirmation_mixed_presentation_test_report();
+    let options = MainAreaDna::sequencing_confirmation_presentation_options(
+        &report,
+        report.targets.first(),
+        report.reads.first(),
+        None,
+        report.variants.first(),
+        false,
+    );
+    for size in [egui::vec2(800.0, 600.0), egui::vec2(1400.0, 900.0)] {
+        let context = egui::Context::default();
+        for (mut focus, expected, absent) in [
+            (
+                SequencingConfirmationPresentationFocus::TargetPlan,
+                "Stored expected confirmation target.",
+                "Alignment and discrepancy calculation for a bound sequence or trace.",
+            ),
+            (
+                SequencingConfirmationPresentationFocus::ReadComputation,
+                "Alignment and discrepancy calculation for a bound sequence or trace.",
+                "Stored expected confirmation target.",
+            ),
+        ] {
+            context.begin_pass(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            });
+            crate::egui_compat::show_central_panel_for_test_context(
+                &context,
+                egui::CentralPanel::default(),
+                |ui| {
+                    MainAreaDna::sequencing_confirmation_render_presentation_inspector(
+                        ui, &options, &mut focus,
+                    );
+                },
+            );
+            let texts = collect_pass_texts(&context);
+            assert!(texts.iter().any(|text| text == expected), "{texts:?}");
+            assert!(!texts.iter().any(|text| text == absent), "{texts:?}");
+        }
+    }
+}
+
+#[test]
+fn sequencing_confirmation_presentation_navigation_is_project_state_neutral() {
+    let dna = DNAsequence::from_sequence("ACGTACGTACGT").unwrap();
+    let mut state = ProjectState::default();
+    state.sequences.insert("expected_seq".into(), dna.clone());
+    let engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+    let mut area = MainAreaDna::new(dna, Some("expected_seq".to_string()), Some(engine.clone()));
+    let report = sequencing_confirmation_mixed_presentation_test_report();
+    let before = {
+        let guard = engine.read().unwrap();
+        (
+            serde_json::to_value(guard.state()).unwrap(),
+            serde_json::to_value(guard.history_summary()).unwrap(),
+            guard.execution_revision(),
+            guard.mutation_revision(),
+            guard.structural_revision(),
+        )
+    };
+    let subject_before = area.seq_id.clone();
+
+    area.sequencing_confirmation_sync_target_selection(&report, "confirmed_target");
+    area.sequencing_confirmation_sync_evidence_selection(&report, "trace_a");
+    area.sequencing_confirmation_sync_variant_selection(&report, "variant_a");
+    let options = MainAreaDna::sequencing_confirmation_presentation_options(
+        &report,
+        report.targets.first(),
+        report.reads.first(),
+        None,
+        report.variants.first(),
+        false,
+    );
+    let context = egui::Context::default();
+    let mut focus = SequencingConfirmationPresentationFocus::ReadComputation;
+    let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+        MainAreaDna::sequencing_confirmation_render_presentation_inspector(
+            ui, &options, &mut focus,
+        );
+    });
+    output.textures_delta.clear();
+
+    let after = {
+        let guard = engine.read().unwrap();
+        (
+            serde_json::to_value(guard.state()).unwrap(),
+            serde_json::to_value(guard.history_summary()).unwrap(),
+            guard.execution_revision(),
+            guard.mutation_revision(),
+            guard.structural_revision(),
+        )
+    };
+    assert_eq!(after, before);
+    assert_eq!(area.seq_id, subject_before);
 }
 
 #[test]
