@@ -409,15 +409,30 @@ fn render_svg_text_to_png_bytes(
 pub(crate) fn parse_preview_svg(
     svg_text: &str,
     opt: &usvg::Options,
-) -> Result<usvg::Tree, usvg::Error> {
+) -> Result<usvg::Tree, String> {
+    let mut fontdb = usvg::fontdb::Database::new();
+    fontdb.load_system_fonts();
+    load_configured_fonts(&mut fontdb)?;
+    parse_preview_svg_with_fontdb(svg_text, opt, fontdb)
+}
+
+#[cfg(feature = "desktop-gui")]
+fn parse_preview_svg_with_fontdb(
+    svg_text: &str,
+    opt: &usvg::Options,
+    mut fontdb: usvg::fontdb::Database,
+) -> Result<usvg::Tree, String> {
+    configure_generic_font_families(&mut fontdb);
+    ensure_svg_text_fonts_available(svg_text, fontdb.len())?;
     usvg::Tree::from_str(
         svg_text,
         opt,
         &usvg::Resolvers {
-            font: &usvg::FontdbResolver::system(),
+            font: &usvg::FontdbResolver::new(move || fontdb),
             ..usvg::Resolvers::default()
         },
     )
+    .map_err(|error| error.to_string())
 }
 
 fn render_svg_with_usvg_options(
@@ -824,6 +839,25 @@ mod tests {
         strip_dotplot_metadata_text,
     };
     use image::GenericImageView;
+
+    #[cfg(feature = "desktop-gui")]
+    #[test]
+    fn preview_svg_maps_generic_font_families_before_resolving_text() {
+        let mut fontdb = resvg::usvg::fontdb::Database::new();
+        fontdb.load_font_data(super::audit_test_support::font(
+            super::audit_test_support::ALPHA,
+        ));
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="30"><text x="2" y="22" font-family="sans-serif">AAAA</text></svg>"#;
+
+        let tree = super::parse_preview_svg_with_fontdb(
+            svg,
+            &resvg::usvg::Options::default(),
+            fontdb,
+        )
+        .unwrap();
+
+        assert!(tree.has_text_nodes(), "generic preview text must resolve");
+    }
 
     #[test]
     fn presentation_png_rejects_an_oversized_scaled_canvas() {

@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-19 - Keep Text In Native SVG Previews
+
+- Configure the native preview font database with the same generic-family
+  fallbacks as headless SVG-to-PNG rendering. Linux PCR cartoons, Gibson
+  previews and gel previews no longer silently drop `sans-serif` text when
+  preferred platform fonts are absent.
+- Reject a text-bearing preview when no font face is available, rather than
+  showing scientifically incomplete artwork without its labels.
+
 ## 2026-12-19 - Keep Read-Only Views Read-Only
 
 - Project an existing construct-reasoning graph into sequence and specialist
