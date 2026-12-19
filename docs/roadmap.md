@@ -1,6 +1,6 @@
 # GENtle Roadmap
 
-Last session: 2026-12-18. Routine CI requires macOS/Windows. Glen validates
+Last session: 2026-12-19. Routine CI requires macOS/Windows. Glen validates
 Linux only for selected candidates; native Windows GUI acceptance is non-blocking.
 See the [Glen handoff](glen_next_verification_handoff.md).
 
@@ -13,7 +13,7 @@ and contracts in [protocol.md](protocol.md).
 Published baseline: `v0.1.0-internal.13`; retain its
 [publication ledger](release_notes/release_notes_v0.1.0-internal.13.md#publication-evidence).
 Current candidate: `v0.1.0-internal.14` (development only). Verify
-[remaining native checks](glen_next_verification_handoff.md#macos-worker-and-navigation-at-99676f94).
+[remaining native checks](glen_next_verification_handoff.md#macos-worker-and-navigation-at-ca10e5e8).
 No release freeze or publication.
 
 At actual release preparation, complete the
@@ -60,7 +60,7 @@ remains source-bound.
    live-host acceptance without treating synthetic geometry as scientific proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
-5. Confirm the tutorial worker regression without `RUST_MIN_STACK`.
+5. Confirm the Rust worker regression without `RUST_MIN_STACK`.
    Measure [shared journal snapshots before and after the change](asynchronous_command_execution_plan.md#shared-operation-journal).
    Preserve save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
@@ -129,7 +129,7 @@ awaits shared read-only contracts and tests.
 Scope routine preflight, replayable macros and protocol packs to selected workflows.
 Keep portable records, auditable candidates and engine-owned biology; never
 silently optimize constructs.
-[PCR navigation](glen_molecular_navigation_prompt.md): check stale previews and SVG identity. Later combine
+[PCR navigation](glen_molecular_navigation_prompt.md): check clipboard SVG and cartoon clipping. Later combine
 top-down intent and bottom-up project evidence in cartoons.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
 and expanded sequential/parallel branches.

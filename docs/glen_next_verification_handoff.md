@@ -92,6 +92,66 @@ Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
 usage. The local helper message change produced byte-identical files; three
 focused Python tests passed. No provider tables were added to the repository.
 
+### macOS Worker And Navigation At ca10e5e8
+
+2026-12-19, macOS 27.3 (26C62), arm64. Both checks used the same isolated
+internal.14 debug executable, build `1797647164601`, source
+`ca10e5e814fdde66de8c38dbc92e007c3c7c277c`, GUI SHA-256
+`f7bc899d2c92a4e67ddaed85b54d58fe9dc9be80b900163d620c6f72306e11ae`.
+Offline launch outside Cargo with `RUST_MIN_STACK` unset. No Windows GUI,
+packaging, CI or release sign-off.
+
+**Tutorial worker: native cancellation and recovery passed.** In the
+8,001-operation stress case above, switched Graph to Table at 291, opened
+and closed the read-only `toy.small.gb` preview by 1,110 and saved at 1,116.
+The source hash did not change. Save wrote job/view metadata, not imported
+sequences. At 2,174 (206.9 s) Background Jobs recorded cancel-requested then
+cancelled, not failed. No stack abort or project replacement: saved, zero
+sequences, Undo 0 / Redo 0. The same process then completed offline 02.01
+and opened its guide and three sequences. This does not demonstrate completion
+of all 8,001 operations or execution of the separate Rust regression.
+
+**Molecular navigation: native paths passed, visual issues remain.** Used
+disposable copies of the [03.11 fixture](tutorial/03-11_molecular_workflow_navigation.md)
+with directed EcoRI/HindIII handoffs `op-6` (copy) and `op-4` (original).
+
+- Selected all 12 nodes of the copy, both branches and their single ligation
+  join. Back/Forward restored the insert fragment and join. Both digests
+  and ligation cleared the PCR drawing and reported no mechanism.
+- Both primer sites on both strands were selectable. Escape cleared the
+  selection. The shared template offered both owners without guessing;
+  opening the chooser hid the previous preview and cancelling restored
+  the copy's reverse, bottom-strand selection. Switching owners and using
+  Back/Forward kept identities distinct. Links returned to the matching
+  sequence, project handoff and exact saved PCR Designer report.
+- After save/reopen both handoffs remained distinct. Opening and closing
+  the report preserved a clean title with Undo 0 / Redo 0 and, separately,
+  an edited project with Undo 1 / Redo 1. Redo reached 2 / 0, two undos
+  reached 0 / 2. Scrolling and resizing the workflow preserved selection
+  and history. The temporary edits were not saved.
+
+**Renderer parity passed, clipboard unverified.** Compared the two stored
+graphs before and after the explicit save using the built renderer. For
+each graph the unselected interactive SVG equalled the export byte for byte;
+graph ID, 12 hit regions, all 11 directed edges and each individual selection
+outline matched. Each handoff had 10 matching cartoon targets and seven
+unavailable targets with no hit. Both primer sites carried top/bottom strand
+IDs. All four workflow SVGs and the cartoon parsed as XML. Copy was invoked
+in the GUI; the system clipboard contents were not inspected.
+
+**Follow up before extending navigation:**
+
+- At 60% the third cartoon heading (`Primers + Shift Compensation`) runs
+  behind the Product panel and the summary clips at `inserted-`. Near a
+  strand, a click can select the parent PCR operation instead of the site.
+- With the worker's reused settings and the project graph scrolled, the
+  title showed `*` **before** opening any handoff. Saving cleared it;
+  scrolling the project graph brought it back. The explicit save changed
+  only `gui.lineage_graph.workspace` and sequence `restriction_enzyme_groups`,
+  not lineage or reports. With a fresh profile the same untouched fixture
+  opened clean and remained byte-identical. Investigate workspace restoration
+  separately from PCR Designer navigation.
+
 ### macOS Worker And Navigation At 99676f94
 
 2026-12-18, macOS 27.3 (26C62), arm64, isolated internal.14 debug app,
