@@ -7,6 +7,18 @@
 - Switch from the map to a step-by-step cartoon without adding another
   panel above the form. Saved handoffs link back to Molecular Workflow.
 
+## 2026-12-19 - Identify Bound Cartoon Instances Portably
+
+- Add the non-persisted, serializable
+  `gentle.cartoon_instance_descriptor.v1` contract for a versioned template,
+  scoped explicit roles and bound-record fingerprints.
+- Separate the canonical semantic fingerprint from the concrete rendered-SVG
+  digest. Viewport, zoom, raster scale, colour and selection do not alter
+  semantic identity.
+- Resolve exact, stale, unavailable, legacy-unverifiable and ambiguous states
+  without guessing from labels, colours, sequence similarity or recency. PCR
+  construction, persistence, GUI display and claim badges remain unchanged.
+
 ## 2026-12-19 - Use The Project Graph Viewport
 
 - Spread graph columns across the viewport, reserve space for names and
