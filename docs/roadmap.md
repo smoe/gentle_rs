@@ -129,7 +129,7 @@ awaits shared read-only contracts and tests.
 Scope routine preflight, replayable macros and protocol packs to selected workflows.
 Keep portable records, auditable candidates and engine-owned biology; never
 silently optimize constructs.
-Resolve the [PCR navigation](glen_molecular_navigation_prompt.md) unsaved marker. Later combine
+Check [PCR navigation](glen_molecular_navigation_prompt.md) for stale previews and SVG identity. Later combine
 top-down intent and bottom-up project evidence in cartoons.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
 and expanded sequential/parallel branches.

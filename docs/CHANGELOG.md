@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-19 - Keep Saved Handoff Navigation Read-Only
+
+- Opening a saved handoff in PCR Designer no longer marks the project as
+  unsaved or clears redo. Loading the template, restoring display filters
+  and focusing the report update the window without saving form settings.
+
 ## 2026-12-18 - Compact Background Jobs
 
 - Keep job names, states and controls on one line when space permits. Show

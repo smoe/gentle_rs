@@ -8647,6 +8647,73 @@ fn open_lineage_analysis_artifact_opens_restriction_cloning_handoff_in_pcr_desig
 }
 
 #[test]
+fn opening_saved_handoff_in_pcr_designer_preserves_project_and_history() {
+    let (mut app, _) = app_with_restriction_cloning_handoff();
+    let report_id = {
+        let mut engine = app.engine.write().unwrap();
+        let id = engine.list_restriction_cloning_pcr_handoffs()[0]
+            .report_id
+            .clone();
+        // A metadata write while browsing would also discard this redo checkpoint.
+        engine
+            .apply(Operation::CreateSequenceFromText {
+                sequence_text: "ACGT".into(),
+                output_id: Some("redo_probe".into()),
+                name: None,
+                circular: false,
+            })
+            .unwrap();
+        engine.undo_last_operation().unwrap();
+        id
+    };
+    app.mark_clean_snapshot();
+    let project = app.engine.clone();
+    let snapshot = || {
+        let engine = project.read().unwrap();
+        (
+            engine.mutation_revision(),
+            engine.undo_available(),
+            engine.redo_available(),
+            engine.journal_len(),
+        )
+    };
+    let before = snapshot();
+    assert!(before.1 > 0 && before.2 > 0);
+    let state = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+
+    app.open_lineage_analysis_artifact(
+        LineageAnalysisKind::RestrictionCloningPcrHandoff,
+        "tpl",
+        &report_id,
+    );
+    assert!(app.show_pcr_design_dialog);
+    let window = Arc::new(RwLock::new(app.new_windows.pop().unwrap()));
+    app.windows
+        .insert(egui::ViewportId::from_hash_of("tpl"), window.clone());
+    let ctx = egui::Context::default();
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            window.write().unwrap().update_embedded(ui);
+        })
+        .drop_without_applying_deltas();
+        if !window.read().unwrap().is_sequence_opening() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "template did not finish loading");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(window.read().unwrap().sequence_opening_phase(), "ready");
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        app.render_pcr_design_contents(ui, &ctx);
+    })
+    .drop_without_applying_deltas();
+    assert_eq!(snapshot(), before);
+    assert!(!app.is_project_dirty());
+    assert!(serde_json::to_value(app.engine.read().unwrap().state()).unwrap() == state);
+}
+
+#[test]
 fn reopen_pcr_designer_from_operation_opens_specialist_for_template() {
     let mut state = ProjectState::default();
     state.sequences.insert(

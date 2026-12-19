@@ -128,9 +128,25 @@ the workflow. The copied handoff opened the matching saved report.
   metadata and `restriction_enzyme_groups` on sequences. Bases, lineage and
   saved graph records matched. The comparison does not isolate which fields
   triggered the marker.
-- Still open: isolate that change, test stale-preview clearing and cancellation,
-  explicit return to the project selection, nonempty Undo/Redo, and compare
-  the copied SVG's identities with the UI. Clicking Copy alone is not proof.
+- Other native checks still open: stale-preview clearing and cancellation,
+  explicit return to the project selection, nonempty Undo/Redo, and comparison
+  of the copied SVG's identities with the UI. Clicking Copy alone is not proof.
+
+### macOS Saved Handoff Reopen (2026-12-19)
+
+**Passed for the unsaved marker.** macOS 27.3 (26C62), arm64, debug build
+`1797645665681` from `6c4094c1` plus the local fix. In an isolated copy of
+[Tutorial 03.11](tutorial/03-11_molecular_workflow_navigation.md), followed
+the reproduction above and chose the copy from the two template links.
+**Saved handoff preview** showed the selected ID ending in `49353b3c9a221147`.
+After closing both windows without edits, the title had no `*`, the status
+remained **saved** and Undo 0 / Redo 0 was unchanged. Quit without saving;
+project SHA-256 before and after:
+`e278a0daff10ca38e22df7f3a51a3eb715de50b640f305484a1c420c6f550fcd`.
+
+The fix keeps initial viewport setup, filter restoration and report focus
+local to the window. All 15 targeted Rust tests passed, including a check
+with nonempty undo and redo stacks. No native Windows check.
 
 ### Native Molecular Navigation Sample (2026-12-17)
 

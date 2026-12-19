@@ -8436,10 +8436,16 @@ fn focus_restriction_cloning_handoff_report_selects_saved_handoff_and_updates_pc
         .cloned()
         .expect("template sequence");
     let engine = Arc::new(RwLock::new(engine));
-    let mut area = MainAreaDna::new(dna, Some("tpl".to_string()), Some(engine));
+    // Reopen a template with an existing persisted form. Browsing a report
+    // must not replace that form or write its display filters to the project.
+    MainAreaDna::new(dna.clone(), Some("tpl".into()), Some(engine.clone()))
+        .save_engine_ops_state();
+    let before = engine.read().unwrap().mutation_revision();
+    let mut area = MainAreaDna::new(dna, Some("tpl".into()), Some(engine.clone()));
 
     area.focus_restriction_cloning_handoff_report(&handoff_id);
 
+    assert_eq!(engine.read().unwrap().mutation_revision(), before);
     assert!(area.show_engine_ops);
     assert_eq!(area.primer_design_ui.report_id, "primer_ui_handoff");
     assert_eq!(

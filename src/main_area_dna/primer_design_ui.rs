@@ -2703,7 +2703,6 @@ impl MainAreaDna {
             .selected_saved_report_id = report.report_id.clone();
         self.show_engine_ops = true;
         self.show_restriction_cloning_pcr_handoff_report(normalized_id);
-        self.save_engine_ops_state();
     }
 
     fn render_primer_selection_score_provenance(

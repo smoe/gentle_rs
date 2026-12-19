@@ -3547,7 +3547,8 @@ impl MainAreaDna {
             self.set_linear_viewport(0, new_len);
             return;
         }
-        self.set_linear_viewport(start_bp, span_bp);
+        // Hydrating the empty window placeholder is not a user viewport edit.
+        self.set_linear_viewport_in_view(start_bp, span_bp, previous_len > 0);
     }
 
     fn log_topology_transition_status(&mut self, stage: &str) {
@@ -26222,10 +26223,7 @@ impl MainAreaDna {
         };
         let mut display = self.dna_display.write().expect("DNA display lock poisoned");
         display.set_tfbs_display_criteria(tfbs_criteria);
-        display.set_vcf_display_criteria(vcf_criteria.clone());
-        drop(display);
-        self.sync_tfbs_display_criteria_to_engine(tfbs_criteria);
-        self.sync_vcf_display_criteria_to_engine(&vcf_criteria);
+        display.set_vcf_display_criteria(vcf_criteria);
     }
 
     fn save_engine_ops_state(&self) {

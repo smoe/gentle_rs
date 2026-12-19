@@ -86,9 +86,10 @@ misleading. Return to **Tailed PCR** to recover the linked schematic.
   owner is `op-4`. The same local box names now refer to the other report.
 - **Open exact report in PCR Designer** takes you to the saved preview.
   Scroll to **Saved handoff preview**, check the report ID and, optionally,
-  use **Copy cloning graph SVG**. Do not create another handoff. If returning
-  from the Designer shows an unsaved marker, close the disposable copy
-  without saving. This is a known view-state issue, not evidence of a PCR.
+  use **Copy cloning graph SVG**. Do not create another handoff. Close the
+  Designer and the template window without editing. In this freshly opened
+  project, expect no unsaved marker (`*`) and **Undo 0 / Redo 0**. Following
+  a link is not a project edit.
 
 **Exit question:** Does **Planned clone sequence** prove that ligation
 happened? No. The workflow describes an idealised result. A saved report,
