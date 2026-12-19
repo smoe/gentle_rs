@@ -893,7 +893,7 @@ cloning is unchanged. Checkpoints retain their exact journal versions, the
 serialized array is unchanged, and detached commits still check project
 instance, structural revision and journal length.
 
-Main-thread verification, pending on the changed source:
+Reproduction commands:
 
 ```bash
 cargo test --locked --offline --lib engine::operation_journal::tests:: -- --test-threads=1
@@ -904,6 +904,23 @@ cargo test --locked --offline --lib detached_execution_snapshot_cost_probe -- --
 Run the unchanged probe on the parent and the changed commit with identical
 build settings. Compare fork and commit times separately across journal sizes;
 the synthetic probe is not a GUI acceptance test.
+
+**Partial measurement, 2026-12-19:** macOS arm64, existing debug test binary
+at `99676f94`, SHA-256 `1ca7b4d78274a37c7101694b2defa6818f9ae719383dd58906eac40550578a6f`.
+The journal and background-engine filters passed 23 tests; the ignored probe
+passed separately. Medians in milliseconds, three samples each, one synthetic
+1,000,000-base record, with another build active:
+
+| Journal records | Fork (read lock) | Commit (write lock) |
+| ---: | ---: | ---: |
+| 0 | 0.293 | 0.050 |
+| 100 | 0.209 | 0.021 |
+| 1,000 | 0.244 | 0.011 |
+| 10,000 | 0.177 | 0.062 |
+
+These are shared-journal observations, not a speedup estimate. The isolated
+parent build was stopped for disk pressure before measurement. The matched
+`bffdce83` versus `d9baab83` comparison remains open.
 
 ### BLAST Admission And Cached Observation, 2026-09-16
 

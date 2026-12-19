@@ -60,8 +60,7 @@ remains source-bound.
    live-host acceptance without treating synthetic geometry as scientific proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
-5. Confirm the Rust worker regression without `RUST_MIN_STACK`.
-   Measure [shared journal snapshots before and after the change](asynchronous_command_execution_plan.md#shared-operation-journal).
+5. Complete the [matched before/after journal probe](asynchronous_command_execution_plan.md#shared-operation-journal).
    Preserve save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
 6. Review authentic-reference primer-PAIR studies and specificity imports,
@@ -129,8 +128,8 @@ awaits shared read-only contracts and tests.
 Scope routine preflight, replayable macros and protocol packs to selected workflows.
 Keep portable records, auditable candidates and engine-owned biology; never
 silently optimize constructs.
-[PCR navigation](glen_molecular_navigation_prompt.md): wire focus addresses into app history and GUI;
-check SVG clipboard/clipping. Later combine intent and evidence.
+[PCR navigation](glen_molecular_navigation_prompt.md): [verify clipping, scrolling, links and clipboard](glen_next_verification_handoff.md#follow-up-checks-on-2026-12-19).
+Later combine intent and evidence.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
 and expanded sequential/parallel branches.
 Verify [claim descriptors](claim_evidence_current_model_audit.md#stage-1-descriptor-boundary); defer inspector/schema integration.

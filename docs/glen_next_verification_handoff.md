@@ -92,6 +92,21 @@ Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
 usage. The local helper message change produced byte-identical files; three
 focused Python tests passed. No provider tables were added to the repository.
 
+### Follow-up checks on 2026-12-19
+
+The existing macOS arm64 test executable at `99676f94`
+([binary hash and journal probe](asynchronous_command_execution_plan.md#shared-operation-journal))
+passed `app::tests::tutorial_project_worker_opens_offline_chapter_without_stack_override`
+directly with `env -u RUST_MIN_STACK`, one exact test, no ignored tests.
+This is separate from the native stress case below and does not certify
+later changes on `bbdabc05`.
+
+On the next native build containing the viewer changes, check the third
+heading, full summary and near-strand clicks at 60%, both workflow branches
+via **From** and **To**, and scrolling a restored graph after saving. Check
+the system clipboard separately from egui's copy command. Preserve the
+unavailable state for unbound mechanisms. Do not repeat the long worker run.
+
 ### macOS Worker And Navigation At ca10e5e8
 
 2026-12-19, macOS 27.3 (26C62), arm64. Both checks used the same isolated
