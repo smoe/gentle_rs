@@ -17139,3 +17139,34 @@ back into the exact specialist row, only while current resolution is `exact`.
 visible as status but cannot activate a nearby row or substitute a fresh
 cartoon. This view-state check changes neither project selection nor project
 data.
+
+### Transient epistemic presentation descriptor
+
+`gentle.presentation_element_address.v1` and
+`gentle.presentation_descriptor.v1` provide a serializable but non-persisted
+presentation contract for one explicitly typed record or one component of a
+mixed report. The address carries a reviewed `PresentationElementKind`, owning
+record/graph ID, optional component ID and, when already available, the exact
+`gentle.molecular_focus_address.v1`. It never reconstructs focus from a label,
+ID prefix, path, colour, screen position or sequence similarity.
+
+The descriptor assigns exactly one primary presentation badge: `record`,
+`plan`, `computed`, `observation`, `assessment`, `decision`, `export` or
+`unknown`. It also states what the element establishes and must not imply. Its
+classification basis names a stable rule, the explicit source kind and the
+stored fields used by that rule. Heuristic display fields are rejected. Native
+status and domain-local evidence class remain separate from the badge.
+
+The engine builds these descriptors read-only for reviewed current families,
+including molecular-workflow nodes, sequencing-confirmation components, gel
+image/sizing components and construct-reasoning components. A retained trace
+or image source may be an observation; its alignment or sizing result remains
+computed or assessed. A synthetic sequence alignment remains computed. Mixed
+reports receive distinct component addresses rather than one upgraded report
+badge. Missing identities, unsupported schemas, inconsistent bindings and
+unbound declared observations fail closed to `unknown`.
+
+This contract does not authenticate acquisition, validate physical samples,
+persist a claim, alter navigation/project selection, or authorize execution.
+There is no GUI badge, agent route, migration or universal Claim/Evidence
+ontology in this stage.

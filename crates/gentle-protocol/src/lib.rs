@@ -40,6 +40,8 @@ pub mod molecular_navigation;
 pub mod nanostructure;
 pub mod primer_inventory;
 pub mod primer_library;
+/// Transient, element-addressed epistemic presentation descriptors.
+pub mod presentation;
 pub mod sequence_map_comparison;
 pub mod bench_calculator;
 pub mod project_search;
@@ -122,6 +124,11 @@ pub use construct_reasoning::{
     HOST_PROFILE_CATALOG_SCHEMA, HelperConstructProfile, HostLifecycleRole, HostProfileCatalog,
     HostProfileRecord, HostRouteStep, ProteinToDnaHandoffCandidate, ProteinToDnaHandoffCoverage,
     ProteinToDnaHandoffRankingGoal, ProteinToDnaHandoffStrategy,
+};
+pub use presentation::{
+    PRESENTATION_ADDRESS_SCHEMA, PRESENTATION_DESCRIPTOR_SCHEMA, PresentationBadge,
+    PresentationClassificationBasis, PresentationDescriptor, PresentationElementAddress,
+    PresentationElementKind,
 };
 pub use cryptic_splicing::{
     CRYPTIC_SPLICING_EVIDENCE_OVERLAY_SCHEMA, CRYPTIC_SPLICING_PROTEIN_PROJECTION_SCHEMA,

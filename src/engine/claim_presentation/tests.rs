@@ -6,9 +6,12 @@ use crate::engine::{
 };
 use gentle_protocol::{
     gel_image::GelImagePoint,
+    molecular_navigation::{
+        MolecularFocusAddress, MolecularFocusElement, MOLECULAR_FOCUS_ADDRESS_SCHEMA,
+    },
     molecular_workflow::{
-        MOLECULAR_OPERATION_PRODUCT_GRAPH_SCHEMA, MolecularGraphNodeKind,
-        MolecularOperationProductNode, MolecularProductBindingStatus, MolecularProductDescriptor,
+        MolecularGraphNodeKind, MolecularOperationProductNode, MolecularProductBindingStatus,
+        MolecularProductDescriptor, MOLECULAR_OPERATION_PRODUCT_GRAPH_SCHEMA,
     },
 };
 
@@ -16,10 +19,10 @@ use gentle_protocol::{
 fn claim_presentation_unknown_is_the_default_and_labels_are_distinct() {
     use PresentationBadge::*;
     assert_eq!(PresentationBadge::default(), Unknown);
-    assert_eq!(
-        describe(PresentationSubject::Unknown),
-        PresentationDescriptor::default()
-    );
+    let unknown = describe(PresentationSubject::Unknown);
+    assert_eq!(unknown.badge, Unknown);
+    assert_eq!(unknown.address.kind, PresentationElementKind::Unsupported);
+    unknown.validate().unwrap();
     assert_eq!(
         [
             Record,
@@ -59,7 +62,7 @@ fn claim_presentation_software_receipts_and_handoffs_do_not_imply_wet_lab_execut
     };
     let descriptor = describe(PresentationSubject::Macro(&record));
     assert_eq!(descriptor.badge, PresentationBadge::Record);
-    assert_eq!(descriptor.native_status, Some("cancelled"));
+    assert_eq!(descriptor.native_status, Some("cancelled".into()));
     let handoff = RestrictionCloningPcrHandoffReport {
         schema: RESTRICTION_CLONING_PCR_HANDOFF_REPORT_SCHEMA.into(),
         report_id: "performed-pcr".into(),
@@ -163,20 +166,22 @@ fn claim_presentation_resolves_workflow_nodes_without_inheriting_names_or_claims
         let descriptor = describe(PresentationSubject::MolecularNode {
             graph: &graph,
             node_id,
+            focus: None,
         });
         assert_eq!(descriptor.badge, badge, "{node_id}");
     }
     let before = describe(PresentationSubject::MolecularNode {
         graph: &graph,
         node_id: "product-preview",
+        focus: None,
     });
     graph.nodes[4].label = "Observed and confirmed physical product".into();
-    graph.nodes[4].id = "record:verified-sample".into();
     graph.nodes.reverse();
     assert_eq!(
         describe(PresentationSubject::MolecularNode {
             graph: &graph,
-            node_id: "record:verified-sample"
+            node_id: "product-preview",
+            focus: None,
         }),
         before
     );
@@ -184,7 +189,7 @@ fn claim_presentation_resolves_workflow_nodes_without_inheriting_names_or_claims
     graph
         .nodes
         .iter_mut()
-        .find(|node| node.id == "record:verified-sample")
+        .find(|node| node.id == "product-preview")
         .unwrap()
         .product
         .as_mut()
@@ -193,11 +198,38 @@ fn claim_presentation_resolves_workflow_nodes_without_inheriting_names_or_claims
     assert_eq!(
         describe(PresentationSubject::MolecularNode {
             graph: &graph,
-            node_id: "record:verified-sample"
+            node_id: "product-preview",
+            focus: None,
         })
         .badge,
         Unknown
     );
+}
+
+#[test]
+fn claim_presentation_reuses_the_verified_molecular_focus_address() {
+    let graph = molecular_graph();
+    let focus = MolecularFocusAddress {
+        schema: MOLECULAR_FOCUS_ADDRESS_SCHEMA.into(),
+        handoff_id: "handoff-1".into(),
+        graph_id: graph.graph_id.clone(),
+        binding_id: "binding-1".into(),
+        element: MolecularFocusElement::WorkflowNode {
+            node_id: "product-preview".into(),
+        },
+    };
+    let descriptor = describe(PresentationSubject::MolecularNode {
+        graph: &graph,
+        node_id: "product-preview",
+        focus: Some(&focus),
+    });
+    assert_eq!(descriptor.badge, PresentationBadge::Computed);
+    assert_eq!(descriptor.address.molecular_focus.as_ref(), Some(&focus));
+    assert_eq!(
+        descriptor.address.component_id.as_deref(),
+        Some("product-preview")
+    );
+    descriptor.validate().unwrap();
 }
 
 #[test]
@@ -209,6 +241,7 @@ fn claim_presentation_legacy_default_does_not_create_an_observation() {
     let result = describe(PresentationSubject::MolecularNode {
         graph: &graph,
         node_id: "product-template",
+        focus: None,
     });
     assert_eq!(result.badge, PresentationBadge::Record);
     assert!(result.must_not_imply.contains("material identity"));
@@ -252,19 +285,34 @@ fn claim_presentation_separates_confirmation_targets_computations_sources_and_ve
         ..Default::default()
     };
     assert_eq!(
-        describe(PresentationSubject::ConfirmationTargetSpec(&spec)).badge,
+        describe(PresentationSubject::ConfirmationTargetSpec {
+            report_id: &report.report_id,
+            target: &spec
+        })
+        .badge,
         Plan
     );
     assert_eq!(
-        describe(PresentationSubject::ConfirmationRead(&report.reads[0])).badge,
+        describe(PresentationSubject::ConfirmationRead {
+            report_id: &report.report_id,
+            read: &report.reads[0]
+        })
+        .badge,
         Computed
     );
     for descriptor in [
         describe(PresentationSubject::ConfirmationReport(&report)),
-        describe(PresentationSubject::ConfirmationTarget(&report.targets[0])),
+        describe(PresentationSubject::ConfirmationTarget {
+            report_id: &report.report_id,
+            target: &report.targets[0],
+        }),
     ] {
         assert_eq!(descriptor.badge, Assessment);
-        assert_eq!(descriptor.native_status, Some("insufficient_evidence"));
+        assert_eq!(
+            descriptor.native_status,
+            Some("insufficient_evidence".into())
+        );
+        descriptor.validate().unwrap();
     }
     let trace = SequencingTraceRecord {
         schema: SEQUENCING_TRACE_RECORD_SCHEMA.into(),
@@ -285,18 +333,29 @@ fn claim_presentation_separates_confirmation_targets_computations_sources_and_ve
     read.evidence_id = trace.trace_id.clone();
     // Declaring a trace kind without a trace binding does not establish evidence.
     assert_eq!(
-        describe(PresentationSubject::ConfirmationRead(&read)).badge,
+        describe(PresentationSubject::ConfirmationRead {
+            report_id: "synthetic-report",
+            read: &read
+        })
+        .badge,
         Unknown
     );
     read.trace_id = Some(trace.trace_id);
     read.best_alignment.query_seq_id = read.evidence_id.clone();
     read.usable = false;
-    let descriptor = describe(PresentationSubject::ConfirmationRead(&read));
+    let descriptor = describe(PresentationSubject::ConfirmationRead {
+        report_id: "synthetic-report",
+        read: &read,
+    });
     assert_eq!(descriptor.badge, Computed);
-    assert_eq!(descriptor.native_status, Some("unusable"));
+    assert_eq!(descriptor.native_status, Some("unusable".into()));
     read.best_alignment.schema.clear();
     assert_eq!(
-        describe(PresentationSubject::ConfirmationRead(&read)).badge,
+        describe(PresentationSubject::ConfirmationRead {
+            report_id: "synthetic-report",
+            read: &read
+        })
+        .badge,
         Unknown
     );
     assert_eq!(
@@ -315,17 +374,29 @@ fn claim_presentation_missing_evidence_is_not_a_positive_or_negative_verdict() {
         ..Default::default()
     };
     assert_eq!(
-        describe(PresentationSubject::ConfirmationTarget(&target)).badge,
+        describe(PresentationSubject::ConfirmationTarget {
+            report_id: "target-report",
+            target: &target
+        })
+        .badge,
         Unknown
     );
     target.support_read_ids.push("read".into());
     assert_eq!(
-        describe(PresentationSubject::ConfirmationTarget(&target)).badge,
+        describe(PresentationSubject::ConfirmationTarget {
+            report_id: "target-report",
+            target: &target
+        })
+        .badge,
         Assessment
     );
     target.status = Contradicted;
     assert_eq!(
-        describe(PresentationSubject::ConfirmationTarget(&target)).badge,
+        describe(PresentationSubject::ConfirmationTarget {
+            report_id: "target-report",
+            target: &target
+        })
+        .badge,
         Unknown
     );
 
@@ -334,18 +405,29 @@ fn claim_presentation_missing_evidence_is_not_a_positive_or_negative_verdict() {
         status: InsufficientEvidence,
         ..Default::default()
     };
-    let missing = describe(PresentationSubject::ConfirmationVariant(&variant));
+    let missing = describe(PresentationSubject::ConfirmationVariant {
+        report_id: "variant-report",
+        variant: &variant,
+    });
     assert_eq!(missing.badge, Assessment);
-    assert_eq!(missing.native_status, Some("insufficient_evidence"));
+    assert_eq!(missing.native_status, Some("insufficient_evidence".into()));
     variant.status = Confirmed;
     assert_eq!(
-        describe(PresentationSubject::ConfirmationVariant(&variant)).badge,
+        describe(PresentationSubject::ConfirmationVariant {
+            report_id: "variant-report",
+            variant: &variant
+        })
+        .badge,
         Unknown
     );
     variant.evidence_id = "synthetic".into();
     variant.read_seq_id = "synthetic".into();
     assert_eq!(
-        describe(PresentationSubject::ConfirmationVariant(&variant)).badge,
+        describe(PresentationSubject::ConfirmationVariant {
+            report_id: "variant-report",
+            variant: &variant
+        })
+        .badge,
         Assessment
     );
 }
@@ -374,12 +456,22 @@ fn claim_presentation_gel_source_is_distinct_from_sizing_assessment() {
         localization_size_bounds: None,
         warnings: vec![],
     };
-    let descriptor = describe(PresentationSubject::GelBand(&band));
+    let descriptor = describe(PresentationSubject::GelBand {
+        report_id: "gel-report",
+        band: &band,
+    });
     assert_eq!(descriptor.badge, PresentationBadge::Assessment);
-    assert_eq!(descriptor.native_status, Some("outside_calibrated_range"));
+    assert_eq!(
+        descriptor.native_status,
+        Some("outside_calibrated_range".into())
+    );
     band.estimated_size = Some(25.0);
     assert_eq!(
-        describe(PresentationSubject::GelBand(&band)).badge,
+        describe(PresentationSubject::GelBand {
+            report_id: "gel-report",
+            band: &band
+        })
+        .badge,
         PresentationBadge::Unknown
     );
     source.original_base64.clear();
@@ -422,35 +514,53 @@ fn claim_presentation_reasoning_preserves_local_roles_and_editorial_status() {
         describe(PresentationSubject::ConstructReasoning(&reasoning)).badge,
         Unknown
     );
-    let evidence = describe(PresentationSubject::DesignEvidence(&reasoning.evidence[0]));
+    let evidence = describe(PresentationSubject::DesignEvidence {
+        graph_id: &reasoning.graph_id,
+        evidence: &reasoning.evidence[0],
+    });
     assert_eq!(evidence.badge, Record);
-    assert_eq!(evidence.native_status, Some("accepted"));
-    assert_eq!(evidence.native_evidence_class, Some("user_override"));
+    assert_eq!(evidence.native_status, Some("accepted".into()));
+    assert_eq!(evidence.native_evidence_class, Some("user_override".into()));
+    assert_eq!(evidence.address.record_id, reasoning.graph_id);
+    assert_eq!(evidence.address.component_id.as_deref(), Some("observed"));
+    evidence.validate().unwrap();
     reasoning.evidence[0].evidence_class = EvidenceClass::HardFact;
     assert_eq!(
-        describe(PresentationSubject::DesignEvidence(&reasoning.evidence[0])).badge,
+        describe(PresentationSubject::DesignEvidence {
+            graph_id: &reasoning.graph_id,
+            evidence: &reasoning.evidence[0]
+        })
+        .badge,
         Record
     );
+    let fact = describe(PresentationSubject::DesignFact {
+        graph_id: &reasoning.graph_id,
+        fact: &reasoning.facts[0],
+    });
+    let decision = describe(PresentationSubject::DesignDecision {
+        graph_id: &reasoning.graph_id,
+        decision: &reasoning.decisions[0],
+    });
+    assert_eq!(fact.badge, Computed);
+    assert_eq!(decision.badge, Decision);
+    assert_ne!(evidence.address, fact.address);
+    assert_ne!(fact.address, decision.address);
+    fact.validate().unwrap();
+    decision.validate().unwrap();
     assert_eq!(
-        describe(PresentationSubject::DesignFact(&reasoning.facts[0])).badge,
-        Computed
-    );
-    assert_eq!(
-        describe(PresentationSubject::DesignDecision(&reasoning.decisions[0])).badge,
-        Decision
-    );
-    assert_eq!(
-        describe(PresentationSubject::ConstructCandidate(
-            &reasoning.candidates[0]
-        ))
+        describe(PresentationSubject::ConstructCandidate {
+            graph_id: &reasoning.graph_id,
+            candidate: &reasoning.candidates[0]
+        })
         .badge,
         Plan
     );
     reasoning.candidates[0].schema = "future.unknown".into();
     assert_eq!(
-        describe(PresentationSubject::ConstructCandidate(
-            &reasoning.candidates[0]
-        ))
+        describe(PresentationSubject::ConstructCandidate {
+            graph_id: &reasoning.graph_id,
+            candidate: &reasoning.candidates[0]
+        })
         .badge,
         Unknown
     );
@@ -466,7 +576,10 @@ fn claim_presentation_handles_unavailable_queries_and_export_reports_without_acc
     };
     let unavailable = describe(PresentationSubject::GenomicMotifEvidence(&motif));
     assert_eq!(unavailable.badge, Unknown);
-    assert_eq!(unavailable.native_status, Some("package_not_configured"));
+    assert_eq!(
+        unavailable.native_status,
+        Some("package_not_configured".into())
+    );
     motif.availability = GenomicMotifEvidenceAvailability::Available;
     motif.truncated = true;
     let partial = describe(PresentationSubject::GenomicMotifEvidence(&motif));
@@ -502,9 +615,13 @@ fn claim_presentation_inspection_preserves_project_revisions_and_history() {
         engine.structural_revision(),
     );
     let history = serde_json::to_value(engine.history_summary()).unwrap();
-    for dna in engine.state().sequences.values() {
+    for (record_id, dna) in &engine.state().sequences {
         assert_eq!(
-            describe(PresentationSubject::Sequence(dna)).badge,
+            describe(PresentationSubject::Sequence {
+                record_id,
+                record: dna
+            })
+            .badge,
             PresentationBadge::Record
         );
     }

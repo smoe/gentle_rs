@@ -226,10 +226,19 @@ than a physical product.
 
 ## Stage 1 Descriptor Boundary
 
-`src/engine/claim_presentation.rs` contains the first non-persisted, headless
-Rust presentation helper. It consumes resolved typed objects and returns a
-badge, narrow description, non-claim and optional native status/evidence class.
-There is no new JSON contract, operation, GUI or agent route.
+`gentle-protocol` now defines the serializable but non-persisted
+`gentle.presentation_element_address.v1` and
+`gentle.presentation_descriptor.v1` contracts. The address identifies one
+typed record or one component of a mixed report and can retain the existing
+`MolecularFocusAddress`. The descriptor adds one primary badge, a narrow
+description, an explicit non-claim, a stable rule ID, the stored fields used by
+that rule and optional native status/evidence class. This is a presentation
+wire contract, not a new project record, operation, GUI or agent route.
+
+`src/engine/claim_presentation.rs` consumes resolved typed objects and builds
+that shared descriptor. Classification depends only on the reviewed source
+kind and the listed stored fields. Labels, names, paths, colours, graph/screen
+position and sequence similarity are rejected as classification bases.
 
 - Classify molecular nodes inside a validated graph using their actual claim
   and binding statuses. A declared experimental observation without a bound
@@ -262,9 +271,10 @@ test execution are delegated to the main integration worktree.
 
 ## Recommended Sequence
 
-1. **Presentation vocabulary only.** Add a small internal projection from known
-   artifact family to the seven badges above. Keep an unknown fallback and add
-   tests that prevent name-based classification.
+1. **Presentation vocabulary and address.** The shared transient descriptor now
+   projects reviewed artifact families and report components to the seven
+   badges plus Unknown. Keep extending its negative tests before adding
+   consumers.
 2. **Inspector reuse.** Populate the lanes from existing report fields, with
    explicit unavailable reasons. Preserve report-native terminology and IDs.
 3. **Expanded read-only navigation.** For sequencing confirmation, gel images
@@ -272,13 +282,12 @@ test execution are delegated to the main integration worktree.
    inside the inspector without creating project objects or changing the active
    sequence-tool subject.
 4. **Contemporary domain review.** Test the vocabulary against current cloning,
-   sequencing, imaging and cell-engineering examples before defining a wire
-   contract.
-5. **Only then consider protocol records.** A later proposal may introduce
+   sequencing, imaging and cell-engineering examples before broadening it.
+5. **Only then consider persistent protocol records.** A later proposal may introduce
    subject/material, assay, observation and claim bindings. It needs independent
    schema, migration and provenance review.
 
-## Acceptance Boundaries For A Future Stage 1
+## Acceptance Boundaries For Stage 1
 
 - Purely read-only navigation and presentation.
 - No project dirty flag, revision, journal, undo/redo or active tool-subject
