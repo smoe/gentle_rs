@@ -13069,6 +13069,9 @@ Simple PCR constraint handoff:
   - ranks candidates with GENtle's shared nearest-neighbor primer-Tm estimator
     and configurable length/Tm/GC constraints, retaining candidate warnings and
     the estimator's explicit assumptions;
+  - discloses in `nonclaims` that uniqueness and off-target specificity are
+    unassessed, alternative geometries were not compared and a model output
+    is not a measurement of binding or yield;
   - reports bounded strand-aware CDS codon/amino-acid consequences;
   - models DpnI parental-template removal with methylation applicability
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no

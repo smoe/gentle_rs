@@ -7,6 +7,8 @@
   instead of being silently ignored. Omitted constraints retain their
   defaults. New singleton containers are labelled `Mutagenesis design`,
   not as verified samples.
+- The report now states the limits of its ranking and estimates. It makes
+  no claim of uniqueness, optimal placement or measured performance.
 - Documented [what methylation markers cannot establish](decisions.md#methylation-markers-are-not-cleavage-evidence).
   The display and digest calculations are unchanged.
 
