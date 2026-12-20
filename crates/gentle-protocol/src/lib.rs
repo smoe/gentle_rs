@@ -60,6 +60,8 @@ pub mod reporter;
 pub mod restriction_digest_gel;
 /// Synthetic CDS motif-removal previews and separately approved exact outputs.
 pub mod sequence_design;
+/// Shared record types for saved and exchanged plasmid SNP reports.
+pub mod site_directed_mutagenesis;
 pub mod synonymous_restriction;
 /// Display-only splicing groups and row geometry; never changes engine payload order.
 pub mod splicing_presentation;

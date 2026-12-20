@@ -65,9 +65,11 @@ pub use observed_sam::*;
 mod primer_specificity_multi;
 pub use primer_specificity_multi::*;
 
-#[path = "protocol/site_directed_mutagenesis.rs"]
-mod site_directed_mutagenesis;
-pub use site_directed_mutagenesis::*;
+pub use gentle_protocol::site_directed_mutagenesis::{
+    CdsSubstitutionConsequence, DiagnosticRestrictionChange, DpniParentTemplateRemovalPlan,
+    MethylationApplicability, MutagenicPrimerPair, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA,
+    SequencingVerificationPlan, SiteDirectedMutagenesisConstraints, SiteDirectedMutagenesisReport,
+};
 
 use crate::genomes::{BlastDatabaseInspectionReport, BlastSubjectAnnotation};
 use crate::primerbank::PrimerBankSearchReport;

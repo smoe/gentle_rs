@@ -13030,6 +13030,13 @@ Simple PCR constraint handoff:
 
 `QuikChangeStylePlasmidMutagenesis` contract (implemented engine slice):
 
+- The record types live in `gentle_protocol::site_directed_mutagenesis`
+  and remain available through `engine::protocol`. The module's
+  `REQUEST_SCHEMA` identifies the request contract; it does not add a
+  required key to the operation. The report retains its existing schema ID.
+- Unknown keys in the constraints, report or nested report records are
+  rejected by name. Omitted constraint fields still use their defaults.
+  This rule does not change the outer operation envelope.
 - Purpose:
   - plan one nucleotide substitution on a circular plasmid/construct with
     QuikChange-style complementary overlapping primers, then materialize a

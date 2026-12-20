@@ -1,12 +1,14 @@
-//! Portable QuikChange-style overlapping-primer plasmid mutagenesis records.
+//! Portable plasmid SNP report records, independent of engine execution.
 
 use serde::{Deserialize, Serialize};
 
+/// Identifies the existing request contract, not an additional JSON field.
+pub const REQUEST_SCHEMA: &str = "gentle.quikchange_style_plasmid_mutagenesis_request.v1";
 pub const SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA: &str =
     "gentle.quikchange_style_plasmid_mutagenesis_report.v1";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct SiteDirectedMutagenesisConstraints {
     pub min_primer_length_bp: usize,
     pub max_primer_length_bp: usize,
@@ -30,6 +32,7 @@ impl Default for SiteDirectedMutagenesisConstraints {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct MutagenicPrimerPair {
     pub rank: usize,
     pub forward_sequence_5_to_3: String,
@@ -43,6 +46,7 @@ pub struct MutagenicPrimerPair {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct CdsSubstitutionConsequence {
     pub feature_label: String,
     pub strand: String,
@@ -55,6 +59,7 @@ pub struct CdsSubstitutionConsequence {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct DiagnosticRestrictionChange {
     pub enzyme: String,
     pub recognition_sequence: String,
@@ -73,6 +78,7 @@ pub enum MethylationApplicability {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct DpniParentTemplateRemovalPlan {
     pub explicit_step: bool,
     pub methylation_applicability: MethylationApplicability,
@@ -82,12 +88,14 @@ pub struct DpniParentTemplateRemovalPlan {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct SequencingVerificationPlan {
     pub required: bool,
     pub statement: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct SiteDirectedMutagenesisReport {
     pub schema: String,
     pub workflow_style: String,
@@ -108,4 +116,45 @@ pub struct SiteDirectedMutagenesisReport {
     pub sequencing_verification: SequencingVerificationPlan,
     pub warnings: Vec<String>,
     pub nonclaims: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omitted_constraints_default_but_misspelled_keys_are_refused() {
+        let empty: SiteDirectedMutagenesisConstraints = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty, SiteDirectedMutagenesisConstraints::default());
+
+        let error = serde_json::from_str::<SiteDirectedMutagenesisConstraints>(
+            r#"{"max_gc_fraciton":0.95}"#,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("unknown field") && error.contains("max_gc_fraciton"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn report_and_component_records_refuse_unknown_fields() {
+        fn assert_strict<T: serde::de::DeserializeOwned + std::fmt::Debug>() {
+            let error = serde_json::from_str::<T>(r#"{"unexpected_field":null}"#)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("unknown field") && error.contains("unexpected_field"),
+                "{}: {error}",
+                std::any::type_name::<T>()
+            );
+        }
+        assert_strict::<SiteDirectedMutagenesisReport>();
+        assert_strict::<MutagenicPrimerPair>();
+        assert_strict::<CdsSubstitutionConsequence>();
+        assert_strict::<DiagnosticRestrictionChange>();
+        assert_strict::<DpniParentTemplateRemovalPlan>();
+        assert_strict::<SequencingVerificationPlan>();
+    }
 }
