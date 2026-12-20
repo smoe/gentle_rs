@@ -564,7 +564,8 @@ Window visual identity rule:
 - Backdrop styling is decorative and optional; it must never reduce readability
   of sequence/map labels, controls, or quantitative overlays.
 - Window-role gradients must remain stable (`main`, `sequence`, `splicing`,
-  `pool`, `configuration`, `help`, `agent assistant`, `synthetic biology`) and
+  `pool`, `configuration`, `help`, `agent assistant`, `synthetic biology`,
+  `PCR designer`) and
   should not encode scientific semantics.
 - GUI theme tokens must keep decorative window-surface colors separate from
   biological/analysis colors such as strand, feature, node, warning, and

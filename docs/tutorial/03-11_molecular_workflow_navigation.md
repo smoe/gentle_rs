@@ -23,7 +23,8 @@ by following a link. The second requires a different kind of evidence.
    Molecular Workflow**. The two choices both say `product.template`. This
    name identifies a role *within* a workflow, not a unique project record.
    Choose the report containing `restriction_directed_copy` (ending
-   `49353b3c9a221147`). Check the handoff above the diagram.
+   `49353b3c9a221147`). In a small window, expand **Nodes & details** to see
+   the handoff ID and node buttons. Check the handoff above the diagram.
 
 The two reports use the same template on purpose. If only one option appears,
 check that you clicked the shared template rather than a derived record.

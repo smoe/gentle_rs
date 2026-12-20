@@ -135,6 +135,27 @@ Columns 2 and 56 gave 0.885 and 0.539, then 1.000 and null without mouse
 usage. The local helper message change produced byte-identical files; three
 focused Python tests passed. No provider tables were added to the repository.
 
+### macOS Designer return on 2026-12-20
+
+macOS 27.3 (26C62), arm64, internal.14 build `1797761573000`, `178dab84`
+**plus local focus, layout and backdrop changes**, executable SHA-256
+`620cba2cfe2f9827e79c12db0aff8509310477a9ca9c8df4613250949b6d83bb`.
+Offline, isolated profile and Tutorial 03.11 copy, native PCR Designer and
+hosted Molecular Workflow. **Show in workflow and mechanism** raised Main
+both with the workflow already open and after closing it. Both returns
+selected Tailed PCR on the same handoff ending in `49353b3c9a221147`
+(`op-6`, Exact) without clicking Main. The Designer showed the new
+illustration behind the form, not over the cartoon.
+
+At 800 x 600 and 60% zoom the selected node and third panel were readable
+together, including the two-line heading and summary. The four panels
+still need horizontal scrolling. The cartoon scrollbar revealed panel one
+without moving the graph. **Nodes & details** toggled and scrolling over
+the heading reached the inspector. Status stayed saved, Undo 0 / Redo 0,
+and the project hash matched the 03.11 copy below on exit. No save performed.
+Still separate: near-strand hits, both workflow branches, restored graph
+scrolling after save, other Designer sizes/tabs and native Windows.
+
 ### Follow-up checks on 2026-12-19
 
 The existing macOS arm64 test executable at `99676f94`
@@ -161,12 +182,11 @@ Pasting into **Selection formula** edits persisted input even without
 the title clean, status saved and Undo 0 / Redo 0. The project's SHA-256
 remained `e278a0daff10ca38e22df7f3a51a3eb715de50b640f305484a1c420c6f550fcd`.
 At 800 x 600 the sequence window initially covered the designer;
-**Windows > PCR Designer** raised the correct report. Check focus separately
-on the current build. This run does not cover the later viewer changes or
+**Windows > PCR Designer** raised the correct report. See the later focus
+check above. This run does not cover the later viewer changes or
 native Windows.
 
-On the next native build containing the viewer changes, check the third
-heading, full summary and near-strand clicks at 60%, both workflow branches
+On the next native build, check near-strand clicks at 60%, both workflow branches
 via **From** and **To**, and scrolling a restored graph after saving. Preserve the
 unavailable state for unbound mechanisms. Do not repeat the long worker run.
 

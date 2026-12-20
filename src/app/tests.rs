@@ -7316,7 +7316,7 @@ fn configuration_backdrop_path_field_width_is_clamped() {
 fn configuration_exposes_each_stable_window_backdrop_role() {
     let mut settings = gentle_gui::window_backdrop::WindowBackdropSettings::default();
     let mut labels = Vec::new();
-    for row_index in 0..8 {
+    for row_index in 0..9 {
         let (kind, label, start, end, path) =
             GENtleApp::window_backdrop_row_mut(&mut settings, row_index);
         labels.push(label);
@@ -7327,6 +7327,10 @@ fn configuration_exposes_each_stable_window_backdrop_role() {
                 kind,
                 gentle_gui::window_backdrop::WindowBackdropKind::SyntheticBiology
             );
+        }
+        if row_index == 8 {
+            assert_eq!(kind, gentle_gui::window_backdrop::WindowBackdropKind::PcrDesigner);
+            assert_eq!(path, "assets/backgrounds/PCR_Designer.png");
         }
     }
     assert_eq!(
@@ -7340,6 +7344,7 @@ fn configuration_exposes_each_stable_window_backdrop_role() {
             "Help",
             "Agent Assistant",
             "Synthetic Biology",
+            "PCR Designer",
         ]
     );
 }

@@ -15253,6 +15253,11 @@ Error: `{err}`"
     }
 
     fn render_pcr_design_contents(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
+        window_backdrop::paint_window_backdrop(
+            ui,
+            WindowBackdropKind::PcrDesigner,
+            &self.window_backdrops,
+        );
         let mut close_requested = false;
         let close_hover = Self::specialist_window_close_hover_text("PCR Designer");
         if self.render_specialist_window_nav_with_close(
@@ -22079,6 +22084,13 @@ Error: `{err}`"
                 &mut settings.synthetic_biology_gradient_end_rgb,
                 &mut settings.synthetic_biology_image_path,
             ),
+            8 => (
+                WindowBackdropKind::PcrDesigner,
+                "PCR Designer",
+                &mut settings.pcr_designer_tint_rgb,
+                &mut settings.pcr_designer_gradient_end_rgb,
+                &mut settings.pcr_designer_image_path,
+            ),
             _ => (
                 WindowBackdropKind::Main,
                 "Unknown",
@@ -22126,7 +22138,7 @@ Error: `{err}`"
         changed: &mut bool,
         path_status_cache: &mut HashMap<String, (egui::Color32, String)>,
     ) {
-        const ROW_COUNT: usize = 8;
+        const ROW_COUNT: usize = 9;
         ui.label(crate::i18n::tr("configuration.window_styling.table_title"));
         egui::Grid::new("window_backdrop_path_grid")
             .num_columns(4)

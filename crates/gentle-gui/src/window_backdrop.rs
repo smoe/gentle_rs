@@ -23,6 +23,7 @@ const DEFAULT_CONFIGURATION_IMAGE_PATH: &str = "assets/backgrounds/L3003_extract
 const DEFAULT_HELP_IMAGE_PATH: &str = "assets/backgrounds/iegt-atrium-interior-at-night.jpg";
 const DEFAULT_AGENT_ASSISTANT_IMAGE_PATH: &str = "assets/backgrounds/AI_AgentInterface.png";
 const DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH: &str = "assets/backgrounds/Synthetic_Biology.png";
+const DEFAULT_PCR_DESIGNER_IMAGE_PATH: &str = "assets/backgrounds/PCR_Designer.png";
 
 const DEFAULT_MAIN_TINT_RGB: [u8; 3] = [158, 108, 66];
 const DEFAULT_SEQUENCE_TINT_RGB: [u8; 3] = [176, 116, 72];
@@ -32,6 +33,7 @@ const DEFAULT_CONFIGURATION_TINT_RGB: [u8; 3] = [169, 118, 79];
 const DEFAULT_HELP_TINT_RGB: [u8; 3] = [141, 92, 56];
 const DEFAULT_AGENT_ASSISTANT_TINT_RGB: [u8; 3] = [158, 122, 83];
 const DEFAULT_SYNTHETIC_BIOLOGY_TINT_RGB: [u8; 3] = [72, 132, 91];
+const DEFAULT_PCR_DESIGNER_TINT_RGB: [u8; 3] = [78, 124, 137];
 const DEFAULT_MAIN_GRADIENT_END_RGB: [u8; 3] = [230, 190, 132];
 const DEFAULT_SEQUENCE_GRADIENT_END_RGB: [u8; 3] = [238, 201, 145];
 const DEFAULT_SPLICING_GRADIENT_END_RGB: [u8; 3] = [181, 203, 151];
@@ -40,6 +42,7 @@ const DEFAULT_CONFIGURATION_GRADIENT_END_RGB: [u8; 3] = [231, 195, 153];
 const DEFAULT_HELP_GRADIENT_END_RGB: [u8; 3] = [216, 174, 127];
 const DEFAULT_AGENT_ASSISTANT_GRADIENT_END_RGB: [u8; 3] = [224, 196, 146];
 const DEFAULT_SYNTHETIC_BIOLOGY_GRADIENT_END_RGB: [u8; 3] = [151, 207, 142];
+const DEFAULT_PCR_DESIGNER_GRADIENT_END_RGB: [u8; 3] = [229, 193, 139];
 const MISSING_IMAGE_GRADIENT_START_RGB: [u8; 3] = [94, 105, 107];
 const MISSING_IMAGE_GRADIENT_END_RGB: [u8; 3] = [190, 178, 160];
 const MISSING_IMAGE_GRADIENT_OPACITY: f32 = 0.30;
@@ -141,6 +144,10 @@ fn default_synthetic_biology_image_path() -> String {
     manifest_image_path("synthetic_biology", DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH)
 }
 
+fn default_pcr_designer_image_path() -> String {
+    manifest_image_path("pcr_designer", DEFAULT_PCR_DESIGNER_IMAGE_PATH)
+}
+
 fn default_main_tint_rgb() -> [u8; 3] {
     DEFAULT_MAIN_TINT_RGB
 }
@@ -171,6 +178,10 @@ fn default_agent_assistant_tint_rgb() -> [u8; 3] {
 
 fn default_synthetic_biology_tint_rgb() -> [u8; 3] {
     DEFAULT_SYNTHETIC_BIOLOGY_TINT_RGB
+}
+
+fn default_pcr_designer_tint_rgb() -> [u8; 3] {
+    DEFAULT_PCR_DESIGNER_TINT_RGB
 }
 
 macro_rules! gradient_end_default {
@@ -204,6 +215,10 @@ gradient_end_default!(
     default_synthetic_biology_gradient_end_rgb,
     DEFAULT_SYNTHETIC_BIOLOGY_GRADIENT_END_RGB
 );
+gradient_end_default!(
+    default_pcr_designer_gradient_end_rgb,
+    DEFAULT_PCR_DESIGNER_GRADIENT_END_RGB
+);
 
 pub fn default_tint_rgb_for_kind(kind: WindowBackdropKind) -> [u8; 3] {
     match kind {
@@ -215,6 +230,7 @@ pub fn default_tint_rgb_for_kind(kind: WindowBackdropKind) -> [u8; 3] {
         WindowBackdropKind::Help => DEFAULT_HELP_TINT_RGB,
         WindowBackdropKind::AgentAssistant => DEFAULT_AGENT_ASSISTANT_TINT_RGB,
         WindowBackdropKind::SyntheticBiology => DEFAULT_SYNTHETIC_BIOLOGY_TINT_RGB,
+        WindowBackdropKind::PcrDesigner => DEFAULT_PCR_DESIGNER_TINT_RGB,
     }
 }
 
@@ -236,6 +252,7 @@ pub enum WindowBackdropKind {
     Help,
     AgentAssistant,
     SyntheticBiology,
+    PcrDesigner,
 }
 
 impl WindowBackdropKind {
@@ -249,6 +266,7 @@ impl WindowBackdropKind {
             Self::Help => "HELP",
             Self::AgentAssistant => "AGENT",
             Self::SyntheticBiology => "SYNTHETIC BIOLOGY",
+            Self::PcrDesigner => "PCR DESIGNER",
         }
     }
 }
@@ -277,6 +295,8 @@ pub struct WindowBackdropSettings {
     pub agent_assistant_image_path: String,
     #[serde(default = "default_synthetic_biology_image_path")]
     pub synthetic_biology_image_path: String,
+    #[serde(default = "default_pcr_designer_image_path")]
+    pub pcr_designer_image_path: String,
     #[serde(default = "default_main_tint_rgb")]
     pub main_tint_rgb: [u8; 3],
     #[serde(default = "default_sequence_tint_rgb")]
@@ -293,6 +313,8 @@ pub struct WindowBackdropSettings {
     pub agent_assistant_tint_rgb: [u8; 3],
     #[serde(default = "default_synthetic_biology_tint_rgb")]
     pub synthetic_biology_tint_rgb: [u8; 3],
+    #[serde(default = "default_pcr_designer_tint_rgb")]
+    pub pcr_designer_tint_rgb: [u8; 3],
     #[serde(default = "default_main_gradient_end_rgb")]
     pub main_gradient_end_rgb: [u8; 3],
     #[serde(default = "default_sequence_gradient_end_rgb")]
@@ -309,6 +331,8 @@ pub struct WindowBackdropSettings {
     pub agent_assistant_gradient_end_rgb: [u8; 3],
     #[serde(default = "default_synthetic_biology_gradient_end_rgb")]
     pub synthetic_biology_gradient_end_rgb: [u8; 3],
+    #[serde(default = "default_pcr_designer_gradient_end_rgb")]
+    pub pcr_designer_gradient_end_rgb: [u8; 3],
 }
 
 impl Default for WindowBackdropSettings {
@@ -327,6 +351,7 @@ impl Default for WindowBackdropSettings {
             help_image_path: default_help_image_path(),
             agent_assistant_image_path: default_agent_assistant_image_path(),
             synthetic_biology_image_path: default_synthetic_biology_image_path(),
+            pcr_designer_image_path: default_pcr_designer_image_path(),
             main_tint_rgb: default_main_tint_rgb(),
             sequence_tint_rgb: default_sequence_tint_rgb(),
             splicing_tint_rgb: default_splicing_tint_rgb(),
@@ -335,6 +360,7 @@ impl Default for WindowBackdropSettings {
             help_tint_rgb: default_help_tint_rgb(),
             agent_assistant_tint_rgb: default_agent_assistant_tint_rgb(),
             synthetic_biology_tint_rgb: default_synthetic_biology_tint_rgb(),
+            pcr_designer_tint_rgb: default_pcr_designer_tint_rgb(),
             main_gradient_end_rgb: default_main_gradient_end_rgb(),
             sequence_gradient_end_rgb: default_sequence_gradient_end_rgb(),
             splicing_gradient_end_rgb: default_splicing_gradient_end_rgb(),
@@ -343,6 +369,7 @@ impl Default for WindowBackdropSettings {
             help_gradient_end_rgb: default_help_gradient_end_rgb(),
             agent_assistant_gradient_end_rgb: default_agent_assistant_gradient_end_rgb(),
             synthetic_biology_gradient_end_rgb: default_synthetic_biology_gradient_end_rgb(),
+            pcr_designer_gradient_end_rgb: default_pcr_designer_gradient_end_rgb(),
         }
     }
 }
@@ -358,6 +385,7 @@ impl WindowBackdropSettings {
             WindowBackdropKind::Help => self.help_image_path.as_str(),
             WindowBackdropKind::AgentAssistant => self.agent_assistant_image_path.as_str(),
             WindowBackdropKind::SyntheticBiology => self.synthetic_biology_image_path.as_str(),
+            WindowBackdropKind::PcrDesigner => self.pcr_designer_image_path.as_str(),
         }
     }
 
@@ -371,6 +399,7 @@ impl WindowBackdropSettings {
             WindowBackdropKind::Help => self.help_tint_rgb,
             WindowBackdropKind::AgentAssistant => self.agent_assistant_tint_rgb,
             WindowBackdropKind::SyntheticBiology => self.synthetic_biology_tint_rgb,
+            WindowBackdropKind::PcrDesigner => self.pcr_designer_tint_rgb,
         };
         Color32::from_rgb(r, g, b)
     }
@@ -386,6 +415,7 @@ impl WindowBackdropSettings {
             WindowBackdropKind::Help => self.help_gradient_end_rgb,
             WindowBackdropKind::AgentAssistant => self.agent_assistant_gradient_end_rgb,
             WindowBackdropKind::SyntheticBiology => self.synthetic_biology_gradient_end_rgb,
+            WindowBackdropKind::PcrDesigner => self.pcr_designer_gradient_end_rgb,
         };
         (start, Color32::from_rgb(r, g, b))
     }
@@ -421,6 +451,7 @@ impl WindowBackdropSettings {
             migrate_legacy_image_path(&self.agent_assistant_image_path);
         self.synthetic_biology_image_path =
             migrate_legacy_image_path(&self.synthetic_biology_image_path);
+        self.pcr_designer_image_path = migrate_legacy_image_path(&self.pcr_designer_image_path);
 
         self.tint_opacity = sanitize_opacity(self.tint_opacity, 0.16);
         self.image_opacity = sanitize_opacity(self.image_opacity, 0.22);
@@ -502,6 +533,7 @@ fn kind_image_opacity_scale(kind: WindowBackdropKind) -> f32 {
         WindowBackdropKind::Help => 0.44,
         WindowBackdropKind::AgentAssistant => 0.50,
         WindowBackdropKind::SyntheticBiology => 0.54,
+        WindowBackdropKind::PcrDesigner => 1.0,
     }
 }
 
@@ -515,6 +547,7 @@ fn kind_tint_opacity_scale(kind: WindowBackdropKind) -> f32 {
         WindowBackdropKind::Help => 0.46,
         WindowBackdropKind::AgentAssistant => 0.48,
         WindowBackdropKind::SyntheticBiology => 0.52,
+        WindowBackdropKind::PcrDesigner => 0.45,
     }
 }
 
@@ -528,6 +561,7 @@ fn kind_content_veil_opacity(kind: WindowBackdropKind) -> f32 {
         WindowBackdropKind::Help => 0.38,
         WindowBackdropKind::AgentAssistant => 0.42,
         WindowBackdropKind::SyntheticBiology => 0.40,
+        WindowBackdropKind::PcrDesigner => 0.20,
     }
 }
 
@@ -632,6 +666,7 @@ pub fn preload_window_backdrop_images(ctx: &egui::Context, settings: &WindowBack
         WindowBackdropKind::Help,
         WindowBackdropKind::AgentAssistant,
         WindowBackdropKind::SyntheticBiology,
+        WindowBackdropKind::PcrDesigner,
     ] {
         let Some(resolved_uri) = resolve_runtime_asset_uri(settings.image_path_for_kind(kind))
         else {
@@ -691,6 +726,7 @@ pub fn window_backdrop_preload_status(
         WindowBackdropKind::Help,
         WindowBackdropKind::AgentAssistant,
         WindowBackdropKind::SyntheticBiology,
+        WindowBackdropKind::PcrDesigner,
     ] {
         if let Some(uri) = resolve_runtime_asset_uri(settings.image_path_for_kind(kind)) {
             configured_uris.insert(uri);
@@ -1002,6 +1038,8 @@ mod tests {
     use super::{
         DEFAULT_AGENT_ASSISTANT_IMAGE_PATH, DEFAULT_BACKDROP_MANIFEST,
         DEFAULT_CONFIGURATION_IMAGE_PATH, DEFAULT_HELP_IMAGE_PATH, DEFAULT_MAIN_IMAGE_PATH,
+        DEFAULT_PCR_DESIGNER_GRADIENT_END_RGB, DEFAULT_PCR_DESIGNER_IMAGE_PATH,
+        DEFAULT_PCR_DESIGNER_TINT_RGB,
         DEFAULT_POOL_IMAGE_PATH, DEFAULT_SEQUENCE_IMAGE_PATH, DEFAULT_SPLICING_IMAGE_PATH,
         DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH, MISSING_IMAGE_GRADIENT_END_RGB,
         MISSING_IMAGE_GRADIENT_OPACITY, MISSING_IMAGE_GRADIENT_START_RGB,
@@ -1185,7 +1223,7 @@ mod tests {
             .iter()
             .map(|line| line.split('\t').next().unwrap())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(rows.len(), 11);
+        assert_eq!(rows.len(), 12);
         assert_eq!(ids.len(), rows.len());
         assert_eq!(
             ids,
@@ -1194,6 +1232,7 @@ mod tests {
                 "configuration",
                 "help",
                 "main",
+                "pcr_designer",
                 "pool",
                 "preset_bmfz_interior",
                 "preset_odin",
@@ -1252,6 +1291,25 @@ mod tests {
     }
 
     #[test]
+    fn pcr_designer_has_a_bundled_png_and_keeps_custom_styling() {
+        let bytes = include_bytes!("../../../assets/backgrounds/PCR_Designer.png");
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let kind = WindowBackdropKind::PcrDesigner;
+        let mut settings = WindowBackdropSettings::default();
+        assert_eq!(settings.image_path_for_kind(kind), DEFAULT_PCR_DESIGNER_IMAGE_PATH);
+        assert_ne!(settings.image_path_for_kind(kind), settings.sequence_image_path);
+        settings.pcr_designer_image_path = "custom.png".into();
+        settings.pcr_designer_tint_rgb = [10, 20, 30];
+        settings.draw_images = false;
+        let mut restored: WindowBackdropSettings =
+            serde_json::from_value(serde_json::to_value(settings).unwrap()).unwrap();
+        restored.apply_runtime_defaults_if_legacy();
+        assert_eq!(restored.image_path_for_kind(kind), "custom.png");
+        assert_eq!(restored.tint_color_for_kind(kind), egui::Color32::from_rgb(10, 20, 30));
+        assert!(!restored.draw_images);
+    }
+
+    #[test]
     fn bundled_atrium_default_is_a_jpeg_asset() {
         let bytes = include_bytes!("../../../assets/backgrounds/iegt-atrium-interior-at-night.jpg");
         assert!(bytes.len() > 1_000);
@@ -1307,6 +1365,12 @@ mod tests {
         assert_eq!(parsed.main_image_path, "assets/backgrounds/legacy_main.jpg");
         assert_eq!(parsed.sequence_image_path, DEFAULT_SEQUENCE_IMAGE_PATH);
         assert_eq!(parsed.splicing_image_path, DEFAULT_SPLICING_IMAGE_PATH);
+        assert_eq!(parsed.pcr_designer_image_path, DEFAULT_PCR_DESIGNER_IMAGE_PATH);
+        assert_eq!(parsed.pcr_designer_tint_rgb, DEFAULT_PCR_DESIGNER_TINT_RGB);
+        assert_eq!(
+            parsed.pcr_designer_gradient_end_rgb,
+            DEFAULT_PCR_DESIGNER_GRADIENT_END_RGB
+        );
         assert_eq!(
             parsed.synthetic_biology_image_path,
             DEFAULT_SYNTHETIC_BIOLOGY_IMAGE_PATH
@@ -1334,6 +1398,7 @@ mod tests {
             WindowBackdropKind::Help,
             WindowBackdropKind::AgentAssistant,
             WindowBackdropKind::SyntheticBiology,
+            WindowBackdropKind::PcrDesigner,
         ] {
             let expected = default_tint_rgb_for_kind(kind);
             let actual = settings.tint_color_for_kind(kind);

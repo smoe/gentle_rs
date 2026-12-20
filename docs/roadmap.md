@@ -128,7 +128,7 @@ awaits shared read-only contracts and tests.
 Scope routine preflight, replayable macros and protocol packs to selected workflows.
 Keep portable records, auditable candidates and engine-owned biology; never
 silently optimize constructs.
-[PCR navigation](glen_molecular_navigation_prompt.md): [verify clipping, strand hits, scrolling, links and window focus](glen_next_verification_handoff.md#follow-up-checks-on-2026-12-19).
+[PCR navigation](glen_molecular_navigation_prompt.md): [verify strand hits, restored scrolling and remaining links](glen_next_verification_handoff.md#macos-designer-return-on-2026-12-20).
 Check sizing/tabs on macOS; verify cartoon-instance fingerprints before following saved links.
 Later combine intent and evidence.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)

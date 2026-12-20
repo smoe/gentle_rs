@@ -23,9 +23,11 @@ Layout:
 - Opening a saved restriction-cloning handoff in a fresh Designer view
   starts on the linked primer step. The pair is the stored pair, but the
   drawing is schematic, not a map of template coordinates. Choose **Show
-  in workflow and mechanism** for the interactive diagram. A missing or
+  in workflow and mechanism** to bring the main window forward with the
+  interactive diagram. A missing or
   stale link is reported rather than replaced by an example. Switching
-  panes and steps does not edit the project.
+  panes and steps does not edit the project. The Designer has its own
+  [Window Styling](configuration-window.md) image and gradient settings.
 - `Sequence tools…` opens sequence-specific configuration and Engine Ops in a
   separate resizable window instead of expanding the DNA-view toolbar
 - `Shell…` opens the shared shell in that same tools window; horizontal and
@@ -483,7 +485,8 @@ You can start at any of three views of the same saved handoff:
 - **Project:** with Molecular Workflow open, click a linked sequence in the
   lineage graph or table. If there are several matches, choose the handoff
   and step explicitly.
-- **Workflow:** click a box or its text button to inspect the product or
+- **Workflow:** in a short or narrow window, expand **Nodes & details** to
+  see the handoff ID and node buttons. Click a box or its text button to inspect the product or
   planned operation. In **Selection inspector**, **From** follows a saved
   incoming edge and **To** follows an outgoing edge. At the join, choose
   the branch explicitly. These links work even when no mechanism is shown.
@@ -501,7 +504,8 @@ You can start at any of three views of the same saved handoff:
 Hover to preview a link without changing the selection. Shift-click in
 either diagram to compare selections, right-click to inspect a link, or
 double-click a linked region to bring the other diagram into view when
-available. Use **Diagram zoom** and scroll each diagram independently.
+available. **Diagram zoom** recenters the selection. Scroll each diagram
+independently, or scroll over a heading to reach the inspector below both diagrams.
 **Back** and **Forward** revisit selections. **Escape** in the active
 Molecular Workflow window clears only its preview selection. A blue outline
 marks a linked project row without changing the subject of the next project

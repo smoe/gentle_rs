@@ -25,6 +25,12 @@ documents. Their source-preview SHA-256 values are:
 - `L3003_colourful_racks.jpg`: `c4e174d1beca211db868799dab776f1381a86779e456535d39a796121e94b96d`
 - `L3003_extraction_arms.jpg`: `ab12af1ab381bf64d70c84e7c7a362650399aeed9a8e152219de0e4c5a533b3d`
 
+- `PCR_Designer.png` (*The Persistence of Primers*) is an original AI-generated
+  illustration created for GENtle on 2026-12-20, not a work by Salvador Dalí.
+  The brief imagined Dalí painting a glass helix above a Mediterranean bay,
+  with a melting watch draped over a tube rack. It is decorative, not a
+  scientific diagram. Original PNG SHA-256:
+  `d4d3941432e1684920b6f788f5cd9f0d2bbf466d956896310a8de373f3e57a91`.
 - `Synthetic_Biology.png` is a generated bitmap added on 2026-06-05 for a
   future synthetic-biology window. Prompt summary: a legally distinct,
   cheerful puppet-like chef scientist cooking a playful molecular-biology

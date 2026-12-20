@@ -59,7 +59,7 @@ Tabs:
     - enable subtle themed backdrops
     - Set a two-color gradient and an optional image for each window role.
       In that row, choose `Actions` > `Bundled Images...` to select any of the
-      eleven presets. The default assignments in `assets/backgrounds/window_backdrops.tsv` are:
+      twelve presets. The default assignments in `assets/backgrounds/window_backdrops.tsv` are:
       - Main: BMFZ atrium entrance at night (University Medical Center Rostock)
       - Sequence: Colourful workbench (IEGT laboratory L3.003)
       - Splicing: Laboratory hood (IEGT laboratory L3.003)
@@ -68,6 +68,8 @@ Tabs:
       - Help: Atrium at night (IEGT interior)
       - Agent Assistant: Agent interface illustration (GENtle)
       - Synthetic Biology: Synthetic-biology illustration (GENtle)
+      - PCR Designer: The Persistence of Primers (GENtle AI illustration)
+
       The same menu also offers an interior BMFZ atrium view toward the IEGT
       gallery, the former Neuer Markt main-window image and a portrait of Odin,
       Steffen Moeller's Newfoundland. These additional presets are not assigned

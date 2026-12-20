@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-20 - Return To Molecular Workflow From PCR Designer
+
+- Bring the main window forward when following a saved PCR pair back to its
+  workflow. Keep the two diagrams independently scrollable, reserve space for
+  the cartoon in short windows and recenter the selection on zoom.
+- Give PCR Designer a separate, optional backdrop with the new illustration
+  *The Persistence of Primers*. Existing window assignments are unchanged.
+
 ## 2026-12-20 - Inspect EPDnew Starts In The DNA Viewer
 
 - Compare local EPDnew and annotated starts in the transcript-start workspace.

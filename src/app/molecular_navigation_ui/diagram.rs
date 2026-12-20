@@ -153,6 +153,8 @@ impl Diagram {
         let size = native * nav.zoom.unwrap_or(1.0);
         let mut area = egui::ScrollArea::both()
             .id_salt(slot)
+            // Reserve the pane even below the fold. The outer page scrolls to the inspector.
+            .min_scrolled_height(height.min(size.y))
             .max_height(height)
             .auto_shrink([false, true]);
         let center = match self {

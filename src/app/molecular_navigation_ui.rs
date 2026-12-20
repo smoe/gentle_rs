@@ -147,6 +147,7 @@ pub(crate) fn request_molecular_navigation_focus(
             MolecularNavigationOpenRequest { focus, instance },
         )
     });
+    ctx.request_repaint_of(egui::ViewportId::ROOT);
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -209,6 +210,7 @@ pub(crate) struct MolecularNavigationUiState {
     pub(super) linked_rows: BTreeSet<String>,
     menu: Option<(Diagram, Hit)>,
     zoom: Option<f32>,
+    show_details: bool,
     center_workflow: bool,
     center_cartoon: bool,
     reveal: Option<Diagram>,
@@ -354,13 +356,17 @@ pub(crate) fn restriction_cloning_primer_focus(
 }
 
 impl GENtleApp {
-    fn consume_molecular_navigation_request(&mut self, ctx: &Context) {
+    fn consume_molecular_navigation_request(&mut self, ctx: &Context) -> bool {
         let request = ctx.data_mut(|data| {
             data.remove_temp::<MolecularNavigationOpenRequest>(Id::unique(OPEN_REQUEST_ID))
         });
         if let Some(request) = request {
             self.open_molecular_navigation_for_focus(request.focus, request.instance);
+            // The workflow is hosted in Main, not in the native PCR viewport.
+            self.prioritize_focus_viewport(egui::ViewportId::ROOT);
+            return true;
         }
+        false
     }
 
     fn open_molecular_navigation_for_focus(
@@ -692,6 +698,7 @@ impl GENtleApp {
                 {
                     nav.clear();
                 }
+                let old_zoom = nav.zoom;
                 let mut pct = nav.zoom.unwrap_or(1.0) * 100.0;
                 if ui
                     .add(
@@ -706,6 +713,10 @@ impl GENtleApp {
                 if ui.button("100%").clicked() {
                     nav.zoom = None;
                 }
+                if old_zoom != nav.zoom {
+                    nav.center_workflow = true;
+                    nav.center_cartoon = true;
+                }
             });
         }
         if let Some(forward) = travel {
@@ -713,7 +724,7 @@ impl GENtleApp {
         }
     }
 
-    fn render_molecular_navigation_contents(&mut self, ui: &mut Ui) {
+    fn render_molecular_navigation_contents(&mut self, ui: &mut Ui, page_height: f32) {
         if !self.molecular_navigation.chooser_candidates.is_empty() {
             ui.heading("Choose a molecular workflow match");
             ui.label("This project target belongs to more than one saved handoff. No match is chosen from labels or recency.");
@@ -783,12 +794,6 @@ impl GENtleApp {
             self.molecular_navigation.reset_links();
             self.molecular_navigation.status = "The saved selection is no longer available.".into();
         }
-        ui.heading("Molecular Workflow");
-        ui.small(format!(
-            "Handoff {} · graph {}",
-            map.handoff_id, map.graph_id
-        ));
-        ui.label("Planned dataflow only. Navigation never executes a step or creates a vial.");
         let specialist_focus = restriction_cloning_primer_focus(&report);
         let expected_instance = self
             .molecular_navigation
@@ -816,10 +821,6 @@ impl GENtleApp {
             CartoonInstanceResolutionStatus::LegacyUnverifiable => "Legacy/unverifiable",
             CartoonInstanceResolutionStatus::Ambiguous => "Ambiguous",
         };
-        ui.small(format!(
-            "Cartoon instance: {instance_status} · {}",
-            instance_resolution.reason
-        ));
         let specialist_available = specialist_focus.as_ref().is_some_and(|focus| {
             instance_for_transition.is_some()
                 && self.engine.read().is_ok_and(|engine| {
@@ -827,16 +828,31 @@ impl GENtleApp {
                         == NavigationAvailability::Available
                 })
         });
-        if ui
-            .add_enabled(
-                specialist_available,
-                egui::Button::new("Open saved PCR handoff"),
-            )
-            .on_hover_text(
-                "Open the exact stored primer-pair row in PCR Designer; never substitute a newer preview",
-            )
-            .clicked()
-        {
+        let compact = page_height < 700.0 || ui.available_width() < 900.0;
+        let open_specialist = ui.horizontal_wrapped(|ui| {
+            if compact {
+                ui.toggle_value(&mut self.molecular_navigation.show_details, "Nodes & details");
+            }
+            let open = ui
+                .add_enabled(
+                    specialist_available,
+                    egui::Button::new("Open saved PCR handoff"),
+                )
+                .on_hover_text(
+                    "Open the exact stored primer-pair row in PCR Designer; never substitute a newer preview",
+                )
+                .clicked();
+            ui.small("Plan only").on_hover_text(
+                "Navigation never executes a step or creates a vial.",
+            );
+            ui.small(format!("Cartoon instance: {instance_status}"))
+                .on_hover_text(&instance_resolution.reason);
+            open
+        }).inner;
+        if instance_for_transition.is_none() {
+            ui.small(&instance_resolution.reason);
+        }
+        if open_specialist {
             let focus = specialist_focus.expect("enabled only for a resolved specialist focus");
             let instance = instance_for_transition
                 .expect("enabled only for an exact cartoon instance");
@@ -844,24 +860,34 @@ impl GENtleApp {
         }
         let nav = &mut self.molecular_navigation;
         let mut hovered = Vec::new();
-        ui.horizontal_wrapped(|ui| {
-            for node in &graph.nodes {
-                let selected = nav.current.picks.iter().any(|pick| pick.node == node.id);
-                let response = ui
-                    .selectable_label(selected, &node.label)
-                    .on_hover_text(&node.id);
-                if response.hovered() {
-                    hovered.push(Pick::node(&node.id));
+        if !compact || nav.show_details {
+            ui.small(format!("Handoff {} · graph {}", map.handoff_id, map.graph_id));
+            ui.horizontal_wrapped(|ui| {
+                for node in &graph.nodes {
+                    let selected = nav.current.picks.iter().any(|pick| pick.node == node.id);
+                    let response = ui
+                        .selectable_label(selected, &node.label)
+                        .on_hover_text(&node.id);
+                    if response.hovered() {
+                        hovered.push(Pick::node(&node.id));
+                    }
+                    if response.clicked() {
+                        nav.select(
+                            Pick::node(&node.id),
+                            ui.input(|input| input.modifiers.shift),
+                        );
+                    }
                 }
-                if response.clicked() {
-                    nav.select(
-                        Pick::node(&node.id),
-                        ui.input(|input| input.modifiers.shift),
-                    );
-                }
-            }
-        });
-        let height = (ui.ctx().content_rect().height() * 0.29).clamp(155.0, 480.0);
+            });
+        }
+        let (workflow_height, cartoon_height) = if compact {
+            (
+                (page_height * 0.34).clamp(126.0, 260.0),
+                (page_height * 0.49).clamp(190.0, 420.0),
+            )
+        } else {
+            ((page_height * 0.32).min(480.0), (page_height * 0.40).min(560.0))
+        };
         let selected_ids = nav.current.picks.iter().map(|p| p.node.clone()).collect();
         let (workflow, boxes) =
             gentle_render::molecular_workflow::render_workflow_with_regions(graph, &selected_ids);
@@ -876,7 +902,7 @@ impl GENtleApp {
                 linked_parent: None,
             })
             .collect();
-        Diagram::Workflow.show(ui, nav, &workflow, &nodes, height, &mut hovered);
+        Diagram::Workflow.show(ui, nav, &workflow, &nodes, workflow_height, &mut hovered);
 
         let spec = gentle_render::protocol_cartoon::protocol_cartoon_spec_for_kind(
             &gentle_protocol::ProtocolCartoonKind::PcrAssayPairWithTail,
@@ -914,7 +940,7 @@ impl GENtleApp {
             {
                 ui.label("The selected target has no exact region in this schematic.");
             }
-            Diagram::Mechanism.show(ui, nav, &svg, &hits, height, &mut hovered);
+            Diagram::Mechanism.show(ui, nav, &svg, &hits, cartoon_height, &mut hovered);
         } else {
             ui.small("No linked PCR illustration for this selection. Clear selection to browse the schematic.");
         }
@@ -962,7 +988,7 @@ impl GENtleApp {
     }
 
     pub(super) fn render_molecular_navigation_dialog(&mut self, ctx: &Context) {
-        self.consume_molecular_navigation_request(ctx);
+        let requested = self.consume_molecular_navigation_request(ctx);
         if !self.molecular_navigation.show {
             return;
         }
@@ -976,21 +1002,28 @@ impl GENtleApp {
         .collapsible(false)
         .resizable(true)
         .cleanup_legacy_title_layer(true);
+        if requested {
+            ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, spec.stable_id));
+        }
         crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
-            self.render_molecular_navigation_page(ui);
+            self.render_molecular_navigation_page(ui, requested);
         });
         self.molecular_navigation.show = open;
     }
 
-    fn render_molecular_navigation_page(&mut self, ui: &mut Ui) {
+    fn render_molecular_navigation_page(&mut self, ui: &mut Ui, requested: bool) {
         self.navigation_toolbar(ui);
         if !self.molecular_navigation.status.is_empty() {
             ui.small(&self.molecular_navigation.status);
         }
-        egui::ScrollArea::vertical()
+        let page_height = ui.available_height();
+        let mut page = egui::ScrollArea::vertical()
             .id_salt("molecular_navigation_page")
-            .auto_shrink([false, false])
-            .show(ui, |ui| self.render_molecular_navigation_contents(ui));
+            .auto_shrink([false, false]);
+        if requested {
+            page = page.vertical_scroll_offset(0.0);
+        }
+        page.show(ui, |ui| self.render_molecular_navigation_contents(ui, page_height));
     }
 
     pub(super) fn follow_molecular_lineage_row(&mut self, row: &super::LineageRow) {
@@ -1501,7 +1534,7 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |ui| app.render_molecular_navigation_page(ui),
+            |ui| app.render_molecular_navigation_page(ui, false),
         );
         let mut uploads: Uploads = output
             .textures_delta
@@ -1525,6 +1558,50 @@ mod tests {
             .expect("diagram painted")
             .shape
             .visual_bounding_rect()
+    }
+
+    #[test]
+    fn designer_return_raises_main_once_and_keeps_both_diagrams_visible() {
+        let (mut app, _) = workflow_app();
+        let report = app.molecular_navigation_report().unwrap();
+        let focus = restriction_cloning_primer_focus(&report).unwrap();
+        let instance = app.engine.read().unwrap()
+            .restriction_cloning_cartoon_instance_descriptor(&report.report_id)
+            .unwrap();
+        let ctx = Context::default();
+        let frame = |app: &mut GENtleApp| {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO, Vec2::new(800.0, 600.0),
+                    )),
+                    max_texture_side: Some(8192),
+                    ..Default::default()
+                },
+                |ui| app.render_molecular_navigation_dialog(ui.ctx()),
+            )
+        };
+        app.molecular_navigation.zoom = Some(0.6);
+        for already_open in [false, true] {
+            app.molecular_navigation.show = already_open;
+            app.pending_focus_viewports.clear();
+            app.queue_focus_viewport(GENtleApp::pcr_design_viewport_id());
+            request_molecular_navigation_focus(&ctx, focus.clone(), Some(instance.clone()));
+            frame(&mut app).drop_without_applying_deltas();
+            assert!(app.molecular_navigation.show);
+            assert_eq!(app.pending_focus_viewports.last(), Some(&egui::ViewportId::ROOT));
+            app.pending_focus_viewports.clear();
+            let output = frame(&mut app);
+            assert!(app.pending_focus_viewports.is_empty(), "ordinary repaint stole focus");
+            let panes: Vec<_> = output.shapes.iter().filter_map(|s| {
+                (s.shape.texture_id() != egui::TextureId::default())
+                    .then(|| s.shape.visual_bounding_rect().intersect(s.clip_rect))
+            }).collect();
+            assert_eq!(panes.len(), 2, "{panes:?}");
+            assert!(panes[0].height() >= 125.0, "{panes:?}");
+            assert!(panes[1].height() >= 185.0, "cartoon collapsed: {panes:?}");
+            assert!(panes[0].bottom() <= panes[1].top(), "{panes:?}");
+        }
     }
 
     #[test]
