@@ -13075,8 +13075,9 @@ Simple PCR constraint handoff:
     parent/mutant susceptibility is inferred without methylation provenance;
   - obtains optional diagnostic site-count differences through shared inline
     circular `FindRestrictionSites` scanning; DpnI is refused in that path;
-  - creates one sequence-equivalent derived construct with normal From/To
-    lineage, journal, dirty-state, and undo/redo behavior;
+  - labels the newly created singleton container `Mutagenesis design`.
+    This describes a design, not a verified sample. The derived sequence
+    uses normal From/To lineage, journal, dirty-state and undo/redo behavior;
   - explicitly reports the PCR intermediate as nicked circular DNA and does not
     claim covalent closure, genomic correction, clone isolation, complete
     parental removal, or experimental verification.

@@ -71644,6 +71644,10 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
         .expect("apply QuikChange-style plasmid mutagenesis");
 
     assert_eq!(result.created_seq_ids, ["corrected"]);
+    let containers = &engine.state().container_state;
+    let container = &containers.containers[&containers.seq_to_latest_container["corrected"]];
+    assert!(matches!(container.kind, ContainerKind::Singleton));
+    assert_eq!(container.name.as_deref(), Some("Mutagenesis design"));
     let report = result
         .site_directed_mutagenesis
         .as_deref()
