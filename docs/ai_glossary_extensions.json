@@ -4,10 +4,10 @@
   "terms": [
     {
       "term": "whole-plasmid site-directed mutagenesis",
-      "definition": "A PCR-based plasmid/construct workflow in which complementary primers encode a selected nucleotide substitution. The predicted corrected construct is an in-silico design until experimentally recovered and verified.",
+      "definition": "A QuikChange-style PCR workflow in which complementary overlapping primers encode a selected plasmid/construct substitution. Its predicted PCR product is a nicked circular DNA intermediate; GENtle's materialized circular sequence is only a sequence-equivalent design until experimentally recovered and verified.",
       "synonyms": ["whole-plasmid mutagenesis PCR", "plasmid SNP correction"],
       "not_confused_with": ["genomic SNP correction in cells", "DpnI digestion", "diagnostic restriction screening", "sequencing verification"],
-      "prompt_hint": "Keep four claims separate: primers/PCR encode the substitution; DpnI enriches against methylated parental template; a diagnostic digest may support clone screening; sequencing verifies the intended construct. Never claim that DpnI or screening performs the correction."
+      "prompt_hint": "Keep four claims separate: primers/PCR encode the substitution and yield a predicted nicked circle; DpnI may enrich against methylated parental template only when methylation context supports it; a diagnostic digest may support clone screening; sequencing verifies the intended construct. Never simulate DpnI as an ordinary digest or claim covalent closure."
     },
     {
       "term": "NCBI Taxonomy",

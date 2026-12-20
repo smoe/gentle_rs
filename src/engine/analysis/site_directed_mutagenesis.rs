@@ -2,16 +2,18 @@
 
 use crate::{
     AMINO_ACIDS,
+    digest_utils::sha256_prefixed_str,
     dna_sequence::DNAsequence,
     engine::{
         CdsSubstitutionConsequence, DiagnosticRestrictionChange, DpniParentTemplateRemovalPlan,
-        MutagenicPrimerPair, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA, SequencingVerificationPlan,
+        GentleEngine, MethylationApplicability, MutagenicPrimerPair, RestrictionSiteScanReport,
+        SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA, SequencingVerificationPlan,
         SiteDirectedMutagenesisConstraints, SiteDirectedMutagenesisReport,
     },
     feature_location::exact_feature_location_snapshot,
-    restriction_enzyme::RestrictionEnzyme,
 };
 use gentle_protocol::FeatureLocationEditStrand;
+use std::collections::BTreeSet;
 
 fn complement(base: u8) -> u8 {
     match base.to_ascii_uppercase() {
@@ -37,14 +39,6 @@ fn circular_window(sequence: &[u8], start: isize, length: usize) -> String {
     (0..length)
         .map(|offset| sequence[(start + offset as isize).rem_euclid(len) as usize] as char)
         .collect()
-}
-
-fn wallace_tm(sequence: &str) -> f64 {
-    let gc = sequence
-        .bytes()
-        .filter(|base| matches!(base, b'G' | b'C'))
-        .count();
-    (2 * (sequence.len() - gc) + 4 * gc) as f64
 }
 
 fn feature_label(feature: &gb_io::seq::Feature) -> String {
@@ -175,7 +169,6 @@ pub(crate) fn plan(
     position_0based: usize,
     desired_base: char,
     constraints: &SiteDirectedMutagenesisConstraints,
-    diagnostic_enzymes: &[RestrictionEnzyme],
 ) -> Result<(SiteDirectedMutagenesisReport, String), String> {
     if !dna.is_circular() {
         return Err("Whole-plasmid site-directed mutagenesis requires a circular plasmid/construct template".into());
@@ -235,7 +228,7 @@ pub(crate) fn plan(
             .filter(|base| matches!(base, b'G' | b'C'))
             .count() as f64
             / length as f64;
-        let tm = wallace_tm(&forward);
+        let tm = GentleEngine::estimate_primer_tm_c(forward.as_bytes());
         let mut warnings = Vec::new();
         if gc < constraints.min_gc_fraction || gc > constraints.max_gc_fraction {
             warnings.push(format!(
@@ -256,7 +249,7 @@ pub(crate) fn plan(
             reverse_sequence_5_to_3: reverse,
             length_bp: length,
             mutation_offset_0based: mutation_offset,
-            tm_c_wallace: tm,
+            tm_c: tm,
             gc_fraction: gc,
             score,
             warnings,
@@ -272,58 +265,83 @@ pub(crate) fn plan(
         candidate.rank = index + 1;
     }
 
-    let mut parent_dna = DNAsequence::from_sequence(&parent).map_err(|error| error.to_string())?;
-    parent_dna.set_circular(true);
-    let mut corrected_dna =
-        DNAsequence::from_sequence(&corrected_string).map_err(|error| error.to_string())?;
-    corrected_dna.set_circular(true);
-    let mut diagnostic_restriction_changes = Vec::new();
-    for enzyme in diagnostic_enzymes {
-        let parent_count = enzyme.get_sites(&parent_dna, None).len();
-        let corrected_count = enzyme.get_sites(&corrected_dna, None).len();
-        if parent_count != corrected_count {
-            diagnostic_restriction_changes.push(DiagnosticRestrictionChange {
-                enzyme: enzyme.name.clone(),
-                recognition_sequence: enzyme.sequence.clone(),
-                parent_site_count: parent_count,
-                corrected_site_count: corrected_count,
-                interpretation: "Predicted digest-pattern difference can support clone screening but does not perform or prove the correction".into(),
-            });
-        }
-    }
-    diagnostic_restriction_changes.sort_by(|a, b| a.enzyme.cmp(&b.enzyme));
     let (cds_consequences, unresolved_cds_features) =
         cds_consequences(dna, parent.as_bytes(), &corrected, position_0based);
-    let mut warnings = vec![
-        "Primer Tm uses the configurable Wallace 2(A+T)+4(G+C) planning heuristic; it is not a vendor-specific protocol guarantee".into(),
-    ];
-    if diagnostic_restriction_changes.is_empty() {
-        warnings.push("No diagnostic restriction-site gain/loss was found in the selected enzyme catalog; sequencing remains required".into());
-    }
+    let warnings = Vec::new();
 
     Ok((SiteDirectedMutagenesisReport {
         schema: SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA.into(),
+        workflow_style: "QuikChange-style overlapping-primer whole-plasmid mutagenesis".into(),
         template_seq_id: template_seq_id.into(),
         output_seq_id: None,
         position_0based,
         reference_base,
         desired_base,
         topology: "circular".into(),
+        predicted_pcr_product_form: "nicked circular double-stranded DNA intermediate".into(),
+        expected_sequence_sha256: sha256_prefixed_str(&corrected_string),
+        primer_tm_model: GentleEngine::primer_tm_model_description(),
         candidates,
         cds_consequences,
         unresolved_cds_features,
         dpni_parent_template_removal: DpniParentTemplateRemovalPlan {
             explicit_step: true,
-            target: "methylated parental plasmid template after whole-plasmid PCR".into(),
-            limitation: "DpnI treatment enriches against parental template; it does not create the nucleotide substitution or guarantee complete parent removal".into(),
+            methylation_applicability: MethylationApplicability::Unknown,
+            applicability_basis: "Template methylation provenance and host-strain context were not supplied; no DpnI susceptibility is inferred".into(),
+            target: "methylated parental plasmid template, if compatible methylation context is established".into(),
+            limitation: "DpnI is represented as a protocol step, not simulated as an ordinary restriction digest. Without methylation context GENtle does not predict digestion of parent or mutant product, and treatment does not create the substitution or guarantee complete parent removal".into(),
         },
-        diagnostic_restriction_changes,
+        diagnostic_restriction_changes: vec![],
         sequencing_verification: SequencingVerificationPlan {
             required: true,
             statement: "Verify the intended substitution and relevant surrounding construct sequence by sequencing; diagnostic digestion alone is not definitive".into(),
         },
         warnings,
+        nonclaims: vec![
+            "The materialized circular sequence is a sequence-equivalent design representation; it does not assert that the PCR intermediate is fully covalently closed".into(),
+            "The predicted PCR product is a nicked circular DNA intermediate, not a verified isolated plasmid clone".into(),
+            "DpnI applicability and digestion outcome are unknown without methylation provenance".into(),
+            "Diagnostic restriction-site differences support screening only; sequencing remains required".into(),
+        ],
     }, corrected_string))
+}
+
+pub(crate) fn diagnostic_restriction_changes(
+    parent: &RestrictionSiteScanReport,
+    corrected: &RestrictionSiteScanReport,
+) -> Vec<DiagnosticRestrictionChange> {
+    let mut enzymes = BTreeSet::new();
+    enzymes.extend(parent.enzymes_scanned.iter().cloned());
+    enzymes.extend(corrected.enzymes_scanned.iter().cloned());
+    let mut changes = Vec::new();
+    for enzyme in enzymes {
+        let parent_rows = parent
+            .rows
+            .iter()
+            .filter(|row| row.enzyme_name.eq_ignore_ascii_case(&enzyme))
+            .collect::<Vec<_>>();
+        let corrected_rows = corrected
+            .rows
+            .iter()
+            .filter(|row| row.enzyme_name.eq_ignore_ascii_case(&enzyme))
+            .collect::<Vec<_>>();
+        if parent_rows.len() == corrected_rows.len() {
+            continue;
+        }
+        let recognition_sequence = corrected_rows
+            .first()
+            .or_else(|| parent_rows.first())
+            .map(|row| row.recognition_sequence.clone())
+            .unwrap_or_default();
+        changes.push(DiagnosticRestrictionChange {
+            enzyme,
+            recognition_sequence,
+            parent_site_count: parent_rows.len(),
+            corrected_site_count: corrected_rows.len(),
+            interpretation: "Predicted site-count difference from shared circular/IUPAC restriction scanning can support clone screening but does not perform or prove the correction".into(),
+        });
+    }
+    changes
 }
 
 #[cfg(test)]
@@ -339,7 +357,7 @@ mod tests {
             max_primer_length_bp: 9,
             ..Default::default()
         };
-        let (report, corrected) = plan("p", &dna, 0, 'T', &constraints, &[]).unwrap();
+        let (report, corrected) = plan("p", &dna, 0, 'T', &constraints).unwrap();
         assert_eq!(corrected, "TACCGGTTAACCGGTT");
         let pair = &report.candidates[0];
         assert_eq!(
@@ -391,7 +409,7 @@ mod tests {
         });
         let original_forward = forward.get_forward_string();
         let original_feature_count = forward.features().len();
-        let (forward_report, _) = plan("forward", &forward, 4, 'C', &constraints, &[]).unwrap();
+        let (forward_report, _) = plan("forward", &forward, 4, 'C', &constraints).unwrap();
         assert_eq!(forward.get_forward_string(), original_forward);
         assert_eq!(forward.features().len(), original_feature_count);
         assert_eq!(forward_report.cds_consequences.len(), 1);
@@ -409,7 +427,7 @@ mod tests {
         reverse
             .features_mut()
             .push(cds("reverse_cds", 10, 16, true));
-        let (reverse_report, _) = plan("reverse", &reverse, 11, 'G', &constraints, &[]).unwrap();
+        let (reverse_report, _) = plan("reverse", &reverse, 11, 'G', &constraints).unwrap();
         assert_eq!(reverse_report.cds_consequences.len(), 1);
         let consequence = &reverse_report.cds_consequences[0];
         assert_eq!(consequence.strand, "reverse");
@@ -419,15 +437,28 @@ mod tests {
         assert_eq!(consequence.alternate_amino_acid, "T");
     }
 
-    fn synthetic_enzyme(name: &str, motif: &str) -> RestrictionEnzyme {
-        serde_json::from_value(serde_json::json!({
-            "name": name,
-            "sequence": motif,
-            "note": null,
-            "cut": 1,
-            "overlap": 0
-        }))
-        .unwrap()
+    fn circular_scan(
+        engine: &GentleEngine,
+        label: &str,
+        sequence: &str,
+        enzymes: &[String],
+    ) -> RestrictionSiteScanReport {
+        engine
+            .find_restriction_sites(
+                crate::engine::SequenceScanTarget::InlineSequence {
+                    sequence_text: sequence.into(),
+                    topology: crate::engine::InlineSequenceTopology::Circular,
+                    id_hint: Some(label.into()),
+                    span_start_0based: None,
+                    span_end_0based_exclusive: None,
+                },
+                enzymes,
+                None,
+                false,
+                None,
+                None,
+            )
+            .unwrap()
     }
 
     #[test]
@@ -439,43 +470,45 @@ mod tests {
             max_primer_length_bp: 9,
             ..Default::default()
         };
-        let eco_ri = synthetic_enzyme("EcoRI", "GAATTC");
-        let unchanged = synthetic_enzyme("NoChange", "CCGG");
-        let (report, corrected) = plan(
-            "diagnostic",
-            &dna,
-            9,
-            'C',
-            &constraints,
-            &[eco_ri, unchanged],
-        )
-        .unwrap();
+        let (report, corrected) = plan("diagnostic", &dna, 9, 'C', &constraints).unwrap();
         assert_eq!(corrected, "AAAAGAATTCAAAACCCCGGGG");
-        assert_eq!(report.diagnostic_restriction_changes.len(), 1);
-        let change = &report.diagnostic_restriction_changes[0];
+        assert_eq!(
+            report
+                .dpni_parent_template_removal
+                .methylation_applicability,
+            MethylationApplicability::Unknown
+        );
+        assert!(
+            report
+                .predicted_pcr_product_form
+                .contains("nicked circular")
+        );
+        assert!(report.primer_tm_model.contains("nearest-neighbor"));
+        assert!(
+            report
+                .dpni_parent_template_removal
+                .limitation
+                .contains("not simulated as an ordinary restriction digest")
+        );
+        assert!(report.sequencing_verification.required);
+
+        let engine = GentleEngine::new();
+        let enzymes = vec!["EcoRI".to_string(), "BamHI".to_string()];
+        let parent_scan = circular_scan(&engine, "parent", &dna.get_forward_string(), &enzymes);
+        let corrected_scan = circular_scan(&engine, "corrected", &corrected, &enzymes);
+        let changes = diagnostic_restriction_changes(&parent_scan, &corrected_scan);
+        assert_eq!(changes.len(), 1);
+        let change = &changes[0];
         assert_eq!(change.enzyme, "EcoRI");
         assert_eq!(
             (change.parent_site_count, change.corrected_site_count),
             (0, 1)
         );
         assert!(change.interpretation.contains("does not perform or prove"));
-        assert!(report.dpni_parent_template_removal.explicit_step);
-        assert!(
-            report
-                .dpni_parent_template_removal
-                .limitation
-                .contains("does not create")
-        );
-        assert!(report.sequencing_verification.required);
 
-        let no_change = synthetic_enzyme("NoChange", "CCGG");
-        let (report, _) = plan("diagnostic", &dna, 9, 'C', &constraints, &[no_change]).unwrap();
-        assert!(report.diagnostic_restriction_changes.is_empty());
-        assert!(
-            report
-                .warnings
-                .iter()
-                .any(|warning| warning.contains("No diagnostic restriction-site gain/loss"))
-        );
+        let bam_hi = vec!["BamHI".to_string()];
+        let parent_scan = circular_scan(&engine, "parent", &dna.get_forward_string(), &bam_hi);
+        let corrected_scan = circular_scan(&engine, "corrected", &corrected, &bam_hi);
+        assert!(diagnostic_restriction_changes(&parent_scan, &corrected_scan).is_empty());
     }
 }

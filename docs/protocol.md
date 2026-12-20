@@ -13028,17 +13028,17 @@ Simple PCR constraint handoff:
     `flank_bp`/`overlap_bp`/`insert_bp` geometry and bound template overrides
     (`gentle.protocol_cartoon_template_bindings.v1`) for adapter rendering.
 
-`WholePlasmidSiteDirectedMutagenesis` contract (implemented engine slice):
+`QuikChangeStylePlasmidMutagenesis` contract (implemented engine slice):
 
 - Purpose:
   - plan one nucleotide substitution on a circular plasmid/construct with
-    complementary mutagenic primer candidates, then materialize a predicted
-    corrected construct through the normal operation graph.
+    QuikChange-style complementary overlapping primers, then materialize a
+    sequence-equivalent design for the predicted nicked circular DNA intermediate.
 - Operation payload shape (accepted by the generic `op`/workflow JSON parser):
 
 ```json
 {
-  "WholePlasmidSiteDirectedMutagenesis": {
+  "QuikChangeStylePlasmidMutagenesis": {
     "template": "plasmid_seq_id",
     "position_0based": 127,
     "desired_base": "G",
@@ -13059,15 +13059,20 @@ Simple PCR constraint handoff:
 - Baseline behavior:
   - requires a circular non-empty template and a non-no-op A/C/G/T
     substitution;
-  - ranks transparent Wallace-Tm/GC primer candidates under configurable
-    constraints and retains candidate-level warnings;
+  - ranks candidates with GENtle's shared nearest-neighbor primer-Tm estimator
+    and configurable length/Tm/GC constraints, retaining candidate warnings and
+    the estimator's explicit assumptions;
   - reports bounded strand-aware CDS codon/amino-acid consequences;
-  - models DpnI parental-template removal, optional diagnostic restriction-site
-    gain/loss, and sequencing verification as distinct downstream concepts;
-  - creates one predicted corrected derived construct with normal From/To
+  - models DpnI parental-template removal with methylation applicability
+    defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
+    parent/mutant susceptibility is inferred without methylation provenance;
+  - obtains optional diagnostic site-count differences through shared inline
+    circular `FindRestrictionSites` scanning; DpnI is refused in that path;
+  - creates one sequence-equivalent derived construct with normal From/To
     lineage, journal, dirty-state, and undo/redo behavior;
-  - does not claim genomic correction, clone isolation, complete parental
-    removal, or experimental verification.
+  - explicitly reports the PCR intermediate as nicked circular DNA and does not
+    claim covalent closure, genomic correction, clone isolation, complete
+    parental removal, or experimental verification.
 
 `DesignQpcrAssays` contract (implemented baseline):
 

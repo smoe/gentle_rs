@@ -48501,7 +48501,7 @@ impl GentleEngine {
                         output_prefix,
                     )?;
                 }
-                Operation::WholePlasmidSiteDirectedMutagenesis {
+                Operation::QuikChangeStylePlasmidMutagenesis {
                     template,
                     position_0based,
                     desired_base,
@@ -48512,21 +48512,14 @@ impl GentleEngine {
                     let source = self.state.sequences.get(&template).cloned().ok_or_else(|| {
                         EngineError::new(ErrorCode::NotFound, format!("Sequence '{template}' not found"))
                     })?;
-                    let catalog = crate::restriction_enzyme::restriction_enzyme_catalog(
-                        self.state.sequences.values(),
-                    );
-                    let mut diagnostic_enzymes = Vec::new();
-                    for name in diagnostic_enzyme_names {
-                        let normalized =
-                            crate::restriction_enzyme::normalize_restriction_enzyme_name(&name);
-                        let enzyme = catalog.values().find(|enzyme| {
-                            crate::restriction_enzyme::normalize_restriction_enzyme_name(&enzyme.name)
-                                == normalized
-                        }).cloned().ok_or_else(|| EngineError::new(
-                            ErrorCode::NotFound,
-                            format!("Diagnostic restriction enzyme '{name}' not found"),
-                        ))?;
-                        diagnostic_enzymes.push(enzyme);
+                    if diagnostic_enzyme_names
+                        .iter()
+                        .any(|name| name.trim().eq_ignore_ascii_case("DpnI"))
+                    {
+                        return Err(EngineError::new(
+                            ErrorCode::InvalidInput,
+                            "DpnI cannot be simulated as an ordinary diagnostic restriction digest because applicability depends on template methylation context",
+                        ));
                     }
                     let (mut report, corrected_sequence) =
                         super::site_directed_mutagenesis::plan(
@@ -48535,14 +48528,48 @@ impl GentleEngine {
                             position_0based,
                             desired_base,
                             &constraints,
-                            &diagnostic_enzymes,
                         ).map_err(|message| EngineError::new(ErrorCode::InvalidInput, message))?;
+                    if !diagnostic_enzyme_names.is_empty() {
+                        let inline_target = |label: &str, sequence_text: String| {
+                            SequenceScanTarget::InlineSequence {
+                                sequence_text,
+                                topology: InlineSequenceTopology::Circular,
+                                id_hint: Some(label.to_string()),
+                                span_start_0based: None,
+                                span_end_0based_exclusive: None,
+                            }
+                        };
+                        let parent_scan = self.find_restriction_sites(
+                            inline_target("mutagenesis_parent", source.get_forward_string()),
+                            &diagnostic_enzyme_names,
+                            None,
+                            false,
+                            None,
+                            None,
+                        )?;
+                        let corrected_scan = self.find_restriction_sites(
+                            inline_target("mutagenesis_predicted_product", corrected_sequence.clone()),
+                            &diagnostic_enzyme_names,
+                            None,
+                            false,
+                            None,
+                            None,
+                        )?;
+                        report.diagnostic_restriction_changes =
+                            super::site_directed_mutagenesis::diagnostic_restriction_changes(
+                                &parent_scan,
+                                &corrected_scan,
+                            );
+                        if report.diagnostic_restriction_changes.is_empty() {
+                            report.warnings.push("No diagnostic restriction-site gain/loss was found for the selected enzymes; sequencing remains required".into());
+                        }
+                    }
                     let mut corrected = source.clone_with_replaced_sequence(&corrected_sequence);
                     let base_id = output_id.as_deref().map(str::trim)
                         .filter(|value| !value.is_empty())
                         .map(str::to_string)
                         .unwrap_or_else(|| {
-                            format!("{template}_sdm_{}{}", position_0based + 1, desired_base)
+                            format!("{template}_qcm_{}{}", position_0based + 1, desired_base)
                         });
                     let seq_id = self.unique_seq_id(&base_id);
                     corrected.set_name(seq_id.clone());
@@ -48554,7 +48581,7 @@ impl GentleEngine {
                     report.output_seq_id = Some(seq_id.clone());
                     result.warnings.extend(report.warnings.clone());
                     result.messages.push(format!(
-                        "Planned whole-plasmid site-directed mutagenesis {template}:{} {}>{}; materialized predicted corrected construct '{seq_id}'. DpnI parent-template removal and sequencing verification remain explicit downstream steps",
+                        "Planned QuikChange-style overlapping-primer plasmid mutagenesis {template}:{} {}>{}; materialized sequence-equivalent design '{seq_id}' for a predicted nicked circular DNA intermediate. DpnI applicability remains unknown without methylation context, and sequencing verification remains required",
                         position_0based + 1,
                         report.reference_base,
                         report.desired_base,

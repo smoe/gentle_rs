@@ -25231,7 +25231,7 @@ Error: `{err}`"
                 require_all_mutations.unwrap_or(false),
                 unique.unwrap_or(false)
             ),
-            Operation::WholePlasmidSiteDirectedMutagenesis {
+            Operation::QuikChangeStylePlasmidMutagenesis {
                 template,
                 position_0based,
                 desired_base,
@@ -25239,7 +25239,7 @@ Error: `{err}`"
                 output_id,
                 ..
             } => format!(
-                "Whole-plasmid site-directed mutagenesis: template={template}, position_1based={}, desired_base={}, diagnostic_enzymes={}, output={}",
+                "QuikChange-style overlapping-primer plasmid mutagenesis: template={template}, position_1based={}, desired_base={}, diagnostic_enzymes={}, output={}",
                 position_0based + 1,
                 desired_base,
                 diagnostic_enzyme_names.len(),

@@ -24316,8 +24316,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             ],
         ),
         pcr_sequence_create_descriptor(
-            "WholePlasmidSiteDirectedMutagenesis",
-            "Plan one nucleotide substitution on a circular plasmid/construct, report explicit DpnI/screening/sequencing steps, and create one predicted corrected derived construct.",
+            "QuikChangeStylePlasmidMutagenesis",
+            "Plan one nucleotide substitution with QuikChange-style overlapping primers on a circular plasmid/construct, report a predicted nicked circular DNA intermediate plus explicit DpnI applicability/screening/sequencing steps, and create one sequence-equivalent derived design.",
             vec![
                 json!({"name": "POSITION_0BASED", "required": true, "subject_kind": "other", "detail": "0-based nucleotide position on the circular template"}),
                 json!({"name": "DESIRED_BASE", "required": true, "subject_kind": "other", "detail": "desired A, C, G or T base"}),

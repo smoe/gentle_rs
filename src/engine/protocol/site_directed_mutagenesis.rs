@@ -1,9 +1,9 @@
-//! Portable whole-plasmid site-directed mutagenesis planning records.
+//! Portable QuikChange-style overlapping-primer plasmid mutagenesis records.
 
 use serde::{Deserialize, Serialize};
 
 pub const SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA: &str =
-    "gentle.site_directed_mutagenesis_report.v1";
+    "gentle.quikchange_style_plasmid_mutagenesis_report.v1";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -36,7 +36,7 @@ pub struct MutagenicPrimerPair {
     pub reverse_sequence_5_to_3: String,
     pub length_bp: usize,
     pub mutation_offset_0based: usize,
-    pub tm_c_wallace: f64,
+    pub tm_c: f64,
     pub gc_fraction: f64,
     pub score: f64,
     pub warnings: Vec<String>,
@@ -63,9 +63,20 @@ pub struct DiagnosticRestrictionChange {
     pub interpretation: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MethylationApplicability {
+    Applicable,
+    NotApplicable,
+    #[default]
+    Unknown,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DpniParentTemplateRemovalPlan {
     pub explicit_step: bool,
+    pub methylation_applicability: MethylationApplicability,
+    pub applicability_basis: String,
     pub target: String,
     pub limitation: String,
 }
@@ -79,12 +90,16 @@ pub struct SequencingVerificationPlan {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct SiteDirectedMutagenesisReport {
     pub schema: String,
+    pub workflow_style: String,
     pub template_seq_id: String,
     pub output_seq_id: Option<String>,
     pub position_0based: usize,
     pub reference_base: char,
     pub desired_base: char,
     pub topology: String,
+    pub predicted_pcr_product_form: String,
+    pub expected_sequence_sha256: String,
+    pub primer_tm_model: String,
     pub candidates: Vec<MutagenicPrimerPair>,
     pub cds_consequences: Vec<CdsSubstitutionConsequence>,
     pub unresolved_cds_features: Vec<String>,
@@ -92,4 +107,5 @@ pub struct SiteDirectedMutagenesisReport {
     pub diagnostic_restriction_changes: Vec<DiagnosticRestrictionChange>,
     pub sequencing_verification: SequencingVerificationPlan,
     pub warnings: Vec<String>,
+    pub nonclaims: Vec<String>,
 }

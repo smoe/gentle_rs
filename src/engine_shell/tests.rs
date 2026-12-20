@@ -28897,7 +28897,7 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
         "PcrAdvanced",
         "PcrMutagenesis",
         "PcrOverlapExtensionMutagenesis",
-        "WholePlasmidSiteDirectedMutagenesis",
+        "QuikChangeStylePlasmidMutagenesis",
     ];
 
     let capabilities = execute_shell_command(
@@ -28924,7 +28924,7 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
         "Pcr",
         "PcrAdvanced",
         "PcrMutagenesis",
-        "WholePlasmidSiteDirectedMutagenesis",
+        "QuikChangeStylePlasmidMutagenesis",
     ] {
         let descriptor = descriptors
             .iter()
@@ -28956,7 +28956,7 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
         "introspect readiness SelectCandidate --arg INPUT_SEQ_ID=tpl",
         "introspect readiness Pcr --arg TEMPLATE_SEQ_ID=tpl",
         "introspect readiness PcrOverlapExtensionMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
-        "introspect readiness WholePlasmidSiteDirectedMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
+        "introspect readiness QuikChangeStylePlasmidMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
     ] {
         let blocked = execute_shell_command(
             &mut engine,
@@ -28982,7 +28982,7 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
         "introspect readiness SelectCandidate --arg INPUT_SEQ_ID=tpl",
         "introspect readiness Pcr --arg TEMPLATE_SEQ_ID=tpl",
         "introspect readiness PcrOverlapExtensionMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
-        "introspect readiness WholePlasmidSiteDirectedMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
+        "introspect readiness QuikChangeStylePlasmidMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
     ] {
         let ready = execute_shell_command(
             &mut engine,

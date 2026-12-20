@@ -5215,7 +5215,7 @@ pub enum Operation {
         constraints: OverlapExtensionMutagenesisConstraints,
         output_prefix: Option<String>,
     },
-    WholePlasmidSiteDirectedMutagenesis {
+    QuikChangeStylePlasmidMutagenesis {
         template: SeqId,
         position_0based: usize,
         desired_base: char,

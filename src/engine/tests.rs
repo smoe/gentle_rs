@@ -71585,7 +71585,7 @@ fn five_prime_resection_preview_is_reproducible_and_state_neutral() {
 }
 
 #[test]
-fn whole_plasmid_site_directed_mutagenesis_is_preview_safe_lineaged_and_undoable() {
+fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() {
     let mut plasmid = seq(&"AACCGGTT".repeat(10));
     plasmid.set_circular(true);
     plasmid.features_mut().push(gb_io::seq::Feature {
@@ -71604,6 +71604,7 @@ fn whole_plasmid_site_directed_mutagenesis_is_preview_safe_lineaged_and_undoable
     };
 
     let revision_before_preview = engine.mutation_revision();
+    let undo_before_preview = engine.undo_available();
     let parent_before_preview = engine.state().sequences["parent"].get_forward_string();
     let (preview, predicted) = site_directed_mutagenesis::plan(
         "parent",
@@ -71611,7 +71612,6 @@ fn whole_plasmid_site_directed_mutagenesis_is_preview_safe_lineaged_and_undoable
         0,
         'T',
         &constraints,
-        &[],
     )
     .expect("pure mutagenesis preview");
     assert_eq!(preview.output_seq_id, None);
@@ -71622,10 +71622,10 @@ fn whole_plasmid_site_directed_mutagenesis_is_preview_safe_lineaged_and_undoable
         parent_before_preview
     );
     assert!(!engine.state().sequences.contains_key("corrected"));
-    assert!(engine.operation_log().is_empty());
+    assert_eq!(engine.undo_available(), undo_before_preview);
 
     let operation: Operation = serde_json::from_value(serde_json::json!({
-        "WholePlasmidSiteDirectedMutagenesis": {
+        "QuikChangeStylePlasmidMutagenesis": {
             "template": "parent",
             "position_0based": 0,
             "desired_base": "T",
@@ -71638,10 +71638,10 @@ fn whole_plasmid_site_directed_mutagenesis_is_preview_safe_lineaged_and_undoable
             "output_id": "corrected"
         }
     }))
-    .expect("parse whole-plasmid mutagenesis operation JSON");
+    .expect("parse QuikChange-style plasmid mutagenesis operation JSON");
     let result = engine
         .apply(operation)
-        .expect("apply whole-plasmid site-directed mutagenesis");
+        .expect("apply QuikChange-style plasmid mutagenesis");
 
     assert_eq!(result.created_seq_ids, ["corrected"]);
     let report = result
@@ -71651,6 +71651,11 @@ fn whole_plasmid_site_directed_mutagenesis_is_preview_safe_lineaged_and_undoable
     assert_eq!(report.output_seq_id.as_deref(), Some("corrected"));
     assert_eq!((report.reference_base, report.desired_base), ('A', 'T'));
     assert!(report.dpni_parent_template_removal.explicit_step);
+    assert_eq!(
+        report.dpni_parent_template_removal.methylation_applicability,
+        MethylationApplicability::Unknown
+    );
+    assert!(report.predicted_pcr_product_form.contains("nicked circular"));
     assert!(report.sequencing_verification.required);
     let corrected = &engine.state().sequences["corrected"];
     assert_eq!(corrected.get_forward_string().as_bytes()[0], b'T');
@@ -71685,4 +71690,27 @@ fn whole_plasmid_site_directed_mutagenesis_is_preview_safe_lineaged_and_undoable
         b'T'
     );
     assert_eq!(engine.operation_log().len(), 1);
+
+    let revision_before_dpni_refusal = engine.mutation_revision();
+    let undo_before_dpni_refusal = engine.undo_available();
+    let error = engine
+        .apply(Operation::QuikChangeStylePlasmidMutagenesis {
+            template: "parent".into(),
+            position_0based: 1,
+            desired_base: 'T',
+            constraints: SiteDirectedMutagenesisConstraints {
+                min_primer_length_bp: 25,
+                max_primer_length_bp: 25,
+                candidate_limit: 1,
+                ..Default::default()
+            },
+            diagnostic_enzyme_names: vec!["DpnI".into()],
+            output_id: Some("must_not_exist".into()),
+        })
+        .expect_err("DpnI must not be simulated as an ordinary diagnostic digest");
+    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert!(error.message.contains("methylation context"));
+    assert_eq!(engine.mutation_revision(), revision_before_dpni_refusal);
+    assert_eq!(engine.undo_available(), undo_before_dpni_refusal);
+    assert!(!engine.state().sequences.contains_key("must_not_exist"));
 }
