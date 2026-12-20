@@ -13028,6 +13028,52 @@ Simple PCR constraint handoff:
     `flank_bp`/`overlap_bp`/`insert_bp` geometry and bound template overrides
     (`gentle.protocol_cartoon_template_bindings.v1`) for adapter rendering.
 
+`QuikChangeStylePlasmidMutagenesis` contract (implemented engine slice):
+
+- Purpose:
+  - plan one nucleotide substitution on a circular plasmid/construct with
+    QuikChange-style complementary overlapping primers, then materialize a
+    sequence-equivalent design for the predicted nicked circular DNA intermediate.
+- Operation payload shape (accepted by the generic `op`/workflow JSON parser):
+
+```json
+{
+  "QuikChangeStylePlasmidMutagenesis": {
+    "template": "plasmid_seq_id",
+    "position_0based": 127,
+    "desired_base": "G",
+    "constraints": {
+      "min_primer_length_bp": 25,
+      "max_primer_length_bp": 45,
+      "target_tm_c": 78.0,
+      "min_gc_fraction": 0.3,
+      "max_gc_fraction": 0.7,
+      "candidate_limit": 5
+    },
+    "diagnostic_enzyme_names": ["EcoRI", "BamHI"],
+    "output_id": "plasmid_corrected"
+  }
+}
+```
+
+- Baseline behavior:
+  - requires a circular non-empty template and a non-no-op A/C/G/T
+    substitution;
+  - ranks candidates with GENtle's shared nearest-neighbor primer-Tm estimator
+    and configurable length/Tm/GC constraints, retaining candidate warnings and
+    the estimator's explicit assumptions;
+  - reports bounded strand-aware CDS codon/amino-acid consequences;
+  - models DpnI parental-template removal with methylation applicability
+    defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
+    parent/mutant susceptibility is inferred without methylation provenance;
+  - obtains optional diagnostic site-count differences through shared inline
+    circular `FindRestrictionSites` scanning; DpnI is refused in that path;
+  - creates one sequence-equivalent derived construct with normal From/To
+    lineage, journal, dirty-state, and undo/redo behavior;
+  - explicitly reports the PCR intermediate as nicked circular DNA and does not
+    claim covalent closure, genomic correction, clone isolation, complete
+    parental removal, or experimental verification.
+
 `DesignQpcrAssays` contract (implemented baseline):
 
 - Purpose:

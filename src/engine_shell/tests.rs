@@ -28897,6 +28897,7 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
         "PcrAdvanced",
         "PcrMutagenesis",
         "PcrOverlapExtensionMutagenesis",
+        "QuikChangeStylePlasmidMutagenesis",
     ];
 
     let capabilities = execute_shell_command(
@@ -28918,7 +28919,13 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
             "{capability_id} should be fact annotated"
         );
     }
-    for capability_id in ["SelectCandidate", "Pcr", "PcrAdvanced", "PcrMutagenesis"] {
+    for capability_id in [
+        "SelectCandidate",
+        "Pcr",
+        "PcrAdvanced",
+        "PcrMutagenesis",
+        "QuikChangeStylePlasmidMutagenesis",
+    ] {
         let descriptor = descriptors
             .iter()
             .find(|descriptor| descriptor["id"].as_str() == Some(capability_id))
@@ -28949,6 +28956,7 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
         "introspect readiness SelectCandidate --arg INPUT_SEQ_ID=tpl",
         "introspect readiness Pcr --arg TEMPLATE_SEQ_ID=tpl",
         "introspect readiness PcrOverlapExtensionMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
+        "introspect readiness QuikChangeStylePlasmidMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
     ] {
         let blocked = execute_shell_command(
             &mut engine,
@@ -28974,6 +28982,7 @@ fn execute_introspect_readiness_and_effects_cover_core_sequence_operations() {
         "introspect readiness SelectCandidate --arg INPUT_SEQ_ID=tpl",
         "introspect readiness Pcr --arg TEMPLATE_SEQ_ID=tpl",
         "introspect readiness PcrOverlapExtensionMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
+        "introspect readiness QuikChangeStylePlasmidMutagenesis --arg TEMPLATE_SEQ_ID=tpl",
     ] {
         let ready = execute_shell_command(
             &mut engine,

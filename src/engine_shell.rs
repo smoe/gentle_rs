@@ -24315,6 +24315,16 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 json!({"name": "OUTPUT_PREFIX", "required": false, "subject_kind": "other", "detail": "candidate output id prefix carried by output_prefix"}),
             ],
         ),
+        pcr_sequence_create_descriptor(
+            "QuikChangeStylePlasmidMutagenesis",
+            "Plan one nucleotide substitution with QuikChange-style overlapping primers on a circular plasmid/construct, report a predicted nicked circular DNA intermediate plus explicit DpnI applicability/screening/sequencing steps, and create one sequence-equivalent derived design.",
+            vec![
+                json!({"name": "POSITION_0BASED", "required": true, "subject_kind": "other", "detail": "0-based nucleotide position on the circular template"}),
+                json!({"name": "DESIRED_BASE", "required": true, "subject_kind": "other", "detail": "desired A, C, G or T base"}),
+                json!({"name": "CONSTRAINTS", "required": false, "subject_kind": "other", "detail": "transparent configurable primer planning constraints"}),
+                json!({"name": "DIAGNOSTIC_ENZYME_NAMES", "required": false, "subject_kind": "other", "detail": "optional enzyme names for predicted restriction-screen differences"}),
+            ],
+        ),
         json!({
             "id": "SetTopology",
             "kind": "operation",

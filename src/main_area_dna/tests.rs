@@ -2063,6 +2063,7 @@ fn handle_imported_sequencing_trace_result_selects_trace_and_appends_to_run() {
     area.sequencing_confirmation_ui.trace_import_add_to_run = true;
 
     area.handle_imported_sequencing_trace_result(&OpResult {
+        site_directed_mutagenesis: None,
         guide_off_target_report: None,
         rna_primer_panel: None,
         rt_primer_assessment: None,
@@ -6903,6 +6904,7 @@ fn handle_operation_success_captures_protocol_cartoon_preview_payload() {
     };
     area.handle_operation_success(
         super::OpResult {
+            site_directed_mutagenesis: None,
             guide_off_target_report: None,
             rna_primer_panel: None,
             rt_primer_assessment: None,

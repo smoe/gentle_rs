@@ -3,6 +3,13 @@
   "description": "Compact domain bootstrap terms for AI assistants used with GENtle.",
   "terms": [
     {
+      "term": "whole-plasmid site-directed mutagenesis",
+      "definition": "A QuikChange-style PCR workflow in which complementary overlapping primers encode a selected plasmid/construct substitution. Its predicted PCR product is a nicked circular DNA intermediate; GENtle's materialized circular sequence is only a sequence-equivalent design until experimentally recovered and verified.",
+      "synonyms": ["whole-plasmid mutagenesis PCR", "plasmid SNP correction"],
+      "not_confused_with": ["genomic SNP correction in cells", "DpnI digestion", "diagnostic restriction screening", "sequencing verification"],
+      "prompt_hint": "Keep four claims separate: primers/PCR encode the substitution and yield a predicted nicked circle; DpnI may enrich against methylated parental template only when methylation context supports it; a diagnostic digest may support clone screening; sequencing verifies the intended construct. Never simulate DpnI as an ordinary digest or claim covalent closure."
+    },
+    {
       "term": "NCBI Taxonomy",
       "definition": "NCBI's organism classification and naming resource. TaxIds identify taxonomic nodes, not genes or sequence accessions. Records can supply scientific/common names, parent identities and compartment-specific genetic codes; they do not supply measured codon-usage frequencies.",
       "synonyms": ["NCBI TaxId", "taxonomic identifier"],

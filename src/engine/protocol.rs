@@ -65,6 +65,10 @@ pub use observed_sam::*;
 mod primer_specificity_multi;
 pub use primer_specificity_multi::*;
 
+#[path = "protocol/site_directed_mutagenesis.rs"]
+mod site_directed_mutagenesis;
+pub use site_directed_mutagenesis::*;
+
 use crate::genomes::{BlastDatabaseInspectionReport, BlastSubjectAnnotation};
 use crate::primerbank::PrimerBankSearchReport;
 
@@ -5504,6 +5508,8 @@ pub struct Workflow {
 /// `created_seq_ids` and `changed_seq_ids` are the stable adapter-facing hint
 /// for which sequence windows/views may need refresh after an operation.
 pub struct OpResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site_directed_mutagenesis: Option<Box<SiteDirectedMutagenesisReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide_off_target_report: Option<Box<GuideOffTargetReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
