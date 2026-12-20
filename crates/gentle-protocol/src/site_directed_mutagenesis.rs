@@ -127,8 +127,18 @@ mod tests {
         let empty: SiteDirectedMutagenesisConstraints = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, SiteDirectedMutagenesisConstraints::default());
 
+        let partial: SiteDirectedMutagenesisConstraints =
+            serde_json::from_str(r#"{"candidate_limit":0}"#).unwrap();
+        assert_eq!(
+            partial,
+            SiteDirectedMutagenesisConstraints {
+                candidate_limit: 0,
+                ..empty
+            }
+        );
+
         let error = serde_json::from_str::<SiteDirectedMutagenesisConstraints>(
-            r#"{"max_gc_fraciton":0.95}"#,
+            r#"{"candidate_limit":0,"max_gc_fraciton":0.95}"#,
         )
         .unwrap_err()
         .to_string();
