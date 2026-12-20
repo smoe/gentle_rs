@@ -55,6 +55,8 @@ use help_topics::HelpTopic;
 #[path = "app/tutorial_menus.rs"]
 mod tutorial_menus;
 
+#[path = "app/site_directed_mutagenesis_ui.rs"]
+mod site_directed_mutagenesis_ui;
 #[path = "app/window_registry.rs"]
 mod window_registry;
 
@@ -1052,6 +1054,7 @@ pub struct GENtleApp {
     genome_blast_status: String,
     show_genome_bed_track_dialog: bool,
     show_gibson_dialog: bool,
+    site_directed_mutagenesis_ui: site_directed_mutagenesis_ui::SiteDirectedMutagenesisUiState,
     show_arrangement_gel_preview_dialog: bool,
     show_rack_labels_preview_dialog: bool,
     show_rack_dialog: bool,
@@ -2654,6 +2657,7 @@ enum CommandPaletteAction {
     OpenExternalServices,
     OpenGeneSetInspector,
     OpenGibson,
+    OpenSiteDirectedMutagenesis,
     OpenMirnaTargetScan,
     OpenNanostructureInspector,
     OpenDuplexResectionPreview,
@@ -3038,6 +3042,7 @@ impl Default for GENtleApp {
             genome_blast_import_clear_existing: false,
             show_genome_bed_track_dialog: false,
             show_gibson_dialog: false,
+            site_directed_mutagenesis_ui: Default::default(),
             show_arrangement_gel_preview_dialog: false,
             show_rack_labels_preview_dialog: false,
             show_rack_dialog: false,
@@ -5856,6 +5861,13 @@ Error: `{err}`"
             },
             CommandPaletteEntry {
                 readiness: ActionReadiness::Ready,
+                title: "Correct SNP by mutagenesis".to_string(),
+                detail: "Preview QuikChange-style overlapping-primer plasmid mutagenesis, then explicitly create a derived sequence-equivalent design.".to_string(),
+                keywords: "quikchange site directed mutagenesis plasmid snp primer correction".to_string(),
+                action: CommandPaletteAction::OpenSiteDirectedMutagenesis,
+            },
+            CommandPaletteEntry {
+                readiness: ActionReadiness::Ready,
                 title: "microRNA Target Scan".to_string(),
                 detail: "Scan transcript annotations for microRNA seed candidates and inspect graphical pairing evidence".to_string(),
                 keywords: "mirna microRNA target scan seed pairing transcript utr exon intron splice".to_string(),
@@ -6098,6 +6110,9 @@ Error: `{err}`"
             CommandPaletteAction::OpenExternalServices => self.open_external_services_dialog(),
             CommandPaletteAction::OpenGeneSetInspector => self.open_gene_set_inspector_dialog(),
             CommandPaletteAction::OpenGibson => self.open_gibson_dialog(),
+            CommandPaletteAction::OpenSiteDirectedMutagenesis => {
+                self.open_site_directed_mutagenesis_dialog()
+            }
             CommandPaletteAction::OpenMirnaTargetScan => self.open_mirna_target_scan_dialog(),
             CommandPaletteAction::OpenNanostructureInspector => self.open_nanostructure_inspector(),
             CommandPaletteAction::OpenDuplexResectionPreview => {
@@ -7679,6 +7694,7 @@ Error: `{err}`"
         self.genome_blast_status.clear();
         self.show_genome_bed_track_dialog = false;
         self.show_gibson_dialog = false;
+        self.site_directed_mutagenesis_ui = Default::default();
         self.show_arrangement_gel_preview_dialog = false;
         self.show_rack_labels_preview_dialog = false;
         self.show_rack_dialog = false;
@@ -16593,6 +16609,7 @@ Error: `{err}`"
         self.windows_to_close.write().unwrap().clear();
         self.pending_focus_viewports.clear();
         self.show_gibson_dialog = false;
+        self.site_directed_mutagenesis_ui = Default::default();
         self.show_arrangement_gel_preview_dialog = false;
         self.show_rack_labels_preview_dialog = false;
         self.show_rack_dialog = false;
@@ -17618,6 +17635,16 @@ Error: `{err}`"
                     .clicked()
                 {
                     self.open_gibson_dialog();
+                    ui.close();
+                }
+                if launch.readiness(CommandPaletteAction::OpenSiteDirectedMutagenesis)
+                    .button(ui, "Correct SNP by mutagenesis...")
+                    .on_hover_text(
+                        "Open the QuikChange-style overlapping-primer plasmid mutagenesis specialist for one explicitly selected or entered forward-sequence base",
+                    )
+                    .clicked()
+                {
+                    self.open_site_directed_mutagenesis_dialog();
                     ui.close();
                 }
                 if launch.readiness(CommandPaletteAction::UiIntent(UiIntentTarget::PcrDesign))
@@ -26333,6 +26360,7 @@ impl GENtleApp {
                 self.render_pending_catalog_entry_removal_dialog(ctx);
                 self.render_genome_bed_track_dialog(ctx);
                 self.render_gibson_dialog(ctx);
+                self.render_site_directed_mutagenesis_dialog(ctx);
                 self.render_arrangement_gel_preview_dialog(ctx);
                 self.render_gel_image_editor(ctx);
                 self.render_rack_labels_preview_dialog(ctx);

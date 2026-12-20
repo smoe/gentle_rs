@@ -1,0 +1,44 @@
+# QuikChange-Style Plasmid Mutagenesis
+
+<!-- manual-counterparts:start -->
+No direct CLI counterpart: The command is already documented by the shared QuikChangeStylePlasmidMutagenesis protocol contract; this chapter describes desktop interaction.
+<!-- manual-counterparts:end -->
+
+Open a circular DNA sequence, select one base when convenient, then choose
+`Patterns -> Correct SNP by mutagenesis...`. The same specialist is available
+as **Correct SNP by mutagenesis** in the command palette.
+
+The specialist uses the stored forward-sequence coordinate system. Its visible
+position is 1-based; position 1 is engine coordinate 0 at the circular origin.
+A reverse-complement display does not change the stored coordinate or turn the
+requested allele into its complement. A single-base selection is prefilled;
+otherwise enter the coordinate explicitly.
+
+Choose a different desired A/C/G/T base and inspect the engine-owned defaults
+for primer length, target melting temperature, GC range and candidate count.
+**Preview (read-only)** calls the pure planner. Opening, editing, previewing,
+rendering and closing do not edit the project, create journal entries or change
+undo/redo availability.
+
+The report shows complementary primer pairs in 5′→3′ orientation, mutation
+offset, Tm, GC, score and warnings; overlapping CDS consequences; and any
+optional diagnostic restriction-site count changes. DpnI is a separate,
+methylation-dependent parental-template-removal protocol card. Its
+applicability is unknown unless compatible methylation provenance is available;
+DpnI cannot be selected as an ordinary diagnostic-screen enzyme.
+
+A diagnostic restriction screen neither performs nor proves the substitution.
+Sequencing remains required. The predicted PCR material is nicked circular DNA,
+and a materialized sequence is only a sequence-equivalent design.
+
+Only **Create derived sequence** executes
+`QuikChangeStylePlasmidMutagenesis`. It preserves the parent, creates one normal
+From/To lineage derivation and adds an undo checkpoint. The button requires a
+current preview and is disabled after submission until inputs change.
+
+<!-- manual-page-nav:start -->
+
+---
+
+[GUI Manual](../gui.md) | [Previous: Gibson Workspace](gibson-workspace.md) | [Next: 5′-End Resection Preview](duplex-resection-preview.md)
+<!-- manual-page-nav:end -->

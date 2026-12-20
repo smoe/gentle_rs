@@ -29,5 +29,5 @@ homogeneous wet-lab endpoints, or establish annealing and assembly.
 
 ---
 
-[GUI Manual](../gui.md) | [Previous: Gibson Workspace](gibson-workspace.md) | [Next: Sequencing Confirmation Workspace](sequencing-confirmation-workspace.md)
+[GUI Manual](../gui.md) | [Previous: QuikChange-Style Plasmid Mutagenesis](quikchange-mutagenesis-workspace.md) | [Next: Sequencing Confirmation Workspace](sequencing-confirmation-workspace.md)
 <!-- manual-page-nav:end -->

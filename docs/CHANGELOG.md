@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-20 - Use QuikChange-Style Mutagenesis From The DNA UI
+
+- Open a focused specialist from Patterns or the command palette for one explicit
+  base on a circular plasmid/construct. Keep forward-sequence coordinates and
+  reverse-complement display semantics explicit.
+- Preview the shared engine planner without changing project data, dirty state,
+  journal or undo/redo history. Show ranked primers, CDS consequences, DpnI as
+  a separate methylation-dependent protocol step, diagnostic screening,
+  sequencing requirements, warnings and nonclaims.
+- Create a derived sequence-equivalent design only from the explicit apply
+  action, with normal parent preservation, From/To lineage and undo/redo.
+
 ## 2026-12-20 - Reconcile Operation Metadata And Clarify Report Scope
 
 - The public capability inventory and parity matrix now include five existing

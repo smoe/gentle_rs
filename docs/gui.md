@@ -43,6 +43,7 @@ reopening a saved project is not the same as restoring a session's undo stack.
 | Interpret a synonymous restriction-site preview | [Motif results, coordinates and limits](gui/dna-window-panels.md#synonymous-restriction-site-preview) |
 | Design PCR, qPCR or RT primers | Focus the intended DNA, then open PCR Designer; [primer tools](#primer-qpcr-and-sequence-specific-rt-design) |
 | Plan a Gibson assembly | `Patterns -> Gibson...`; [03.05: single-insert walkthrough](tutorial/03-05_gibson_specialist_testing_gui.md) |
+| Correct one plasmid/construct base in silico | `Patterns -> Correct SNP by mutagenesis...`; [QuikChange-style specialist](gui/quikchange-mutagenesis-workspace.md) |
 | Retrieve a genomic region or add reference context | `Genome -> Prepared References...`; [reference-genome tools](#reference-genomes-main-menu) |
 | Inspect TSS and regulatory evidence | [08.16: TSS evidence walkthrough](tutorial/08-16_tss_regulatory_view_gui.md) and the [regulatory-view reference](#tss--regulatory-dna-display) |
 | Size bands in a gel photograph | `Patterns -> Gel Image Analysis...`; [measured gel images](#measured-gel-images-11-development) |
@@ -116,6 +117,7 @@ Choose a topic below. Every chapter retains the full specialist reference.
 - [Patterns And gRNA Setup](gui/patterns-and-grna-setup.md)
 - [Routine Assistant](gui/routine-assistant.md)
 - [Gibson Workspace](gui/gibson-workspace.md)
+- [QuikChange-Style Plasmid Mutagenesis](gui/quikchange-mutagenesis-workspace.md)
 - [5′-End Resection Preview](gui/duplex-resection-preview.md)
 - [Sequencing Confirmation Workspace](gui/sequencing-confirmation-workspace.md)
 - [Experiment Planning](gui/experiment-planning.md)
@@ -326,6 +328,10 @@ These entry points retain older bookmarks. Follow the link to the full topic.
 ### Gibson Workspace
 
 [Open this topic](gui/gibson-workspace.md#gibson-workspace).
+
+### QuikChange-Style Plasmid Mutagenesis
+
+[Open this topic](gui/quikchange-mutagenesis-workspace.md#quikchange-style-plasmid-mutagenesis).
 
 ### Sequencing Confirmation Workspace
 

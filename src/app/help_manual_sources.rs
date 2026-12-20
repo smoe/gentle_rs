@@ -315,6 +315,13 @@ pub(super) const GUI_SOURCES: &[ManualSource] = &[
         markdown: include_str!("../../docs/gui/gibson-workspace.md"),
     },
     ManualSource {
+        id: "quikchange-mutagenesis-workspace",
+        path: "docs/gui/quikchange-mutagenesis-workspace.md",
+        title: "QuikChange-Style Plasmid Mutagenesis",
+        group: "Primers cloning and experiment planning",
+        markdown: include_str!("../../docs/gui/quikchange-mutagenesis-workspace.md"),
+    },
+    ManualSource {
         id: "duplex-resection-preview",
         path: "docs/gui/duplex-resection-preview.md",
         title: "5′-End Resection Preview",
@@ -745,6 +752,11 @@ pub(super) const GUI_ALIASES: &[ManualAlias] = &[
         anchor: "gibson-workspace",
         path: "docs/gui/gibson-workspace.md",
         fragment: "gibson-workspace",
+    },
+    ManualAlias {
+        anchor: "quikchange-style-plasmid-mutagenesis",
+        path: "docs/gui/quikchange-mutagenesis-workspace.md",
+        fragment: "quikchange-style-plasmid-mutagenesis",
     },
     ManualAlias {
         anchor: "sequencing-confirmation-workspace",
