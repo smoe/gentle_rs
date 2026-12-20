@@ -48507,6 +48507,8 @@ impl GentleEngine {
                     desired_base,
                     constraints,
                     diagnostic_enzyme_names,
+                    synonymous_screening_marker_policy,
+                    selected_synonymous_screening_marker,
                     output_id,
                 } => {
                     let source = self
@@ -48521,12 +48523,14 @@ impl GentleEngine {
                             )
                         })?;
                     let (mut report, corrected_sequence) = self
-                        .preview_quikchange_style_plasmid_mutagenesis(
+                        .preview_quikchange_style_plasmid_mutagenesis_with_marker(
                             &template,
                             position_0based,
                             desired_base,
                             &constraints,
                             &diagnostic_enzyme_names,
+                            &synonymous_screening_marker_policy,
+                            selected_synonymous_screening_marker.as_ref(),
                         )?;
                     let mut corrected = source.clone_with_replaced_sequence(&corrected_sequence);
                     let base_id = output_id

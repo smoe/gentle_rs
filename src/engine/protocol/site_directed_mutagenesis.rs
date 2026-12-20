@@ -36,10 +36,86 @@ pub struct MutagenicPrimerPair {
     pub reverse_sequence_5_to_3: String,
     pub length_bp: usize,
     pub mutation_offset_0based: usize,
+    /// All edited positions within the forward primer. Legacy SNP-only reports
+    /// may omit this additive field and use mutation_offset_0based.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mutation_offsets_0based: Vec<usize>,
     pub tm_c: f64,
     pub gc_fraction: f64,
     pub score: f64,
     pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct SynonymousScreeningMarkerPolicy {
+    pub enabled: bool,
+    pub enzyme_names: Vec<String>,
+    pub max_distance_from_snp_bp: usize,
+    pub max_candidates: usize,
+}
+
+impl Default for SynonymousScreeningMarkerPolicy {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            enzyme_names: vec![],
+            max_distance_from_snp_bp: 20,
+            max_candidates: 12,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SynonymousScreeningMarkerSelection {
+    pub position_0based: usize,
+    pub desired_base: char,
+    pub enzyme_name: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SynonymousScreeningMarkerCandidate {
+    pub rank: usize,
+    pub position_0based: usize,
+    pub reference_base: char,
+    pub desired_base: char,
+    pub distance_from_snp_bp: usize,
+    pub feature_label: String,
+    pub strand: String,
+    pub codon_number_1based: usize,
+    pub snp_only_codon: String,
+    pub snp_plus_marker_codon: String,
+    pub amino_acid: String,
+    pub synonymous_proof: String,
+    pub enzyme: String,
+    pub recognition_sequence: String,
+    pub change: String,
+    pub parent_site_count: usize,
+    pub snp_only_site_count: usize,
+    pub combined_site_count: usize,
+    pub parent_fragment_lengths_bp: Vec<usize>,
+    pub snp_only_fragment_lengths_bp: Vec<usize>,
+    pub combined_fragment_lengths_bp: Vec<usize>,
+    pub practically_distinguishable: bool,
+    pub motif_contains_ambiguity: bool,
+    pub score: i64,
+    pub ranking_basis: Vec<String>,
+    pub warnings: Vec<String>,
+    pub combined_primer_candidates: Vec<MutagenicPrimerPair>,
+    pub expected_sequence_sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SynonymousScreeningMarkerPlan {
+    pub schema: String,
+    pub status: String,
+    pub cds_context: String,
+    pub genetic_code: Option<usize>,
+    pub enzyme_names_scanned: Vec<String>,
+    pub max_distance_from_snp_bp: usize,
+    pub max_candidates: usize,
+    pub candidates: Vec<SynonymousScreeningMarkerCandidate>,
+    pub limitations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -105,6 +181,10 @@ pub struct SiteDirectedMutagenesisReport {
     pub unresolved_cds_features: Vec<String>,
     pub dpni_parent_template_removal: DpniParentTemplateRemovalPlan,
     pub diagnostic_restriction_changes: Vec<DiagnosticRestrictionChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synonymous_screening_marker_plan: Option<SynonymousScreeningMarkerPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_synonymous_screening_marker: Option<SynonymousScreeningMarkerSelection>,
     pub sequencing_verification: SequencingVerificationPlan,
     pub warnings: Vec<String>,
     pub nonclaims: Vec<String>,
