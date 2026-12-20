@@ -13051,6 +13051,13 @@ Simple PCR constraint handoff:
       "candidate_limit": 5
     },
     "diagnostic_enzyme_names": ["EcoRI", "BamHI"],
+    "synonymous_screening_marker_policy": {
+      "enabled": true,
+      "enzyme_names": ["EcoRI", "BamHI"],
+      "max_distance_from_snp_bp": 20,
+      "max_candidates": 12
+    },
+    "selected_synonymous_screening_marker": null,
     "output_id": "plasmid_corrected"
   }
 }
@@ -13068,6 +13075,14 @@ Simple PCR constraint handoff:
     parent/mutant susceptibility is inferred without methylation provenance;
   - obtains optional diagnostic site-count differences through shared inline
     circular `FindRestrictionSites` scanning; DpnI is refused in that path;
+  - optionally returns a bounded `gentle.quikchange_synonymous_screening_marker_plan.v1`
+    over one unambiguous single-span CDS and a known translation table. Candidate
+    rows compare parent, SNP-only and SNP-plus-marker whole-plasmid site counts,
+    predicted circular fragment lengths and recomputed combined-primer metrics;
+  - `synonymous_screening_marker_policy` and
+    `selected_synonymous_screening_marker` are optional/defaulted. Preview never
+    selects a candidate; only an exact explicit selection changes the sequence
+    materialized by the existing operation;
   - creates one sequence-equivalent derived construct with normal From/To
     lineage, journal, dirty-state, and undo/redo behavior;
   - explicitly reports the PCR intermediate as nicked circular DNA and does not

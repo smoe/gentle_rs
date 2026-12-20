@@ -3,7 +3,8 @@
 use super::*;
 use crate::engine::{
     MethylationApplicability, Operation, SiteDirectedMutagenesisConstraints,
-    SiteDirectedMutagenesisReport,
+    SiteDirectedMutagenesisReport, SynonymousScreeningMarkerPolicy,
+    SynonymousScreeningMarkerSelection,
 };
 
 #[derive(Clone, Debug)]
@@ -15,9 +16,14 @@ pub(super) struct SiteDirectedMutagenesisUiState {
     desired_base: char,
     constraints: SiteDirectedMutagenesisConstraints,
     diagnostic_enzymes: String,
+    marker_search_enabled: bool,
+    marker_max_distance_bp: usize,
+    marker_max_candidates: usize,
+    selected_marker_rank: Option<usize>,
     output_id: String,
     preview: Option<SiteDirectedMutagenesisReport>,
     preview_signature: Option<String>,
+    preview_mutation_revision: Option<u64>,
     status: String,
     applied_signature: Option<String>,
     return_viewport: Option<ViewportId>,
@@ -61,9 +67,14 @@ impl Default for SiteDirectedMutagenesisUiState {
             desired_base: 'A',
             constraints: SiteDirectedMutagenesisConstraints::default(),
             diagnostic_enzymes: String::new(),
+            marker_search_enabled: false,
+            marker_max_distance_bp: 20,
+            marker_max_candidates: 12,
+            selected_marker_rank: None,
             output_id: String::new(),
             preview: None,
             preview_signature: None,
+            preview_mutation_revision: None,
             status: String::new(),
             applied_signature: None,
             return_viewport: None,
@@ -95,9 +106,35 @@ impl SiteDirectedMutagenesisUiState {
         Ok(position - 1)
     }
 
+    fn marker_policy(&self) -> SynonymousScreeningMarkerPolicy {
+        SynonymousScreeningMarkerPolicy {
+            enabled: self.marker_search_enabled,
+            enzyme_names: self.diagnostic_names(),
+            max_distance_from_snp_bp: self.marker_max_distance_bp,
+            max_candidates: self.marker_max_candidates,
+        }
+    }
+
+    fn selected_marker(&self) -> Option<SynonymousScreeningMarkerSelection> {
+        let rank = self.selected_marker_rank?;
+        let candidate = self
+            .preview
+            .as_ref()?
+            .synonymous_screening_marker_plan
+            .as_ref()?
+            .candidates
+            .iter()
+            .find(|candidate| candidate.rank == rank)?;
+        Some(SynonymousScreeningMarkerSelection {
+            position_0based: candidate.position_0based,
+            desired_base: candidate.desired_base,
+            enzyme_name: candidate.enzyme.clone(),
+        })
+    }
+
     fn signature(&self) -> String {
         format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
             self.template_seq_id,
             self.position_1based.trim(),
             self.desired_base,
@@ -108,7 +145,18 @@ impl SiteDirectedMutagenesisUiState {
             self.constraints.max_gc_fraction,
             self.constraints.candidate_limit,
             self.diagnostic_enzymes,
+            self.marker_search_enabled,
+            self.marker_max_distance_bp,
+            self.marker_max_candidates,
             self.output_id
+        )
+    }
+
+    fn apply_signature(&self) -> String {
+        format!(
+            "{}|marker_rank={:?}",
+            self.signature(),
+            self.selected_marker_rank
         )
     }
 
@@ -116,7 +164,9 @@ impl SiteDirectedMutagenesisUiState {
         if self.signature() != before {
             self.preview = None;
             self.preview_signature = None;
+            self.preview_mutation_revision = None;
             self.applied_signature = None;
+            self.selected_marker_rank = None;
             self.status =
                 "Inputs changed; run Preview again before creating a derived sequence.".into();
         }
@@ -178,6 +228,7 @@ impl GENtleApp {
         ui_state.return_viewport = Some(return_viewport);
         ui_state.preview = None;
         ui_state.preview_signature = None;
+        ui_state.preview_mutation_revision = None;
         ui_state.applied_signature = None;
         if let Some(position) = selected_base.filter(|position| *position < sequence.len()) {
             ui_state.position_1based = (position + 1).to_string();
@@ -220,38 +271,45 @@ impl GENtleApp {
             }
         };
         let diagnostics = state.diagnostic_names();
-        let result = engine.preview_quikchange_style_plasmid_mutagenesis(
+        let result = engine.preview_quikchange_style_plasmid_mutagenesis_with_marker(
             &state.template_seq_id,
             position,
             state.desired_base,
             &state.constraints,
             &diagnostics,
+            &state.marker_policy(),
+            None,
         );
+        let preview_mutation_revision = engine.mutation_revision();
         drop(engine);
         match result {
             Ok((report, _)) => {
                 let signature = self.site_directed_mutagenesis_ui.signature();
                 let state = &mut self.site_directed_mutagenesis_ui;
                 state.reference_base = Some(report.reference_base);
+                state.selected_marker_rank = None;
                 state.preview = Some(report);
                 state.preview_signature = Some(signature);
+                state.preview_mutation_revision = Some(preview_mutation_revision);
                 state.status = "Read-only preview ready; project data, dirty state, journal and undo history were not changed.".into();
             }
             Err(error) => {
                 self.site_directed_mutagenesis_ui.preview = None;
                 self.site_directed_mutagenesis_ui.preview_signature = None;
+                self.site_directed_mutagenesis_ui.preview_mutation_revision = None;
                 self.site_directed_mutagenesis_ui.status = error.message;
             }
         }
     }
 
     fn apply_mutagenesis_design(&mut self) {
-        let signature = self.site_directed_mutagenesis_ui.signature();
+        let preview_signature = self.site_directed_mutagenesis_ui.signature();
+        let signature = self.site_directed_mutagenesis_ui.apply_signature();
         if self
             .site_directed_mutagenesis_ui
             .preview_signature
             .as_deref()
-            != Some(&signature)
+            != Some(&preview_signature)
         {
             self.site_directed_mutagenesis_ui.status =
                 "Run a current read-only preview before creating a derived sequence.".into();
@@ -264,6 +322,18 @@ impl GENtleApp {
             == Some(&signature)
         {
             self.site_directed_mutagenesis_ui.status = "This preview was already submitted; change inputs or undo before creating another design.".into();
+            return;
+        }
+        let current_mutation_revision = self
+            .engine
+            .read()
+            .ok()
+            .map(|engine| engine.mutation_revision());
+        if self.site_directed_mutagenesis_ui.preview_mutation_revision
+            != current_mutation_revision
+        {
+            self.site_directed_mutagenesis_ui.status =
+                "Project state changed after Preview; run a fresh read-only preview before creating a derived sequence.".into();
             return;
         }
         let state = &self.site_directed_mutagenesis_ui;
@@ -288,6 +358,8 @@ impl GENtleApp {
             desired_base: state.desired_base,
             constraints: state.constraints.clone(),
             diagnostic_enzyme_names: state.diagnostic_names(),
+            synonymous_screening_marker_policy: state.marker_policy(),
+            selected_synonymous_screening_marker: state.selected_marker(),
             output_id: Some(state.output_id.trim().to_string()).filter(|value| !value.is_empty()),
         };
         let result = self
@@ -312,6 +384,67 @@ impl GENtleApp {
                         .into();
             }
         }
+    }
+
+    fn render_marker_comparison(&mut self, ui: &mut Ui, subject_scope: &str) {
+        let Some(plan) = self
+            .site_directed_mutagenesis_ui
+            .preview
+            .as_ref()
+            .and_then(|report| report.synonymous_screening_marker_plan.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        ui.group(|ui| {
+            ui.heading("Requested SNP only vs SNP + synonymous screening marker");
+            ui.strong(format!("Marker planner status: {}", plan.status.replace('_', " ")));
+            ui.label(&plan.cds_context);
+            ui.small(format!("Search bounds: ≤{} bp from the SNP; ≤{} returned candidates; enzymes: {}",
+                plan.max_distance_from_snp_bp, plan.max_candidates,
+                if plan.enzyme_names_scanned.is_empty() { "none".into() } else { plan.enzyme_names_scanned.join(", ") }));
+            let snp_only = ui.radio_value(&mut self.site_directed_mutagenesis_ui.selected_marker_rank, None, "Requested SNP only");
+            capture_mutagenesis(&snp_only, "mutagenesis.marker.snp_only", Some(subject_scope), "radio",
+                self.site_directed_mutagenesis_ui.selected_marker_rank.is_none(), None);
+            if plan.candidates.is_empty() {
+                ui.colored_label(egui::Color32::YELLOW, "No eligible marker candidate was found in the stated bounds, or the CDS context is unsupported/ambiguous.");
+            }
+            for candidate in &plan.candidates {
+                let selected = self.site_directed_mutagenesis_ui.selected_marker_rank == Some(candidate.rank);
+                let response = ui.radio_value(
+                    &mut self.site_directed_mutagenesis_ui.selected_marker_rank,
+                    Some(candidate.rank),
+                    format!("Candidate {}: position {} {}>{} · {} {}", candidate.rank,
+                        candidate.position_0based + 1, candidate.reference_base, candidate.desired_base,
+                        candidate.enzyme, candidate.change.replace('_', " ")),
+                );
+                capture_mutagenesis(&response, &format!("mutagenesis.marker.candidate.{}", candidate.rank),
+                    Some(subject_scope), "radio", selected, Some(if candidate.practically_distinguishable { "useful" } else { "limited" }));
+                ui.indent(("marker_candidate", candidate.rank), |ui| {
+                    ui.label(format!("{} strand · {} codon {}: {}→{}; {}",
+                        candidate.feature_label, candidate.strand, candidate.codon_number_1based,
+                        candidate.snp_only_codon, candidate.snp_plus_marker_codon, candidate.synonymous_proof));
+                    ui.label(format!("Whole plasmid sites (parent / SNP only / combined): {} / {} / {}",
+                        candidate.parent_site_count, candidate.snp_only_site_count, candidate.combined_site_count));
+                    ui.label(format!("Predicted circular digest fragments (bp): parent {:?}; SNP only {:?}; combined {:?}",
+                        candidate.parent_fragment_lengths_bp, candidate.snp_only_fragment_lengths_bp,
+                        candidate.combined_fragment_lengths_bp));
+                    ui.label(format!("Practical exact-pattern difference: {} · score {}",
+                        candidate.practically_distinguishable, candidate.score));
+                    if let Some(primer) = candidate.combined_primer_candidates.first() {
+                        ui.label(format!("Best combined primer pair: {} bp · edit offsets {:?} · Tm {:.2} °C · GC {:.1}%",
+                            primer.length_bp, primer.mutation_offsets_0based, primer.tm_c, primer.gc_fraction * 100.0));
+                        ui.monospace(format!("Forward 5′-{}-3′", primer.forward_sequence_5_to_3));
+                        ui.monospace(format!("Reverse 5′-{}-3′", primer.reverse_sequence_5_to_3));
+                        for warning in &primer.warnings { ui.colored_label(egui::Color32::YELLOW, format!("Primer warning: {warning}")); }
+                    }
+                    for basis in &candidate.ranking_basis { ui.small(format!("Ranking: {basis}")); }
+                    for warning in &candidate.warnings { ui.colored_label(egui::Color32::YELLOW, format!("Warning: {warning}")); }
+                });
+            }
+            for limitation in &plan.limitations { ui.small(format!("Limitation: {limitation}")); }
+            ui.strong("Selection is read-only and reversible until Create derived sequence. No candidate is selected automatically.");
+        });
     }
 
     fn render_mutagenesis_report(ui: &mut Ui, report: &SiteDirectedMutagenesisReport) {
@@ -514,6 +647,29 @@ impl GENtleApp {
             false,
             None,
         );
+        ui.group(|ui| {
+            let marker = ui.checkbox(
+                &mut state.marker_search_enabled,
+                "Search for an optional synonymous diagnostic marker",
+            );
+            capture_mutagenesis(
+                &marker,
+                "mutagenesis.marker_search_enabled",
+                Some(&subject_scope),
+                "radio",
+                state.marker_search_enabled,
+                None,
+            );
+            ui.add_enabled_ui(state.marker_search_enabled, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Maximum marker distance from SNP (bp)");
+                    ui.add(egui::DragValue::new(&mut state.marker_max_distance_bp).range(1..=500));
+                    ui.label("Marker candidate limit");
+                    ui.add(egui::DragValue::new(&mut state.marker_max_candidates).range(1..=100));
+                });
+                ui.small("The comma-separated enzyme set above bounds the search. If empty, the engine uses its preferred diagnostic enzyme set. DpnI is always excluded.");
+            });
+        });
         ui.label("Derived sequence ID (optional hint)");
         let output =
             ui.add(egui::TextEdit::singleline(&mut state.output_id).desired_width(f32::INFINITY));
@@ -538,9 +694,15 @@ impl GENtleApp {
                 None,
             );
             if preview.clicked() { self.mutagenesis_preview(); }
-            let signature = self.site_directed_mutagenesis_ui.signature();
-            let enabled = self.site_directed_mutagenesis_ui.preview_signature.as_deref() == Some(&signature)
-                && self.site_directed_mutagenesis_ui.applied_signature.as_deref() != Some(&signature);
+            let preview_signature = self.site_directed_mutagenesis_ui.signature();
+            let apply_signature = self.site_directed_mutagenesis_ui.apply_signature();
+            let revision_matches = self.engine.read().ok().is_some_and(|engine| {
+                self.site_directed_mutagenesis_ui.preview_mutation_revision
+                    == Some(engine.mutation_revision())
+            });
+            let enabled = self.site_directed_mutagenesis_ui.preview_signature.as_deref() == Some(&preview_signature)
+                && revision_matches
+                && self.site_directed_mutagenesis_ui.applied_signature.as_deref() != Some(&apply_signature);
             let apply = ui.add_enabled(enabled, egui::Button::new("Create derived sequence")).on_hover_text("The only action in this specialist that executes the mutating engine operation");
             capture_mutagenesis(
                 &apply,
@@ -561,6 +723,7 @@ impl GENtleApp {
             false,
             None,
         );
+        self.render_marker_comparison(ui, &subject_scope);
         if let Some(report) = self.site_directed_mutagenesis_ui.preview.as_ref() {
             Self::render_mutagenesis_report(ui, report);
         }
@@ -892,6 +1055,138 @@ mod tests {
                 .get_forward_string()
                 .as_bytes()[0],
             b'T'
+        );
+    }
+
+    #[test]
+    fn project_mutation_after_preview_blocks_apply_until_repreview() {
+        let sequence = "GAGTTCAAACCCGAATTCGAGTTCAAACCC";
+        let (mut app, _) = plasmid_app(sequence);
+        app.open_site_directed_mutagenesis_dialog();
+        app.site_directed_mutagenesis_ui.position_1based = "1".into();
+        app.site_directed_mutagenesis_ui.desired_base = 'C';
+        app.site_directed_mutagenesis_ui
+            .constraints
+            .min_primer_length_bp = 9;
+        app.site_directed_mutagenesis_ui
+            .constraints
+            .max_primer_length_bp = sequence.len();
+        app.site_directed_mutagenesis_ui.output_id = "stale_preview".into();
+        app.mutagenesis_preview();
+        let preview_revision = app
+            .site_directed_mutagenesis_ui
+            .preview_mutation_revision
+            .expect("preview revision");
+        let constraints = app.site_directed_mutagenesis_ui.constraints.clone();
+        app.engine
+            .write()
+            .unwrap()
+            .apply(Operation::QuikChangeStylePlasmidMutagenesis {
+                template: "plasmid".into(),
+                position_0based: 6,
+                desired_base: 'G',
+                constraints,
+                diagnostic_enzyme_names: vec![],
+                synonymous_screening_marker_policy:
+                    SynonymousScreeningMarkerPolicy::default(),
+                selected_synonymous_screening_marker: None,
+                output_id: Some("other_edit".into()),
+            })
+            .unwrap();
+        assert_ne!(
+            app.engine.read().unwrap().mutation_revision(),
+            preview_revision
+        );
+        app.apply_mutagenesis_design();
+        assert!(
+            !app.engine
+                .read()
+                .unwrap()
+                .state()
+                .sequences
+                .contains_key("stale_preview")
+        );
+        assert!(
+            app.site_directed_mutagenesis_ui
+                .status
+                .contains("changed after Preview")
+        );
+    }
+
+    #[test]
+    fn marker_selection_is_read_only_reversible_explicit_and_double_submit_safe() {
+        let sequence = "GAGTTCAAACCCGAATTC";
+        let (mut app, _) = plasmid_app(sequence);
+        app.engine
+            .write()
+            .unwrap()
+            .state_mut()
+            .sequences
+            .get_mut("plasmid")
+            .unwrap()
+            .features_mut()
+            .push(gb_io::seq::Feature {
+                kind: "CDS".into(),
+                location: gb_io::seq::Location::simple_range(0, sequence.len() as i64),
+                qualifiers: vec![("label".into(), Some("marker_cds".into()))],
+            });
+        app.open_site_directed_mutagenesis_dialog();
+        app.site_directed_mutagenesis_ui.position_1based = "7".into();
+        app.site_directed_mutagenesis_ui.desired_base = 'G';
+        app.site_directed_mutagenesis_ui.diagnostic_enzymes = "EcoRI".into();
+        app.site_directed_mutagenesis_ui.marker_search_enabled = true;
+        app.site_directed_mutagenesis_ui.marker_max_distance_bp = 8;
+        app.site_directed_mutagenesis_ui
+            .constraints
+            .min_primer_length_bp = 9;
+        app.site_directed_mutagenesis_ui
+            .constraints
+            .max_primer_length_bp = sequence.len();
+        app.site_directed_mutagenesis_ui.output_id = "combined".into();
+        let before = engine_snapshot(&app);
+        let dirty_before = app.is_project_dirty();
+        app.mutagenesis_preview();
+        let rank = app
+            .site_directed_mutagenesis_ui
+            .preview
+            .as_ref()
+            .unwrap()
+            .synonymous_screening_marker_plan
+            .as_ref()
+            .unwrap()
+            .candidates
+            .iter()
+            .find(|candidate| candidate.position_0based == 2 && candidate.desired_base == 'A')
+            .unwrap()
+            .rank;
+        assert_eq!(app.site_directed_mutagenesis_ui.selected_marker_rank, None);
+        app.site_directed_mutagenesis_ui.selected_marker_rank = Some(rank);
+        render_one_frame(&mut app);
+        assert_eq!(engine_snapshot(&app), before);
+        assert_eq!(app.is_project_dirty(), dirty_before);
+        app.site_directed_mutagenesis_ui.selected_marker_rank = None;
+        assert!(app.site_directed_mutagenesis_ui.selected_marker().is_none());
+        app.site_directed_mutagenesis_ui.selected_marker_rank = Some(rank);
+        assert_eq!(
+            app.site_directed_mutagenesis_ui
+                .selected_marker()
+                .unwrap()
+                .position_0based,
+            2
+        );
+
+        app.apply_mutagenesis_design();
+        assert_eq!(
+            app.engine.read().unwrap().state().sequences["combined"].get_forward_string(),
+            "GAATTCGAACCCGAATTC"
+        );
+        let after_first = engine_snapshot(&app);
+        app.apply_mutagenesis_design();
+        assert_eq!(engine_snapshot(&app), after_first);
+        assert!(
+            app.site_directed_mutagenesis_ui
+                .status
+                .contains("already submitted")
         );
     }
 }

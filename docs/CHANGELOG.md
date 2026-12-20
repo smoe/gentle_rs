@@ -1,5 +1,18 @@
 # GENtle Changelog
 
+## 2026-12-20 - Add Optional Synonymous QuikChange Screening Markers
+
+- Add a read-only, bounded planner for one optional synonymous diagnostic
+  restriction marker beside the requested SNP, with explicit unsupported CDS
+  states, whole-plasmid parent/SNP/combined site and digest comparisons, and
+  recomputed combined overlapping primers.
+- Keep SNP-only selected by default. Only an exact explicit marker selection is
+  materialized through the existing lineage/undo-safe QuikChange operation;
+  legacy operation and report JSON remains parseable through optional/defaulted
+  fields.
+- Extend the native specialist with reversible comparison/selection, semantic
+  widget IDs, transparent ranking limits and sequencing-required nonclaims.
+
 ## 2026-12-20 - Use QuikChange-Style Mutagenesis From The DNA UI
 
 - Open a focused specialist from Patterns or the command palette for one explicit

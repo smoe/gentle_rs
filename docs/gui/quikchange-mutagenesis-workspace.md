@@ -27,6 +27,17 @@ methylation-dependent parental-template-removal protocol card. Its
 applicability is unknown unless compatible methylation provenance is available;
 DpnI cannot be selected as an ordinary diagnostic-screen enzyme.
 
+The optional **synonymous screening marker** planner compares the requested SNP
+alone with one additional synonymous nucleotide substitution. Choose a bounded
+enzyme set, distance and candidate limit, then preview. Confident proposals
+require one interpretable single-span CDS and a known translation table. Every
+candidate shows the exact extra nucleotide, codon/amino-acid proof, parent / SNP
+only / combined whole-plasmid site counts and digest fragments, and recomputed
+combined-primer metrics. Ambiguous or unsupported CDS contexts and searches with
+no useful candidate are labelled explicitly. No candidate is selected
+automatically: **Requested SNP only** remains selected until you choose a row,
+and selection is reversible before apply.
+
 A diagnostic restriction screen neither performs nor proves the substitution.
 Sequencing remains required. The predicted PCR material is nicked circular DNA,
 and a materialized sequence is only a sequence-equivalent design.
