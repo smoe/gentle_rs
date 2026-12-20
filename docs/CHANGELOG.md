@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-20 - Reconcile Operation Metadata And Clarify Report Scope
+
+- The public capability inventory and parity matrix now include five existing
+  shell descriptors: three sequencing trace operations, the read-only end
+  preview and the plasmid SNP report operation. No new commands or permissions
+  were added.
+- The [plasmid SNP report](whole_plasmid_site_directed_mutagenesis_plan.md)
+  describes a predicted sequence, not a verified clone. Its screening results
+  and planned checks do not establish parental removal, covalent closure,
+  clone isolation or genomic correction. Sequence confirmation remains separate.
+
 ## 2026-12-20 - Return To Molecular Workflow From PCR Designer
 
 - Bring the main window forward when following a saved PCR pair back to its
