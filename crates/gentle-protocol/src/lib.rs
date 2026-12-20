@@ -6063,6 +6063,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "RenderLineageSvg",
     "RenderPoolGelSvg",
     "PreviewRestrictionDigestGel",
+    "PreviewFivePrimeResection",
     "ImportGelImage",
     "GelWorkbench",
     "AnalyzeGelImage",
@@ -6222,6 +6223,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectTranscriptAssayPanelSpecificityMatrix",
     "PrepareRestrictionCloningPcrHandoff",
     "PcrOverlapExtensionMutagenesis",
+    "QuikChangeStylePlasmidMutagenesis",
     "DesignQpcrAssays",
     "InspectPrimerInventory",
     "PreviewPrimerLibrary",
@@ -6259,6 +6261,9 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "DeriveSplicingReferences",
     "AlignSequences",
     "ConfirmConstructReads",
+    "ImportSequencingTrace",
+    "ListSequencingTraces",
+    "ShowSequencingTrace",
     "SuggestSequencingPrimers",
     "ListSequencingConfirmationReports",
     "ShowSequencingConfirmationReport",
@@ -8388,6 +8393,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
         || operation.starts_with("Summarize")
         || operation.starts_with("Compute")
         || operation == "PreviewRestrictionDigestGel"
+        || operation == "PreviewFivePrimeResection"
         || operation.starts_with("Validate")
         || operation.starts_with("Audit")
         || operation.starts_with("Resolve")

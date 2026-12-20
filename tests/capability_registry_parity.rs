@@ -1535,6 +1535,73 @@ fn mcp_tools_list_has_no_unregistered_prominent_tools() {
     assert_eq!(mcp_tool_names(), registered);
 }
 
+// Read the wire tags independently of the registry. A missing registry row also
+// removes the descriptor's registry.source, so filtering on that would miss it.
+fn operation_wire_tags() -> &'static [&'static str] {
+    struct Tags(&'static [&'static str]);
+    impl<'de> serde::Deserializer<'de> for &mut Tags {
+        type Error = serde::de::value::Error;
+
+        fn deserialize_enum<V: serde::de::Visitor<'de>>(
+            self,
+            _: &'static str,
+            variants: &'static [&'static str],
+            _: V,
+        ) -> Result<V::Value, Self::Error> {
+            self.0 = variants;
+            Err(serde::de::Error::custom("only collecting operation tags"))
+        }
+
+        fn deserialize_any<V: serde::de::Visitor<'de>>(
+            self,
+            _: V,
+        ) -> Result<V::Value, Self::Error> {
+            panic!("expected an externally tagged Operation enum")
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple
+            tuple_struct map struct identifier ignored_any
+        }
+    }
+
+    let mut tags = Tags(&[]);
+    let _ = gentle::engine::Operation::deserialize(&mut tags);
+    assert!(!tags.0.is_empty(), "expected Operation wire tags");
+    tags.0
+}
+
+#[test]
+fn shell_annotated_operation_variants_are_in_the_public_engine_registry() {
+    use gentle::engine_shell::{execute_shell_command, parse_shell_line};
+
+    let command = parse_shell_line("introspect capabilities --kind operation").unwrap();
+    let result = execute_shell_command(&mut GentleEngine::default(), &command).unwrap();
+    let tags = operation_wire_tags();
+    let annotated = result.output["capabilities"]
+        .as_array()
+        .expect("shell capability descriptors")
+        .iter()
+        .filter(|row| row["annotation_status"] == "fact_annotated")
+        .map(|row| row["id"].as_str().expect("descriptor id"))
+        .filter(|id| tags.contains(id))
+        .collect::<BTreeSet<_>>();
+    assert!(
+        !annotated.is_empty(),
+        "no shell-annotated operations inspected"
+    );
+    let public = gentle_protocol::public_engine_operation_names();
+    let missing: Vec<_> = annotated
+        .into_iter()
+        .filter(|id| !public.contains(id))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "missing public operation names: {missing:?}"
+    );
+}
+
 #[test]
 fn engine_capabilities_project_protocol_registry() {
     let capabilities = GentleEngine::capabilities();
