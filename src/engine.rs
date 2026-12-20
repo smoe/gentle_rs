@@ -1351,6 +1351,8 @@ mod transcription_termination;
 mod epd;
 #[path = "engine/analysis/promoter_references.rs"]
 mod promoter_references;
+#[cfg(all(test, feature = "desktop-gui"))]
+pub(crate) use promoter_references::tests::locus_case as synthetic_epd_case;
 #[path = "engine/analysis/tata_boxes.rs"]
 mod tata_boxes;
 #[path = "engine/analysis/tss_profiles.rs"]

@@ -377,4 +377,4 @@ impl GentleEngine {
 
 #[cfg(test)]
 #[path = "promoter_references_tests.rs"]
-mod tests;
+pub(super) mod tests;

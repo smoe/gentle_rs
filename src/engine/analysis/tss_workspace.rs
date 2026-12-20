@@ -1404,6 +1404,17 @@ fn feature(kind: &str, start: usize, end: usize, label: String, note: String) ->
 }
 
 impl GentleEngine {
+    /// Check a viewer's local copy against the exact source used by an inventory.
+    #[cfg(feature = "desktop-gui")]
+    pub(crate) fn tss_inventory_matches_display(
+        dna: &DNAsequence,
+        anchor: &SequenceGenomeAnchorSummary,
+        inventory: &TssInventoryReport,
+    ) -> Result<bool, EngineError> {
+        Ok(anchor.seq_id == inventory.request.seq_id
+            && biological_snapshot(dna, anchor)? == inventory.source_snapshot_sha256)
+    }
+
     /// Inspect only annotations on this anchored project sequence; never infer a TSS from a CDS.
     pub fn inspect_tss_inventory(
         &self,

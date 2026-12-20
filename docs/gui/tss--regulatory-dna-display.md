@@ -236,6 +236,36 @@ annotations or genomic anchors still prevent reuse. `ui open|focus|close tss-vie
 targets that persisted collection independently of the active viewer. See the
 [TSS workspace walkthrough and limitations](../tss_workspace.md).
 
+**Compare promoter starts on a loaded locus.** Choose **TFBS scan > EPD
+promoters...** or the **EPD promoters** tab in Transcript starts. This does
+not require creating TSS windows. Load the [local EPDnew request JSON](../cli/promoters.md#local-epdnew-promoter-references)
+(up to 1 MiB, not a result file). Use absolute paths unless you know GENtle's
+working directory. If present, the request's sequence ID must match this
+viewer. Choose the exact EPD key independently of the project gene and
+select the prepared genome manifest. Check the input paths before choosing
+**Compare with annotated starts**. No downloads or project edits are needed.
+**Stop waiting** discards the result even if the worker is still reading.
+
+Select an EPD ID to see its genomic start, strand, supplied gene links and
+each same-strand annotated start. Distances describe the EPD start in the
+direction of transcription: negative is upstream, positive downstream.
+Zero means the positions coincide, not that EPD identified a transcript
+or measured expression in your sample. **Sources and checks** shows release
+file checks, reference binding and warnings. **EPD online** opens the ID
+in the browser only on request; that page may differ from the local release.
+
+The tab shows the whole locus. The standard linear map and, where available,
+the TSS / Regulatory axis show only the visible interval. Circles mark
+reference starts above the squares marking annotated starts. Hover
+for details; click to select the exact base. A plus sign groups nearby
+markers: choose one in the list. **Show DNA** links also reach starts outside
+the current zoom. Coordinates shown to the reader are 1-based. A different
+contig, an out-of-locus start or an unavailable comparison leaves the original
+hit in the list without a DNA link. A standalone TSS export is not proof of
+a matching genomic anchor. The comparison belongs to this window only,
+not the project, annotations or SVG exports. Compare again after structural
+changes or edits to the locus.
+
 Collection-window requests originating in a child DNA viewer wake the root
 application poller before validation and window creation continue. This keeps
 the asynchronous request bounded while ensuring an otherwise idle root does

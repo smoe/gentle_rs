@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-20 - Inspect EPDnew Starts In The DNA Viewer
+
+- Compare local EPDnew and annotated starts in the transcript-start workspace.
+  Show provenance, signed distances and separate, navigable tracks on the
+  linear DNA and TSS maps. Unmapped hits stay visible without DNA links.
+  Comparisons are window-local and never add annotations or change the project.
+
 ## 2026-12-19 - Stabilize Saved Restriction Enzyme Groups
 
 - Write `restriction_enzyme_groups` in key order without changing the array

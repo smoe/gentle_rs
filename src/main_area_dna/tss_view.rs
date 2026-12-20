@@ -457,6 +457,9 @@ impl MainAreaDna {
         ui.heading(&view.title);
         ui.small("Annotation-derived TSS | transcript-oriented genomic DNA, not a spliced transcript or reporter construct");
         ui.horizontal_wrapped(|ui| {
+            if ui.button("EPD promoters...").clicked() {
+                self.open_epd();
+            }
             if ui.add_enabled(self.tss_ui.profile_load.is_none() && !self.tss_ui.local_scores.running(), egui::Button::new("Load TSS profile report...")).on_hover_text("Select report.json from the same TSS SVG/PDF bundle. Validates the report, exact reference, TSS geometry and sequence hash; does not rescore or query DuckDB.").clicked()
                 && let Some(path) = rfd::FileDialog::new().add_filter("TSS profile JSON", &["json"]).pick_file()
             {
@@ -581,6 +584,7 @@ impl MainAreaDna {
                 text_color,
             );
         }
+        self.render_epd_tracks(ui, plot_left, plot_right);
         let mut selected = None;
         egui::ScrollArea::vertical()
             .id_salt(("tss_lanes", self.panel_scope_key()))

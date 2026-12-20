@@ -296,6 +296,7 @@ impl MainAreaDna {
         self.invalidate_tss_inspection();
         let scope_seq = self.seq_id.clone().unwrap_or_default();
         let mut open = true;
+        let mut navigated = false;
         let spec = crate::egui_compat::HostedWindowSpec::new(
             format!(
                 "Transcript starts: {}",
@@ -321,6 +322,14 @@ impl MainAreaDna {
                 true,
                 Some("ready"),
             );
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.epd_ui.active_tab, false, "Annotated starts");
+                ui.selectable_value(&mut self.epd_ui.active_tab, true, "EPD promoters");
+            });
+            if self.epd_ui.active_tab {
+                navigated = self.render_epd_inspector(ui);
+                return;
+            }
             egui::ScrollArea::vertical().id_salt("tss_workspace_scroll").show(ui, |ui| {
             ui.label("Inspect exact annotated transcript starts on this loaded locus. Shared starts become one window; distinct starts and strands stay separate.");
             ui.small("Requires an anchored sequence with mRNA/transcript annotations. If flanks are missing, extend the locus first. These are annotation-derived candidates, not measured initiation sites.");
@@ -593,10 +602,16 @@ impl MainAreaDna {
             });
             });
         });
-        self.tss_inventory_ui.open = open;
+        self.tss_inventory_ui.open = open && !navigated;
     }
 
     pub(crate) fn open_tss_inventory(&mut self) {
+        self.epd_ui.active_tab = false;
+        self.tss_inventory_ui.open = true;
+    }
+
+    pub(super) fn open_epd(&mut self) {
+        self.epd_ui.active_tab = true;
         self.tss_inventory_ui.open = true;
     }
 

@@ -76,6 +76,7 @@ mod selection_navigation;
 
 mod conservation_alignment_ui;
 mod conservation_request_ui;
+mod epd_ui;
 #[path = "main_area_dna/genomic_regions_ui.rs"]
 mod genomic_regions_ui;
 mod locus_inspector;
@@ -1551,6 +1552,7 @@ pub struct MainAreaDna {
     snapgene_export: snapgene_export_ui::ExportPicker,
     dna_presentation_mode: DnaPresentationMode,
     tss_ui: tss_view::TssUiState,
+    epd_ui: Box<epd_ui::EpdUi>,
     tss_svg_export: Option<tss_view::SvgExportReceiver>,
     show_all_contextual_transcripts: bool,
     dotplot_ui: DotplotOpsUiState,
@@ -2505,6 +2507,7 @@ impl MainAreaDna {
             snapgene_export: snapgene_export_ui::ExportPicker::default(),
             dna_presentation_mode: DnaPresentationMode::Region,
             tss_ui: tss_view::TssUiState::default(),
+            epd_ui: Box::default(),
             tss_svg_export: None,
             show_all_contextual_transcripts: false,
             dotplot_ui: DotplotOpsUiState::default(),
@@ -3446,6 +3449,7 @@ impl MainAreaDna {
         self.synonymous_restriction_preview = None;
         self.plasmid_presentation.clear_draft();
         self.tss_ui = tss_view::TssUiState::default();
+        self.epd_ui = Box::default();
         self.invalidate_engine_display_sync();
         self.map_dna.invalidate_sequence_derived_caches();
         if clear_feature_focus {
@@ -4633,6 +4637,7 @@ impl MainAreaDna {
         self.poll_cryptic_splicing_task(ctx);
         self.poll_tata_task(ctx);
         self.poll_tss_task(ctx);
+        self.poll_epd(ctx);
         self.poll_genomic_region_homology_task(ctx);
         self.sync_from_engine_display();
         let backdrop_kind = if self.opened_from_pool_context {
@@ -4737,6 +4742,7 @@ impl MainAreaDna {
         self.prefill_container_ids();
         self.poll_tfbs_task(ui.ctx());
         self.poll_primer_design_task(ui.ctx());
+        self.poll_epd(ui.ctx());
         self.poll_rna_read_task(ui.ctx());
         self.sync_from_engine_display();
         let backdrop_kind = if self.opened_from_pool_context {
@@ -4837,6 +4843,7 @@ impl MainAreaDna {
         self.poll_cryptic_splicing_task(ctx);
         self.poll_tata_task(ctx);
         self.poll_tss_task(ctx);
+        self.poll_epd(ctx);
         self.poll_genomic_region_homology_task(ctx);
         self.sync_from_engine_display();
         self.render_dotplot_window(ctx);
@@ -6526,6 +6533,10 @@ impl MainAreaDna {
                         Some(&crate::gui_test_support::pseudonymous_subject_scope(&[self.seq_id.as_deref().unwrap_or("unnamed")])), crate::gui_test_support::GuiTestWidgetKind::Button, false);
                     if tss_open.clicked() {
                         self.open_tss_inventory();
+                        ui.close();
+                    }
+                    if ui.button("EPD promoters...").clicked() {
+                        self.open_epd();
                         ui.close();
                     }
                     if ui.button(Self::tr("tata.title")).clicked() {
@@ -28621,12 +28632,14 @@ impl MainAreaDna {
                             return ui.put(rect, self.map_dna.to_owned());
                         }
                         self.render_source_annotation_comparison(ui, "dna_map", self.get_selected_feature_id());
+                        let pan_width = if ENABLE_LINEAR_VERTICAL_PAN {
+                            ui.spacing().interact_size.y.max(24.0) + ui.spacing().item_spacing.x
+                        } else {
+                            0.0
+                        };
+                        let track_left = ui.next_widget_position().x;
+                        self.render_epd_tracks(ui, track_left, map_bounds.right() - pan_width);
                         ui.horizontal_top(|ui| {
-                            let pan_width = if ENABLE_LINEAR_VERTICAL_PAN {
-                                ui.spacing().interact_size.y.max(24.0) + ui.spacing().item_spacing.x
-                            } else {
-                                0.0
-                            };
                             // The horizontal row starts at control height, not pane height.
                             let min = ui.next_widget_position();
                             let max = map_bounds.max - Vec2::new(pan_width, 0.0);

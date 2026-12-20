@@ -265,7 +265,7 @@ fn promoter_reference_operation_only_advances_journal_and_execution() {
 // Exercise the real manifest / FAI / interval readers in a temporary directory.
 // All bases, coordinates, metadata and checksum tokens are synthetic. The source
 // string selects the catalog policy; no provider file is fetched or installed.
-fn locus_case(dir: &Path, reverse: bool) -> (GentleEngine, PromoterReferenceRequest) {
+pub(crate) fn locus_case(dir: &Path, reverse: bool) -> (GentleEngine, PromoterReferenceRequest) {
     let mut engine = crate::engine::synthetic_tss_engine(reverse);
     let source = "https://ftp.ensembl.org/pub/release-116/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna_sm.toplevel.fa.gz";
     let checksum = "a".repeat(40);
