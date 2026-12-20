@@ -1,5 +1,15 @@
 # GENtle Changelog
 
+## 2026-12-20 - Reject Unknown Plasmid Report Fields
+
+- The shared protocol crate now owns the existing plasmid SNP records.
+  Misspelled constraint keys and unknown report fields produce errors
+  instead of being silently ignored. Omitted constraints retain their
+  defaults. New singleton containers are labelled `Mutagenesis design`,
+  not as verified samples.
+- Documented [what methylation markers cannot establish](decisions.md#methylation-markers-are-not-cleavage-evidence).
+  The display and digest calculations are unchanged.
+
 ## 2026-12-20 - Reconcile Operation Metadata And Clarify Report Scope
 
 - The public capability inventory and parity matrix now include five existing
