@@ -21,6 +21,19 @@ The shared engine owns the operation and report so CLI/adapters and a future spe
 - The normal engine operation journal records every applied operation. Only committed edits receive an undo checkpoint and advance dirty/mutation revision; the applied mutagenesis edit also uses normal singleton-container and From/To lineage paths.
 - CDS consequence calls are limited to unambiguous single-span CDS features whose frame can be interpreted without guessing. Unsupported/complex overlapping CDS annotations are reported as unresolved.
 
+## Pending owner decisions
+
+- **D1: Public names.** The [adapter matrix](gui_cli_mcp_parity.md) already lists
+  `QuikChangeStylePlasmidMutagenesis`. The move to `gentle-protocol` retains that
+  operation name and `gentle.quikchange_style_plasmid_mutagenesis_report.v1`.
+  A vendor-neutral rename needs a compatibility decision for existing JSON
+  clients and stored reports.
+- **D2: Specialist view.** The GUI remains deferred. Moving the records does
+  not introduce a new interface or change the execution boundary below.
+- **D3: Diagnostic evidence.** The policy for warnings versus refusals remains
+  open. [Methylation markers are not cleavage evidence](decisions.md#methylation-markers-are-not-cleavage-evidence);
+  the record move does not change diagnostic behavior.
+
 ## Deferred product boundary
 
 A complete GUI specialist view is deferred. It should use the engine-owned report and established operation execution path, expose all scientific defaults, label the corrected sequence as predicted until experimentally verified, and keep DpnI, restriction screening, and sequencing as separate steps. No preview/open/render path should call the mutating operation.
