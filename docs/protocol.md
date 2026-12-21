@@ -13176,8 +13176,10 @@ Simple PCR constraint handoff:
     and configurable length/Tm/GC constraints, retaining candidate warnings and
     the estimator's explicit assumptions;
   - discloses in `nonclaims` that uniqueness and off-target specificity are
-    unassessed, alternative geometries were not compared and a model output
-    is not a measurement of binding or yield;
+    unassessed and alternative geometries were not compared. The temperature
+    estimate assumes an exact match to the predicted sequence. It does not
+    measure binding to the original template or predict first-cycle binding
+    or reaction yield;
   - reports bounded strand-aware CDS codon/amino-acid consequences;
   - models DpnI parental-template removal with methylation applicability
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
