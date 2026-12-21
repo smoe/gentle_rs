@@ -86,6 +86,41 @@ Zero means the positions coincide. The two gene selectors are independent:
 this is a positional comparison, **not** a new link to a gene or isoform.
 No project sequences, annotations or TSS collections are created.
 
+### Export or adopt reviewed EPD starts
+
+Use the **same input request**, not a saved report. The following commands
+run in the shared shell (or after `gentle_cli --project PROJECT`). Use the
+actual `content_sha256` from the inspected `promoter_references` report in
+place of `DIGEST`, including its `sha256:` prefix.
+
+```text
+promoters reference-inspect @request.json
+promoters reference-export @request.json --output comparison.json --approve DIGEST
+promoters reference-export @request.json --output comparison.tsv --approve DIGEST
+```
+
+Exports work with or without a locus. Omit `--approve DIGEST` only if you
+want a fresh export without matching a prior inspection. Choose a **new**
+file in an existing directory. JSON contains the full report including
+input paths. TSV has one row per comparable start, retaining the EPD hit
+even without a comparison. Blank offsets are not zero. Check `lookup`,
+`query_files_verified`, `comparison`, `blocker` and `locus_status` before
+interpreting distances. A search without hits emits one status row.
+Import IDs as text in spreadsheet software. See the [export contract](../protocol.md#epd-export-and-reference-markers).
+
+**Only if you want to edit the loaded locus**, select the exact EPD IDs
+you have reviewed. For example, if both positions are in your verified
+TP73 comparison:
+
+```text
+promoters reference-materialize @request.json --approve DIGEST --id TP73_1 --id TP73_2
+```
+
+This adds one labelled reference base per selected ID, not a 60 bp
+promoter or a transcript. One undo removes the batch in the same engine
+session. The operation returns the reviewed **pre-edit** report; run
+`reference-inspect` again before making any further selections.
+
 ## Project promoters
 
 - Shared shell:

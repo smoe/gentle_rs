@@ -262,16 +262,24 @@ impl JsonReportDestination {
         value: &T,
         stage: impl FnOnce(&mut NamedTempFile, &str) -> Result<(), EngineError>,
     ) -> Result<(), EngineError> {
-        let io_error = |reason: &str, error| io_error_for(self.namespace, reason, error);
         let text = serde_json::to_string_pretty(value).map_err(|e| {
             EngineError::new(
                 ErrorCode::Internal,
                 format!("{}.serialize: {e}", self.namespace),
             )
         })?;
+        self.publish_with(|file| stage(file, &text))
+    }
+
+    /// Share project-path protection and no-clobber publication with streaming report writers.
+    pub(crate) fn publish_with(
+        &self,
+        stage: impl FnOnce(&mut NamedTempFile) -> Result<(), EngineError>,
+    ) -> Result<(), EngineError> {
+        let io_error = |reason: &str, error| io_error_for(self.namespace, reason, error);
         let mut temp = NamedTempFile::new_in(self.path.parent().expect("admitted absolute path"))
             .map_err(|e| io_error("stage", e))?;
-        stage(&mut temp, &text)?;
+        stage(&mut temp)?;
         temp.into_temp_path()
             .persist_noclobber(&self.path)
             .map_err(|e| io_error("publish", e.error))?;

@@ -39,13 +39,11 @@ view. The later GUI work is separate from the portable record changes below.
 
 ## Report compatibility
 
-The two JSON tests on `ba2ade31` cover defaults and unknown fields on the
-original contract, not compatibility with the later report on `main`.
-At `11cb049e` the same v1 report can also contain
-`synonymous_screening_marker_plan` and `selected_synonymous_screening_marker`.
-The original strict reader rejects those fields if present. A compatibility
-check must distinguish these known optional fields from misspelled keys:
-older reports may omit them and newer reports must retain them on round-trip.
+The portable v1 reader keeps the optional fields present on `main` at
+`11cb049e`. Older reports may omit the two report-level marker fields and
+the nested `mutation_offsets_0based` list. A JSON round-trip must preserve
+populated fields without inserting empty ones into older documents.
+The contract tests cover serialization only, not biological validity.
 
 ## View boundary
 

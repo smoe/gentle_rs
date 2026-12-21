@@ -2749,7 +2749,12 @@ impl GentleEngine {
             Operation::InspectNanostructureDesign { request } => {
                 Self::push_unique_token(&mut summary.file_paths, &request.path);
             }
-            Operation::InspectPromoterReferences { request } => {
+            Operation::InspectPromoterReferences { request }
+            | Operation::MaterializePromoterReferences { request, .. }
+            | Operation::ExportPromoterReferences { request, .. } => {
+                if let Operation::ExportPromoterReferences { path, .. } = op {
+                    Self::push_unique_token(&mut summary.file_paths, path);
+                }
                 let source = &request.source;
                 Self::push_unique_token(&mut summary.file_paths, &source.bed.path);
                 for file in source.symbols.iter().chain(&source.ensembl) {

@@ -168,6 +168,8 @@ pub mod protocol_cartoon;
 pub mod pssm;
 /// Publication-associated external dataset catalog and download preparation.
 pub mod publication_resources;
+/// Passive, identity-bearing projection of QuikChange engine reports.
+pub mod quikchange_cartoon;
 /// Shared DNA rendering entry points.
 #[cfg(feature = "desktop-gui")]
 pub mod render_dna;

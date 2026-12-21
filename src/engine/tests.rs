@@ -71616,6 +71616,18 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
     .expect("pure mutagenesis preview");
     assert_eq!(preview.output_seq_id, None);
     assert_eq!(predicted.as_bytes()[0], b'T');
+    let mut legacy_report_json = serde_json::to_value(&preview).unwrap();
+    let legacy_object = legacy_report_json.as_object_mut().unwrap();
+    legacy_object.remove("synonymous_screening_marker_plan");
+    legacy_object.remove("selected_synonymous_screening_marker");
+    for candidate in legacy_object["candidates"].as_array_mut().unwrap() {
+        candidate.as_object_mut().unwrap().remove("mutation_offsets_0based");
+    }
+    let legacy_report: SiteDirectedMutagenesisReport =
+        serde_json::from_value(legacy_report_json).expect("parse legacy marker-free report");
+    assert!(legacy_report.synonymous_screening_marker_plan.is_none());
+    assert!(legacy_report.selected_synonymous_screening_marker.is_none());
+    assert!(legacy_report.candidates.iter().all(|candidate| candidate.mutation_offsets_0based.is_empty()));
     assert_eq!(engine.mutation_revision(), revision_before_preview);
     assert_eq!(
         engine.state().sequences["parent"].get_forward_string(),
@@ -71709,6 +71721,8 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
                 ..Default::default()
             },
             diagnostic_enzyme_names: vec!["DpnI".into()],
+            synonymous_screening_marker_policy: SynonymousScreeningMarkerPolicy::default(),
+            selected_synonymous_screening_marker: None,
             output_id: Some("must_not_exist".into()),
         })
         .expect_err("DpnI must not be simulated as an ordinary diagnostic digest");
@@ -71717,4 +71731,137 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
     assert_eq!(engine.mutation_revision(), revision_before_dpni_refusal);
     assert_eq!(engine.undo_available(), undo_before_dpni_refusal);
     assert!(!engine.state().sequences.contains_key("must_not_exist"));
+}
+
+
+#[test]
+fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_edits_once() {
+    let sequence = "GAGTTCAAACCCGAATTC";
+    let mut plasmid = seq(sequence);
+    plasmid.set_circular(true);
+    plasmid.features_mut().push(gb_io::seq::Feature {
+        kind: "CDS".into(),
+        location: gb_io::seq::Location::simple_range(0, sequence.len() as i64),
+        qualifiers: vec![("label".into(), Some("marker_cds".into()))],
+    });
+    let mut state = ProjectState::default();
+    state.sequences.insert("parent".into(), plasmid);
+    let mut engine = GentleEngine::from_state(state);
+    let constraints = SiteDirectedMutagenesisConstraints {
+        min_primer_length_bp: 9,
+        max_primer_length_bp: sequence.len(),
+        candidate_limit: 5,
+        ..Default::default()
+    };
+    let policy = SynonymousScreeningMarkerPolicy {
+        enabled: true,
+        enzyme_names: vec!["EcoRI".into()],
+        max_distance_from_snp_bp: 8,
+        max_candidates: 20,
+    };
+    let state_before = serde_json::to_value(engine.state()).unwrap();
+    let revision_before = engine.mutation_revision();
+    let undo_before = engine.undo_available();
+    let (preview, snp_only) = engine
+        .preview_quikchange_style_plasmid_mutagenesis_with_marker(
+            "parent",
+            6,
+            'G',
+            &constraints,
+            &[],
+            &policy,
+            None,
+        )
+        .expect("read-only marker preview");
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), state_before);
+    assert_eq!(engine.mutation_revision(), revision_before);
+    assert_eq!(engine.undo_available(), undo_before);
+    assert_eq!(snp_only, "GAGTTCGAACCCGAATTC");
+    let candidate = preview
+        .synonymous_screening_marker_plan
+        .as_ref()
+        .unwrap()
+        .candidates
+        .iter()
+        .find(|candidate| candidate.position_0based == 2 && candidate.desired_base == 'A')
+        .expect("EcoRI synonymous marker");
+    let selection = SynonymousScreeningMarkerSelection {
+        position_0based: candidate.position_0based,
+        desired_base: candidate.desired_base,
+        enzyme_name: candidate.enzyme.clone(),
+    };
+    let disabled_error = engine
+        .preview_quikchange_style_plasmid_mutagenesis_with_marker(
+            "parent",
+            6,
+            'G',
+            &constraints,
+            &[],
+            &SynonymousScreeningMarkerPolicy::default(),
+            Some(&selection),
+        )
+        .expect_err("a selection cannot be silently ignored when marker search is disabled");
+    assert_eq!(disabled_error.code, ErrorCode::InvalidInput);
+    assert!(disabled_error.message.contains("enabled marker policy"));
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), state_before);
+    let result = engine
+        .apply(Operation::QuikChangeStylePlasmidMutagenesis {
+            template: "parent".into(),
+            position_0based: 6,
+            desired_base: 'G',
+            constraints,
+            diagnostic_enzyme_names: vec!["EcoRI".into()],
+            synonymous_screening_marker_policy: policy,
+            selected_synonymous_screening_marker: Some(selection),
+            output_id: Some("combined".into()),
+        })
+        .expect("apply exact selected marker");
+    assert_eq!(result.created_seq_ids, ["combined"]);
+    assert_eq!(
+        engine.state().sequences["parent"].get_forward_string(),
+        sequence
+    );
+    let combined = engine.state().sequences["combined"].get_forward_string();
+    assert_eq!(combined, "GAATTCGAACCCGAATTC");
+    assert_eq!(
+        combined
+            .bytes()
+            .zip(sequence.bytes())
+            .filter(|(a, b)| a != b)
+            .count(),
+        2
+    );
+    let report = result.site_directed_mutagenesis.as_deref().unwrap();
+    assert_eq!(
+        report
+            .selected_synonymous_screening_marker
+            .as_ref()
+            .unwrap()
+            .position_0based,
+        2
+    );
+    assert!(
+        report
+            .candidates
+            .iter()
+            .all(|primer| primer.mutation_offsets_0based.len() == 2)
+    );
+    assert_eq!(engine.undo_available(), undo_before + 1);
+    let parent_node = &engine.state().lineage.seq_to_node["parent"];
+    let child_node = &engine.state().lineage.seq_to_node["combined"];
+    assert!(
+        engine
+            .state()
+            .lineage
+            .edges
+            .iter()
+            .any(|edge| &edge.from_node_id == parent_node && &edge.to_node_id == child_node)
+    );
+    engine.undo_last_operation().unwrap();
+    assert!(!engine.state().sequences.contains_key("combined"));
+    engine.redo_last_operation().unwrap();
+    assert_eq!(
+        engine.state().sequences["combined"].get_forward_string(),
+        "GAATTCGAACCCGAATTC"
+    );
 }

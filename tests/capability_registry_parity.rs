@@ -3,9 +3,9 @@ use gentle::app::gui_prominent_glossary_entries;
 use gentle::engine::GentleEngine;
 use gentle_protocol::{
     AdapterSurfacing, CapabilityAdapter, CapabilityDescriptor, CapabilityMutation,
-    CapabilitySource, CollectionContextRequirement, CollectionLiftRejectionReason,
-    CollectionLiftSupport, CollectionLiftingMode, CollectionSubjectKind,
-    capability_parity_adapters, capability_registry, collection_lift_policy,
+    CapabilitySource, CartoonProjectionMaturity, CollectionContextRequirement,
+    CollectionLiftRejectionReason, CollectionLiftSupport, CollectionLiftingMode,
+    CollectionSubjectKind, capability_parity_adapters, capability_registry, collection_lift_policy,
     collection_lift_policy_registry, shell_alias_registry,
 };
 use serde::Deserialize;
@@ -18,6 +18,65 @@ use std::{
 #[derive(Debug, Deserialize)]
 struct Glossary {
     commands: Vec<GlossaryCommand>,
+}
+
+#[test]
+fn cartoon_projection_is_explicit_and_defaults_to_absent_for_legacy_rows() {
+    let row = capability_registry()
+        .iter()
+        .find(|row| row.source == CapabilitySource::EngineOperation && row.name == "SaveFile")
+        .unwrap();
+    let mut json = serde_json::to_value(row).unwrap();
+    assert_eq!(json["cartoon_projection"], "absent");
+    json.as_object_mut().unwrap().remove("cartoon_projection");
+    let legacy: CapabilityDescriptor = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(legacy.cartoon_projection, CartoonProjectionMaturity::Absent);
+    assert_eq!(&legacy, row);
+
+    for (level, name) in [
+        (CartoonProjectionMaturity::Absent, "absent"),
+        (CartoonProjectionMaturity::Summary, "summary"),
+        (CartoonProjectionMaturity::Interactive, "interactive"),
+        (CartoonProjectionMaturity::Verified, "verified"),
+    ] {
+        assert_eq!(level.as_str(), name);
+        assert_eq!(serde_json::to_value(level).unwrap(), name);
+        json["cartoon_projection"] = Value::String(name.into());
+        let parsed: CapabilityDescriptor = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(parsed.cartoon_projection, level);
+    }
+    json["cartoon_projection"] = Value::String("unknown".into());
+    assert!(serde_json::from_value::<CapabilityDescriptor>(json).is_err());
+
+    let matrix = gentle_protocol::render_gui_cli_mcp_parity_matrix_markdown();
+    assert!(matrix.contains("| Capability | Source | Cartoon projection | GUI |"));
+    assert!(matrix.contains("| SaveFile | engine-operation | absent |"));
+}
+
+#[test]
+fn cartoon_projection_is_interactive_for_quikchange_pending_native_verification() {
+    let registry = capability_registry();
+    assert!(
+        !registry
+            .iter()
+            .any(|row| row.cartoon_projection == CartoonProjectionMaturity::Verified)
+    );
+    let quikchange = registry
+        .iter()
+        .find(|row| {
+            row.source == CapabilitySource::EngineOperation
+                && row.name == "QuikChangeStylePlasmidMutagenesis"
+        })
+        .unwrap();
+    assert_eq!(
+        quikchange.cartoon_projection,
+        CartoonProjectionMaturity::Interactive
+    );
+
+    let matrix = gentle_protocol::render_gui_cli_mcp_parity_matrix_markdown();
+    assert!(matrix.lines().any(|line| {
+        line.starts_with("| QuikChangeStylePlasmidMutagenesis | engine-operation | interactive |")
+    }));
 }
 
 #[test]
@@ -1224,17 +1283,26 @@ fn engine_operations_are_reachable_on_shell_route_adapters() {
 
 #[test]
 fn cdna_comparison_mcp_family_path_preserves_read_only_operation() {
-    assert_file_model_path("rna-reads allele-hash-screen --compare-cdna", "CompareCdnaAlleles");
+    assert_file_model_path(
+        "rna-reads allele-hash-screen --compare-cdna",
+        "CompareCdnaAlleles",
+    );
 }
 
 #[test]
 fn coding_models_mcp_path_preserves_read_only_operation() {
-    assert_file_model_path("rna-reads coding-models-derive", "DeriveCodingTranscriptModels");
+    assert_file_model_path(
+        "rna-reads coding-models-derive",
+        "DeriveCodingTranscriptModels",
+    );
 }
 
 #[test]
 fn cdna_interpretation_mcp_family_path_preserves_read_only_operation() {
-    assert_file_model_path("rna-reads allele-hash-screen --interpret-cdna", "InterpretCdnaAlleles");
+    assert_file_model_path(
+        "rna-reads allele-hash-screen --interpret-cdna",
+        "InterpretCdnaAlleles",
+    );
 }
 
 fn assert_file_model_path(path: &str, op: &str) {
@@ -1242,10 +1310,7 @@ fn assert_file_model_path(path: &str, op: &str) {
         .iter()
         .find(|c| c.source == CapabilitySource::GlossaryCommand && c.name == path)
         .unwrap();
-    assert_eq!(
-        command.engine_operations,
-        vec![op.to_owned()]
-    );
+    assert_eq!(command.engine_operations, vec![op.to_owned()]);
     assert_eq!(command.mutating, CapabilityMutation::ReadOnly);
     let operation = capability_registry()
         .iter()

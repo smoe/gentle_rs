@@ -558,38 +558,283 @@ fn promoter_reference_locus_refuses_missing_files_wrong_header_and_changed_bases
 }
 
 #[test]
+fn promoter_reference_human_006_preset_is_pinned_before_reading_any_files() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("Human 006");
+    let source = EpdReferenceSource::human_006(&root).unwrap();
+    assert!(!root.exists());
+    assert_eq!(source.bed.expected_rows, Some(29598));
+    assert_eq!(
+        source.bed.expected_sha256.as_deref(),
+        Some("sha256:3ecac81b26ed99cc4d91e84f9dedd123de250a42981920d8d065e09c2ca114f8")
+    );
+    let names = source.symbols.as_ref().unwrap();
+    assert_eq!(names.expected_rows, Some(29598));
+    assert_eq!(Path::new(&names.path), root.join("db/gene_description.txt"));
+    assert_eq!(source.ensembl.as_ref().unwrap().expected_rows, Some(27064));
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(&source.bed.path, BED).unwrap();
+    let request = PromoterReferenceRequest {
+        source,
+        query: PromoterReferenceQuery::PromoterId("ALT_1".into()),
+        locus: None,
+    };
+    assert!(
+        GentleEngine::new()
+            .inspect_promoter_references(&request)
+            .unwrap_err()
+            .message
+            .contains("SHA-256 mismatch")
+    );
+}
+
+fn table(path: &Path) -> Vec<BTreeMap<String, String>> {
+    csv::ReaderBuilder::new()
+        .delimiter(b'\t')
+        .from_path(path)
+        .unwrap()
+        .deserialize()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[test]
+fn promoter_reference_export_matches_reviewed_report_and_retains_all_starts() {
+    for reverse in [false, true] {
+        let dir = tempdir().unwrap();
+        let (mut engine, request) = locus_case(dir.path(), reverse);
+        let before = serde_json::to_value(engine.snapshot()).unwrap();
+        let report = engine.inspect_promoter_references(&request).unwrap();
+        let mut unsigned = report.clone();
+        unsigned.content_sha256.clear();
+        assert_eq!(
+            report.content_sha256,
+            sha256_prefixed_bytes(&serde_json::to_vec(&unsigned).unwrap())
+        );
+        let input = dir.path().join("EPD request.json");
+        std::fs::write(&input, serde_json::to_vec(&request).unwrap()).unwrap();
+        let output = dir.path().join("reviewer's EPD.tsv");
+        let command = crate::engine_shell::parse_shell_line(&format!(
+            "promoters reference-export {} --output {} --approve {}",
+            crate::engine_shell::quote_shell_arg(&format!("@{}", input.display())),
+            crate::engine_shell::quote_shell_arg(output.to_str().unwrap()),
+            report.content_sha256,
+        ))
+        .unwrap();
+        let run = crate::engine_shell::execute_shell_command(&mut engine, &command).unwrap();
+        assert!(!run.state_changed);
+        let rows = table(&output);
+        assert_eq!(rows.len(), if reverse { 6 } else { 7 });
+        assert!(
+            rows.iter()
+                .all(|r| r["report_sha256"] == report.content_sha256)
+        );
+        assert_eq!(rows[0]["promoter_id"], "D");
+        assert_eq!(rows[0]["locus_status"], "outside_locus");
+        assert_eq!(rows[0]["epd_local_1based"], "");
+        assert_eq!(rows.last().unwrap()["locus_status"], "different_contig");
+        let tied = rows
+            .iter()
+            .filter(|r| r["promoter_id"] == if reverse { "C" } else { "B" })
+            .collect::<Vec<_>>();
+        assert_eq!(tied.len(), 2);
+        assert_eq!(tied[0]["epd_local_1based"], "351");
+        assert_eq!(tied[0]["offset_bp"], if reverse { "-50" } else { "50" });
+        assert_eq!(tied[1]["offset_bp"], if reverse { "50" } else { "-50" });
+        assert_ne!(tied[0]["tss_id"], tied[1]["tss_id"]);
+        assert!(!tied[0]["annotation_source"].is_empty());
+        assert_eq!(tied[0]["comparison"], "evaluated");
+        let json = dir.path().join("epd.json");
+        let export = Operation::ExportPromoterReferences {
+            request: Box::new(request),
+            path: json.to_str().unwrap().into(),
+            expected_report_sha256: Some(report.content_sha256.clone()),
+        };
+        assert!(crate::engine::LifecycleRequest::Operation(&export).preserves_project_content());
+        engine.apply(export.clone()).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<PromoterReferenceReport>(&std::fs::read(&json).unwrap())
+                .unwrap(),
+            report
+        );
+        std::fs::write(&json, "existing file").unwrap();
+        assert!(engine.apply(export).is_err());
+        assert_eq!(std::fs::read_to_string(&json).unwrap(), "existing file");
+        assert_eq!(engine.undo_available(), 0);
+        assert_eq!(serde_json::to_value(engine.snapshot()).unwrap(), before);
+    }
+}
+
+#[test]
+fn promoter_reference_export_keeps_unavailable_and_empty_lookups_and_rejects_drift() {
+    let dir = tempdir().unwrap();
+    let (mut engine, mut req) = locus_case(dir.path(), false);
+    let reserved = dir.path().join("reserved project.json");
+    engine.set_host_project_path(Some(&reserved)).unwrap();
+    let blocked = engine
+        .export_promoter_references(&req, reserved.to_str().unwrap(), None)
+        .unwrap_err();
+    assert!(blocked.message.contains("protected_path"));
+    assert!(!reserved.exists());
+    let path = dir.path().join("report.tsv");
+    let export = |req: &PromoterReferenceRequest, expected: Option<&str>| {
+        engine.export_promoter_references(req, path.to_str().unwrap(), expected)
+    };
+    let digest = engine
+        .inspect_promoter_references(&req)
+        .unwrap()
+        .content_sha256;
+    req.source.bed.expected_rows = None;
+    assert!(export(&req, Some(&digest)).is_err());
+    assert!(!path.exists());
+    export(&req, None).unwrap();
+    let rows = table(&path);
+    assert_eq!(rows.len(), 5);
+    assert!(
+        rows.iter()
+            .all(|r| r["blocker"] == "unverified_query_files" && r["offset_bp"].is_empty())
+    );
+    let empty = dir.path().join("empty.tsv");
+    req.locus = None;
+    req.query = PromoterReferenceQuery::GeneSymbol("=missing".into());
+    engine
+        .export_promoter_references(&req, empty.to_str().unwrap(), None)
+        .unwrap();
+    let rows = table(&empty);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["lookup"], "not_assessable");
+    assert_eq!(rows[0]["comparison"], "not_requested");
+    assert_eq!(rows[0]["query_value"], "'=missing");
+    assert!(rows[0]["promoter_id"].is_empty());
+}
+
+fn adoption(request: &PromoterReferenceRequest, digest: &str, ids: &[&str]) -> Operation {
+    Operation::MaterializePromoterReferences {
+        request: Box::new(request.clone()),
+        expected_report_sha256: digest.into(),
+        promoter_ids: ids.iter().map(|id| id.to_string()).collect(),
+    }
+}
+
+#[test]
+fn promoter_reference_materialize_applies_only_selected_bases_and_undoes_one_batch() {
+    use gb_io::seq::Location;
+    for reverse in [false, true] {
+        let dir = tempdir().unwrap();
+        let (mut engine, request) = locus_case(dir.path(), reverse);
+        let digest = engine
+            .inspect_promoter_references(&request)
+            .unwrap()
+            .content_sha256;
+        let before = engine.state().sequences["locus"].features().to_vec();
+        let line = format!(
+            "promoters reference-materialize {} --approve {digest} --id C --id A",
+            crate::engine_shell::quote_shell_arg(&serde_json::to_string(&request).unwrap())
+        );
+        let cmd = crate::engine_shell::parse_shell_line(&line).unwrap();
+        let result = crate::engine_shell::execute_shell_command(&mut engine, &cmd).unwrap();
+        assert!(result.state_changed);
+        assert_eq!(engine.undo_available(), 1);
+        let after = engine.state().sequences["locus"].features().to_vec();
+        assert_eq!(after.len(), before.len() + 2);
+        assert_eq!(&after[..before.len()], before.as_slice());
+        for (marker, (id, pos, strand_minus)) in after[before.len()..].iter().zip([
+            ("A", if reverse { 699 } else { 300 }, reverse),
+            ("C", if reverse { 350 } else { 649 }, !reverse),
+        ]) {
+            let range = Location::simple_range(pos, pos + 1);
+            assert_eq!(
+                marker.location,
+                if strand_minus {
+                    Location::Complement(Box::new(range))
+                } else {
+                    range
+                }
+            );
+            assert_eq!(marker.qualifier_values("epd_reference_id").next(), Some(id));
+            assert_eq!(
+                marker.qualifier_values("epd_report_sha256").next(),
+                Some(digest.as_str())
+            );
+            assert_eq!(
+                marker.qualifier_values("epd_bed_sha256").next(),
+                request.source.bed.expected_sha256.as_deref()
+            );
+            assert!(marker.qualifier_values("gene").next().is_none());
+            assert!(marker.qualifier_values("transcript_id").next().is_none());
+        }
+        assert!(engine.apply(adoption(&request, &digest, &["B"])).is_err());
+        let updated = engine
+            .inspect_promoter_references(&request)
+            .unwrap()
+            .content_sha256;
+        assert_ne!(updated, digest);
+        assert!(
+            engine
+                .apply(adoption(&request, &updated, &["B", "A"]))
+                .is_err()
+        );
+        assert_eq!(engine.state().sequences["locus"].features(), &after);
+        engine.undo_last_operation().unwrap();
+        assert_eq!(engine.state().sequences["locus"].features(), &before);
+        engine.redo_last_operation().unwrap();
+        assert_eq!(engine.state().sequences["locus"].features(), &after);
+    }
+}
+
+#[test]
+fn promoter_reference_materialize_refuses_mixed_stale_or_unverified_batches_atomically() {
+    let dir = tempdir().unwrap();
+    let (mut engine, mut req) = locus_case(dir.path(), false);
+    let before = serde_json::to_value(engine.snapshot()).unwrap();
+    let digest = engine
+        .inspect_promoter_references(&req)
+        .unwrap()
+        .content_sha256;
+    for ids in [
+        &[][..],
+        &["A", "A"],
+        &["A", "D"],
+        &["A", "E"],
+        &["A", "unknown"],
+    ] {
+        assert!(engine.apply(adoption(&req, &digest, ids)).is_err());
+    }
+    assert!(engine.apply(adoption(&req, "bad digest", &["A"])).is_err());
+    let original = req.clone();
+    req.source.bed.expected_sha256 = None;
+    let unverified = engine
+        .inspect_promoter_references(&req)
+        .unwrap()
+        .content_sha256;
+    assert!(engine.apply(adoption(&req, &unverified, &["A"])).is_err());
+    req.locus = None;
+    let lookup = engine
+        .inspect_promoter_references(&req)
+        .unwrap()
+        .content_sha256;
+    assert!(engine.apply(adoption(&req, &lookup, &["A"])).is_err());
+    let changed = std::fs::read_to_string(&original.source.bed.path)
+        .unwrap()
+        .replace("1251 1311 A 900 + 1300 1311", "1252 1312 A 900 + 1301 1312");
+    std::fs::write(&original.source.bed.path, changed).unwrap();
+    let err = engine
+        .apply(adoption(&original, &digest, &["A", "B"]))
+        .unwrap_err();
+    assert!(err.message.contains("SHA-256 mismatch"));
+    assert_eq!(engine.undo_available(), 0);
+    assert_eq!(engine.journal_len(), 0);
+    assert_eq!(serde_json::to_value(engine.snapshot()).unwrap(), before);
+}
+
+#[test]
 #[ignore = "requires original H_sapiens 006 files in GENTLE_TEST_EPD_006_DIR"]
 fn promoter_reference_epdnew_006_p0() {
     // Independent SGA/FP controls and raw file hashes: docs/promoter_database_epdnew_006_p0.md.
     let directory = std::env::var("GENTLE_TEST_EPD_006_DIR")
         .expect("set GENTLE_TEST_EPD_006_DIR to the local 006 release root");
     assert!(!directory.trim().is_empty());
-    let file = |name: &str, rows: usize, hash: &str| PromoterReferenceFile {
-        path: Path::new(&directory).join(name).to_str().unwrap().into(),
-        expected_sha256: Some(format!("sha256:{hash}")),
-        expected_rows: Some(rows),
-    };
-    let source = EpdReferenceSource {
-        module: "H_sapiens".into(),
-        release: "006".into(),
-        taxon_id: 9606,
-        assembly: "hg38".into(),
-        bed: file(
-            "Hs_EPDnew_006_hg38.bed",
-            29598,
-            "3ecac81b26ed99cc4d91e84f9dedd123de250a42981920d8d065e09c2ca114f8",
-        ),
-        symbols: Some(file(
-            "db/gene_description.txt",
-            29598,
-            "5596af6893a49aa6331b88247c1cf612dcab27fa1f86a000cebcaf185b55966e",
-        )),
-        ensembl: Some(file(
-            "db/promoter_ensembl.txt",
-            27064,
-            "a06ad839dd09a7ae211515abec5eb9b08c9e9cf7bc6b46042f06d1ddc1f93dd4",
-        )),
-    };
+    let source = EpdReferenceSource::human_006(Path::new(&directory)).unwrap();
     let engine = GentleEngine::new();
     let inspect = |query| {
         engine

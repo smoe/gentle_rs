@@ -42476,6 +42476,19 @@ impl GentleEngine {
                 Operation::InspectPromoterReferences { request } => {
                     result.promoter_references = Some(Box::new(self.inspect_promoter_references(&request)?));
                 }
+                Operation::ExportPromoterReferences { request, path, expected_report_sha256 } => {
+                    let report = self.export_promoter_references(&request, &path, expected_report_sha256.as_deref())?;
+                    result.promoter_references = Some(Box::new(report));
+                    result.messages.push(format!("Exported EPD reference report to {path}"));
+                }
+                Operation::MaterializePromoterReferences { request, expected_report_sha256, promoter_ids } => {
+                    let report = self.materialize_promoter_references(&request, &expected_report_sha256, &promoter_ids)?;
+                    let seq_id = &request.locus.as_ref().expect("verified EPD locus").seq_id;
+                    parent_seq_ids.push(seq_id.clone());
+                    result.changed_seq_ids.push(seq_id.clone());
+                    result.messages.push(format!("Added {} reviewed EPD reference starts", promoter_ids.len()));
+                    result.promoter_references = Some(Box::new(report));
+                }
                 Operation::ScreenTataBoxes { request, path } => {
                     let report = self.screen_tata_boxes(&request)?;
                     if let Some(path) = path {
@@ -48507,65 +48520,35 @@ impl GentleEngine {
                     desired_base,
                     constraints,
                     diagnostic_enzyme_names,
+                    synonymous_screening_marker_policy,
+                    selected_synonymous_screening_marker,
                     output_id,
                 } => {
-                    let source = self.state.sequences.get(&template).cloned().ok_or_else(|| {
-                        EngineError::new(ErrorCode::NotFound, format!("Sequence '{template}' not found"))
-                    })?;
-                    if diagnostic_enzyme_names
-                        .iter()
-                        .any(|name| name.trim().eq_ignore_ascii_case("DpnI"))
-                    {
-                        return Err(EngineError::new(
-                            ErrorCode::InvalidInput,
-                            "DpnI cannot be simulated as an ordinary diagnostic restriction digest because applicability depends on template methylation context",
-                        ));
-                    }
-                    let (mut report, corrected_sequence) =
-                        super::site_directed_mutagenesis::plan(
+                    let source = self
+                        .state
+                        .sequences
+                        .get(&template)
+                        .cloned()
+                        .ok_or_else(|| {
+                            EngineError::new(
+                                ErrorCode::NotFound,
+                                format!("Sequence '{template}' not found"),
+                            )
+                        })?;
+                    let (mut report, corrected_sequence) = self
+                        .preview_quikchange_style_plasmid_mutagenesis_with_marker(
                             &template,
-                            &source,
                             position_0based,
                             desired_base,
                             &constraints,
-                        ).map_err(|message| EngineError::new(ErrorCode::InvalidInput, message))?;
-                    if !diagnostic_enzyme_names.is_empty() {
-                        let inline_target = |label: &str, sequence_text: String| {
-                            SequenceScanTarget::InlineSequence {
-                                sequence_text,
-                                topology: InlineSequenceTopology::Circular,
-                                id_hint: Some(label.to_string()),
-                                span_start_0based: None,
-                                span_end_0based_exclusive: None,
-                            }
-                        };
-                        let parent_scan = self.find_restriction_sites(
-                            inline_target("mutagenesis_parent", source.get_forward_string()),
                             &diagnostic_enzyme_names,
-                            None,
-                            false,
-                            None,
-                            None,
+                            &synonymous_screening_marker_policy,
+                            selected_synonymous_screening_marker.as_ref(),
                         )?;
-                        let corrected_scan = self.find_restriction_sites(
-                            inline_target("mutagenesis_predicted_product", corrected_sequence.clone()),
-                            &diagnostic_enzyme_names,
-                            None,
-                            false,
-                            None,
-                            None,
-                        )?;
-                        report.diagnostic_restriction_changes =
-                            super::site_directed_mutagenesis::diagnostic_restriction_changes(
-                                &parent_scan,
-                                &corrected_scan,
-                            );
-                        if report.diagnostic_restriction_changes.is_empty() {
-                            report.warnings.push("No diagnostic restriction-site gain/loss was found for the selected enzymes; sequencing remains required".into());
-                        }
-                    }
                     let mut corrected = source.clone_with_replaced_sequence(&corrected_sequence);
-                    let base_id = output_id.as_deref().map(str::trim)
+                    let base_id = output_id
+                        .as_deref()
+                        .map(str::trim)
                         .filter(|value| !value.is_empty())
                         .map(str::to_string)
                         .unwrap_or_else(|| {

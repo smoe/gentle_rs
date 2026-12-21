@@ -140,7 +140,7 @@ class SpecialistSourceTests(unittest.TestCase):
             self.assertIn(path, guide)
             self.assertIn(path, contract)
             self.assertIn(path, commands)
-            self.assertIn(f"| {path} | glossary-command | shell-only | prominent | shell-only | shell-only | shell-only | n/a |", matrix)
+            self.assertIn(f"| {path} | glossary-command | absent | shell-only | prominent | shell-only | shell-only | shell-only | n/a |", matrix)
             for adapter in ("mcp", "js", "lua"):
                 self.assertFalse(any(item["name"] == path and item["adapter"] == adapter
                                      for item in overrides))

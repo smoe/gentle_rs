@@ -22211,7 +22211,7 @@ fn tss_view_svg_capability_descriptor(id: &str) -> Value {
 }
 
 fn promoter_reference_descriptor(id: &str) -> Value {
-    json!({
+    let mut descriptor = json!({
         "id": id, "kind": "operation", "mutating": "external",
         "requires_confirmation": true,
         "args": [{"name": "REQUEST_JSON_OR_@FILE", "required": true, "subject_kind": "other",
@@ -22219,7 +22219,25 @@ fn promoter_reference_descriptor(id: &str) -> Value {
         "reads": [], "effects": [], "precondition_expr": {"all": []},
         "description": "Inspect reference starts without project edits. Optionally compare all exact same-strand annotated starts on a rechecked loaded locus. Missing links do not establish promoter absence.",
         "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
-    })
+    });
+    let export = matches!(id, "ExportPromoterReferences" | "promoters reference-export");
+    let apply = matches!(id, "MaterializePromoterReferences" | "promoters reference-materialize");
+    if export || apply {
+        let args = descriptor["args"].as_array_mut().expect("EPD argument list");
+        if export {
+            args.push(json!({"name":"--output","required":true,"subject_kind":"other","detail":"New .json report or .tsv comparison, no overwrite"}));
+        }
+        args.push(json!({"name":"--approve","required":apply,"subject_kind":"other","detail":"content_sha256 from the reviewed inspection; rechecked before writing"}));
+        if apply {
+            args.push(json!({"name":"--id","required":true,"subject_kind":"other","detail":"Repeat for each selected, locally mapped EPD promoter ID"}));
+            descriptor["mutating"] = json!("true");
+            descriptor["effects"] = json!([{"effect_kind":"may_on_success","description":"Adds selected one-base EPD reference markers to the verified locus."}]);
+            descriptor["description"] = json!("Add reviewed EPD reference starts as undoable annotations, never transcripts or functional promoter intervals.");
+        } else {
+            descriptor["description"] = json!("Export the full EPD inspection or a table of starts and signed offsets, retaining unavailable comparisons. No project edits.");
+        }
+    }
+    descriptor
 }
 
 fn tata_capability_descriptor(id: &str, mutating: bool) -> Value {
@@ -22820,6 +22838,10 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         tss_workspace_capability_descriptor("ui open tss-view --collection", false, true),
         promoter_reference_descriptor("promoters reference-inspect"),
         promoter_reference_descriptor("InspectPromoterReferences"),
+        promoter_reference_descriptor("promoters reference-export"),
+        promoter_reference_descriptor("ExportPromoterReferences"),
+        promoter_reference_descriptor("promoters reference-materialize"),
+        promoter_reference_descriptor("MaterializePromoterReferences"),
         tata_capability_descriptor("promoters tata-screen", false),
         tata_capability_descriptor("ScreenTataBoxes", false),
         tata_capability_descriptor("promoters tata-materialize", true),
@@ -33102,6 +33124,10 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "AssessPromoterConservedModules"
         | "promoters reference-inspect"
         | "InspectPromoterReferences"
+        | "promoters reference-export"
+        | "ExportPromoterReferences"
+        | "promoters reference-materialize"
+        | "MaterializePromoterReferences"
         | "promoters tata-screen"
         | "ScreenTataBoxes"
         | "promoters tata-materialize"
@@ -44756,7 +44782,7 @@ fn parse_terminators_command(tokens: &[String]) -> Result<ShellCommand, String> 
 fn parse_promoters_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "promoters requires a subcommand: reference-inspect, tata-screen, tata-materialize, assess-conserved-modules, compose-study, compare-architectures, panel-readiness, panel-plan, panel-materialize, regulatory-panel-plan, regulatory-panel-render, regulatory-products-plan, or regulatory-products-materialize"
+            "promoters requires a subcommand: reference-inspect, reference-export, reference-materialize, tata-screen, tata-materialize, assess-conserved-modules, compose-study, compare-architectures, panel-readiness, panel-plan, panel-materialize, regulatory-panel-plan, regulatory-panel-render, regulatory-products-plan, or regulatory-products-materialize"
                 .to_string(),
         );
     }
@@ -44914,12 +44940,52 @@ fn parse_promoters_command(tokens: &[String]) -> Result<ShellCommand, String> {
                 payload: serde_json::to_string(&operation).map_err(|e| e.to_string())?,
             })
         }
-        "reference-inspect" => {
-            if tokens.len() != 3 {
-                return Err("promoters reference-inspect REQUEST_JSON_OR_@FILE".into());
+        "reference-inspect" | "reference-export" | "reference-materialize" => {
+            let mode = tokens[1].as_str();
+            let usage = match mode {
+                "reference-export" => "promoters reference-export REQUEST_JSON_OR_@FILE --output FILE.json|FILE.tsv [--approve SHA256]",
+                "reference-materialize" => "promoters reference-materialize REQUEST_JSON_OR_@FILE --approve SHA256 --id EPD_ID [--id EPD_ID ...]",
+                _ => "promoters reference-inspect REQUEST_JSON_OR_@FILE",
+            };
+            if tokens.len() < 3 || !(tokens.len() - 3).is_multiple_of(2) {
+                return Err(usage.into());
             }
-            let operation = Operation::InspectPromoterReferences {
-                request: parse_required_json_payload(&tokens[2], "promoter reference request")?,
+            let mut path = None;
+            let mut digest = None;
+            let mut ids = Vec::new();
+            for pair in tokens[3..].chunks_exact(2) {
+                if pair[1].is_empty() || pair[1].starts_with("--") {
+                    return Err(usage.into());
+                }
+                match pair[0].as_str() {
+                    "--approve" if mode != "reference-inspect" && digest.is_none() => {
+                        digest = Some(pair[1].clone());
+                    }
+                    "--output" if mode == "reference-export" && path.is_none() => {
+                        path = Some(pair[1].clone());
+                    }
+                    "--id" if mode == "reference-materialize" => ids.push(pair[1].clone()),
+                    _ => return Err(usage.into()),
+                }
+            }
+            let request = || parse_required_json_payload(&tokens[2], "promoter reference request");
+            let operation = match mode {
+                "reference-export" => Operation::ExportPromoterReferences {
+                    path: path.ok_or(usage)?,
+                    expected_report_sha256: digest,
+                    request: request()?,
+                },
+                "reference-materialize" if !ids.is_empty() => {
+                    Operation::MaterializePromoterReferences {
+                        expected_report_sha256: digest.ok_or(usage)?,
+                        promoter_ids: ids,
+                        request: request()?,
+                    }
+                }
+                "reference-inspect" => Operation::InspectPromoterReferences {
+                    request: request()?,
+                },
+                _ => return Err(usage.into()),
             };
             Ok(ShellCommand::Op {
                 payload: serde_json::to_string(&operation).map_err(|e| e.to_string())?,
@@ -67955,6 +68021,7 @@ fn execute_op_command(
             | Operation::InspectProductPrimerPair { .. }
             | Operation::InspectSequenceMapComparison { .. }
             | Operation::InspectPromoterReferences { .. }
+            | Operation::ExportPromoterReferences { .. }
             | Operation::RenderInlineSequenceSvg { .. }
             | Operation::RenderInlineRnaStructureSvg { .. }
             | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }

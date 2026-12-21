@@ -1,4 +1,4 @@
-//! Window-local EPDnew comparison. Only fresh engine inspections can supply map positions.
+//! Window-local EPDnew comparison, explicit export and reviewed reference markers.
 
 use super::*;
 use gentle_protocol::promoter_references::*;
@@ -107,12 +107,35 @@ impl Comparison {
 enum Job {
     Load(std::path::PathBuf),
     Compare(Box<PromoterReferenceRequest>),
+    Export(String),
+    Adopt(Vec<String>),
+}
+
+#[derive(Debug)]
+struct PendingMarkers {
+    detached: crate::engine::DetachedEngineExecution,
+    result: Box<OpResult>,
+    started: Instant,
 }
 
 #[derive(Debug)]
 enum Outcome {
     Draft(Box<PromoterReferenceRequest>),
     Compared(Arc<Comparison>),
+    Exported(String),
+    Prepared(Box<PendingMarkers>),
+}
+
+fn from_directory(directory: &Path, seq_id: &str) -> Result<Box<PromoterReferenceRequest>, String> {
+    Ok(Box::new(PromoterReferenceRequest {
+        source: EpdReferenceSource::human_006(directory)?,
+        query: PromoterReferenceQuery::GeneSymbol(String::new()),
+        locus: Some(PromoterLocusRequest {
+            seq_id: seq_id.into(),
+            gene_query: String::new(),
+            prepared_manifest_path: String::new(),
+        }),
+    }))
 }
 
 fn load_request(path: &Path, seq_id: &str) -> Result<Box<PromoterReferenceRequest>, String> {
@@ -148,7 +171,7 @@ fn inspect(
     if request
         .locus
         .as_ref()
-        .is_none_or(|locus| locus.seq_id != stamp.seq_id)
+        .is_some_and(|locus| locus.seq_id != stamp.seq_id)
     {
         return Err("Select a request for this project sequence".into());
     }
@@ -176,6 +199,35 @@ fn inspect(
     Comparison::new(report, stamp.length).map(Arc::new)
 }
 
+fn prepare_markers(
+    engine: &Arc<RwLock<GentleEngine>>,
+    stamp: &LocusStamp,
+    report: &PromoterReferenceReport,
+    promoter_ids: Vec<String>,
+) -> Result<Outcome, String> {
+    let started = Instant::now();
+    let mut detached = {
+        let guard = engine.read().map_err(|_| "Cannot read project")?;
+        if guard.instance_id() != stamp.owner || guard.structural_revision() != stamp.revision {
+            return Err("Project changed. Compare again.".into());
+        }
+        guard.fork_detached_execution()
+    };
+    let result = detached
+        .engine_mut()
+        .apply(Operation::MaterializePromoterReferences {
+            request: Box::new(report.request.clone()),
+            expected_report_sha256: report.content_sha256.clone(),
+            promoter_ids,
+        })
+        .map_err(|e| e.message)?;
+    Ok(Outcome::Prepared(Box::new(PendingMarkers {
+        detached,
+        result: Box::new(result),
+        started,
+    })))
+}
+
 type EpdReceiver = Arc<Mutex<Receiver<Result<Outcome, String>>>>;
 
 #[derive(Clone, Debug, Default)]
@@ -186,6 +238,9 @@ pub(super) struct EpdUi {
     pending: Option<EpdReceiver>,
     comparison: Option<Arc<Comparison>>,
     selected: Option<Target>,
+    marked: BTreeSet<usize>,
+    reviewing: bool,
+    exporting: bool,
     cluster: Vec<Target>,
     hide_tracks: bool,
     message: String,
@@ -197,6 +252,9 @@ impl EpdUi {
         self.stamp = None;
         self.comparison = None;
         self.selected = None;
+        self.marked.clear();
+        self.reviewing = false;
+        self.exporting = false;
         self.cluster.clear();
         self.message = message.into();
     }
@@ -230,13 +288,28 @@ impl MainAreaDna {
             return;
         };
         let dna = self.dna.clone();
-        if matches!(job, Job::Load(_)) {
-            self.epd_ui.draft = None;
-            self.epd_ui.invalidate("Reading local request...");
-        } else {
-            self.epd_ui
-                .invalidate("Checking EPD files, locus and annotated starts...");
+        match &job {
+            Job::Load(_) => {
+                self.epd_ui.draft = None;
+                self.epd_ui.invalidate("Reading local request...");
+            }
+            Job::Compare(_) => self.epd_ui.invalidate("Checking EPD inputs..."),
+            Job::Export(_) | Job::Adopt(_) => {
+                if self.epd_ui.stamp.as_ref() != Some(&stamp) || self.epd_ui.comparison.is_none() {
+                    self.epd_ui
+                        .invalidate("Project or locus changed. Compare again.");
+                    return;
+                }
+                self.epd_ui.exporting = matches!(&job, Job::Export(_));
+                self.epd_ui.message = if self.epd_ui.exporting {
+                    "Rechecking and writing the reviewed report..."
+                } else {
+                    "Rechecking the selection before adding reference markers..."
+                }
+                .into();
+            }
         }
+        let comparison = self.epd_ui.comparison.clone();
         let (tx, rx) = mpsc::channel();
         let context = ctx.clone();
         self.epd_ui.stamp = Some(stamp.clone());
@@ -249,6 +322,25 @@ impl MainAreaDna {
                     Job::Compare(request) => {
                         inspect(&engine, &dna, &stamp, request).map(Outcome::Compared)
                     }
+                    Job::Export(path) => {
+                        let report = &comparison.as_ref().expect("checked EPD result").report;
+                        crate::background_engine::execute_read_only_operation_on_engine_snapshot(
+                            &engine,
+                            Operation::ExportPromoterReferences {
+                                request: Box::new(report.request.clone()),
+                                expected_report_sha256: Some(report.content_sha256.clone()),
+                                path: path.clone(),
+                            },
+                        )
+                        .map(|_| Outcome::Exported(path))
+                        .map_err(|e| e.message)
+                    }
+                    Job::Adopt(ids) => prepare_markers(
+                        &engine,
+                        &stamp,
+                        &comparison.as_ref().expect("checked EPD result").report,
+                        ids,
+                    ),
                 };
                 let _ = tx.send(outcome);
                 context.request_repaint();
@@ -269,7 +361,8 @@ impl MainAreaDna {
             ctx.request_repaint_after(Duration::from_millis(100));
             return;
         };
-        if expected != &current {
+        let stale = expected != &current;
+        if stale && !self.epd_ui.exporting {
             self.epd_ui
                 .invalidate("Project or locus changed. Compare again.");
             return;
@@ -286,6 +379,7 @@ impl MainAreaDna {
             _ => Err("EPD worker disconnected".into()),
         };
         self.epd_ui.pending = None;
+        self.epd_ui.exporting = false;
         match result {
             Ok(Outcome::Draft(request)) => {
                 self.epd_ui.draft = Some(request);
@@ -296,6 +390,41 @@ impl MainAreaDna {
                 self.epd_ui.message.clear();
                 self.epd_ui.comparison = Some(result);
                 self.epd_ui.hide_tracks = false;
+            }
+            Ok(Outcome::Exported(path)) => {
+                if stale {
+                    self.epd_ui.invalidate(&format!(
+                        "Exported the reviewed snapshot to {path}. Project changed; compare again."
+                    ));
+                } else {
+                    self.epd_ui.message = format!("Exported the reviewed snapshot to {path}");
+                }
+            }
+            Ok(Outcome::Prepared(mut prepared)) => {
+                let committed = self
+                    .engine
+                    .as_ref()
+                    .ok_or_else(|| "Project closed".to_string())
+                    .and_then(|engine| {
+                        let mut guard = engine
+                            .try_write()
+                            .map_err(|_| "Project busy; compare again".to_string())?;
+                        guard
+                            .commit_detached_execution(&mut prepared.detached)
+                            .map_err(|e| e.message)
+                    });
+                match committed {
+                    Err(error) => self.epd_ui.invalidate(&error),
+                    Ok(previous) => {
+                        drop(previous);
+                        let active_tab = self.epd_ui.active_tab;
+                        let draft = self.epd_ui.draft.take();
+                        self.handle_operation_success(*prepared.result, prepared.started);
+                        self.epd_ui.active_tab = active_tab;
+                        self.epd_ui.draft = draft;
+                        self.epd_ui.invalidate("Added reviewed EPD markers. Undo removes the batch. Compare again for an updated view.");
+                    }
+                }
             }
             Err(error) => self.epd_ui.invalidate(&error),
         }

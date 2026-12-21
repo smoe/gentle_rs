@@ -244,5 +244,5 @@ or sequences and does not search for off-targets on other sequences.
 
 ---
 
-[GUI Manual](../gui.md) | [Previous: Routine Assistant](routine-assistant.md) | [Next: 5′-End Resection Preview](duplex-resection-preview.md)
+[GUI Manual](../gui.md) | [Previous: Routine Assistant](routine-assistant.md) | [Next: QuikChange-Style Plasmid Mutagenesis](quikchange-mutagenesis-workspace.md)
 <!-- manual-page-nav:end -->

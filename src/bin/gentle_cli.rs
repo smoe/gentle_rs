@@ -504,6 +504,9 @@ fn usage_text() -> String {
   gentle_cli reporters recommend [--assay NAME] [--chassis HOST] [--color COLOR] [--class CLASS] [--max-length-bp N]\n  \
   gentle_cli reporters export-corpus OUTPUT.json|OUTPUT.jsonl [--format json|jsonl]\n\n  \
   gentle_cli reporters plan-handoff CANDIDATE_SET.json [--candidate-id ID] [--catalog PATH] [--backbone-seq-id ID] [--backbone-path PATH] [--backbone-catalog-id ID] [--helper-catalog PATH] [--reference-fragment-seq-id ID] [--alternate-fragment-seq-id ID] [--output-prefix PREFIX] [--output FILE.json]\n\n  \
+  gentle_cli [--state PATH|--project PATH] promoters reference-inspect REQUEST_JSON_OR_@FILE\n  \
+  gentle_cli [--state PATH|--project PATH] promoters reference-export REQUEST_JSON_OR_@FILE --output FILE.json|FILE.tsv [--approve SHA256]\n  \
+  gentle_cli [--state PATH|--project PATH] promoters reference-materialize REQUEST_JSON_OR_@FILE --approve SHA256 --id EPD_ID [--id EPD_ID ...]\n  \
   gentle_cli [--state PATH|--project PATH] promoters panel-readiness request REQUEST_JSON_OR_@FILE [--path REPORT.json]\n  \
   gentle_cli [--state PATH|--project PATH] promoters panel-readiness proposal PROPOSAL_JSON_OR_@FILE [--approve DIGEST] [--path REPORT.json]\n  \
   gentle_cli [--state PATH|--project PATH] promoters panel-plan REQUEST_JSON_OR_@FILE [--path PROPOSAL.json]\n  \

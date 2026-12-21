@@ -1,5 +1,53 @@
 # GENtle Changelog
 
+## 2026-12-21 - Track Cartoon Evidence Separately From Adapter Availability
+
+- The capability registry and [parity matrix](gui_cli_mcp_parity.md) now
+  distinguish cartoon evidence from GUI, CLI and agent availability. Older
+  descriptors default to `absent`. No adapter status or execution permission
+  changes.
+
+## 2026-12-21 - Add Interactive QuikChange Molecular-Cartoon Projection
+
+- Add an additive `cartoon_projection` maturity dimension to the canonical capability registry with conservative legacy default `absent` and explicit `summary`, `interactive`, and `verified` levels.
+- Project the engine-owned QuikChange report and chosen apply result through the existing protocol-cartoon SVG/native path, preserving stable semantic targets, report-scoped disclosures, DpnI and screening boundaries, nicked-intermediate nonclaims, sequencing requirements, warnings and nonclaims.
+- Add deterministic projection, identity, navigation and read-only regression coverage; keep `QuikChangeStylePlasmidMutagenesis` at `interactive` until native X11 replay passes.
+
+## 2026-12-20 - Add Optional Synonymous QuikChange Screening Markers
+
+- Add a read-only, bounded planner for one optional synonymous diagnostic
+  restriction marker beside the requested SNP, with explicit unsupported CDS
+  states, whole-plasmid parent/SNP/combined site and digest comparisons, and
+  recomputed combined overlapping primers.
+- Keep SNP-only selected by default. Only an exact explicit marker selection is
+  materialized through the existing lineage/undo-safe QuikChange operation;
+  legacy operation and report JSON remains parseable through optional/defaulted
+  fields.
+- Extend the native specialist with reversible comparison/selection, semantic
+  widget IDs, transparent ranking limits and sequencing-required nonclaims.
+
+## 2026-12-20 - Export EPD Comparisons And Adopt Reviewed Reference Starts
+
+- Export complete JSON or signed-offset TSV from a local EPD inspection.
+  Preserve unmatched hits, source hashes and unavailable comparisons.
+- Choose a local Human 006 folder in the TSS workspace without preparing
+  request JSON. Reference lookup remains independent of the project gene.
+- Add explicitly selected, rechecked EPD starts as one-base reference
+  annotations in a single undoable batch. Neither lookup nor export edits
+  the project. Desktop and real-locus acceptance remain pending.
+
+## 2026-12-20 - Use QuikChange-Style Mutagenesis From The DNA UI
+
+- Open a focused specialist from Patterns or the command palette for one explicit
+  base on a circular plasmid/construct. Keep forward-sequence coordinates and
+  reverse-complement display semantics explicit.
+- Preview the shared engine planner without changing project data, dirty state,
+  journal or undo/redo history. Show ranked primers, CDS consequences, DpnI as
+  a separate methylation-dependent protocol step, diagnostic screening,
+  sequencing requirements, warnings and nonclaims.
+- Create a derived sequence-equivalent design only from the explicit apply
+  action, with normal parent preservation, From/To lineage and undo/redo.
+
 ## 2026-12-20 - Reject Unknown Plasmid Report Fields
 
 - The shared protocol crate now owns the existing plasmid SNP records.

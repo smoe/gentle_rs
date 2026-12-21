@@ -69,6 +69,8 @@ pub use gentle_protocol::site_directed_mutagenesis::{
     CdsSubstitutionConsequence, DiagnosticRestrictionChange, DpniParentTemplateRemovalPlan,
     MethylationApplicability, MutagenicPrimerPair, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA,
     SequencingVerificationPlan, SiteDirectedMutagenesisConstraints, SiteDirectedMutagenesisReport,
+    SynonymousScreeningMarkerCandidate, SynonymousScreeningMarkerPlan,
+    SynonymousScreeningMarkerPolicy, SynonymousScreeningMarkerSelection,
 };
 
 use crate::genomes::{BlastDatabaseInspectionReport, BlastSubjectAnnotation};

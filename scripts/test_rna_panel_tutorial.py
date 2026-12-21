@@ -489,7 +489,7 @@ class RnaPanelTutorialTests(unittest.TestCase):
         lines = text.split("## Open Gaps", 1)[0].splitlines()
         rows = [line.split("|")[1:-1] for line in lines
                 if re.match(r"\| .* \| (glossary-command|engine-operation|mcp-tool) \|", line)]
-        for column, adapter in enumerate(("GUI", "gentle_cli", "MCP", "JS", "Lua", "ClawBio"), 2):
+        for column, adapter in enumerate(("GUI", "gentle_cli", "MCP", "JS", "Lua", "ClawBio"), 3):
             expected = [sum(row[column].strip() == state for row in rows)
                         for state in ("prominent", "shell-only", "gap")]
             match = re.search(r"^\| " + re.escape(adapter) + r" \| (\d+) \| (\d+) \| (\d+) \|$", text, re.M)

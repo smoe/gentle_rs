@@ -39,10 +39,89 @@ pub struct MutagenicPrimerPair {
     pub reverse_sequence_5_to_3: String,
     pub length_bp: usize,
     pub mutation_offset_0based: usize,
+    /// All edited positions within the forward primer. Legacy SNP-only reports
+    /// may omit this additive field and use mutation_offset_0based.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mutation_offsets_0based: Vec<usize>,
     pub tm_c: f64,
     pub gc_fraction: f64,
     pub score: f64,
     pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct SynonymousScreeningMarkerPolicy {
+    pub enabled: bool,
+    pub enzyme_names: Vec<String>,
+    pub max_distance_from_snp_bp: usize,
+    pub max_candidates: usize,
+}
+
+impl Default for SynonymousScreeningMarkerPolicy {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            enzyme_names: vec![],
+            max_distance_from_snp_bp: 20,
+            max_candidates: 12,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SynonymousScreeningMarkerSelection {
+    pub position_0based: usize,
+    pub desired_base: char,
+    pub enzyme_name: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SynonymousScreeningMarkerCandidate {
+    pub rank: usize,
+    pub position_0based: usize,
+    pub reference_base: char,
+    pub desired_base: char,
+    pub distance_from_snp_bp: usize,
+    pub feature_label: String,
+    pub strand: String,
+    pub codon_number_1based: usize,
+    pub snp_only_codon: String,
+    pub snp_plus_marker_codon: String,
+    pub amino_acid: String,
+    pub synonymous_proof: String,
+    pub enzyme: String,
+    pub recognition_sequence: String,
+    pub change: String,
+    pub parent_site_count: usize,
+    pub snp_only_site_count: usize,
+    pub combined_site_count: usize,
+    pub parent_fragment_lengths_bp: Vec<usize>,
+    pub snp_only_fragment_lengths_bp: Vec<usize>,
+    pub combined_fragment_lengths_bp: Vec<usize>,
+    pub practically_distinguishable: bool,
+    pub motif_contains_ambiguity: bool,
+    pub score: i64,
+    pub ranking_basis: Vec<String>,
+    pub warnings: Vec<String>,
+    pub combined_primer_candidates: Vec<MutagenicPrimerPair>,
+    pub expected_sequence_sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SynonymousScreeningMarkerPlan {
+    pub schema: String,
+    pub status: String,
+    pub cds_context: String,
+    pub genetic_code: Option<usize>,
+    pub enzyme_names_scanned: Vec<String>,
+    pub max_distance_from_snp_bp: usize,
+    pub max_candidates: usize,
+    pub candidates: Vec<SynonymousScreeningMarkerCandidate>,
+    pub limitations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -113,6 +192,10 @@ pub struct SiteDirectedMutagenesisReport {
     pub unresolved_cds_features: Vec<String>,
     pub dpni_parent_template_removal: DpniParentTemplateRemovalPlan,
     pub diagnostic_restriction_changes: Vec<DiagnosticRestrictionChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synonymous_screening_marker_plan: Option<SynonymousScreeningMarkerPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_synonymous_screening_marker: Option<SynonymousScreeningMarkerSelection>,
     pub sequencing_verification: SequencingVerificationPlan,
     pub warnings: Vec<String>,
     pub nonclaims: Vec<String>,
@@ -162,9 +245,59 @@ mod tests {
         }
         assert_strict::<SiteDirectedMutagenesisReport>();
         assert_strict::<MutagenicPrimerPair>();
+        assert_strict::<SynonymousScreeningMarkerPolicy>();
+        assert_strict::<SynonymousScreeningMarkerSelection>();
+        assert_strict::<SynonymousScreeningMarkerCandidate>();
+        assert_strict::<SynonymousScreeningMarkerPlan>();
         assert_strict::<CdsSubstitutionConsequence>();
         assert_strict::<DiagnosticRestrictionChange>();
         assert_strict::<DpniParentTemplateRemovalPlan>();
         assert_strict::<SequencingVerificationPlan>();
+    }
+
+    #[test]
+    fn v1_report_round_trips_with_and_without_optional_fields() {
+        use serde_json::json;
+
+        // Wire placeholders, deliberately not an executable request or sequence.
+        let mut wire = json!({
+            "schema": "gentle.quikchange_style_plasmid_mutagenesis_report.v1",
+            "workflow_style": "", "template_seq_id": "", "output_seq_id": null,
+            "position_0based": 0, "reference_base": "?", "desired_base": "?",
+            "topology": "", "predicted_pcr_product_form": "",
+            "expected_sequence_sha256": "", "primer_tm_model": "",
+            "candidates": [{
+                "rank": 0, "forward_sequence_5_to_3": "", "reverse_sequence_5_to_3": "",
+                "length_bp": 0, "mutation_offset_0based": 0, "tm_c": 0.0,
+                "gc_fraction": 0.0, "score": 0.0, "warnings": []
+            }],
+            "cds_consequences": [], "unresolved_cds_features": [],
+            "dpni_parent_template_removal": {
+                "explicit_step": false, "methylation_applicability": "unknown",
+                "applicability_basis": "", "target": "", "limitation": ""
+            },
+            "diagnostic_restriction_changes": [],
+            "sequencing_verification": {"required": false, "statement": ""},
+            "warnings": [], "nonclaims": []
+        });
+
+        let check = |value: &serde_json::Value| {
+            let report: SiteDirectedMutagenesisReport =
+                serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(report.schema, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA);
+            assert_eq!(&serde_json::to_value(report).unwrap(), value);
+        };
+        check(&wire);
+
+        wire["candidates"][0]["mutation_offsets_0based"] = json!([0]);
+        wire["synonymous_screening_marker_plan"] = json!({
+            "schema": "", "status": "", "cds_context": "", "genetic_code": null,
+            "enzyme_names_scanned": [], "max_distance_from_snp_bp": 0,
+            "max_candidates": 0, "candidates": [], "limitations": []
+        });
+        wire["selected_synonymous_screening_marker"] = json!({
+            "position_0based": 0, "desired_base": "?", "enzyme_name": ""
+        });
+        check(&wire);
     }
 }

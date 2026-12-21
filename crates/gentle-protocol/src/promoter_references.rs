@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const PROMOTER_REFERENCE_SCHEMA: &str = "gentle.promoter_reference_inspection.v1";
+pub const MAX_EPD_REFERENCE_MARKERS: usize = 256;
 
 /// Exactly one key. An EPD release symbol is not an Ensembl gene assignment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +38,49 @@ pub struct EpdReferenceSource {
     pub symbols: Option<PromoterReferenceFile>,
     #[serde(default)]
     pub ensembl: Option<PromoterReferenceFile>,
+}
+
+impl EpdReferenceSource {
+    /// Describe the locally audited Human 006 release (see the P0 file audit).
+    /// This does no I/O. Inspection still checks the original bytes and row counts.
+    pub fn human_006(directory: &std::path::Path) -> Result<Self, String> {
+        if directory.as_os_str().is_empty() {
+            return Err("Choose a local EPDnew release directory".into());
+        }
+        let file =
+            |name: &str, rows: usize, digest: &str| -> Result<PromoterReferenceFile, String> {
+                Ok(PromoterReferenceFile {
+                    path: directory
+                        .join(name)
+                        .into_os_string()
+                        .into_string()
+                        .map_err(|_| "EPD paths must be valid UTF-8")?,
+                    expected_sha256: Some(format!("sha256:{digest}")),
+                    expected_rows: Some(rows),
+                })
+            };
+        Ok(Self {
+            module: "H_sapiens".into(),
+            release: "006".into(),
+            taxon_id: 9606,
+            assembly: "hg38".into(),
+            bed: file(
+                "Hs_EPDnew_006_hg38.bed",
+                29_598,
+                "3ecac81b26ed99cc4d91e84f9dedd123de250a42981920d8d065e09c2ca114f8",
+            )?,
+            symbols: Some(file(
+                "db/gene_description.txt",
+                29_598,
+                "5596af6893a49aa6331b88247c1cf612dcab27fa1f86a000cebcaf185b55966e",
+            )?),
+            ensembl: Some(file(
+                "db/promoter_ensembl.txt",
+                27_064,
+                "a06ad839dd09a7ae211515abec5eb9b08c9e9cf7bc6b46042f06d1ddc1f93dd4",
+            )?),
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +224,9 @@ pub struct PromoterReferenceHit {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PromoterReferenceReport {
     pub schema: String,
+    /// SHA-256 of the compact typed report with this field omitted.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub content_sha256: String,
     pub provider: String,
     pub source_url: String,
     pub request: PromoterReferenceRequest,
@@ -197,4 +244,40 @@ pub struct PromoterReferenceReport {
     pub locus_comparison: Option<PromoterLocusComparison>,
     pub warnings: Vec<String>,
     pub non_claim: String,
+}
+
+/// One reference base in the orientation of the displayed DNA, not a promoter region.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PromoterReferenceMarker {
+    pub local_0based: usize,
+    pub reverse: bool,
+}
+
+impl PromoterReferenceReport {
+    /// Shared preview and application geometry. Application always re-inspects the inputs.
+    pub fn marker(&self, hit_index: usize) -> Option<PromoterReferenceMarker> {
+        let PromoterLocusComparison::Evaluated { binding, rows, .. } =
+            self.locus_comparison.as_ref()?
+        else {
+            return None;
+        };
+        let hit = self.hits.get(hit_index)?;
+        let row = rows.get(hit_index)?;
+        if !self.query_files_verified
+            || row.promoter_id != hit.promoter_id
+            || hit.contig != binding.epd_contig
+            || !matches!(
+                row.status,
+                PromoterLocusStatus::Compared
+                    | PromoterLocusStatus::NoExactStarts
+                    | PromoterLocusStatus::NoSameStrandStart
+            )
+        {
+            return None;
+        }
+        Some(PromoterReferenceMarker {
+            local_0based: row.tss_local_0based?,
+            reverse: binding.anchor_strand != hit.strand,
+        })
+    }
 }

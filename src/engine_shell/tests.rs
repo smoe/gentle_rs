@@ -1300,11 +1300,22 @@ fn promoter_reference_shell_matches_direct_with_quoted_file_and_no_project() {
     assert!(parse_shell_line(&line).is_err());
     assert!(parse_shell_line("promoters reference-inspect").is_err());
     let descriptors = annotated_introspection_capability_descriptors();
-    for id in ["promoters reference-inspect", "InspectPromoterReferences"] {
+    for id in [
+        "promoters reference-inspect",
+        "InspectPromoterReferences",
+        "promoters reference-export",
+        "ExportPromoterReferences",
+        "promoters reference-materialize",
+        "MaterializePromoterReferences",
+    ] {
         let descriptor = descriptors.iter().find(|d| d["id"] == id).unwrap();
         assert_eq!(descriptor["annotation_status"], "fact_annotated");
         assert_eq!(descriptor["requires_confirmation"], true);
-        assert_eq!(descriptor["mutating"], "external");
+        let apply = matches!(
+            id,
+            "promoters reference-materialize" | "MaterializePromoterReferences"
+        );
+        assert_eq!(descriptor["mutating"], if apply { "true" } else { "external" });
         assert_eq!(capability_precondition_atoms(id), Some(vec![]));
     }
 }
@@ -2080,6 +2091,16 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
             r#"{"source":{"module":"H_sapiens","release":"006","taxon_id":9606,"assembly":"hg38","bed":{"path":"synthetic promoters.bed"}},"query":{"promoter_id":"SYN_1"}}"#,
             "'",
         )),
+        "promoters reference-export" => Some(concat!(
+            "promoters reference-export '",
+            r#"{"source":{"module":"H_sapiens","release":"006","taxon_id":9606,"assembly":"hg38","bed":{"path":"synthetic promoters.bed"}},"query":{"promoter_id":"SYN_1"}}"#,
+            "' --output 'start comparison.tsv'",
+        )),
+        "promoters reference-materialize" => Some(concat!(
+            "promoters reference-materialize '",
+            r#"{"source":{"module":"H_sapiens","release":"006","taxon_id":9606,"assembly":"hg38","bed":{"path":"synthetic promoters.bed"}},"query":{"promoter_id":"SYN_1"},"locus":{"seq_id":"demo","gene_query":"SYN","prepared_manifest_path":"manifest.json"}}"#,
+            "' --approve sha256:parser-only --id SYN_1",
+        )),
         "primers transcript-assay-specificity-multi-handoff" => Some(concat!(
             "primers transcript-assay-specificity-multi-handoff '",
             r#"{"schema":"gentle.transcript_assay_panel_multi_reference_request.v1","panel_report_id":"synthetic_panel","#,
@@ -2727,6 +2748,24 @@ fn glossary_promoter_reference_smoke_retains_typed_source_and_query() {
         gentle_protocol::promoter_references::PromoterReferenceQuery::PromoterId("SYN_1".into())
     );
     assert!(parse_shell_line("promoters reference-inspect '{}'").is_err());
+    let export = smoke_command_override("promoters reference-export").unwrap();
+    let materialize = smoke_command_override("promoters reference-materialize").unwrap();
+    assert!(parse_shell_line(export).is_ok());
+    assert!(parse_shell_line(&format!("{export} --output second.json")).is_err());
+    assert!(parse_shell_line(&format!("{export} --id SYN_1")).is_err());
+    assert!(parse_shell_line(&materialize.replace("--approve sha256:parser-only ", "")).is_err());
+    assert!(parse_shell_line(&materialize.replace(" --id SYN_1", "")).is_err());
+    let ShellCommand::Op { payload } =
+        parse_shell_line(&format!("{materialize} --id SYN_2")).unwrap()
+    else {
+        panic!("expected op")
+    };
+    let Operation::MaterializePromoterReferences { promoter_ids, .. } =
+        serde_json::from_str::<Operation>(&payload).unwrap()
+    else {
+        panic!("expected marker request")
+    };
+    assert_eq!(promoter_ids, ["SYN_1", "SYN_2"]);
 }
 
 #[test]

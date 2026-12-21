@@ -9,11 +9,14 @@ use crate::{
         GentleEngine, MethylationApplicability, MutagenicPrimerPair, RestrictionSiteScanReport,
         SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA, SequencingVerificationPlan,
         SiteDirectedMutagenesisConstraints, SiteDirectedMutagenesisReport,
+        SynonymousScreeningMarkerCandidate, SynonymousScreeningMarkerPlan,
+        SynonymousScreeningMarkerPolicy,
     },
     feature_location::exact_feature_location_snapshot,
+    restriction_enzyme::RestrictionEnzyme,
 };
 use gentle_protocol::FeatureLocationEditStrand;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn complement(base: u8) -> u8 {
     match base.to_ascii_uppercase() {
@@ -163,6 +166,93 @@ fn cds_consequences(
     (resolved, unresolved)
 }
 
+fn primer_candidates_for_edits(
+    sequence: &[u8],
+    edit_positions: &[usize],
+    constraints: &SiteDirectedMutagenesisConstraints,
+) -> Result<Vec<MutagenicPrimerPair>, String> {
+    if edit_positions.is_empty()
+        || edit_positions
+            .iter()
+            .any(|position| *position >= sequence.len())
+    {
+        return Err("Primer design requires in-range edit positions".into());
+    }
+    let primary = edit_positions[0];
+    let mut candidates = Vec::new();
+    let mut seen = BTreeSet::new();
+    for length in constraints.min_primer_length_bp..=constraints.max_primer_length_bp {
+        let primary_offsets: Vec<usize> = if edit_positions.len() == 1 {
+            vec![length / 2]
+        } else {
+            (0..length).collect()
+        };
+        for primary_offset in primary_offsets {
+            let start =
+                (primary + sequence.len() - primary_offset % sequence.len()) % sequence.len();
+            let offsets = edit_positions
+                .iter()
+                .map(|position| (position + sequence.len() - start) % sequence.len())
+                .collect::<Vec<_>>();
+            if offsets.iter().any(|offset| *offset >= length) {
+                continue;
+            }
+            let forward = circular_window(sequence, start as isize, length);
+            if !seen.insert(forward.clone()) {
+                continue;
+            }
+            let reverse = reverse_complement(&forward);
+            let gc = forward
+                .bytes()
+                .filter(|base| matches!(base, b'G' | b'C'))
+                .count() as f64
+                / length as f64;
+            let tm = GentleEngine::estimate_primer_tm_c(forward.as_bytes());
+            let mut warnings = Vec::new();
+            if gc < constraints.min_gc_fraction || gc > constraints.max_gc_fraction {
+                warnings.push(format!(
+                    "GC fraction {gc:.3} is outside configured {:.3}..={:.3}",
+                    constraints.min_gc_fraction, constraints.max_gc_fraction
+                ));
+            }
+            let first = *offsets.iter().min().unwrap_or(&0);
+            let last = *offsets.iter().max().unwrap_or(&0);
+            if first < 8 || length - last - 1 < 8 {
+                warnings.push("Edited span has fewer than 8 flanking bases on one side".into());
+            }
+            let span = last.saturating_sub(first);
+            let score = 100.0
+                - (tm - constraints.target_tm_c).abs()
+                - (gc - 0.5).abs() * 20.0
+                - warnings.len() as f64 * 8.0
+                - span as f64 * 0.1;
+            candidates.push(MutagenicPrimerPair {
+                rank: 0,
+                forward_sequence_5_to_3: forward,
+                reverse_sequence_5_to_3: reverse,
+                length_bp: length,
+                mutation_offset_0based: primary_offset,
+                mutation_offsets_0based: offsets,
+                tm_c: tm,
+                gc_fraction: gc,
+                score,
+                warnings,
+            });
+        }
+    }
+    candidates.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then(a.length_bp.cmp(&b.length_bp))
+            .then(a.forward_sequence_5_to_3.cmp(&b.forward_sequence_5_to_3))
+    });
+    candidates.truncate(constraints.candidate_limit.max(1));
+    for (index, candidate) in candidates.iter_mut().enumerate() {
+        candidate.rank = index + 1;
+    }
+    Ok(candidates)
+}
+
 pub(crate) fn plan(
     template_seq_id: &str,
     dna: &DNAsequence,
@@ -217,57 +307,9 @@ pub(crate) fn plan(
     let mut corrected = parent.clone().into_bytes();
     corrected[position_0based] = desired_base as u8;
     let corrected_string = String::from_utf8(corrected.clone()).unwrap();
-    let mut candidates = Vec::new();
-    for length in constraints.min_primer_length_bp..=constraints.max_primer_length_bp {
-        let mutation_offset = length / 2;
-        let start = position_0based as isize - mutation_offset as isize;
-        let forward = circular_window(&corrected, start, length);
-        let reverse = reverse_complement(&forward);
-        let gc = forward
-            .bytes()
-            .filter(|base| matches!(base, b'G' | b'C'))
-            .count() as f64
-            / length as f64;
-        let tm = GentleEngine::estimate_primer_tm_c(forward.as_bytes());
-        let mut warnings = Vec::new();
-        if gc < constraints.min_gc_fraction || gc > constraints.max_gc_fraction {
-            warnings.push(format!(
-                "GC fraction {gc:.3} is outside configured {:.3}..={:.3}",
-                constraints.min_gc_fraction, constraints.max_gc_fraction
-            ));
-        }
-        if mutation_offset < 8 || length - mutation_offset - 1 < 8 {
-            warnings.push("Substitution has fewer than 8 flanking bases on one side".into());
-        }
-        let score = 100.0
-            - (tm - constraints.target_tm_c).abs()
-            - (gc - 0.5).abs() * 20.0
-            - warnings.len() as f64 * 8.0;
-        candidates.push(MutagenicPrimerPair {
-            rank: 0,
-            forward_sequence_5_to_3: forward,
-            reverse_sequence_5_to_3: reverse,
-            length_bp: length,
-            mutation_offset_0based: mutation_offset,
-            tm_c: tm,
-            gc_fraction: gc,
-            score,
-            warnings,
-        });
-    }
-    candidates.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
-            .then(a.length_bp.cmp(&b.length_bp))
-    });
-    candidates.truncate(constraints.candidate_limit.max(1));
-    for (index, candidate) in candidates.iter_mut().enumerate() {
-        candidate.rank = index + 1;
-    }
-
+    let candidates = primer_candidates_for_edits(&corrected, &[position_0based], constraints)?;
     let (cds_consequences, unresolved_cds_features) =
         cds_consequences(dna, parent.as_bytes(), &corrected, position_0based);
-    let warnings = Vec::new();
 
     Ok((SiteDirectedMutagenesisReport {
         schema: SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA.into(),
@@ -292,11 +334,13 @@ pub(crate) fn plan(
             limitation: "DpnI is represented as a protocol step, not simulated as an ordinary restriction digest. Without methylation context GENtle does not predict digestion of parent or mutant product, and treatment does not create the substitution or guarantee complete parent removal".into(),
         },
         diagnostic_restriction_changes: vec![],
+        synonymous_screening_marker_plan: None,
+        selected_synonymous_screening_marker: None,
         sequencing_verification: SequencingVerificationPlan {
             required: true,
             statement: "Verify the intended substitution and relevant surrounding construct sequence by sequencing; diagnostic digestion alone is not definitive".into(),
         },
-        warnings,
+        warnings: vec![],
         nonclaims: vec![
             "The materialized circular sequence is a sequence-equivalent design representation; it does not assert that the PCR intermediate is fully covalently closed".into(),
             "The predicted PCR product is a nicked circular DNA intermediate, not a verified isolated plasmid clone".into(),
@@ -307,6 +351,392 @@ pub(crate) fn plan(
             "The temperature estimate is a model output, not a measurement of binding to the original template or a prediction of reaction yield".into(),
         ],
     }, corrected_string))
+}
+
+fn qualifier_usize(feature: &gb_io::seq::Feature, name: &str) -> Result<Option<usize>, ()> {
+    let Some((_, value)) = feature
+        .qualifiers
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+    else {
+        return Ok(None);
+    };
+    value
+        .as_deref()
+        .ok_or(())?
+        .trim()
+        .parse()
+        .map(Some)
+        .map_err(|_| ())
+}
+
+fn circular_distance(a: usize, b: usize, len: usize) -> usize {
+    let direct = a.abs_diff(b);
+    direct.min(len - direct)
+}
+
+fn circular_digest_pattern(dna: &DNAsequence, enzyme: &RestrictionEnzyme) -> Vec<usize> {
+    let mut cuts = enzyme
+        .get_sites(dna, None)
+        .into_iter()
+        .filter(|site| site.can_cleave(dna.len(), true))
+        .filter_map(|site| {
+            site.strand_cut_positions_for_topology(dna.len(), true)
+                .map(|cuts| cuts.0 % dna.len())
+        })
+        .collect::<Vec<_>>();
+    cuts.sort_unstable();
+    cuts.dedup();
+    if cuts.len() < 2 {
+        return vec![dna.len()];
+    }
+    let mut fragments = cuts
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .collect::<Vec<_>>();
+    fragments.push(dna.len() - cuts[cuts.len() - 1] + cuts[0]);
+    fragments.sort_unstable();
+    fragments
+}
+
+fn site_count(dna: &DNAsequence, enzyme: &RestrictionEnzyme) -> usize {
+    enzyme
+        .get_sites(dna, None)
+        .into_iter()
+        .filter(|site| site.can_cleave(dna.len(), true))
+        .count()
+}
+
+pub(crate) fn plan_synonymous_screening_markers(
+    dna: &DNAsequence,
+    position_0based: usize,
+    snp_only_sequence: &str,
+    constraints: &SiteDirectedMutagenesisConstraints,
+    policy: &SynonymousScreeningMarkerPolicy,
+    enzymes: &[RestrictionEnzyme],
+) -> SynonymousScreeningMarkerPlan {
+    let mut plan = SynonymousScreeningMarkerPlan {
+        schema: "gentle.quikchange_synonymous_screening_marker_plan.v1".into(),
+        status: "no_candidate".into(),
+        cds_context: "not_resolved".into(),
+        genetic_code: None,
+        enzyme_names_scanned: enzymes.iter().map(|enzyme| enzyme.name.clone()).collect(),
+        max_distance_from_snp_bp: policy.max_distance_from_snp_bp,
+        max_candidates: policy.max_candidates,
+        candidates: vec![],
+        limitations: vec![
+            "Restriction patterns are predictions for screening, not proof of the requested edit; sequencing remains required.".into(),
+            "Ranking prefers exact fragment-pattern changes, fewer whole-plasmid cuts, shorter marker distance and feasible combined primers; it does not model vendor buffers, activity, star activity, methylation or gel resolution.".into(),
+        ],
+    };
+    if !policy.enabled {
+        plan.status = "not_requested".into();
+        return plan;
+    }
+    if policy.max_candidates == 0 || policy.max_distance_from_snp_bp == 0 {
+        plan.status = "unsupported_bounds".into();
+        plan.limitations.push(
+            "Marker search requires positive max_candidates and max_distance_from_snp_bp.".into(),
+        );
+        return plan;
+    }
+    let overlapping = dna
+        .features()
+        .iter()
+        .filter(|feature| {
+            feature.kind.to_string().eq_ignore_ascii_case("CDS")
+                && feature
+                    .location
+                    .find_bounds()
+                    .ok()
+                    .is_some_and(|(start, end)| {
+                        usize::try_from(start)
+                            .ok()
+                            .zip(usize::try_from(end).ok())
+                            .is_some_and(|(start, end)| {
+                                position_0based >= start && position_0based < end
+                            })
+                    })
+        })
+        .collect::<Vec<_>>();
+    if overlapping.is_empty() {
+        plan.status = "unsupported_no_cds".into();
+        plan.cds_context = "no CDS overlaps the requested SNP".into();
+        return plan;
+    }
+    if overlapping.len() != 1 {
+        plan.status = "unsupported_multiple_cds".into();
+        plan.cds_context = format!(
+            "{} CDS features overlap the requested SNP; no feature was guessed",
+            overlapping.len()
+        );
+        return plan;
+    }
+    let feature = overlapping[0];
+    let label = feature_label(feature);
+    let Ok(location) = exact_feature_location_snapshot(feature) else {
+        plan.status = "unsupported_complex_cds".into();
+        plan.cds_context = format!("CDS '{label}' is not one interpretable single span");
+        return plan;
+    };
+    let start = location.start_0based;
+    let end = location.end_0based_exclusive;
+    if end > dna.len() || end <= start {
+        plan.status = "unsupported_complex_cds".into();
+        plan.cds_context = format!("CDS '{label}' has invalid bounds");
+        return plan;
+    }
+    let genetic_code = match qualifier_usize(feature, "transl_table") {
+        Ok(value) => value.unwrap_or(1),
+        Err(()) => {
+            plan.status = "unsupported_genetic_code".into();
+            plan.cds_context = format!("CDS '{label}' has a malformed transl_table qualifier");
+            return plan;
+        }
+    };
+    if !AMINO_ACIDS.codon_tables.contains_key(&genetic_code) {
+        plan.status = "unsupported_genetic_code".into();
+        plan.cds_context =
+            format!("CDS '{label}' requests unavailable translation table {genetic_code}");
+        return plan;
+    }
+    let frame_offset = match qualifier_usize(feature, "codon_start") {
+        Ok(value) => value.unwrap_or(1),
+        Err(()) => {
+            plan.status = "unsupported_complex_cds".into();
+            plan.cds_context = format!("CDS '{label}' has a malformed codon_start qualifier");
+            return plan;
+        }
+    }
+    .checked_sub(1)
+    .filter(|offset| *offset <= 2)
+    .unwrap_or(usize::MAX);
+    if frame_offset == usize::MAX {
+        plan.status = "unsupported_complex_cds".into();
+        plan.cds_context = format!("CDS '{label}' has an invalid codon_start");
+        return plan;
+    }
+    let reverse = location.strand == FeatureLocationEditStrand::Reverse;
+    let coding = if reverse {
+        reverse_complement(&snp_only_sequence[start..end])
+    } else {
+        snp_only_sequence[start..end].to_string()
+    };
+    if frame_offset >= coding.len() || (coding.len() - frame_offset) < 3 {
+        plan.status = "unsupported_complex_cds".into();
+        plan.cds_context = format!("CDS '{label}' has no complete codon after codon_start");
+        return plan;
+    }
+    plan.genetic_code = Some(genetic_code);
+    plan.cds_context = format!(
+        "single-span CDS '{label}' on {} strand",
+        if reverse { "reverse" } else { "forward" }
+    );
+
+    let mut parent_dna = dna.clone();
+    let mut snp_dna = dna.clone_with_replaced_sequence(snp_only_sequence);
+    parent_dna.set_circular(true);
+    snp_dna.set_circular(true);
+    let parent_patterns = enzymes
+        .iter()
+        .map(|enzyme| {
+            (
+                enzyme.name.clone(),
+                circular_digest_pattern(&parent_dna, enzyme),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let snp_patterns = enzymes
+        .iter()
+        .map(|enzyme| {
+            (
+                enzyme.name.clone(),
+                circular_digest_pattern(&snp_dna, enzyme),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let parent_counts = enzymes
+        .iter()
+        .map(|enzyme| (enzyme.name.clone(), site_count(&parent_dna, enzyme)))
+        .collect::<BTreeMap<_, _>>();
+    let snp_counts = enzymes
+        .iter()
+        .map(|enzyme| (enzyme.name.clone(), site_count(&snp_dna, enzyme)))
+        .collect::<BTreeMap<_, _>>();
+
+    for codon_start in (frame_offset..coding.len().saturating_sub(2)).step_by(3) {
+        let original_codon = coding[codon_start..codon_start + 3].to_string();
+        let codon_bytes: [u8; 3] = original_codon.as_bytes().try_into().unwrap();
+        let amino_acid = AMINO_ACIDS.codon2aa(codon_bytes, Some(genetic_code));
+        if matches!(amino_acid, crate::amino_acids::UNKNOWN_CODON) {
+            continue;
+        }
+        for within in 0..3 {
+            let local = codon_start + within;
+            let genomic = if reverse {
+                end - 1 - local
+            } else {
+                start + local
+            };
+            if genomic == position_0based
+                || circular_distance(genomic, position_0based, dna.len())
+                    > policy.max_distance_from_snp_bp
+            {
+                continue;
+            }
+            let overlapping_marker_cds = dna
+                .features()
+                .iter()
+                .filter(|candidate_feature| {
+                    candidate_feature
+                        .kind
+                        .to_string()
+                        .eq_ignore_ascii_case("CDS")
+                        && candidate_feature.location.find_bounds().ok().is_some_and(
+                            |(candidate_start, candidate_end)| {
+                                usize::try_from(candidate_start)
+                                    .ok()
+                                    .zip(usize::try_from(candidate_end).ok())
+                                    .is_some_and(|(candidate_start, candidate_end)| {
+                                        genomic >= candidate_start && genomic < candidate_end
+                                    })
+                            },
+                        )
+                })
+                .count();
+            if overlapping_marker_cds != 1 {
+                continue;
+            }
+            let reference_coding_base = coding.as_bytes()[local];
+            for coding_base in b"ACGT" {
+                if *coding_base == reference_coding_base {
+                    continue;
+                }
+                let mut changed_codon = original_codon.clone().into_bytes();
+                changed_codon[within] = *coding_base;
+                if AMINO_ACIDS.codon2aa(
+                    changed_codon.as_slice().try_into().unwrap(),
+                    Some(genetic_code),
+                ) != amino_acid
+                {
+                    continue;
+                }
+                let desired_genomic = if reverse {
+                    complement(*coding_base)
+                } else {
+                    *coding_base
+                };
+                let mut combined = snp_only_sequence.as_bytes().to_vec();
+                if combined[genomic] == desired_genomic {
+                    continue;
+                }
+                combined[genomic] = desired_genomic;
+                let combined_string = String::from_utf8(combined.clone()).unwrap();
+                let Ok(combined_primers) = primer_candidates_for_edits(
+                    &combined,
+                    &[position_0based, genomic],
+                    constraints,
+                ) else {
+                    continue;
+                };
+                if combined_primers.is_empty() {
+                    continue;
+                }
+                let mut combined_dna = dna.clone_with_replaced_sequence(&combined_string);
+                combined_dna.set_circular(true);
+                for enzyme in enzymes {
+                    let before_count = snp_counts[&enzyme.name];
+                    let after_count = site_count(&combined_dna, enzyme);
+                    let combined_pattern = circular_digest_pattern(&combined_dna, enzyme);
+                    let practical = combined_pattern != snp_patterns[&enzyme.name];
+                    let ambiguity = enzyme
+                        .sequence
+                        .bytes()
+                        .any(|base| !matches!(base, b'A' | b'C' | b'G' | b'T'));
+                    let mut warnings = vec![];
+                    if !practical {
+                        warnings.push("Whole-plasmid predicted fragment lengths are unchanged; this motif change is not ranked as a useful gel pattern.".into());
+                    }
+                    if before_count > 1 || after_count > 1 {
+                        warnings.push("The enzyme cuts multiple times in the SNP-only or combined plasmid; interpret the complete digest pattern rather than a single-site shortcut.".into());
+                    }
+                    if ambiguity {
+                        warnings.push("The recognition motif contains IUPAC ambiguity; matching uses GENtle's shared definite-match scanner.".into());
+                    }
+                    let distance = circular_distance(genomic, position_0based, dna.len());
+                    let score = (if practical { 10_000 } else { 0 })
+                        - (after_count as i64 * 100)
+                        - distance as i64;
+                    let changed_codon_string = String::from_utf8(changed_codon.clone()).unwrap();
+                    plan.candidates.push(SynonymousScreeningMarkerCandidate {
+                        rank: 0,
+                        position_0based: genomic,
+                        reference_base: snp_only_sequence.as_bytes()[genomic] as char,
+                        desired_base: desired_genomic as char,
+                        distance_from_snp_bp: distance,
+                        feature_label: label.clone(),
+                        strand: if reverse { "reverse" } else { "forward" }.into(),
+                        codon_number_1based: (codon_start - frame_offset) / 3 + 1,
+                        snp_only_codon: original_codon.clone(),
+                        snp_plus_marker_codon: changed_codon_string,
+                        amino_acid: aa_display(amino_acid),
+                        synonymous_proof: format!("Both codons translate to {} with NCBI translation table {genetic_code}", aa_display(amino_acid)),
+                        enzyme: enzyme.name.clone(),
+                        recognition_sequence: enzyme.sequence.clone(),
+                        change: if after_count > before_count {
+                            "creates_site"
+                        } else if after_count < before_count {
+                            "removes_site"
+                        } else {
+                            "relocates_site"
+                        }
+                        .into(),
+                        parent_site_count: parent_counts[&enzyme.name],
+                        snp_only_site_count: before_count,
+                        combined_site_count: after_count,
+                        parent_fragment_lengths_bp: parent_patterns[&enzyme.name].clone(),
+                        snp_only_fragment_lengths_bp: snp_patterns[&enzyme.name].clone(),
+                        combined_fragment_lengths_bp: combined_pattern,
+                        practically_distinguishable: practical,
+                        motif_contains_ambiguity: ambiguity,
+                        score,
+                        ranking_basis: vec![
+                            format!("practical fragment-pattern difference: {practical}"),
+                            format!("combined whole-plasmid cut count: {after_count}"),
+                            format!("distance from requested SNP: {distance} bp"),
+                            "combined-primer feasibility is required before ranking".into(),
+                        ],
+                        warnings,
+                        combined_primer_candidates: combined_primers.clone(),
+                        expected_sequence_sha256: sha256_prefixed_str(&combined_string),
+                    });
+                }
+            }
+        }
+    }
+    plan.candidates.sort_by(|a, b| {
+        b.score
+            .cmp(&a.score)
+            .then(a.position_0based.cmp(&b.position_0based))
+            .then(a.desired_base.cmp(&b.desired_base))
+            .then(a.enzyme.cmp(&b.enzyme))
+    });
+    plan.candidates.dedup_by(|a, b| {
+        a.position_0based == b.position_0based
+            && a.desired_base == b.desired_base
+            && a.enzyme.eq_ignore_ascii_case(&b.enzyme)
+    });
+    plan.candidates.truncate(policy.max_candidates);
+    for (index, candidate) in plan.candidates.iter_mut().enumerate() {
+        candidate.rank = index + 1;
+    }
+    plan.status = if plan.candidates.is_empty() {
+        "no_candidate"
+    } else {
+        "candidates_available"
+    }
+    .into();
+    plan
 }
 
 pub(crate) fn diagnostic_restriction_changes(
@@ -519,5 +949,370 @@ mod tests {
         let parent_scan = circular_scan(&engine, "parent", &dna.get_forward_string(), &bam_hi);
         let corrected_scan = circular_scan(&engine, "corrected", &corrected, &bam_hi);
         assert!(diagnostic_restriction_changes(&parent_scan, &corrected_scan).is_empty());
+    }
+
+    fn eco_ri() -> RestrictionEnzyme {
+        crate::enzymes::active_restriction_enzymes()
+            .into_iter()
+            .find(|enzyme| enzyme.name == "EcoRI")
+            .expect("built-in EcoRI")
+    }
+
+    fn marker_constraints(length: usize) -> SiteDirectedMutagenesisConstraints {
+        SiteDirectedMutagenesisConstraints {
+            min_primer_length_bp: 9,
+            max_primer_length_bp: length,
+            candidate_limit: 5,
+            ..Default::default()
+        }
+    }
+
+    fn marker_policy() -> SynonymousScreeningMarkerPolicy {
+        SynonymousScreeningMarkerPolicy {
+            enabled: true,
+            enzyme_names: vec!["EcoRI".into()],
+            max_distance_from_snp_bp: 8,
+            max_candidates: 20,
+        }
+    }
+
+    #[test]
+    fn missense_primary_can_gain_an_additional_synonymous_marker_with_combined_primers() {
+        let sequence = "GAGTTCAAACCCGAATTC";
+        let mut dna = DNAsequence::from_sequence(sequence).unwrap();
+        dna.set_circular(true);
+        dna.features_mut()
+            .push(cds("marker_cds", 0, sequence.len() as i64, false));
+        let constraints = marker_constraints(sequence.len());
+        let (snp_report, snp_only) = plan("p", &dna, 6, 'G', &constraints).unwrap();
+        assert_eq!(snp_report.cds_consequences[0].consequence, "missense");
+        let marker = plan_synonymous_screening_markers(
+            &dna,
+            6,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        assert_eq!(marker.status, "candidates_available");
+        let candidate = marker
+            .candidates
+            .iter()
+            .find(|candidate| candidate.position_0based == 2 && candidate.desired_base == 'A')
+            .expect("GAG to GAA EcoRI marker");
+        assert_eq!(
+            (
+                candidate.snp_only_codon.as_str(),
+                candidate.snp_plus_marker_codon.as_str()
+            ),
+            ("GAG", "GAA")
+        );
+        assert_eq!(candidate.amino_acid, "E");
+        assert_eq!(
+            (
+                candidate.parent_site_count,
+                candidate.snp_only_site_count,
+                candidate.combined_site_count
+            ),
+            (1, 1, 2)
+        );
+        assert!(candidate.practically_distinguishable);
+        assert!(
+            candidate
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("multiple times"))
+        );
+        assert!(
+            candidate
+                .combined_primer_candidates
+                .iter()
+                .any(|primer| !primer.warnings.is_empty())
+        );
+        assert!(
+            candidate
+                .combined_primer_candidates
+                .iter()
+                .all(|primer| primer.mutation_offsets_0based.len() == 2)
+        );
+        let mut expected = snp_only.into_bytes();
+        expected[2] = b'A';
+        assert_eq!(
+            candidate.expected_sequence_sha256,
+            sha256_prefixed_str(&String::from_utf8(expected).unwrap())
+        );
+    }
+
+    #[test]
+    fn synonymous_primary_and_reverse_strand_marker_are_supported() {
+        let sequence = "GAGTTCAAACCCGAATTC";
+        let mut forward = DNAsequence::from_sequence(sequence).unwrap();
+        forward.set_circular(true);
+        forward
+            .features_mut()
+            .push(cds("forward", 0, sequence.len() as i64, false));
+        let constraints = marker_constraints(sequence.len());
+        let (report, snp_only) = plan("p", &forward, 8, 'G', &constraints).unwrap();
+        assert_eq!(report.cds_consequences[0].consequence, "synonymous");
+        assert!(
+            !plan_synonymous_screening_markers(
+                &forward,
+                8,
+                &snp_only,
+                &constraints,
+                &marker_policy(),
+                &[eco_ri()],
+            )
+            .candidates
+            .is_empty()
+        );
+
+        let genomic = reverse_complement(sequence);
+        let mut reverse = DNAsequence::from_sequence(&genomic).unwrap();
+        reverse.set_circular(true);
+        reverse
+            .features_mut()
+            .push(cds("reverse", 0, genomic.len() as i64, true));
+        let primary_position = genomic.len() - 1 - 6;
+        let (report, snp_only) = plan("r", &reverse, primary_position, 'C', &constraints).unwrap();
+        assert_eq!(report.cds_consequences[0].strand, "reverse");
+        assert_eq!(report.cds_consequences[0].consequence, "missense");
+        let marker = plan_synonymous_screening_markers(
+            &reverse,
+            primary_position,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        assert!(
+            marker
+                .candidates
+                .iter()
+                .any(|candidate| candidate.strand == "reverse"
+                    && candidate.snp_only_codon == "GAG"
+                    && candidate.snp_plus_marker_codon == "GAA")
+        );
+    }
+
+    #[test]
+    fn origin_spanning_combined_primer_and_unsupported_cds_states_are_explicit() {
+        let sequence = "AAAGAGTTCCCCGAATTC";
+        let mut dna = DNAsequence::from_sequence(sequence).unwrap();
+        dna.set_circular(true);
+        dna.features_mut()
+            .push(cds("origin_cds", 0, sequence.len() as i64, false));
+        let constraints = marker_constraints(sequence.len());
+        let (_, snp_only) = plan("origin", &dna, 0, 'G', &constraints).unwrap();
+        let marker = plan_synonymous_screening_markers(
+            &dna,
+            0,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        let candidate = marker
+            .candidates
+            .iter()
+            .find(|candidate| candidate.position_0based == 5)
+            .expect("origin marker");
+        assert!(candidate.combined_primer_candidates.iter().any(|primer| {
+            primer.mutation_offsets_0based.contains(&0)
+                || primer
+                    .mutation_offsets_0based
+                    .iter()
+                    .max()
+                    .is_some_and(|offset| *offset > 10)
+        }));
+
+        let mut no_cds = DNAsequence::from_sequence(sequence).unwrap();
+        no_cds.set_circular(true);
+        let no_cds_plan = plan_synonymous_screening_markers(
+            &no_cds,
+            0,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        assert_eq!(no_cds_plan.status, "unsupported_no_cds");
+        dna.features_mut()
+            .push(cds("overlap", 0, sequence.len() as i64, false));
+        let multiple = plan_synonymous_screening_markers(
+            &dna,
+            0,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        assert_eq!(multiple.status, "unsupported_multiple_cds");
+
+        let mut complex = DNAsequence::from_sequence(sequence).unwrap();
+        complex.set_circular(true);
+        complex.features_mut().push(gb_io::seq::Feature {
+            kind: "CDS".into(),
+            location: gb_io::seq::Location::Join(vec![
+                gb_io::seq::Location::simple_range(0, 9),
+                gb_io::seq::Location::simple_range(9, sequence.len() as i64),
+            ]),
+            qualifiers: vec![("label".into(), Some("joined".into()))],
+        });
+        let complex_plan = plan_synonymous_screening_markers(
+            &complex,
+            0,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        assert_eq!(complex_plan.status, "unsupported_complex_cds");
+
+        let mut one_cds = DNAsequence::from_sequence(sequence).unwrap();
+        one_cds.set_circular(true);
+        one_cds
+            .features_mut()
+            .push(cds("one", 0, sequence.len() as i64, false));
+        let no_useful_enzyme = plan_synonymous_screening_markers(
+            &one_cds,
+            0,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[],
+        );
+        assert_eq!(no_useful_enzyme.status, "no_candidate");
+    }
+
+    #[test]
+    fn marker_coordinate_overlap_malformed_qualifiers_and_relocated_sites_are_safe() {
+        let sequence = "GAGTTCAAACCCGAATTC";
+        let constraints = marker_constraints(sequence.len());
+        let mut overlap = DNAsequence::from_sequence(sequence).unwrap();
+        overlap.set_circular(true);
+        overlap
+            .features_mut()
+            .push(cds("primary", 0, sequence.len() as i64, false));
+        overlap
+            .features_mut()
+            .push(cds("marker_overlap", 0, 4, false));
+        let (_, snp_only) = plan("overlap", &overlap, 6, 'G', &constraints).unwrap();
+        let overlap_plan = plan_synonymous_screening_markers(
+            &overlap,
+            6,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        assert!(
+            overlap_plan
+                .candidates
+                .iter()
+                .all(|candidate| candidate.position_0based != 2)
+        );
+
+        for (qualifier, value, status) in [
+            ("transl_table", "not-a-table", "unsupported_genetic_code"),
+            ("codon_start", "not-a-frame", "unsupported_complex_cds"),
+        ] {
+            let mut malformed = DNAsequence::from_sequence(sequence).unwrap();
+            malformed.set_circular(true);
+            let mut feature = cds("malformed", 0, sequence.len() as i64, false);
+            feature
+                .qualifiers
+                .push((qualifier.into(), Some(value.into())));
+            malformed.features_mut().push(feature);
+            let malformed_plan = plan_synonymous_screening_markers(
+                &malformed,
+                6,
+                &snp_only,
+                &constraints,
+                &marker_policy(),
+                &[eco_ri()],
+            );
+            assert_eq!(malformed_plan.status, status);
+        }
+
+        let relocated_sequence = "AAAGTTAAACCCAAGTTC";
+        let mut relocated = DNAsequence::from_sequence(relocated_sequence).unwrap();
+        relocated.set_circular(true);
+        relocated
+            .features_mut()
+            .push(cds("relocated", 0, relocated_sequence.len() as i64, false));
+        let relocated_constraints = marker_constraints(relocated_sequence.len());
+        let (_, relocated_snp_only) =
+            plan("relocated", &relocated, 6, 'G', &relocated_constraints).unwrap();
+        let mut enzyme: RestrictionEnzyme = serde_json::from_value(serde_json::json!({
+            "name": "RelocI",
+            "sequence": "AAG",
+            "note": null,
+            "cut": 1,
+            "overlap": 0
+        }))
+        .unwrap();
+        enzyme.check_palimdromic();
+        let relocated_plan = plan_synonymous_screening_markers(
+            &relocated,
+            6,
+            &relocated_snp_only,
+            &relocated_constraints,
+            &SynonymousScreeningMarkerPolicy {
+                enzyme_names: vec!["RelocI".into()],
+                ..marker_policy()
+            },
+            &[enzyme],
+        );
+        let candidate = relocated_plan
+            .candidates
+            .iter()
+            .find(|candidate| candidate.position_0based == 2 && candidate.desired_base == 'G')
+            .expect("same-count relocated site");
+        assert_eq!(
+            (candidate.snp_only_site_count, candidate.combined_site_count),
+            (2, 2)
+        );
+        assert_eq!(candidate.change, "relocates_site");
+        assert!(candidate.practically_distinguishable);
+        assert_ne!(
+            candidate.snp_only_fragment_lengths_bp,
+            candidate.combined_fragment_lengths_bp
+        );
+    }
+
+    #[test]
+    fn globally_indistinguishable_single_cut_is_warned_and_not_ranked_useful() {
+        let sequence = "GAGTTCAAACCCGGGCCC";
+        let mut dna = DNAsequence::from_sequence(sequence).unwrap();
+        dna.set_circular(true);
+        dna.features_mut()
+            .push(cds("marker_cds", 0, sequence.len() as i64, false));
+        let constraints = marker_constraints(sequence.len());
+        let (_, snp_only) = plan("p", &dna, 6, 'G', &constraints).unwrap();
+        let marker = plan_synonymous_screening_markers(
+            &dna,
+            6,
+            &snp_only,
+            &constraints,
+            &marker_policy(),
+            &[eco_ri()],
+        );
+        let candidate = marker
+            .candidates
+            .iter()
+            .find(|candidate| candidate.position_0based == 2)
+            .expect("count-only candidate");
+        assert_eq!(
+            (candidate.snp_only_site_count, candidate.combined_site_count),
+            (0, 1)
+        );
+        assert!(!candidate.practically_distinguishable);
+        assert!(
+            candidate
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("not ranked as a useful gel pattern"))
+        );
     }
 }

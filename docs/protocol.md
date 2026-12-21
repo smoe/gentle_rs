@@ -2062,8 +2062,7 @@ missing BED fail the operation; no partial report on parse errors.
 
 ### Optional EPD locus comparison
 
-Omitting `locus` omits `locus_comparison` and leaves the reference-only wire
-format unchanged. Otherwise supply nonblank `seq_id`, `gene_query` and
+Omitting `locus` omits `locus_comparison`. Otherwise supply nonblank `seq_id`, `gene_query` and
 `prepared_manifest_path`. The two selectors are independent. Compare
 coordinates, never infer gene or transcript membership from proximity.
 
@@ -2092,6 +2091,46 @@ coordinates, never infer gene or transcript membership from proximity.
   same-strand inventory starts, joined by `tss_id`. On plus, `offset_bp` is
   genomic EPD TSS minus annotated TSS; on minus, negate that difference.
   Reversing the anchor affects local position, not this genomic sign rule.
+
+### EPD export and reference markers
+
+The additive `content_sha256` on `gentle.promoter_reference_inspection.v1`
+is the prefixed SHA-256 of compact typed JSON with this field omitted, not
+the hash of the formatted export. Legacy reports without it remain readable
+but are not approval tokens. The digest includes the request with its paths,
+the original lookup evidence and, if requested, the comparison including
+inventory and interval identity. No timestamp or GUI selection is included.
+The local Human 006 folder preset uses the [P0 observations](promoter_database_epdnew_006_p0.md#bezug-und-prüfsummen),
+not provider signatures or trust on first use.
+
+- `ExportPromoterReferences { request, path, expected_report_sha256? }`
+  re-inspects the sources. A supplied digest must match before publication.
+  The suffix selects pretty JSON (the entire report) or UTF-8 TSV with a
+  header, tab delimiter, CSV double-quote rules and LF records. Both use a
+  staged new file, at most 128 MiB, with host project and sidecar protection.
+  The operation requires confirmation, preserves project content and does
+  not create an undo step. The GUI always supplies the reviewed digest.
+- TSV follows hit order, then inventory offset order. Unpaired hits retain
+  a row; zero hits produce a status row. Positions are 1-based; signed
+  offsets retain their integer values. Missing offsets are empty. The
+  `transcript_ids_json` cell preserves shared start membership. Free-text
+  tabs and line breaks become spaces and spreadsheet formula prefixes
+  receive a leading apostrophe. JSON is authoritative for exact text,
+  warnings, file paths and complete inventory diagnostics.
+- `MaterializePromoterReferences { request, expected_report_sha256, promoter_ids }`
+  re-inspects the same request and requires the exact digest and an evaluated
+  comparison. Select 1 to 256 distinct mapped EPD IDs. Reject unknown,
+  unmapped or already adopted IDs as a batch. Keep different IDs at the same
+  base distinct. No same-strand offset is necessary to mark a reference base.
+  Use the P2 local position and complement the one-base `misc_feature` when
+  genomic and anchor strands differ. The qualifiers retain EPD source, ID,
+  release, genomic coordinate, file hashes, interval and report hashes,
+  and any erratum. No gene, transcript, TATA class or activity is assigned.
+  This is a full undoable edit, not a TSS collection. The result names the
+  changed sequence and contains the pre-edit inspection, not a new approval.
+
+See the [shared shell examples](cli/promoters.md#export-or-adopt-reviewed-epd-starts).
+Both operations are also available via the confirmed MCP `op` tool.
 
 ## TATA-Box Evidence
 
@@ -2233,6 +2272,11 @@ not-applicable justifications backed by
 `inline_operand_ok`. Glossary commands with declared engine operations project
 as shell-pass-through on adapters that expose a generic operation/workflow
 route.
+
+Each row also reports `cartoon_projection` (`absent`, `summary`, `interactive`
+or `verified`). A missing field in an older descriptor reads as `absent`;
+unknown values are rejected. This [evidence level](architecture.md#1-product-intent)
+does not affect adapter status, gap totals or permission to run an operation.
 
 Registry identity is `(source, name)`: repeated glossary occurrences share one
 descriptor and union interfaces, aliases and operation links. The first catalog
@@ -13034,9 +13078,14 @@ Simple PCR constraint handoff:
   and remain available through `engine::protocol`. The module's
   `REQUEST_SCHEMA` identifies the request contract; it does not add a
   required key to the operation. The report retains its existing schema ID.
-- Unknown keys in the constraints, report or nested report records are
-  rejected by name. Omitted constraint fields still use their defaults.
-  This rule does not change the outer operation envelope.
+- Unknown keys in constraints, marker policies, selections, reports and
+  their nested records are rejected by name. Omitted constraint and policy
+  fields still use their defaults. This rule does not change the outer
+  operation envelope.
+- Legacy v1 reports may omit `synonymous_screening_marker_plan`,
+  `selected_synonymous_screening_marker` and the candidate list field
+  `mutation_offsets_0based`. Reading and writing a legacy report does not
+  add these keys. Populated values survive a round-trip.
 - Purpose:
   - plan one nucleotide substitution on a circular plasmid/construct with
     QuikChange-style complementary overlapping primers, then materialize a
@@ -13058,6 +13107,13 @@ Simple PCR constraint handoff:
       "candidate_limit": 5
     },
     "diagnostic_enzyme_names": ["EcoRI", "BamHI"],
+    "synonymous_screening_marker_policy": {
+      "enabled": true,
+      "enzyme_names": ["EcoRI", "BamHI"],
+      "max_distance_from_snp_bp": 20,
+      "max_candidates": 12
+    },
+    "selected_synonymous_screening_marker": null,
     "output_id": "plasmid_corrected"
   }
 }
@@ -13078,6 +13134,14 @@ Simple PCR constraint handoff:
     parent/mutant susceptibility is inferred without methylation provenance;
   - obtains optional diagnostic site-count differences through shared inline
     circular `FindRestrictionSites` scanning; DpnI is refused in that path;
+  - optionally returns a bounded `gentle.quikchange_synonymous_screening_marker_plan.v1`
+    over one unambiguous single-span CDS and a known translation table. Candidate
+    rows compare parent, SNP-only and SNP-plus-marker whole-plasmid site counts,
+    predicted circular fragment lengths and recomputed combined-primer metrics;
+  - `synonymous_screening_marker_policy` and
+    `selected_synonymous_screening_marker` are optional/defaulted. Preview never
+    selects a candidate; only an exact explicit selection changes the sequence
+    materialized by the existing operation;
   - labels the newly created singleton container `Mutagenesis design`.
     This describes a design, not a verified sample. The derived sequence
     uses normal From/To lineage, journal, dirty-state and undo/redo behavior;

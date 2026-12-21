@@ -196,12 +196,12 @@ class PrimerTraceContractTests(unittest.TestCase):
         rows = []
         for line in text.splitlines():
             cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip("|"))]
-            if len(cells) == 9 and cells[1] in {"glossary-command", "engine-operation", "mcp-tool"}:
+            if len(cells) == 10 and cells[1] in {"glossary-command", "engine-operation", "mcp-tool"}:
                 rows.append(cells)
         for i, adapter in enumerate(["GUI", "gentle_cli", "MCP", "JS", "Lua", "ClawBio"]):
             match = re.search(r"^\| " + adapter + r" \| (\d+) \| (\d+) \| (\d+) \|$", text, re.M)
             self.assertIsNotNone(match)
-            actual = tuple(sum(row[i + 2] == kind for row in rows) for kind in ["prominent", "shell-only", "gap"])
+            actual = tuple(sum(row[i + 3] == kind for row in rows) for kind in ["prominent", "shell-only", "gap"])
             self.assertEqual(tuple(map(int, match.groups())), actual, adapter)
 
 

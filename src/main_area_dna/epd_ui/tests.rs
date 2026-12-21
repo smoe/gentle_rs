@@ -177,3 +177,75 @@ fn epd_load_accepts_only_requests_for_the_displayed_sequence() {
     assert_eq!(locus.seq_id, "locus");
     assert!(locus.gene_query.is_empty() && locus.prepared_manifest_path.is_empty());
 }
+
+#[test]
+fn epd_folder_preserves_independent_selectors_and_lookup_never_maps() {
+    let dir = tempdir().unwrap();
+    let (area, mut request) = window(dir.path(), false);
+    let draft = from_directory(dir.path(), "locus").unwrap();
+    assert_eq!(
+        draft.query,
+        PromoterReferenceQuery::GeneSymbol(String::new())
+    );
+    assert_eq!(draft.source.release, "006");
+    let locus = draft.locus.unwrap();
+    assert_eq!(locus.seq_id, "locus");
+    assert!(locus.gene_query.is_empty() && locus.prepared_manifest_path.is_empty());
+    request.locus = None;
+    let result = inspect(
+        area.engine.as_ref().unwrap(),
+        &area.dna,
+        &area.epd_stamp().unwrap(),
+        Box::new(request),
+    )
+    .unwrap();
+    assert_eq!(result.report.hits.len(), 5);
+    assert!(result.report.locus_comparison.is_none());
+    assert!(result.report.marker(1).is_none());
+    assert!(result.references.is_empty() && result.annotations.is_empty());
+}
+
+#[test]
+fn epd_marker_worker_waits_for_current_view_before_committing() {
+    let dir = tempdir().unwrap();
+    let (mut area, request) = window(dir.path(), true);
+    let engine = area.engine.clone().unwrap();
+    let ctx = egui::Context::default();
+    let original = area.dna.read().unwrap().features().len();
+    for action in ["stop", "changed", "accept"] {
+        queued(&mut area, request.clone());
+        area.poll_epd(&ctx);
+        let result = area.current_epd().unwrap();
+        let outcome = prepare_markers(
+            &engine,
+            &area.epd_stamp().unwrap(),
+            &result.report,
+            vec!["C".into()],
+        )
+        .unwrap();
+        let (tx, rx) = mpsc::channel();
+        area.epd_ui.pending = Some(Arc::new(Mutex::new(rx)));
+        tx.send(Ok(outcome)).unwrap();
+        assert_eq!(engine.read().unwrap().undo_available(), 0);
+        match action {
+            "stop" => area.epd_ui.invalidate("Stopped waiting"),
+            "changed" => {
+                let mut dna = area.dna.write().unwrap();
+                let _ = dna.features_mut();
+            }
+            _ => {}
+        }
+        area.poll_epd(&ctx);
+        let added = usize::from(action == "accept");
+        assert!(!area.epd_ui.active_tab);
+        assert_eq!(engine.read().unwrap().undo_available(), added);
+        assert_eq!(
+            engine.read().unwrap().state().sequences["locus"]
+                .features()
+                .len(),
+            original + added
+        );
+        assert_eq!(area.dna.read().unwrap().features().len(), original + added);
+        assert!(area.current_epd().is_none());
+    }
+}

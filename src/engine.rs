@@ -1351,7 +1351,7 @@ mod transcription_termination;
 mod epd;
 #[path = "engine/analysis/promoter_references.rs"]
 mod promoter_references;
-#[cfg(all(test, feature = "desktop-gui"))]
+#[cfg(test)]
 pub(crate) use promoter_references::tests::locus_case as synthetic_epd_case;
 #[path = "engine/analysis/tata_boxes.rs"]
 mod tata_boxes;
@@ -4911,6 +4911,17 @@ pub enum Operation {
     InspectPromoterReferences {
         request: Box<gentle_protocol::promoter_references::PromoterReferenceRequest>,
     },
+    ExportPromoterReferences {
+        request: Box<gentle_protocol::promoter_references::PromoterReferenceRequest>,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_report_sha256: Option<String>,
+    },
+    MaterializePromoterReferences {
+        request: Box<gentle_protocol::promoter_references::PromoterReferenceRequest>,
+        expected_report_sha256: String,
+        promoter_ids: Vec<String>,
+    },
     ScreenTataBoxes {
         request: gentle_protocol::tata_boxes::TataBoxScreenRequest,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5225,6 +5236,10 @@ pub enum Operation {
         constraints: SiteDirectedMutagenesisConstraints,
         #[serde(default)]
         diagnostic_enzyme_names: Vec<String>,
+        #[serde(default)]
+        synonymous_screening_marker_policy: SynonymousScreeningMarkerPolicy,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selected_synonymous_screening_marker: Option<SynonymousScreeningMarkerSelection>,
         output_id: Option<String>,
     },
     DesignQpcrAssays {
@@ -7546,6 +7561,171 @@ impl DetachedEngineExecution {
 }
 
 impl GentleEngine {
+    /// Build the complete QuikChange-style report without mutating project,
+    /// journal, revision, or undo/redo state.
+    pub fn preview_quikchange_style_plasmid_mutagenesis(
+        &self,
+        template: &str,
+        position_0based: usize,
+        desired_base: char,
+        constraints: &SiteDirectedMutagenesisConstraints,
+        diagnostic_enzyme_names: &[String],
+    ) -> Result<(SiteDirectedMutagenesisReport, String), EngineError> {
+        self.preview_quikchange_style_plasmid_mutagenesis_with_marker(
+            template,
+            position_0based,
+            desired_base,
+            constraints,
+            diagnostic_enzyme_names,
+            &SynonymousScreeningMarkerPolicy::default(),
+            None,
+        )
+    }
+
+    /// Read-only SNP mutagenesis preview with an optional bounded synonymous
+    /// diagnostic-marker plan and an optional exact candidate selection.
+    pub fn preview_quikchange_style_plasmid_mutagenesis_with_marker(
+        &self,
+        template: &str,
+        position_0based: usize,
+        desired_base: char,
+        constraints: &SiteDirectedMutagenesisConstraints,
+        diagnostic_enzyme_names: &[String],
+        marker_policy: &SynonymousScreeningMarkerPolicy,
+        selected_marker: Option<&SynonymousScreeningMarkerSelection>,
+    ) -> Result<(SiteDirectedMutagenesisReport, String), EngineError> {
+        if selected_marker.is_some() && !marker_policy.enabled {
+            return Err(EngineError::invalid_input(
+                "A synonymous screening marker selection requires an enabled marker policy",
+            ));
+        }
+        let source = self.state.sequences.get(template).ok_or_else(|| {
+            EngineError::new(
+                ErrorCode::NotFound,
+                format!("Sequence '{template}' not found"),
+            )
+        })?;
+        let mut marker_names = marker_policy.enzyme_names.clone();
+        if marker_policy.enabled && marker_names.is_empty() {
+            marker_names = if diagnostic_enzyme_names.is_empty() {
+                crate::enzymes::default_preferred_restriction_enzyme_names()
+            } else {
+                diagnostic_enzyme_names.to_vec()
+            };
+        }
+        if diagnostic_enzyme_names.iter().chain(marker_names.iter())
+            .any(|name| name.trim().eq_ignore_ascii_case("DpnI"))
+        {
+            return Err(EngineError::new(
+                ErrorCode::InvalidInput,
+                "DpnI cannot be simulated as an ordinary diagnostic restriction digest because applicability depends on template methylation context",
+            ));
+        }
+        let (mut report, snp_only_sequence) = site_directed_mutagenesis::plan(
+            template,
+            source,
+            position_0based,
+            desired_base,
+            constraints,
+        )
+        .map_err(|message| EngineError::new(ErrorCode::InvalidInput, message))?;
+        let mut corrected_sequence = snp_only_sequence.clone();
+        if marker_policy.enabled {
+            let catalog = crate::enzymes::active_restriction_enzymes();
+            let mut selected_enzymes = Vec::new();
+            for name in &marker_names {
+                let enzyme = catalog
+                    .iter()
+                    .find(|enzyme| enzyme.name.eq_ignore_ascii_case(name.trim()))
+                    .cloned()
+                    .ok_or_else(|| {
+                        EngineError::invalid_input(format!(
+                            "Diagnostic marker enzyme '{}' was not found in the active restriction catalog",
+                            name.trim()
+                        ))
+                    })?;
+                if !selected_enzymes.iter().any(
+                    |existing: &crate::restriction_enzyme::RestrictionEnzyme| {
+                        existing.name.eq_ignore_ascii_case(&enzyme.name)
+                    },
+                ) {
+                    selected_enzymes.push(enzyme);
+                }
+            }
+            let marker_plan = site_directed_mutagenesis::plan_synonymous_screening_markers(
+                source,
+                position_0based,
+                &snp_only_sequence,
+                constraints,
+                marker_policy,
+                &selected_enzymes,
+            );
+            if let Some(selection) = selected_marker {
+                let candidate = marker_plan
+                    .candidates
+                    .iter()
+                    .find(|candidate| {
+                        candidate.position_0based == selection.position_0based
+                            && candidate
+                                .desired_base
+                                .eq_ignore_ascii_case(&selection.desired_base)
+                            && candidate
+                                .enzyme
+                                .eq_ignore_ascii_case(selection.enzyme_name.trim())
+                    })
+                    .ok_or_else(|| {
+                        EngineError::invalid_input(
+                            "The selected synonymous screening marker is not an exact candidate in the current read-only plan",
+                        )
+                    })?;
+                let mut combined = snp_only_sequence.as_bytes().to_vec();
+                combined[candidate.position_0based] = candidate.desired_base as u8;
+                corrected_sequence = String::from_utf8(combined).map_err(|_| {
+                    EngineError::internal("Combined marker sequence was not ASCII DNA")
+                })?;
+                report.candidates = candidate.combined_primer_candidates.clone();
+                report.expected_sequence_sha256 = candidate.expected_sequence_sha256.clone();
+                report.selected_synonymous_screening_marker = Some(selection.clone());
+            }
+            report.synonymous_screening_marker_plan = Some(marker_plan);
+        }
+        if !diagnostic_enzyme_names.is_empty() {
+            let inline_target =
+                |label: &str, sequence_text: String| SequenceScanTarget::InlineSequence {
+                    sequence_text,
+                    topology: InlineSequenceTopology::Circular,
+                    id_hint: Some(label.to_string()),
+                    span_start_0based: None,
+                    span_end_0based_exclusive: None,
+                };
+            let parent_scan = self.find_restriction_sites(
+                inline_target("mutagenesis_parent", source.get_forward_string()),
+                diagnostic_enzyme_names,
+                None,
+                false,
+                None,
+                None,
+            )?;
+            let corrected_scan = self.find_restriction_sites(
+                inline_target("mutagenesis_predicted_product", corrected_sequence.clone()),
+                diagnostic_enzyme_names,
+                None,
+                false,
+                None,
+                None,
+            )?;
+            report.diagnostic_restriction_changes =
+                site_directed_mutagenesis::diagnostic_restriction_changes(
+                    &parent_scan,
+                    &corrected_scan,
+                );
+            if report.diagnostic_restriction_changes.is_empty() {
+                report.warnings.push("No diagnostic restriction-site gain/loss was found for the selected enzymes; sequencing remains required".into());
+            }
+        }
+        Ok((report, corrected_sequence))
+    }
+
     fn default_history_limit() -> usize {
         256
     }
@@ -10734,6 +10914,7 @@ impl GentleEngine {
                 | Operation::RenderFeatureExpertSvg { .. }
                 | Operation::InspectCrypticSplicingScreen { .. }
                 | Operation::InspectPromoterReferences { .. }
+                | Operation::ExportPromoterReferences { .. }
                 | Operation::ScreenTataBoxes { .. }
                 | Operation::ScreenTranscriptionTermination { .. }
                 | Operation::RenderCrypticSplicingScreenSvg { .. }

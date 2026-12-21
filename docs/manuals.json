@@ -287,6 +287,13 @@
           "no_counterpart_reason": "This chapter describes desktop presentation or interaction; no dedicated command reference is paired with it."
         },
         {
+          "id": "quikchange-mutagenesis-workspace",
+          "title": "QuikChange-Style Plasmid Mutagenesis",
+          "group": "Primers cloning and experiment planning",
+          "path": "docs/gui/quikchange-mutagenesis-workspace.md",
+          "no_counterpart_reason": "The command is already documented by the shared QuikChangeStylePlasmidMutagenesis protocol contract; this chapter describes desktop interaction."
+        },
+        {
           "id": "duplex-resection-preview",
           "title": "5′-End Resection Preview",
           "group": "Primers cloning and experiment planning",
@@ -729,6 +736,12 @@
           "heading": "### Gibson Workspace",
           "path": "docs/gui/gibson-workspace.md",
           "fragment": "gibson-workspace"
+        },
+        {
+          "anchor": "quikchange-style-plasmid-mutagenesis",
+          "heading": "### QuikChange-Style Plasmid Mutagenesis",
+          "path": "docs/gui/quikchange-mutagenesis-workspace.md",
+          "fragment": "quikchange-style-plasmid-mutagenesis"
         },
         {
           "anchor": "sequencing-confirmation-workspace",
