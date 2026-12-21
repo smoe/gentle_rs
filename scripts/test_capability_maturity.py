@@ -300,10 +300,11 @@ class DiscoveryCatalogTests(unittest.TestCase):
                 if line.startswith("## "):
                     section = line
                 cells = [cell.strip() for cell in line.split("|")]
-                if len(cells) >= 10 and cells[2] in sources:
+                if len(cells) >= 11 and cells[2] in sources:
+                    self.assertIn(cells[3], {"absent", "summary", "interactive", "verified"})
                     key = (cells[2], cells[1])
                     self.assertNotIn(key, rows, "duplicate capability row")
-                    rows[key] = dict(zip(adapters, cells[3:9]))
+                    rows[key] = dict(zip(adapters, cells[4:10]))
                 if section == "## Open Gaps" and len(cells) >= 6 and cells[3] in sources:
                     key = (cells[1], cells[3], cells[2])
                     self.assertNotIn(key, gaps, "duplicate gap key")

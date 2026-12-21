@@ -103,6 +103,15 @@ The long-term requirement is strict behavioral parity:
 - This document does not describe any current protocol that could be used
   to change the human genome or that of animals or plants.
 
+Cartoon-projection maturity is a separate capability-registry dimension:
+
+- `absent`: no claimed molecular-cartoon projection; this is the conservative default for legacy rows.
+- `summary`: a passive visual summary exists, without identity-bearing interaction evidence.
+- `interactive`: stable semantic targets resolve to exact project objects or explicitly report a report-scoped field.
+- `verified`: interactive behavior plus reproducible native and headless/SVG tests prove the acceptance criteria below.
+
+A verified cartoon must project the same engine/report facts and stable operation/sequence identities, perform no independent biological inference, preserve inputs, intermediates, outputs, warnings and nonclaims, and distinguish real project-object navigation from report-scoped entities. Open, render, scroll and hit-test are read-only: project bytes, mutation revision, dirty state and undo/redo remain unchanged. Native and deterministic SVG/headless projections must both be tested. Existing capabilities remain `absent` unless evidence supports a stronger explicit claim.
+
 Adapter parity policy — three levels:
 
 - Engine capability parity (strict):

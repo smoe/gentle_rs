@@ -1,5 +1,19 @@
 # GENtle Decisions
 
+## Cartoon Projection Maturity Is Explicit Evidence, Not Inference
+
+Status: active, 2026-12-21.
+
+`CapabilityDescriptor.cartoon_projection` records `absent`, `summary`,
+`interactive`, or `verified` independently of adapter reachability. Missing and
+legacy values deserialize as `absent`; no existing operation inherits a claim
+from use of a common renderer. `verified` requires native and deterministic SVG
+evidence over the same engine/report facts, stable operation and sequence
+identities, specific hit targets, explicit report-scoped-only outcomes, and
+read-only open/render/scroll/hit-test behavior. A cartoon never computes
+biology or grants execution authority. QuikChange remains `interactive` until native X11 acceptance passes;
+its projection consumes the engine report and selected apply result only.
+
 ## Claim Presentation Is Not Claim Authority
 
 Status: active, 2026-12-19.

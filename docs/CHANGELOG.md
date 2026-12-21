@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-21 - Add Interactive QuikChange Molecular-Cartoon Projection
+
+- Add an additive `cartoon_projection` maturity dimension to the canonical capability registry with conservative legacy default `absent` and explicit `summary`, `interactive`, and `verified` levels.
+- Project the engine-owned QuikChange report and chosen apply result through the existing protocol-cartoon SVG/native path, preserving stable semantic targets, report-scoped disclosures, DpnI and screening boundaries, nicked-intermediate nonclaims, sequencing requirements, warnings and nonclaims.
+- Add deterministic projection, identity, navigation and read-only regression coverage; keep `QuikChangeStylePlasmidMutagenesis` at `interactive` until native X11 replay passes.
+
 ## 2026-12-20 - Add Optional Synonymous QuikChange Screening Markers
 
 - Add a read-only, bounded planner for one optional synonymous diagnostic
