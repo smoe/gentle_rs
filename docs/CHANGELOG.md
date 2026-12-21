@@ -67,9 +67,13 @@
   preview and the plasmid SNP report operation. No new commands or permissions
   were added.
 - The [plasmid SNP report](whole_plasmid_site_directed_mutagenesis_plan.md)
-  describes a predicted sequence, not a verified clone. Its screening results
-  and planned checks do not establish parental removal, covalent closure,
-  clone isolation or genomic correction. Sequence confirmation remains separate.
+  lists ranked overlapping primer candidates for a single substitution in
+  a circular plasmid. The saved design represents the sequence of a predicted
+  nicked circular intermediate, not a verified clone.
+- DpnI is a planned step, not a simulated digest. Its applicability is unknown
+  without methylation evidence. Optional restriction screening does not replace
+  sequencing confirmation. Neither the design nor the screen establishes
+  complete parental removal, covalent closure, clone isolation or genomic correction.
 
 ## 2026-12-20 - Return To Molecular Workflow From PCR Designer
 
