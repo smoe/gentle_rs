@@ -9,6 +9,8 @@ use std::path::Path;
 // Exact source identities in assets/genomes.json, not assembly-name heuristics.
 const ENSEMBL_113: &str = "https://ftp.ensembl.org/pub/release-113/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna_sm.toplevel.fa.gz";
 const ENSEMBL_116: &str = "https://ftp.ensembl.org/pub/release-116/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna_sm.toplevel.fa.gz";
+// Recorded before the catalog correction in b938eccc. Never a download target.
+const ENSEMBL_116_LEGACY: &str = "https://ftp.ensembl.org/pub/release-116/vertebrates/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna_sm.toplevel.fa.gz";
 const REFSEQ_P14: &str = "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.fna.gz";
 
 // Primary chromosomes only. UCSC hg38.chromAlias.txt, pinned in the EPD P0 audit.
@@ -53,6 +55,7 @@ fn chromosome_ids(source: &str, chromosome: &str) -> Option<(&'static str, &'sta
 fn bind(
     engine: &GentleEngine,
     locus: &PromoterLocusRequest,
+    warnings: &mut Vec<String>,
 ) -> Result<PromoterLocusBinding, (Block, String)> {
     let dna = engine
         .state
@@ -103,16 +106,25 @@ fn bind(
         .sequence_sha1
         .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
         .ok_or_else(unverified)?;
-    let (epd, refseq) = chromosome_ids(&source, &anchor.chromosome).ok_or_else(|| {
-        (
-            Block::UnsupportedReference,
-            "No reviewed hg38 primary-chromosome mapping for this source and contig".into(),
-        )
-    })?;
-    let forward = crate::genomes::read_bound_prepared_interval(
+    // The first URL identifies the reviewed chromosome mapping. The old
+    // spelling is interchangeable only for this exact human catalog entry.
+    let allowed_sources: &[&str] = match (anchor.genome_id.as_str(), source.as_str()) {
+        ("Human GRCh38 Ensembl 116", ENSEMBL_116 | ENSEMBL_116_LEGACY) => {
+            &[ENSEMBL_116, ENSEMBL_116_LEGACY]
+        }
+        _ => &[source.as_str()],
+    };
+    let (epd, refseq) =
+        chromosome_ids(allowed_sources[0], &anchor.chromosome).ok_or_else(|| {
+            (
+                Block::UnsupportedReference,
+                "No reviewed hg38 primary-chromosome mapping for this source and contig".into(),
+            )
+        })?;
+    let (forward, prepared_source) = crate::genomes::read_bound_prepared_interval(
         Path::new(&locus.prepared_manifest_path),
         &anchor.genome_id,
-        &source,
+        allowed_sources,
         &checksum,
         &anchor.chromosome,
         anchor.start_1based,
@@ -133,6 +145,11 @@ fn bind(
             Block::SequenceMismatch,
             "Current sequence differs from the prepared interval or contains unsupported bases"
                 .into(),
+        ));
+    }
+    if prepared_source != source {
+        warnings.push(format!(
+            "Human GRCh38 Ensembl 116 legacy FASTA URL: extraction {source}; prepared manifest {prepared_source}. Recorded SHA-1 and locus sequence match."
         ));
     }
     Ok(PromoterLocusBinding {
@@ -202,6 +219,7 @@ pub(super) fn compare(
     request: &PromoterLocusRequest,
     hits: &[PromoterReferenceHit],
     query_files_verified: bool,
+    warnings: &mut Vec<String>,
 ) -> PromoterLocusComparison {
     let unavailable = |reason, detail| PromoterLocusComparison::Unavailable { reason, detail };
     if !query_files_verified {
@@ -213,7 +231,7 @@ pub(super) fn compare(
     if hits.is_empty() {
         return unavailable(Block::NoReferenceHits, "No EPD entries to compare".into());
     }
-    let binding = match bind(engine, request) {
+    let binding = match bind(engine, request, warnings) {
         Ok(binding) => binding,
         Err((reason, detail)) => return unavailable(reason, detail),
     };

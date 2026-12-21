@@ -77,6 +77,12 @@ preparation. It does not prepare a genome or select a substitute. Supported
 sources are the catalog's human GRCh38 Ensembl 113/116 and NCBI RefSeq
 GCF_000001405.40 FASTAs, on primary chromosomes only. Use pinned EPD inputs.
 
+Older local `Human GRCh38 Ensembl 116` manifests may record the former
+`release-116/vertebrates/fasta/` catalog path. No re-download or manifest
+edit is needed. When this exact URL and its corrected counterpart differ,
+the report shows both in a warning. The genome key, recorded FASTA checksum
+and complete locus sequence must still match.
+
 Read `locus_comparison` separately from the EPD lookup. If unavailable, check
 the reason: the EPD hits are still valid as lookup results. Otherwise each
 row identifies its EPD promoter, with all comparable annotated starts linked

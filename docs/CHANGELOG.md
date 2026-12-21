@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-21 - Compare EPD Starts With Existing Ensembl 116 Installations
+
+- Accept the previous and current Human GRCh38 Ensembl 116 catalog FASTA
+  URLs when verifying an EPD locus. Report differing URLs without rewriting
+  local data or relaxing the genome key, checksum or sequence checks.
+
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 
 - Add [flex preview](cli/dotplot.md#preview-a-dna-composition-profile)

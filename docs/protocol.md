@@ -2075,7 +2075,12 @@ coordinates, never infer gene or transcript membership from proximity.
   [P0 UCSC crosswalk](promoter_database_epdnew_006_p0.md#bezug-und-prüfsummen).
   No free-form alias, assembly-family fallback or liftover.
 - Require the same preparation key, source and recorded FASTA SHA-1 in the
-  manifest and extraction. Open only the adjacent local FASTA and index.
+  manifest and extraction. Only for `Human GRCh38 Ensembl 116` the exact
+  catalog FASTA URLs before and after the correction in `b938eccc` identify
+  the same source. If the URLs differ, the binding retains the extraction
+  URL and a report warning records both URLs. This is not a general path
+  rewrite or permission to substitute a different release with the same hash.
+  Open only the adjacent local FASTA and index.
   Require a unique exact index key and matching FASTA header; compare the
   entire anchored interval (ACGTN, case insensitive, oriented once) against
   current project bases. Report the uppercase genomic-forward interval

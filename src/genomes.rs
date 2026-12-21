@@ -12886,24 +12886,25 @@ pub(crate) fn fasta_index_lengths(path: &Path) -> Result<BTreeMap<String, u64>, 
     })
 }
 
-/// Re-read one interval from the exact retained preparation, without catalog
-/// discovery, compatible-genome fallback, chromosome aliases or preparation.
+/// Re-read one interval and return the manifest's actual FASTA source with it.
+/// Only the caller's explicit source URLs are allowed; no catalog discovery,
+/// compatible-genome fallback, chromosome aliases or preparation.
 pub(crate) fn read_bound_prepared_interval(
     manifest_path: &Path,
     genome_id: &str,
-    source: &str,
+    allowed_sources: &[&str],
     prepared_sha1: &str,
     chromosome: &str,
     start_1based: usize,
     end_1based: usize,
-) -> Result<String, String> {
+) -> Result<(String, String), String> {
     let manifest_meta = fs::metadata(manifest_path).map_err(|e| e.to_string())?;
     if !manifest_meta.is_file() || manifest_meta.len() > 1024 * 1024 {
         return Err("Expected a local preparation manifest up to 1 MiB".into());
     }
     let manifest = GenomeCatalog::load_manifest(manifest_path)?;
     if manifest.genome_id != genome_id
-        || manifest.sequence_source != source
+        || !allowed_sources.contains(&manifest.sequence_source.as_str())
         || manifest.sequence_sha1.as_deref() != Some(prepared_sha1)
     {
         return Err("Prepared genome key, source or checksum differs from the extraction".into());
@@ -12943,7 +12944,8 @@ pub(crate) fn read_bound_prepared_interval(
     if name != Some(chromosome.as_bytes()) {
         return Err("Prepared FASTA header disagrees with its index".into());
     }
-    read_fasta_slice(&fasta, entry, start_1based as u64, end_1based as u64)
+    let interval = read_fasta_slice(&fasta, entry, start_1based as u64, end_1based as u64)?;
+    Ok((interval, manifest.sequence_source))
 }
 
 fn load_fasta_index(path: &Path) -> Result<HashMap<String, FastaIndexEntry>, String> {

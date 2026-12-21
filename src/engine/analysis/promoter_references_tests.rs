@@ -469,6 +469,82 @@ fn assert_blocked(
 }
 
 #[test]
+fn promoter_reference_locus_preserves_the_two_human_116_source_spellings() {
+    use PromoterComparisonBlocker::*;
+    let dir = tempdir().unwrap();
+    let (mut engine, req) = locus_case(dir.path(), false);
+    let path = dir.path().join("manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let current = manifest["sequence_source"].as_str().unwrap().to_owned();
+    let legacy = current.replace("/fasta/", "/vertebrates/fasta/");
+    let key = "Human GRCh38 Ensembl 116";
+    let set_extraction = |engine: &mut GentleEngine, source: &str, id: &str| {
+        let row =
+            &mut engine.state.metadata.get_mut("provenance").unwrap()["genome_extractions"][0];
+        row["genome_id"] = id.into();
+        row["sequence_source"] = source.into();
+    };
+    let save = |value: &serde_json::Value| {
+        std::fs::write(&path, serde_json::to_vec(value).unwrap()).unwrap();
+    };
+    manifest["genome_id"] = key.into();
+    for extracted in [&current, &legacy] {
+        set_extraction(&mut engine, extracted, key);
+        let mut digests = Vec::new();
+        for prepared in [&current, &legacy] {
+            manifest["sequence_source"] = prepared.as_str().into();
+            save(&manifest);
+            let report = engine.inspect_promoter_references(&req).unwrap();
+            let Some(PromoterLocusComparison::Evaluated { binding, .. }) = &report.locus_comparison
+            else {
+                panic!("Unexpected comparison: {:?}", report.locus_comparison);
+            };
+            assert_eq!(&binding.sequence_source, extracted);
+            assert_eq!(
+                report
+                    .warnings
+                    .iter()
+                    .any(|w| { w.contains(current.as_str()) && w.contains(legacy.as_str()) }),
+                extracted != prepared
+            );
+            digests.push(report.content_sha256);
+        }
+        assert_ne!(digests[0], digests[1]);
+    }
+
+    set_extraction(&mut engine, &current, key);
+    for wrong in [
+        legacy.replace("release-116", "release-113"),
+        current.replace("release-116", "release-113"),
+        legacy.replace("ftp.ensembl.org", "example.invalid"),
+        format!("{legacy}?mirror=1"),
+    ] {
+        manifest["sequence_source"] = wrong.into();
+        save(&manifest);
+        assert_blocked(&engine, &req, PreparedReferenceMismatch);
+    }
+    manifest["sequence_source"] = legacy.clone().into();
+    manifest["genome_id"] = "another key".into();
+    save(&manifest);
+    assert_blocked(&engine, &req, PreparedReferenceMismatch);
+    set_extraction(&mut engine, &current, "another key");
+    assert_blocked(&engine, &req, PreparedReferenceMismatch);
+    set_extraction(&mut engine, &current, key);
+    manifest["genome_id"] = key.into();
+    manifest["sequence_sha1"] = "b".repeat(40).into();
+    save(&manifest);
+    assert_blocked(&engine, &req, PreparedReferenceMismatch);
+    manifest["sequence_sha1"] = "a".repeat(40).into();
+    save(&manifest);
+    let fasta = dir.path().join("sequence.fa");
+    let mut bytes = std::fs::read(&fasta).unwrap();
+    bytes[1003] = b'T';
+    std::fs::write(fasta, bytes).unwrap();
+    assert_blocked(&engine, &req, SequenceMismatch);
+}
+
+#[test]
 fn promoter_reference_locus_refuses_unsupported_or_stale_extractions_without_losing_hits() {
     use PromoterComparisonBlocker::*;
     for (key, wrong, blocker) in [

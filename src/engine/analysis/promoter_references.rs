@@ -344,7 +344,7 @@ impl GentleEngine {
         let locus_comparison = request
             .locus
             .as_ref()
-            .map(|locus| locus::compare(self, locus, &hits, query_files_verified));
+            .map(|locus| locus::compare(self, locus, &hits, query_files_verified, &mut warnings));
         if let Some(PromoterLocusComparison::Unavailable { detail, .. }) = &locus_comparison {
             warnings.push(format!("Locus comparison unavailable: {detail}"));
         }
