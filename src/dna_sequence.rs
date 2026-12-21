@@ -770,6 +770,25 @@ impl DNAsequence {
         &self.gc_content
     }
 
+    /// Populate sites on an isolated viewer copy without computing unrelated sequence layers.
+    pub(crate) fn set_preview_restriction_enzymes(
+        &mut self,
+        enzymes: Vec<RestrictionEnzyme>,
+        max_sites: usize,
+    ) -> Result<()> {
+        let mut sites = Vec::new();
+        for enzyme in &enzymes {
+            let found = enzyme.sites_within_limit(self, Some(max_sites - sites.len()))
+                .ok_or_else(|| anyhow::anyhow!("More than {max_sites} sites in the file preview. Choose a smaller display set."))?;
+            sites.extend(found);
+        }
+        self.restriction_enzymes = enzymes;
+        self.max_restriction_enzyme_sites = None;
+        self.restriction_enzyme_sites = sites;
+        self.update_restriction_enzyme_groups();
+        Ok(())
+    }
+
     fn update_restriction_enyzme_sites(&mut self) {
         self.restriction_enzyme_sites = self
             .restriction_enzymes

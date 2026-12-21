@@ -56,6 +56,8 @@ pub mod region_homology;
 pub mod regulatory_partners;
 pub mod reporter;
 pub mod restriction_digest_gel;
+/// Named map filters, separate from the default enzyme list for analyses.
+pub mod restriction_display;
 /// Synthetic CDS motif-removal previews and separately approved exact outputs.
 pub mod sequence_design;
 pub mod sequence_file_records;
@@ -6097,6 +6099,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "LoadFile",
     "PreviewSequenceFileRecords",
     "ExportSequenceFileRecord",
+    "RestrictionDisplaySets",
     "InspectNanostructureDesign",
     "ImportSequenceFileRecords",
     "SaveFile",
@@ -8383,6 +8386,15 @@ fn title_from_stable_name(name: &str) -> String {
 }
 
 fn infer_command_mutation(path: &str, operations: &[String]) -> CapabilityMutation {
+    // The operation spans both external file transfers and project-only commands.
+    match path {
+        "enzyme-sets list" => return CapabilityMutation::ReadOnly,
+        "enzyme-sets create" | "enzyme-sets edit" | "enzyme-sets delete"
+        | "enzyme-sets select" | "enzyme-sets reset" | "enzyme-sets custom" => {
+            return CapabilityMutation::Mutating;
+        }
+        _ => {}
+    }
     if operations
         .iter()
         .any(|operation| infer_engine_operation_mutation(operation) == CapabilityMutation::External)
@@ -8432,6 +8444,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
             | "ExportPromoterReferences"
             | "PreviewSequenceFileRecords"
             | "ExportSequenceFileRecord"
+            | "RestrictionDisplaySets"
             | "InspectNanostructureDesign"
             | "ImportSequenceFileRecords"
             | "PrepareTranscriptAssayPanelMultiReferenceSpecificityHandoff"

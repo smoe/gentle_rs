@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-21 - Named Restriction Enzyme Display Sets
+
+- Save and exchange [project map filters](cli/projects.md#restriction-enzyme-display-sets)
+  over the active REBASE catalog. The DNA toolbar, CLI and MCP manage
+  display-only choices without changing default scans. File preview and
+  its SVG can use an explicit set without selecting it in the project.
+  Native checks and test execution are pending.
+
 ## 2026-12-21 - Share a Sequence File Record Without Import
 
 - Export the displayed record from the [read-only file preview](gui/loading-and-creating-sequences.md#preview-a-sequence-file)

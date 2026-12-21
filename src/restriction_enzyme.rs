@@ -266,14 +266,23 @@ impl RestrictionEnzyme {
         seq: &DNAsequence,
         max_sites: Option<usize>,
     ) -> Vec<RestrictionEnzymeSite> {
+        self.sites_within_limit(seq, max_sites).unwrap_or_default()
+    }
+
+    /// Unlike the historical filter, let bounded viewers distinguish overflow from no sites.
+    pub(crate) fn sites_within_limit(
+        &self,
+        seq: &DNAsequence,
+        max_sites: Option<usize>,
+    ) -> Option<Vec<RestrictionEnzymeSite>> {
         let mut ret = vec![];
         let recognition_len = self.sequence.len();
         if recognition_len == 0 || seq.len() < recognition_len {
-            return ret;
+            return Some(ret);
         }
         let motif: Vec<_> = self.sequence.bytes().map(IupacCode::from_letter).collect();
         if motif.iter().any(IupacCode::is_empty) {
-            return ret;
+            return Some(ret);
         }
         let reverse: Vec<_> = self
             .get_sequence_rc()
@@ -301,12 +310,12 @@ impl RestrictionEnzyme {
                         forward_strand,
                     });
                     if max_sites.is_some_and(|max| ret.len() > max) {
-                        return vec![];
+                        return None;
                     }
                 }
             }
         }
-        ret
+        Some(ret)
     }
 
     /// Return the two recessed-end offsets inside the recognition sequence.

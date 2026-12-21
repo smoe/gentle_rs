@@ -16562,6 +16562,44 @@ pseudocounts. Cumulative sums start anew in each window and resume at the
 next scored point. `mean_bits` divides by scored count only and is null when
 that count is zero. This differs from the native codon count/max ratio.
 
+## Restriction enzyme display sets
+
+`RestrictionDisplaySets { request }` manages only
+`ProjectState.display.restriction_display_sets` and the map mode/visibility.
+MCP uses the confirmed `op` tool. Example arguments:
+
+```json
+{"confirm":true,"operation":{"RestrictionDisplaySets":{"request":{"action":"create","name":"Lab map","enzymes":["EcoRI","BamHI"]}}}}
+```
+
+`result.restriction_display_sets` returns the ordered `sets` and `selection`
+(`kind`: `inherit`, `named` with `name`, or `custom` with `enzymes`).
+Old projects omit this field and inherit `preferred_restriction_enzymes`.
+That list remains the analysis default. **No map action writes it.**
+Preferred modes use the selected list for site groups on project maps and
+SVGs; unique/all modes retain their existing rules. These are display
+filters, not evidence that an enzyme cuts, is in stock or is suitable.
+
+- `list` is read-only. `create` adds a definition without selecting it.
+  `edit` takes `name` and at least one of `rename` and `enzymes`; a rename
+  follows the active selection. `delete` with `name` drops a definition.
+  Deleting the selected set or using `reset` returns to inheritance.
+- `select` with `name` and `custom` with `enzymes` show the restriction layer
+  in preferred-only mode. An empty custom list clears map preferences.
+  Project changes are undoable display edits.
+- `export` with `path` creates a new file without saving the project.
+  `import` reads a regular JSON file (`path`, up to 1 MiB); `merge` accepts
+  the same object as `library`. Both add all sets or none, never replacing
+  names or changing the current selection. The portable form is:
+
+```json
+{"schema":"gentle.restriction_display_sets.v1","sets":[{"name":"Lab map","enzymes":["EcoRI","BamHI"]}]}
+```
+
+Up to 64 sets per project, 1–80 characters per trimmed name and 1–128
+distinct active REBASE names per set. Name lookup ignores ASCII case.
+Unknown enzymes and duplicate names are errors. See [CLI examples](cli/projects.md#restriction-enzyme-display-sets).
+
 ## Selected sequence-file records
 
 `PreviewSequenceFileRecords { path }` reads one local regular file and
@@ -16574,7 +16612,7 @@ record number, name, accession, length, topology and feature count. It
 does not repair or save the loaded project or add a history checkpoint.
 
 `sequence-file preview PATH` exposes that operation. For one complete
-record use `sequence-file export PATH --record N --expected-sha256 HASH --output FILE`.
+record use `sequence-file export PATH --record N --expected-sha256 HASH --output FILE [--enzyme-set NAME]`.
 The shared MCP `op` tool requires confirmation for local file access.
 Example arguments (replace the digest with the exact `source_sha256`):
 
@@ -16589,7 +16627,10 @@ Example arguments (replace the digest with the exact `source_sha256`):
 Export verifies and decodes the same bytes and rejects an invalid file or
 record number. It creates one new file, never overwriting the input, the
 project or an existing destination. SVG uses the record's topology and full
-length, not project display settings. GenBank and EMBL use the existing
+length, not project display settings. Only an explicit `enzyme_set` name
+adds a restriction layer to SVG. The receipt then includes the resolved
+`enzyme_set` (name and enzymes). The layer is refused above 4,096 sites;
+the record and project are unchanged. GenBank and EMBL reject the option and use the existing
 [sequence writers](sequence_format_parity.md), not a byte copy of the input.
 `OpResult.sequence_file_record_export` (schema
 `gentle.sequence_file_record_export.v1`) includes the selected preview row

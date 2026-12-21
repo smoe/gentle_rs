@@ -204,12 +204,21 @@ Controls:
      - `All in view`
    - Non-`All` modes show `shown/total` counts so it is clear when cutters are
      hidden by the current filter instead of being absent.
-   - Preferred enzymes are managed as a comma-separated REBASE-name list and
-     include preset buttons that switch the filter to `Preferred only` for the
-     canonical pUC MCS set
-     (`EcoRI,SacI,KpnI,SmaI,BamHI,XbaI,SalI,PstI,SphI,HindIII`) and a Golden
-     Gate Type IIS set (for example `BsaI`, `BsmBI`, `BbsI` when present in the
-     active REBASE catalog).
+   - Under **Project map filters**, choose **New from current map list**,
+     enter a name and comma-separated REBASE names, then **Save new set**.
+     Click a saved name to show its site groups in **Preferred only** mode
+     on project maps. Use **Edit** to change the name or members, or delete
+     the set. Undo and Redo include these changes.
+   - **pUC MCS**, **Golden Gate Type IIS**, **Clear map list** and **Use
+     without saving a set** change only the map list. Select **Inherit analysis
+     defaults** to use the previous shared preference again. Editing the
+     preferred enzymes in Graphics settings, in contrast, can change the
+     defaults used by analyses.
+   - **Share sets as JSON** copies the named sets without the selection.
+     Paste the library in another project and choose **Import sets**.
+     Resolve conflicting names or unknown enzymes before importing.
+     See [CLI file exchange](../cli/projects.md#restriction-enzyme-display-sets)
+     and [preview a sequence file](loading-and-creating-sequences.md#preview-a-sequence-file).
 13. Show/Hide GC content
    - Toggles GC-content visualization overlay.
    - Aggregation uses the configurable GC bin size (default `100 bp`).

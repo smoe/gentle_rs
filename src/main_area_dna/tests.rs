@@ -2267,6 +2267,7 @@ fn handle_imported_sequencing_trace_result_selects_trace_and_appends_to_run() {
         project_search: None,
         sequence_file_records_preview: None,
         sequence_file_record_export: None,
+        restriction_display_sets: None,
             nanostructure_design: None,
             five_prime_resection_preview: None,
         vendor_annotation_review: None,
@@ -3929,6 +3930,52 @@ fn extract_rebase_enzyme_names_from_text_handles_ecor_i_spacing() {
     assert!(names.iter().any(|name| name == "BamHI"));
     assert!(names.iter().any(|name| name == "SmaI"));
     assert!(names.iter().any(|name| name == "EcoRI"));
+}
+
+#[test]
+fn restriction_display_sets_mode_switch_never_copies_map_preferences_into_analysis() {
+    use crate::engine::RestrictionDisplayRequest as Request;
+    let engine = Arc::new(RwLock::new(GentleEngine::new()));
+    let dna = restriction_ready_dna("AAGAATTCAAAGGATCCAAAA");
+    let mut area = MainAreaDna::new(dna, Some("map".into()), Some(engine.clone()));
+    {
+        let mut guard = engine.write().unwrap();
+        guard.display_state_mut().preferred_restriction_enzymes = vec!["EcoRI".into()];
+        for request in [
+            Request::Create {
+                name: "Lab".into(),
+                enzymes: vec!["BamHI".into()],
+            },
+            Request::Select { name: "Lab".into() },
+        ] {
+            guard
+                .apply(Operation::RestrictionDisplaySets {
+                    request: Box::new(request),
+                })
+                .unwrap();
+        }
+    }
+    area.sync_from_engine_display();
+    assert_eq!(
+        area.dna_display
+            .read()
+            .unwrap()
+            .preferred_restriction_enzymes(),
+        ["BamHI"]
+    );
+    for mode in [
+        RestrictionEnzymeDisplayMode::AllInView,
+        RestrictionEnzymeDisplayMode::PreferredOnly,
+    ] {
+        area.set_restriction_display_mode(mode);
+        area.sync_from_engine_display();
+        let guard = engine.read().unwrap();
+        assert_eq!(
+            guard.state().display.preferred_restriction_enzymes,
+            ["EcoRI"]
+        );
+        assert_eq!(guard.state().display.map_restriction_enzymes(), ["BamHI"]);
+    }
 }
 
 #[test]
@@ -7096,6 +7143,7 @@ fn handle_operation_success_captures_protocol_cartoon_preview_payload() {
             project_search: None,
             sequence_file_records_preview: None,
             sequence_file_record_export: None,
+            restriction_display_sets: None,
             nanostructure_design: None,
             five_prime_resection_preview: None,
             vendor_annotation_review: None,

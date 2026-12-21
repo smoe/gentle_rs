@@ -4371,6 +4371,8 @@ Error: `{err}`"
             tool_overrides::configured_or_env(BIGWIG_TO_BEDGRAPH_ENV_BIN);
         if let Ok(engine) = self.engine.read() {
             self.configuration_graphics = engine.state().display.clone();
+            // Project collections must not leak into persisted application defaults.
+            self.configuration_graphics.restriction_display_sets = Default::default();
             self.configuration_graphics_dirty = false;
         }
         self.configuration_window_backdrops = self.window_backdrops.clone();
@@ -12942,6 +12944,7 @@ Error: `{err}`"
                 project_search: None,
                 sequence_file_records_preview: None,
                 sequence_file_record_export: None,
+                restriction_display_sets: None,
             nanostructure_design: None,
                 five_prime_resection_preview: None,
                 vendor_annotation_review: None,
@@ -23018,6 +23021,7 @@ Error: `{err}`"
             }
         });
         ui.label(self.tr("configuration.graphics.preferred_restriction_enzymes"));
+        ui.small("Analysis defaults. Maps inherit these only when no display set or custom filter is selected.");
         let mut preferred_csv = self
             .configuration_graphics
             .preferred_restriction_enzymes
@@ -23028,7 +23032,7 @@ Error: `{err}`"
                     .desired_width(360.0)
                     .hint_text("EcoRI, BamHI, SmaI"),
             )
-            .on_hover_text("Comma-separated REBASE enzyme names used by preferred restriction-site display modes.")
+            .on_hover_text("Comma-separated REBASE names. Changing this list can affect analyses that omit an explicit enzyme list.")
             .changed()
         {
             self.configuration_graphics.preferred_restriction_enzymes =

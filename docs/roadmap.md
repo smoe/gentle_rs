@@ -178,7 +178,8 @@ Review existing workflows first; this is not a parity target or release gate.
   linear and circular maps, including reverse-strand CDS starts.
 - Verify the [read-only preview](glen_next_verification_handoff.md#read-only-sequence-file-preview)
   on native hosts: [export the displayed record](gui/loading-and-creating-sequences.md#preview-a-sequence-file)
-  as SVG, GenBank or EMBL without importing checked rows.
+  as SVG, GenBank or EMBL without importing checked rows. Verify
+  [map sets](cli/projects.md#restriction-enzyme-display-sets), JSON exchange and unchanged analysis defaults.
 - Verify [binary DNA feature display names](sequence_format_parity.md#binary-snapgene-dna)
   in Viewer 9.0.1 with and without explicit labels. Keep 7.1.1 as fallback only.
 - [Gibson comparison: macOS 5/5 at `0ea5ddf3`](glen_next_verification_handoff.md#native-macos-gibson-fragment-comparison-at-0ea5ddf3).
@@ -259,7 +260,6 @@ Existing implementations retain their own verification ledgers.
   rollback, never inherited Assistant execution authority.
 - Opt-in Mistral conformance without implicit model calls.
 - Restriction cut-offset/usage audit, detail popovers and linear-SVG clipping.
-- Named, reusable enzyme display sets over the existing preferred-enzyme filter.
 - Portable report/finding inspection and exhaustive operation-effect metadata.
 - Larger cohort/locus navigation without collapsing reads or hard-coded genes.
 - Explicit observed-junction `relative_to`; separate spliced-view conflicts.

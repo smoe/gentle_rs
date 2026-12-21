@@ -32,20 +32,51 @@ impl GentleEngine {
         let destination = self.json_report_destination(&request.output, "sequence_file_export")?;
         // Verify and decode the same bytes. Do not select by a possibly duplicated
         // name or re-open the file through the single-record import path.
-        let preview =
+        let enzyme_set = request
+            .enzyme_set
+            .as_deref()
+            .map(|name| {
+                if output_format != SequenceFileExportFormat::Svg {
+                    return Err(EngineError::invalid_input(
+                        "--enzyme-set is only available for SVG maps",
+                    ));
+                }
+                self.state
+                    .display
+                    .restriction_display_sets
+                    .named(name)
+                    .cloned()
+                    .ok_or_else(|| {
+                        EngineError::invalid_input(format!(
+                            "Unknown restriction display set '{name}'"
+                        ))
+                    })
+            })
+            .transpose()?;
+        let mut preview =
             SequenceFilePreview::load_verified(request.path.into(), &request.expected_sha256)
                 .map_err(|error| EngineError::invalid_input(format!("{error:#}")))?;
-        let dna = preview.records.get(index).ok_or_else(|| {
+        let dna = preview.records.get_mut(index).ok_or_else(|| {
             EngineError::invalid_input("The requested record number is not present in the file")
         })?;
         let document = match output_format {
             SequenceFileExportFormat::Svg => {
-                let display = DisplaySettings {
+                let mut display = DisplaySettings {
                     show_gc_contents: false,
                     show_restriction_enzymes: false,
                     show_tfbs: true,
                     ..Default::default()
                 };
+                if let Some(set) = &enzyme_set {
+                    super::prepare_file_map(dna, set)?;
+                    display.show_restriction_enzymes = true;
+                    display.restriction_enzyme_display_mode =
+                        super::RestrictionEnzymeDisplayMode::PreferredOnly;
+                    display.restriction_display_sets.selection =
+                        super::RestrictionDisplayChoice::Custom {
+                            enzymes: set.enzymes.clone(),
+                        };
+                }
                 if dna.is_circular() {
                     export_circular_svg(dna, &display)
                 } else {
@@ -69,6 +100,7 @@ impl GentleEngine {
             output: request.output,
             output_format,
             output_sha256: sha256_prefixed_bytes(document.as_bytes()),
+            enzyme_set,
         };
         destination.write_text(&document)?;
         Ok(receipt)

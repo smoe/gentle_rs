@@ -1343,6 +1343,9 @@ mod regulatory_fragment_panel;
 mod sequence_design_preview;
 #[path = "engine/io/sequence_file_export.rs"]
 mod sequence_file_export;
+#[path = "engine/io/restriction_display.rs"]
+mod restriction_display;
+pub(crate) use restriction_display::prepare_file_map;
 #[path = "engine/analysis/exact_reference.rs"]
 mod exact_reference;
 #[path = "engine/analysis/termination_predictions.rs"]
@@ -3602,6 +3605,10 @@ pub enum Operation {
     },
     ExportSequenceFileRecord {
         request: Box<gentle_protocol::sequence_file_records::ExportSequenceFileRecordRequest>,
+    },
+    /// Manage project display filters without changing analysis defaults.
+    RestrictionDisplaySets {
+        request: Box<RestrictionDisplayRequest>,
     },
     /// Inspect a local scadnano or cadnano-v2 design without changing project state.
     InspectNanostructureDesign {
@@ -10868,6 +10875,9 @@ impl GentleEngine {
     }
 
     fn operation_checkpoint_kind(op: &Operation) -> Option<EngineHistoryCheckpointKind> {
+        if let Operation::RestrictionDisplaySets { request } = op {
+            return request.mutates_project().then_some(EngineHistoryCheckpointKind::DisplayOnly);
+        }
         if let Operation::BuildRnaReadPanel { request } = op {
             return request
                 .register_in_project

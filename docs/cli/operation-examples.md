@@ -784,7 +784,9 @@ Supported TFBS display parameter names:
 - `tfbs_display_use_true_log_odds_quantile`
 - `tfbs_display_min_true_log_odds_quantile` (quantile in range `0.0..1.0`)
 
-Set restriction-enzyme display parameters shared by GUI and SVG export:
+Set restriction-enzyme display parameters shared by GUI and SVG export.
+The last line changes the analysis defaults as well. For map-only settings
+use [display sets](projects.md#restriction-enzyme-display-sets) instead:
 
 ```json
 {"SetParameter":{"name":"show_restriction_enzymes","value":true}}
@@ -857,12 +859,10 @@ Render sequence SVG (engine operation):
 {"RenderSequenceSvg":{"seq_id":"pgex","mode":"Circular","path":"pgex.circular.svg"}}
 ```
 
-Example: linear DNA-window export with explicit restriction display state:
+Example: linear DNA-window export without changing the analysis defaults:
 
 ```json
-{"SetParameter":{"name":"show_restriction_enzymes","value":true}}
-{"SetParameter":{"name":"restriction_enzyme_display_mode","value":"preferred_only"}}
-{"SetParameter":{"name":"preferred_restriction_enzymes","value":["EcoRI","BamHI"]}}
+{"RestrictionDisplaySets":{"request":{"action":"custom","enzymes":["EcoRI","BamHI"]}}}
 {"RenderSequenceSvg":{"seq_id":"pgex","mode":"Linear","path":"pgex.linear.restriction.svg"}}
 ```
 

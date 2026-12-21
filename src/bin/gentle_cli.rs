@@ -506,7 +506,9 @@ fn usage_text() -> String {
   gentle_cli reporters plan-handoff CANDIDATE_SET.json [--candidate-id ID] [--catalog PATH] [--backbone-seq-id ID] [--backbone-path PATH] [--backbone-catalog-id ID] [--helper-catalog PATH] [--reference-fragment-seq-id ID] [--alternate-fragment-seq-id ID] [--output-prefix PREFIX] [--output FILE.json]\n\n  \
   gentle_cli [--state PATH|--project PATH] dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq ID|--reference-sequence-text DNA] [--mode MODE] [--start N] [--end N] [--ref-start N] [--ref-end N] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--flex-model at_richness|at_skew [--flex-bin-bp N] [--flex-smoothing-bp N]] [--output FILE.svg|FILE.json]\n  \
   gentle_cli sequence-file preview PATH\n  \
-  gentle_cli sequence-file export PATH --record N --expected-sha256 HASH --output FILE.svg|FILE.gb|FILE.embl\n  \
+  gentle_cli [--state PATH] sequence-file export PATH --record N --expected-sha256 HASH --output FILE.svg|FILE.gb|FILE.embl [--enzyme-set NAME]\n  \
+  gentle_cli [--state PATH] enzyme-sets list|reset|select NAME|delete NAME|import PATH|export PATH\n  \
+  gentle_cli [--state PATH] enzyme-sets create NAME --enzymes CSV | edit NAME [--rename NEW_NAME] [--enzymes CSV] | custom --enzymes CSV\n  \
   gentle_cli [--state PATH|--project PATH] flex preview (SEQ_ID|--sequence-text DNA) [--start N] [--end N] [--model at_richness|at_skew] [--bin-bp N] [--smoothing-bp N] [--output FILE.svg|FILE.json]\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-inspect REQUEST_JSON_OR_@FILE\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-export REQUEST_JSON_OR_@FILE --output FILE.json|FILE.tsv [--approve SHA256]\n  \
@@ -571,6 +573,7 @@ const SHELL_FORWARDED_COMMANDS: &[&str] = &[
     "reverse-translate",
     "sequence-design",
     "sequence-file",
+    "enzyme-sets",
     "taxonomy",
     "codon-optimization",
     "rna-reads",
@@ -1954,6 +1957,41 @@ mod tests {
         assert!(whitespace_state.metadata.is_empty());
         assert!(whitespace_state.container_state.containers.is_empty());
         assert!(whitespace_state.container_state.arrangements.is_empty());
+    }
+
+    #[test]
+    fn restriction_display_sets_cli_forwards_names_and_preserves_analysis_defaults() {
+        let state = ProjectState::default();
+        let defaults = state.display.preferred_restriction_enzymes.clone();
+        let (changed, _, state) = execute_forwarded_like_cli(
+            state,
+            [
+                "gentle_cli",
+                "enzyme-sets",
+                "create",
+                "Lab set",
+                "--enzymes",
+                "EcoRI, BamHI",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+        );
+        assert!(changed);
+        let (changed, result, state) = execute_forwarded_like_cli(
+            state,
+            ["gentle_cli", "enzyme-sets", "select", "Lab set"]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+        );
+        assert!(changed);
+        assert_eq!(
+            result["result"]["restriction_display_sets"]["selection"]["name"],
+            "Lab set"
+        );
+        assert_eq!(state.display.map_restriction_enzymes(), ["EcoRI", "BamHI"]);
+        assert_eq!(state.display.preferred_restriction_enzymes, defaults);
     }
 
     #[test]

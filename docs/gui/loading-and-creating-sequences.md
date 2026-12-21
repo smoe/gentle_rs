@@ -140,6 +140,13 @@ checkboxes are for import only. Choose a **Linear map** or **Circular map**
 with the annotations supported by that format. The export covers the whole
 record, even when you have zoomed in or selected a feature.
 
+**Map enzymes** starts off. Choose a named set from the current project to
+show its sites on this record and its SVG. This does not select the set in
+the project or add features to exported GenBank or EMBL records. Changing
+records clears the layer. If the set changes in the project, select it
+again to refresh the preview. Above 4,096 sites choose a smaller set;
+GENtle refuses the layer rather than showing only some hits.
+
 Choose a new file name. GENtle adds the selected format's extension if
 omitted. It refuses a conflicting extension, an existing destination or a
 source that changed since preview. If the source changed, reopen it and

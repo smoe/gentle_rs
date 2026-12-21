@@ -2765,6 +2765,11 @@ impl GentleEngine {
                     Self::push_unique_token(&mut summary.file_paths, &locus.prepared_manifest_path);
                 }
             }
+            Operation::RestrictionDisplaySets { request } => {
+                if let RestrictionDisplayRequest::Import { path } | RestrictionDisplayRequest::Export { path } = request.as_ref() {
+                    Self::push_unique_token(&mut summary.file_paths, path);
+                }
+            }
             Operation::ExportSequenceFileRecord { request } => {
                 Self::push_unique_token(&mut summary.file_paths, &request.path);
                 Self::push_unique_token(&mut summary.file_paths, &request.output);
@@ -3560,6 +3565,12 @@ impl GentleEngine {
         let mut paths: Vec<String> = vec![];
         let mut push = |path: &str| Self::push_unique_token(&mut paths, path);
         match op {
+            Operation::ExportSequenceFileRecord { request } => push(&request.output),
+            Operation::RestrictionDisplaySets { request } => {
+                if let RestrictionDisplayRequest::Export { path } = request.as_ref() {
+                    push(path);
+                }
+            }
             Operation::GelWorkbench { request } => {
                 if let gentle_protocol::gel_workbench::GelWorkbenchRequest::Export(request) =
                     request.as_ref()

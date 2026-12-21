@@ -2176,7 +2176,7 @@ fn compute_linear_svg_re_label_extents(
         .filter_map(|(key, names)| {
             restriction_group_matches_display_mode(
                 display.restriction_enzyme_display_mode,
-                &display.preferred_restriction_enzymes,
+                display.map_restriction_enzymes(),
                 key,
                 names,
             )
@@ -2622,7 +2622,7 @@ pub fn export_linear_svg(dna: &DNAsequence, display: &DisplaySettings) -> String
             .filter_map(|(key, names)| {
                 restriction_group_matches_display_mode(
                     display.restriction_enzyme_display_mode,
-                    &display.preferred_restriction_enzymes,
+                    display.map_restriction_enzymes(),
                     key,
                     names,
                 )
@@ -2962,7 +2962,7 @@ fn circular_restriction_label_layout(
         .filter_map(|(key, names)| {
             restriction_group_matches_display_mode(
                 display.restriction_enzyme_display_mode,
-                &display.preferred_restriction_enzymes,
+                display.map_restriction_enzymes(),
                 key,
                 names,
             )

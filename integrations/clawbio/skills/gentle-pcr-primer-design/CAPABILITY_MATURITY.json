@@ -834,7 +834,7 @@
     },
     {
       "path": "docs/glossary.json",
-      "sha256": "sha256:6101c2e80f150ba2e940c8ae40a4702089dab4d3ca31af7d8f903ca3b1170054"
+      "sha256": "sha256:cc04ce41a94c3a86cd614c1720d915c9cbdc8f9156fb49e8b95bbb9c5cd30986"
     },
     {
       "path": "docs/tutorial/inputs/gibson_insert_demo.fa",

@@ -9426,6 +9426,38 @@ fn mark_window_open_or_focus_focuses_existing_window_without_new_open_probe() {
 }
 
 #[test]
+fn restriction_display_sets_stay_in_the_project_when_graphics_defaults_change() {
+    use crate::engine::{RestrictionDisplayChoice, RestrictionDisplaySet, RestrictionDisplaySets};
+
+    let mut app = GENtleApp::default();
+    let sets = RestrictionDisplaySets {
+        sets: vec![RestrictionDisplaySet {
+            name: "Lab".into(),
+            enzymes: vec!["BamHI".into()],
+        }],
+        selection: RestrictionDisplayChoice::Named { name: "Lab".into() },
+    };
+    {
+        let mut engine = app.engine.write().unwrap();
+        let display = engine.display_state_mut();
+        display.preferred_restriction_enzymes = vec!["EcoRI".into()];
+        display.restriction_display_sets = sets.clone();
+    }
+
+    app.sync_configuration_from_runtime();
+    let defaults = &mut app.configuration_graphics;
+    assert!(defaults.restriction_display_sets.is_default());
+    assert_eq!(defaults.map_restriction_enzymes(), ["EcoRI"]);
+    defaults.preferred_restriction_enzymes = vec!["HindIII".into()];
+    let mut engine = app.engine.write().unwrap();
+    let display = engine.display_state_mut();
+    GENtleApp::apply_graphics_settings_to_display(defaults, display);
+    assert_eq!(display.restriction_display_sets, sets);
+    assert_eq!(display.map_restriction_enzymes(), ["BamHI"]);
+    assert_eq!(display.preferred_restriction_enzymes, ["HindIII"]);
+}
+
+#[test]
 fn apply_graphics_settings_to_display_clamps_font_and_opacity_values() {
     let mut source = DisplaySettings::default();
     let mut target = DisplaySettings::default();
@@ -15901,6 +15933,7 @@ fn poll_prepare_success_after_cancel_request_reports_completion_prefix() {
             project_search: None,
             sequence_file_records_preview: None,
             sequence_file_record_export: None,
+            restriction_display_sets: None,
             nanostructure_design: None,
             five_prime_resection_preview: None,
             vendor_annotation_review: None,
@@ -16250,6 +16283,7 @@ fn poll_track_import_refreshes_only_changed_sequence_windows() {
             project_search: None,
             sequence_file_records_preview: None,
             sequence_file_record_export: None,
+            restriction_display_sets: None,
             nanostructure_design: None,
             five_prime_resection_preview: None,
             vendor_annotation_review: None,
@@ -16483,6 +16517,7 @@ fn poll_track_import_refreshes_all_open_windows_when_changed_ids_missing() {
             project_search: None,
             sequence_file_records_preview: None,
             sequence_file_record_export: None,
+            restriction_display_sets: None,
             nanostructure_design: None,
             five_prime_resection_preview: None,
             vendor_annotation_review: None,
@@ -16953,6 +16988,7 @@ fn format_extract_region_status_includes_annotation_fallback_reason() {
         project_search: None,
         sequence_file_records_preview: None,
         sequence_file_record_export: None,
+        restriction_display_sets: None,
             nanostructure_design: None,
         five_prime_resection_preview: None,
         vendor_annotation_review: None,

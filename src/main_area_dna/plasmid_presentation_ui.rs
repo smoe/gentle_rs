@@ -537,7 +537,7 @@ impl MainAreaDna {
                         .filter(|dna| can_present(dna))?;
                     let mut map = MapDraft::new(dna, Some(seq_id), None, |_| false);
                     map.restriction_mode = engine.state().display.restriction_enzyme_display_mode;
-                    map.preferred_enzymes = engine.state().display.preferred_restriction_enzymes.clone();
+                    map.preferred_enzymes = engine.state().display.map_restriction_enzymes().to_vec();
                     Some(map)
                 });
             if let Some(map) = added {

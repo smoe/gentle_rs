@@ -18203,8 +18203,81 @@ pub(super) fn parse_duplex_command(tokens: &[String]) -> Result<ShellCommand, St
 }
 
 
+pub(super) fn parse_enzyme_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
+    use crate::engine::RestrictionDisplayRequest as Request;
+    let usage = "enzyme-sets list | create NAME --enzymes CSV | edit NAME [--rename NEW_NAME] [--enzymes CSV] | delete NAME | select NAME | custom --enzymes CSV | reset | import PATH | export PATH";
+    let operand = |s: &String| !s.trim().is_empty() && !s.starts_with("--");
+    let csv = |s: &str| {
+        s.split(',')
+            .map(|v| v.trim().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let request = match &tokens[1..] {
+        [cmd] if cmd == "list" => Request::List,
+        [cmd] if cmd == "reset" => Request::Reset,
+        [cmd, value] if operand(value) => match cmd.as_str() {
+            "delete" => Request::Delete {
+                name: value.clone(),
+            },
+            "select" => Request::Select {
+                name: value.clone(),
+            },
+            "import" => Request::Import {
+                path: value.clone(),
+            },
+            "export" => Request::Export {
+                path: value.clone(),
+            },
+            _ => return Err(usage.into()),
+        },
+        [cmd, flag, value] if cmd == "custom" && flag == "--enzymes" && operand(value) => {
+            Request::Custom {
+                enzymes: csv(value),
+            }
+        }
+        [cmd, name, flags @ ..]
+            if matches!(cmd.as_str(), "create" | "edit") && operand(name) && !flags.is_empty() =>
+        {
+            let mut enzymes = None;
+            let mut rename = None;
+            for pair in flags.chunks(2) {
+                let [flag, value] = pair else {
+                    return Err(usage.into());
+                };
+                if !operand(value) {
+                    return Err(usage.into());
+                }
+                match flag.as_str() {
+                    "--enzymes" if enzymes.is_none() => enzymes = Some(csv(value)),
+                    "--rename" if cmd == "edit" && rename.is_none() => rename = Some(value.clone()),
+                    _ => return Err(usage.into()),
+                }
+            }
+            if cmd == "create" {
+                Request::Create {
+                    name: name.clone(),
+                    enzymes: enzymes.ok_or(usage)?,
+                }
+            } else {
+                Request::Edit {
+                    name: name.clone(),
+                    rename,
+                    enzymes,
+                }
+            }
+        }
+        _ => return Err(usage.into()),
+    };
+    let op = Operation::RestrictionDisplaySets {
+        request: Box::new(request),
+    };
+    Ok(ShellCommand::Op {
+        payload: serde_json::to_string(&op).map_err(|error| error.to_string())?,
+    })
+}
+
 pub(super) fn parse_sequence_file_command(tokens: &[String]) -> Result<ShellCommand, String> {
-    let usage = "sequence-file preview PATH | sequence-file export PATH --record N --expected-sha256 HASH --output FILE";
+    let usage = "sequence-file preview PATH | sequence-file export PATH --record N --expected-sha256 HASH --output FILE [--enzyme-set NAME]";
     let Some([action, path, flags @ ..]) = tokens.get(1..) else {
         return Err(usage.into());
     };
@@ -18218,6 +18291,7 @@ pub(super) fn parse_sequence_file_command(tokens: &[String]) -> Result<ShellComm
         "export" => {
             let mut record_number = None;
             let mut expected_sha256 = None;
+            let mut enzyme_set = None;
             let mut output = None;
             for pair in flags.chunks(2) {
                 let flag = pair[0].as_str();
@@ -18237,6 +18311,7 @@ pub(super) fn parse_sequence_file_command(tokens: &[String]) -> Result<ShellComm
                         expected_sha256 = Some(value.clone())
                     }
                     "--output" if output.is_none() => output = Some(value.clone()),
+                    "--enzyme-set" if enzyme_set.is_none() => enzyme_set = Some(value.clone()),
                     _ => {
                         return Err(format!(
                             "Unexpected or duplicate option '{flag}' in sequence-file export"
@@ -18249,6 +18324,7 @@ pub(super) fn parse_sequence_file_command(tokens: &[String]) -> Result<ShellComm
                     gentle_protocol::sequence_file_records::ExportSequenceFileRecordRequest {
                         path: path.clone(),
                         record_number: record_number.ok_or(usage)?,
+                        enzyme_set,
                         expected_sha256: expected_sha256.ok_or(usage)?,
                         output: output.ok_or(usage)?,
                     },

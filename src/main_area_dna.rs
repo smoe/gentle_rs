@@ -88,6 +88,7 @@ mod primer_inventory_ui;
 mod primer_library_ui;
 mod product_primer_pair_ui;
 mod restriction_digest_drilldown_ui;
+mod restriction_display_ui;
 mod sequence_map_comparison_ui;
 mod snapgene_export_ui;
 mod source_annotation;
@@ -1866,6 +1867,7 @@ pub struct MainAreaDna {
     layer_visibility_feature_visits: u64,
     layer_visibility_gc_bases: u64,
     engine_display_sync_key: Option<EngineDisplaySyncKey>,
+    restriction_set_editor: restriction_display_ui::SetEditor,
     engine_display_sync_cache_hits: u64,
     engine_display_sync_cache_misses: u64,
     engine_display_sync_apply_count: u64,
@@ -2826,6 +2828,7 @@ impl MainAreaDna {
             layer_visibility_feature_visits: 0,
             layer_visibility_gc_bases: 0,
             engine_display_sync_key: None,
+            restriction_set_editor: Default::default(),
             engine_display_sync_cache_hits: 0,
             engine_display_sync_cache_misses: 0,
             engine_display_sync_apply_count: 0,
@@ -6261,37 +6264,7 @@ impl MainAreaDna {
                     layer_counts.restriction_site_unique_count,
                     re_total_count
                 ));
-                ui.label("Preferred enzymes (comma-separated REBASE names)");
-                let mut preferred_csv = preferred_restriction_enzymes.join(", ");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut preferred_csv)
-                            .desired_width(220.0)
-                            .hint_text("EcoRI, BamHI, SmaI"),
-                    )
-                    .changed()
-                {
-                    self.set_preferred_restriction_enzymes(
-                        DnaDisplay::parse_preferred_restriction_enzymes_csv(&preferred_csv),
-                    );
-                }
-                ui.horizontal(|ui| {
-                    if ui.small_button("Use pUC MCS defaults").clicked() {
-                        self.set_restriction_display_mode(RestrictionEnzymeDisplayMode::PreferredOnly);
-                        self.set_preferred_restriction_enzymes(
-                            crate::enzymes::default_preferred_restriction_enzyme_names(),
-                        );
-                    }
-                    if ui.small_button("Use Golden Gate Type IIS").clicked() {
-                        self.set_restriction_display_mode(RestrictionEnzymeDisplayMode::PreferredOnly);
-                        self.set_preferred_restriction_enzymes(
-                            crate::enzymes::golden_gate_type_iis_preferred_restriction_enzyme_names(),
-                        );
-                    }
-                    if ui.small_button("Clear preferred").clicked() {
-                        self.set_preferred_restriction_enzymes(Vec::new());
-                    }
-                });
+                self.restriction_display_menu(ui, &preferred_restriction_enzymes);
             })
             .response
             .on_hover_text("Restriction display mode and preferred-enzyme list");
@@ -11290,44 +11263,14 @@ impl MainAreaDna {
         display.vcf_display_required_info_keys = criteria.required_info_keys.clone();
     }
 
-    fn sync_restriction_display_settings_to_engine(
-        &self,
-        mode: RestrictionEnzymeDisplayMode,
-        preferred_restriction_enzymes: Vec<String>,
-    ) {
-        let Some(engine) = &self.engine else {
-            return;
-        };
-        let mut guard = engine.write().expect("Engine lock poisoned");
-        let display = guard.display_state_mut();
-        display.restriction_enzyme_display_mode = mode;
-        display.preferred_restriction_enzymes = preferred_restriction_enzymes;
-    }
-
     fn set_restriction_display_mode(&mut self, mode: RestrictionEnzymeDisplayMode) {
-        let preferred = self
-            .dna_display
-            .read()
-            .map(|display| display.preferred_restriction_enzymes().to_vec())
-            .unwrap_or_else(|_| vec![]);
         if let Ok(mut display) = self.dna_display.write() {
             display.set_restriction_enzyme_display_mode(mode);
         }
-        self.sync_restriction_display_settings_to_engine(mode, preferred);
-    }
-
-    fn set_preferred_restriction_enzymes(&mut self, preferred_restriction_enzymes: Vec<String>) {
-        let normalized =
-            DnaDisplay::normalize_preferred_restriction_enzymes(&preferred_restriction_enzymes);
-        let mode = self
-            .dna_display
-            .read()
-            .map(|display| display.restriction_enzyme_display_mode())
-            .unwrap_or_default();
-        if let Ok(mut display) = self.dna_display.write() {
-            display.set_preferred_restriction_enzymes(normalized.clone());
+        if let Some(engine) = &self.engine {
+            let mut guard = engine.write().expect("Engine lock poisoned");
+            guard.display_state_mut().restriction_enzyme_display_mode = mode;
         }
-        self.sync_restriction_display_settings_to_engine(mode, normalized);
     }
 
     fn sync_regulatory_track_placement_to_engine(&self, near_baseline: bool) {
@@ -11525,7 +11468,7 @@ impl MainAreaDna {
         self.vcf_display_required_info_keys = settings.vcf_display_required_info_keys.join(",");
         display.set_show_restriction_enzyme_sites(settings.show_restriction_enzymes);
         display.set_restriction_enzyme_display_mode(settings.restriction_enzyme_display_mode);
-        display.set_preferred_restriction_enzymes(settings.preferred_restriction_enzymes.clone());
+        display.set_preferred_restriction_enzymes(settings.map_restriction_enzymes().to_vec());
         display.set_show_gc_contents(settings.show_gc_contents);
         display.set_gc_content_bin_size_bp(settings.gc_content_bin_size_bp);
         display.set_show_open_reading_frames(settings.show_open_reading_frames);

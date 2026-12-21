@@ -5369,6 +5369,10 @@ pub enum LinearSequenceLetterLayoutMode {
 }
 
 pub use gentle_protocol::RestrictionEnzymeDisplayMode;
+pub use gentle_protocol::restriction_display::{
+    RestrictionDisplayChoice, RestrictionDisplayLibrary, RestrictionDisplayRequest,
+    RestrictionDisplaySet, RestrictionDisplaySets,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -5422,6 +5426,8 @@ pub struct DisplaySettings {
     pub restriction_enzyme_display_mode: RestrictionEnzymeDisplayMode,
     #[serde(default = "DisplaySettings::default_preferred_restriction_enzymes")]
     pub preferred_restriction_enzymes: Vec<String>,
+    #[serde(default, skip_serializing_if = "RestrictionDisplaySets::is_default")]
+    pub restriction_display_sets: RestrictionDisplaySets,
     pub show_gc_contents: bool,
     #[serde(default = "DisplaySettings::default_gc_content_bin_size_bp")]
     pub gc_content_bin_size_bp: usize,
@@ -5453,6 +5459,18 @@ pub struct DisplaySettings {
 }
 
 impl DisplaySettings {
+    /// Only for presentation. Analysis continues to use preferred_restriction_enzymes.
+    pub fn map_restriction_enzymes(&self) -> &[String] {
+        match &self.restriction_display_sets.selection {
+            RestrictionDisplayChoice::Inherit => &self.preferred_restriction_enzymes,
+            RestrictionDisplayChoice::Custom { enzymes } => enzymes,
+            RestrictionDisplayChoice::Named { name } => self
+                .restriction_display_sets
+                .named(name)
+                .map_or(&[], |set| set.enzymes.as_slice()),
+        }
+    }
+
     pub const fn default_show_repeat_features() -> bool {
         true
     }
@@ -5534,6 +5552,7 @@ impl Default for DisplaySettings {
             show_restriction_enzymes: true,
             restriction_enzyme_display_mode: RestrictionEnzymeDisplayMode::default(),
             preferred_restriction_enzymes: Self::default_preferred_restriction_enzymes(),
+            restriction_display_sets: RestrictionDisplaySets::default(),
             show_gc_contents: true,
             gc_content_bin_size_bp: Self::default_gc_content_bin_size_bp(),
             show_open_reading_frames: false,
@@ -5986,6 +6005,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence_file_record_export:
         Option<Box<gentle_protocol::sequence_file_records::SequenceFileRecordExport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restriction_display_sets: Option<Box<RestrictionDisplaySets>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nanostructure_design:
         Option<Box<gentle_protocol::nanostructure::NanostructureDesignReport>>,

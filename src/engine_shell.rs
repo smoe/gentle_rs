@@ -22059,6 +22059,64 @@ fn sequence_file_preview_descriptor(id: &str) -> Value {
     })
 }
 
+fn restriction_display_descriptor(id: &str, description: &str) -> Value {
+    let mut args = Vec::new();
+    let mut add = |name: &str, required: bool, detail: &str| {
+        args.push(
+            json!({"name":name, "required":required, "subject_kind":"other", "detail":detail}),
+        );
+    };
+    match id {
+        "enzyme-sets create" | "enzyme-sets edit" | "enzyme-sets delete" | "enzyme-sets select" => {
+            add(
+                "NAME",
+                true,
+                "Project display-set name, quote names containing spaces",
+            )
+        }
+        "enzyme-sets import" | "enzyme-sets export" => add(
+            "PATH",
+            true,
+            "Local gentle.restriction_display_sets.v1 JSON file",
+        ),
+        "RestrictionDisplaySets" => add(
+            "REQUEST",
+            true,
+            "Tagged request: list, create, edit, delete, select, custom, reset, import, merge or export",
+        ),
+        _ => {}
+    }
+    if matches!(
+        id,
+        "enzyme-sets create" | "enzyme-sets edit" | "enzyme-sets custom"
+    ) {
+        add(
+            "CSV",
+            id != "enzyme-sets edit",
+            "--enzymes: comma-separated REBASE names",
+        );
+    }
+    if id == "enzyme-sets edit" {
+        add(
+            "NEW_NAME",
+            false,
+            "--rename: new display-set name. Specify this or --enzymes or both.",
+        );
+    }
+    let read = id == "enzyme-sets list";
+    let external = matches!(
+        id,
+        "RestrictionDisplaySets" | "enzyme-sets import" | "enzyme-sets export"
+    );
+    json!({
+        "id":id, "kind":"operation", "args":args,
+        "mutating": if read {"false"} else if external {"external"} else {"true"},
+        "requires_confirmation":!read, "description":description,
+        "reads":[], "effects":[], "precondition_expr":{"all":[]},
+        "annotation_status":"fact_annotated","registry":registry_metadata_for_introspection(id)
+    })
+}
+
 fn sequence_file_export_descriptor(id: &str) -> Value {
     json!({
         "id": id, "kind": "operation", "mutating": "external", "requires_confirmation": true,
@@ -22066,7 +22124,8 @@ fn sequence_file_export_descriptor(id: &str) -> Value {
             {"name":"PATH","subject_kind":"other","required":true,"detail":"The local file inspected by sequence-file preview."},
             {"name":"RECORD","subject_kind":"other","required":true,"detail":"--record: one-based record_number, not a sequence name."},
             {"name":"EXPECTED_SHA256","subject_kind":"other","required":true,"detail":"--expected-sha256: exact source_sha256 from that preview, including sha256:."},
-            {"name":"OUTPUT","subject_kind":"other","required":true,"detail":"--output: new SVG map, GenBank or EMBL file."}
+            {"name":"OUTPUT","subject_kind":"other","required":true,"detail":"--output: new SVG map, GenBank or EMBL file."},
+            {"name":"NAME","subject_kind":"other","required":false,"detail":"--enzyme-set: optional named project display set, SVG only."}
         ],
         "reads": [], "effects": [], "precondition_expr": {"all": []},
         "description": "Verify source bytes and export one complete record without importing it or modifying the project.",
@@ -23907,6 +23966,16 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         sequence_file_preview_descriptor("sequence-file preview"),
         sequence_file_export_descriptor("ExportSequenceFileRecord"),
         sequence_file_export_descriptor("sequence-file export"),
+        restriction_display_descriptor("RestrictionDisplaySets", "Manage presentation-only enzyme sets in this project. Never changes analysis defaults."),
+        restriction_display_descriptor("enzyme-sets list", "List project display sets and the current map selection without changing project state."),
+        restriction_display_descriptor("enzyme-sets create", "Create a named map filter from comma-separated REBASE names without selecting it."),
+        restriction_display_descriptor("enzyme-sets edit", "Rename a map filter or replace its enzyme list, retaining any active selection."),
+        restriction_display_descriptor("enzyme-sets delete", "Delete a display set. Deleting the selected set returns maps to inherited preferences."),
+        restriction_display_descriptor("enzyme-sets select", "Show only preferred site groups using the named display set, without changing analysis defaults."),
+        restriction_display_descriptor("enzyme-sets custom", "Use a custom list of REBASE names as the project map filter without changing analysis defaults."),
+        restriction_display_descriptor("enzyme-sets reset", "Return map preferences to the inherited enzyme list. Keep the saved sets."),
+        restriction_display_descriptor("enzyme-sets import", "Merge a portable JSON library after validating every entry. Reject name conflicts and keep the current selection."),
+        restriction_display_descriptor("enzyme-sets export", "Write all named sets to a new portable JSON file without selection or analysis defaults."),
         nanostructure_inspection_descriptor(
             "InspectNanostructureDesign",
             vec![json!({"name": "REQUEST", "subject_kind": "other", "required": true,
@@ -33134,6 +33203,9 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
         | "SearchProject" | "PreviewSequenceFileRecords" | "InspectNanostructureDesign"
         | "sequence-file preview" | "sequence-file export" | "ExportSequenceFileRecord"
+        | "RestrictionDisplaySets" | "enzyme-sets list" | "enzyme-sets create" | "enzyme-sets edit"
+        | "enzyme-sets select" | "enzyme-sets delete" | "enzyme-sets custom" | "enzyme-sets reset"
+        | "enzyme-sets import" | "enzyme-sets export"
         | "nanostructures inspect" | "ImportSequenceFileRecords" => Some(vec![]),
         "PreviewFivePrimeResection" | "duplex resection-preview" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
@@ -46836,6 +46908,7 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
         }
         "sequence" | "sequences" => parse_sequence_command(tokens),
         "sequence-file" => parse_sequence_file_command(tokens),
+        "enzyme-sets" => parse_enzyme_sets_command(tokens),
         "nanostructure" | "nanostructures" => parse_nanostructure_command(tokens),
         "duplex" => parse_duplex_command(tokens),
         "regions" | "region-sets" => parse_genomic_regions_command(tokens),
@@ -68094,6 +68167,7 @@ fn execute_op_command(
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
             | Operation::ExportSequenceFileRecord { .. }
+            | Operation::RestrictionDisplaySets { .. }
             | Operation::InspectNanostructureDesign { .. }
             | Operation::PreviewFivePrimeResection { .. }
             | Operation::SearchProject { .. }
@@ -68116,6 +68190,7 @@ fn execute_op_command(
                 | Operation::AnalyzeGelImage { .. }
                 | Operation::SaveGelImageDraft { .. }
         ) || matches!(&op, Operation::GelWorkbench { request } if request.mutates())
+            || matches!(&op, Operation::RestrictionDisplaySets { request } if request.mutates_project())
             || matches!(&op, Operation::BuildRnaReadPanel { request } if request.register_in_project.unwrap_or(false));
         let show_read_end_causes = matches!(&op, Operation::RnaReadEnds { .. });
         let result = if matches!(

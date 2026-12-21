@@ -45,6 +45,9 @@ pub struct ExportSequenceFileRecordRequest {
     pub record_number: usize,
     /// New destination; its extension determines the writer.
     pub output: String,
+    /// Optional project display set for SVG only. No implicit project selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enzyme_set: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +90,8 @@ pub struct SequenceFileRecordExport {
     pub output: String,
     pub output_format: SequenceFileExportFormat,
     pub output_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enzyme_set: Option<crate::restriction_display::RestrictionDisplaySet>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

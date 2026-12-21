@@ -63,7 +63,8 @@ These topic links do not imply identical feature coverage across interfaces.
         the chosen operand
       - when no `--enzyme` is supplied, the shared preferred restriction-enzyme
         list is used; if that list is empty, GENtle falls back to the default
-        preferred enzyme set
+        preferred enzyme set. [Map display sets](projects.md#restriction-enzyme-display-sets)
+        never change this choice.
       - the report includes both local scan coordinates and source-sequence
         coordinates, plus optional cleavage geometry unless
         `--no-cut-geometry` is set

@@ -41461,6 +41461,7 @@ impl GentleEngine {
             project_search: None,
             sequence_file_records_preview: None,
             sequence_file_record_export: None,
+            restriction_display_sets: None,
             nanostructure_design: None,
             five_prime_resection_preview: None,
             vendor_annotation_review: None,
@@ -41755,6 +41756,10 @@ impl GentleEngine {
                     let preview = crate::dna_sequence::preview::SequenceFilePreview::load(path.into())
                         .map_err(|error| EngineError::invalid_input(format!("{error:#}")))?;
                     result.sequence_file_records_preview = Some(Box::new(preview.summary()));
+                }
+                Operation::RestrictionDisplaySets { request } => {
+                    let sets = self.restriction_display_request(*request)?;
+                    result.restriction_display_sets = Some(Box::new(sets));
                 }
                 Operation::ExportSequenceFileRecord { request } => {
                     let receipt = self.export_sequence_file_record(*request)?;
@@ -42055,7 +42060,7 @@ impl GentleEngine {
                         Some(layer) => crate::render_export::presentation_restriction_sites(
                             dna,
                             &crate::restriction_enzyme::restriction_enzyme_catalog(self.state.sequences.values()),
-                            &self.state.display.preferred_restriction_enzymes,
+                            self.state.display.map_restriction_enzymes(),
                             &layer.selection,
                         ).map_err(EngineError::invalid_input)?,
                         None => Vec::new(),
@@ -42132,7 +42137,7 @@ impl GentleEngine {
                             Some(layer) => crate::render_export::presentation_restriction_sites(
                                 dna,
                                 &catalog,
-                                &self.state.display.preferred_restriction_enzymes,
+                                self.state.display.map_restriction_enzymes(),
                                 &layer.selection,
                             )
                             .map_err(EngineError::invalid_input)?,

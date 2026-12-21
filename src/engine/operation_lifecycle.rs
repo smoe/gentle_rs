@@ -12,6 +12,9 @@ pub enum LifecycleRequest<'a> {
 
 /// Only explicitly migrated inspections receive this fact; absence keeps host-specific fallback.
 fn preserves_operation_project_content(op: &Operation) -> bool {
+    if let Operation::RestrictionDisplaySets { request } = op {
+        return !request.mutates_project();
+    }
     matches!(
         op,
         Operation::AlignSequences { .. }
@@ -95,6 +98,15 @@ impl OperationApprovalPolicy {
 /// `None` leaves an unmigrated operation's existing conservative rules intact.
 pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationApprovalPolicy> {
     match op {
+        Operation::RestrictionDisplaySets { request } => match request.as_ref() {
+            super::RestrictionDisplayRequest::List => {
+                Some(OperationApprovalPolicy::NoAdditionalConfirmation)
+            }
+            super::RestrictionDisplayRequest::Export { .. } => {
+                Some(OperationApprovalPolicy::ConfirmArtifactWriteAttempt)
+            }
+            _ => None,
+        },
         Operation::ResolveNcbiTaxonomy { .. }
         | Operation::InspectPrimerInventory { .. }
         | Operation::SearchProject { .. }

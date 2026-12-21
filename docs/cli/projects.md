@@ -63,6 +63,33 @@ identified by one-based position, not name. The import returns
 `result.created_seq_ids`; it changes the project but not the input file.
 Both payloads work via the generic MCP `op` tool with host confirmation.
 
+### Restriction enzyme display sets
+
+Save named REBASE lists in a project for maps and SVGs, not for analysis.
+For example, to share a map with a short list of labels:
+
+```bash
+gentle_cli --state project.gentle.json enzyme-sets create "Lab map" --enzymes EcoRI,BamHI
+gentle_cli --state project.gentle.json enzyme-sets select "Lab map"
+gentle_cli --state project.gentle.json enzyme-sets list
+gentle_cli --state project.gentle.json enzyme-sets edit "Lab map" --rename "Figure 1" --enzymes EcoRI,HindIII
+gentle_cli --state project.gentle.json enzyme-sets export figures.json
+gentle_cli --state other.gentle.json enzyme-sets import figures.json
+```
+
+For an unsaved sequence use `sequence-file preview` as above, then:
+
+```bash
+gentle_cli --state project.gentle.json sequence-file export collection.gb --record 2 --expected-sha256 'sha256:<from preview>' --output figure.svg --enzyme-set "Figure 1"
+```
+
+Without `--enzyme-set` the file preview SVG has no cut layer, even when a
+project set is active. The option is SVG-only. The ordinary project map
+uses the active set in preferred modes. `enzyme-sets custom --enzymes EcoRI`
+uses an unnamed map list; `enzyme-sets reset` restores inheritance.
+`enzyme-sets delete "Figure 1"` deletes the set, not any catalog entry.
+See the [portable JSON and MCP contract](../protocol.md#restriction-enzyme-display-sets).
+
 ### Unavailable Candidate Sidecars
 
 A permissive load can open unaffected sequences when a candidate sidecar is

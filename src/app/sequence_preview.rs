@@ -10,7 +10,10 @@ use crate::{
     dna_display::{DnaDisplay, Selection},
     dna_sequence::{DNAsequence, preview::SequenceFilePreview},
     egui_compat,
-    engine::{Engine, EngineError, GentleEngine, OpResult, Operation},
+    engine::{
+        Engine, EngineError, GentleEngine, OpResult, Operation, RestrictionDisplaySet,
+        RestrictionEnzymeDisplayMode,
+    },
     render_dna::RenderDna,
     render_sequence::RenderSequence,
 };
@@ -41,10 +44,20 @@ struct ExportChoice {
     expected_sha256: String,
     number: usize,
     format: SequenceFileExportFormat,
+    enzyme_set: Option<RestrictionDisplaySet>,
 }
 
 impl ExportChoice {
-    fn request(self, mut output: PathBuf) -> Result<ExportSequenceFileRecordRequest, String> {
+    fn request(
+        self,
+        mut output: PathBuf,
+    ) -> Result<
+        (
+            ExportSequenceFileRecordRequest,
+            Option<RestrictionDisplaySet>,
+        ),
+        String,
+    > {
         if output.extension().is_none() {
             output.set_extension(self.format.extensions()[0]);
         }
@@ -58,15 +71,19 @@ impl ExportChoice {
                 self.format.extensions()[0]
             ));
         }
-        Ok(ExportSequenceFileRecordRequest {
-            path: self.path,
-            expected_sha256: self.expected_sha256,
-            record_number: self.number,
-            output: output
-                .into_os_string()
-                .into_string()
-                .map_err(|_| "The export path must be valid UTF-8.")?,
-        })
+        Ok((
+            ExportSequenceFileRecordRequest {
+                path: self.path,
+                expected_sha256: self.expected_sha256,
+                record_number: self.number,
+                enzyme_set: self.enzyme_set.as_ref().map(|set| set.name.clone()),
+                output: output
+                    .into_os_string()
+                    .into_string()
+                    .map_err(|_| "The export path must be valid UTF-8.")?,
+            },
+            self.enzyme_set,
+        ))
     }
 }
 
@@ -219,7 +236,11 @@ impl SequencePreview {
         }
     }
 
-    fn render(&mut self, ui: &mut egui::Ui) -> (bool, Option<PreviewAction>) {
+    fn render(
+        &mut self,
+        ui: &mut egui::Ui,
+        engine: &RwLock<GentleEngine>,
+    ) -> (bool, Option<PreviewAction>) {
         let close = ui
             .horizontal(|ui| {
                 help_topics::button(ui, help_topics::HelpTopic::SequencePreview);
@@ -246,7 +267,8 @@ impl SequencePreview {
                 });
             }
             PreviewState::Ready(document) => {
-                action = document.render(ui, self.importing.is_some(), self.export.as_ref());
+                action =
+                    document.render(ui, self.importing.is_some(), self.export.as_ref(), engine);
             }
             PreviewState::Failed(reason) => {
                 ui.colored_label(ui.visuals().error_fg_color, reason.as_str());
@@ -257,12 +279,21 @@ impl SequencePreview {
     }
 }
 
+struct MapJob {
+    source: std::sync::Weak<RwLock<DNAsequence>>,
+    set: RestrictionDisplaySet,
+    finished: mpsc::Receiver<Result<DNAsequence, String>>,
+}
+
 struct PreviewDocument {
     source: SequenceFilePreview,
     summary: SequenceFileRecordsPreview,
     active: usize,
     selected: BTreeSet<usize>,
     view: PreviewView,
+    enzyme_set: Option<RestrictionDisplaySet>,
+    map_job: Option<MapJob>,
+    map_error: Option<String>,
 }
 
 impl PreviewDocument {
@@ -275,6 +306,9 @@ impl PreviewDocument {
             active: 0,
             selected: BTreeSet::new(),
             view,
+            enzyme_set: None,
+            map_job: None,
+            map_error: None,
         }
     }
 
@@ -286,6 +320,8 @@ impl PreviewDocument {
                 self.source.records[index].clone(),
             );
             self.active = index;
+            self.enzyme_set = None;
+            self.map_error = None;
         }
     }
 
@@ -306,7 +342,124 @@ impl PreviewDocument {
             expected_sha256: self.summary.source_sha256.clone(),
             number: self.summary.records.get(self.active)?.record_number,
             format,
+            enzyme_set: if format == SequenceFileExportFormat::Svg {
+                self.enzyme_set.clone()
+            } else {
+                None
+            },
         })
+    }
+
+    fn start_map(&mut self, ctx: &egui::Context, set: RestrictionDisplaySet) {
+        if self.map_job.is_some() {
+            return;
+        }
+        self.map_error = None;
+        let source = Arc::downgrade(&self.view.dna);
+        let dna = self.view.dna.clone();
+        let filter = set.clone();
+        let (send, finished) = mpsc::channel();
+        let ctx = ctx.clone();
+        match std::thread::Builder::new()
+            .name("gentle-preview-restriction-layer".into())
+            .spawn(move || {
+                let result = dna
+                    .read()
+                    .map(|dna| dna.clone())
+                    .map_err(|_| "Preview record unavailable".to_string())
+                    .and_then(|mut copy| {
+                        crate::engine::prepare_file_map(&mut copy, &filter)
+                            .map_err(|e| e.message)?;
+                        Ok(copy)
+                    });
+                let _ = send.send(result);
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            }) {
+            Ok(_) => {
+                self.map_job = Some(MapJob {
+                    source,
+                    set,
+                    finished,
+                })
+            }
+            Err(error) => self.map_error = Some(error.to_string()),
+        }
+    }
+
+    fn poll_map(&mut self) {
+        let Some(job) = self.map_job.take() else {
+            return;
+        };
+        let result = match job.finished.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => {
+                self.map_job = Some(job);
+                return;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => Err("Map worker stopped".into()),
+        };
+        // Even browsing away and back to the same number creates a different view.
+        if !job.source.ptr_eq(&Arc::downgrade(&self.view.dna)) {
+            return;
+        }
+        match result {
+            Ok(dna) => {
+                *self.view.dna.write().unwrap() = dna;
+                let mut display = self.view.display.write().unwrap();
+                display.set_preferred_restriction_enzymes(job.set.enzymes.clone());
+                display.set_restriction_enzyme_display_mode(
+                    RestrictionEnzymeDisplayMode::PreferredOnly,
+                );
+                display.set_show_restriction_enzyme_sites(true);
+                self.enzyme_set = Some(job.set);
+            }
+            Err(error) => self.map_error = Some(error),
+        }
+    }
+
+    fn map_menu(&mut self, ui: &mut egui::Ui, engine: &RwLock<GentleEngine>) {
+        let label = self
+            .enzyme_set
+            .as_ref()
+            .map_or("Off", |set| set.name.as_str());
+        ui.menu_button(format!("Map enzymes: {label}"), |ui| {
+            ui.small("Only this preview and its SVG. Changing records clears the layer.");
+            if ui
+                .selectable_label(self.enzyme_set.is_none(), "Off")
+                .clicked()
+            {
+                self.enzyme_set = None;
+                self.map_error = None;
+                self.view
+                    .display
+                    .write()
+                    .unwrap()
+                    .set_show_restriction_enzyme_sites(false);
+                ui.close();
+            }
+            let Ok(guard) = engine.try_read() else {
+                ui.small("Project busy");
+                return;
+            };
+            let sets = &guard.state().display.restriction_display_sets.sets;
+            if sets.is_empty() {
+                ui.small("Create named sets in a DNA map's restriction menu.");
+            }
+            egui::ScrollArea::vertical()
+                .max_height(200.0)
+                .show(ui, |ui| {
+                    for set in sets {
+                        if ui
+                            .selectable_label(self.enzyme_set.as_ref() == Some(set), &set.name)
+                            .on_hover_text(set.enzymes.join(", "))
+                            .clicked()
+                        {
+                            self.start_map(ui.ctx(), set.clone());
+                            ui.close();
+                        }
+                    }
+                });
+        });
     }
 
     fn render(
@@ -314,11 +467,24 @@ impl PreviewDocument {
         ui: &mut egui::Ui,
         importing: bool,
         export: Option<&ExportTask>,
+        engine: &RwLock<GentleEngine>,
     ) -> Option<PreviewAction> {
+        self.poll_map();
         let mut action = None;
-        let available = !importing && export.is_none() && self.source.path.to_str().is_some();
+        let available = !importing
+            && export.is_none()
+            && self.map_job.is_none()
+            && self.source.path.to_str().is_some();
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!("{} records", self.summary.records.len()));
+            if let Some(job) = &self.map_job {
+                ui.spinner();
+                ui.label(format!("Mapping {}...", job.set.name));
+            } else {
+                ui.add_enabled_ui(!importing && export.is_none(), |ui| {
+                    self.map_menu(ui, engine)
+                });
+            }
             let row = &self.summary.records[self.active];
             ui.add_enabled_ui(available, |ui| {
                 ui.menu_button(format!("Export record {}", row.record_number), |ui| {
@@ -356,6 +522,9 @@ impl PreviewDocument {
                 };
             }
         });
+        if let Some(error) = &self.map_error {
+            ui.colored_label(ui.visuals().error_fg_color, error);
+        }
         if self.source.path.to_str().is_none() {
             ui.small("This path cannot be used for import or export. Preview is still available.");
         }
@@ -638,7 +807,7 @@ impl GENtleApp {
         let mut action = None;
         if ctx.embed_viewports() {
             egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
-                (close_button, action) = self.sequence_preview.render(ui);
+                (close_button, action) = self.sequence_preview.render(ui, &self.engine);
             });
             self.clear_viewport_foreground_request_after_render(viewport_id);
         } else {
@@ -647,14 +816,14 @@ impl GENtleApp {
                 self.note_viewport_focus_if_active(ui.ctx(), viewport_id);
                 if class == egui::ViewportClass::EmbeddedWindow {
                     egui_compat::show_hosted_window(&mut *ui, &spec, &mut open, |ui| {
-                        (close_button, action) = self.sequence_preview.render(ui);
+                        (close_button, action) = self.sequence_preview.render(ui, &self.engine);
                     });
                 } else {
                     egui_compat::show_central_panel(
                         &mut *ui,
                         egui::CentralPanel::default(),
                         |ui| {
-                            (close_button, action) = self.sequence_preview.render(ui);
+                            (close_button, action) = self.sequence_preview.render(ui, &self.engine);
                         },
                     );
                     open &= !Self::viewport_close_requested_or_shortcut(ui.ctx());
@@ -701,10 +870,9 @@ impl GENtleApp {
                     Poll::Ready(Ok(None)) => Ok("Sequence export cancelled".to_owned()),
                     Poll::Ready(Err(reason)) => Err(reason.to_owned()),
                     Poll::Ready(Ok(Some(path))) => {
-                        match choice
-                            .request(path)
-                            .and_then(|request| self.start_sequence_file_export(ctx, request))
-                        {
+                        match choice.request(path).and_then(|(request, set)| {
+                            self.start_sequence_file_export(ctx, request, set)
+                        }) {
                             Ok(writing) => {
                                 self.sequence_preview.export = Some(writing);
                                 return;
@@ -736,10 +904,11 @@ impl GENtleApp {
         &self,
         ctx: &egui::Context,
         request: ExportSequenceFileRecordRequest,
+        enzyme_set: Option<RestrictionDisplaySet>,
     ) -> Result<ExportTask, String> {
         let number = request.record_number;
-        // Only the protected project path is relevant. Do not copy sequences,
-        // history or display settings from the open project into this worker.
+        // Keep only the protected project path and the displayed set snapshot.
+        // Editing or deleting a set while the save sheet is open must not redirect it.
         let project_path = self
             .engine
             .try_read()
@@ -753,6 +922,13 @@ impl GENtleApp {
             .stack_size(16 * 1024 * 1024)
             .spawn(move || {
                 let mut engine = GentleEngine::new();
+                if let Some(set) = enzyme_set {
+                    engine
+                        .display_state_mut()
+                        .restriction_display_sets
+                        .sets
+                        .push(set);
+                }
                 let result = engine
                     .set_host_project_path(project_path.as_deref())
                     .and_then(|_| {
@@ -1081,6 +1257,64 @@ mod tests {
         assert_eq!(engine.redo_available(), 0);
         assert_eq!(fs::read(project).unwrap(), project_bytes);
         assert_eq!(fs::read(source).unwrap(), source_bytes);
+    }
+
+    #[test]
+    fn restriction_display_sets_preview_is_local_and_drops_stale_worker_results() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("two.fa");
+        fs::write(&source, b">first\nAAGAATTCAAAGGATCCAAAA\n>second\nTTAA\n").unwrap();
+        let mut doc = PreviewDocument::new(SequenceFilePreview::load(source).unwrap());
+        let set = RestrictionDisplaySet {
+            name: "Lab".into(),
+            enzymes: vec!["EcoRI".into()],
+        };
+        let mut copy = doc.source.records[0].clone();
+        crate::engine::prepare_file_map(&mut copy, &set).unwrap();
+        let deliver = |doc: &mut PreviewDocument| {
+            let (send, finished) = mpsc::channel();
+            doc.map_job = Some(MapJob {
+                source: Arc::downgrade(&doc.view.dna),
+                set: set.clone(),
+                finished,
+            });
+            send.send(Ok(copy.clone())).unwrap();
+        };
+        deliver(&mut doc);
+        doc.poll_map();
+        assert_eq!(
+            doc.view
+                .dna
+                .read()
+                .unwrap()
+                .restriction_enzyme_sites()
+                .len(),
+            1
+        );
+        assert!(doc.source.records[0].restriction_enzyme_sites().is_empty());
+        assert!(
+            doc.view
+                .display
+                .read()
+                .unwrap()
+                .show_restriction_enzyme_sites()
+        );
+        let svg = doc.export_choice(SequenceFileExportFormat::Svg).unwrap();
+        assert!(
+            doc.export_choice(SequenceFileExportFormat::GenBank)
+                .unwrap()
+                .enzyme_set
+                .is_none()
+        );
+        deliver(&mut doc);
+        doc.inspect(1);
+        doc.poll_map();
+        assert!(doc.enzyme_set.is_none());
+        assert_eq!(doc.view.dna.read().unwrap().len(), 4);
+        let (request, captured) = svg.request(dir.path().join("map.svg")).unwrap();
+        assert_eq!(captured, Some(set));
+        assert_eq!(request.record_number, 1);
+        assert_eq!(request.enzyme_set.as_deref(), Some("Lab"));
     }
 
     #[test]

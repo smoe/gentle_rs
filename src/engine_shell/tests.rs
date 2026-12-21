@@ -2076,6 +2076,9 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         "dotplot preview" => Some("dotplot preview --sequence-text ACGTACGTACGT"),
         "flex preview" => Some("flex preview --sequence-text ACGTACGTACGT"),
         "sequence-file preview" => Some("sequence-file preview demo.fa"),
+        "enzyme-sets create" => Some("enzyme-sets create Lab --enzymes EcoRI,BamHI"),
+        "enzyme-sets edit" => Some("enzyme-sets edit Lab --rename Example --enzymes BamHI"),
+        "enzyme-sets custom" => Some("enzyme-sets custom --enzymes EcoRI"),
         "sequence-file export" => Some(
             "sequence-file export demo.fa --record 1 --expected-sha256 sha256:0000000000000000000000000000000000000000000000000000000000000000 --output out.svg",
         ),
@@ -47221,6 +47224,79 @@ fn flex_preview_shell_rejects_bad_inputs_before_publishing() {
         assert!(!path.exists());
     }
     assert_eq!(engine.journal_len(), 0);
+}
+
+#[test]
+fn restriction_display_sets_shell_svg_uses_explicit_set_not_project_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("two records.fa");
+    let bytes = b">first\nAAACCC\n>second\nAAGAATTCAAAGGATCCAAAA\n";
+    std::fs::write(&source, bytes).unwrap();
+    let hash = crate::digest_utils::sha256_prefixed_bytes(bytes);
+    let mut engine = GentleEngine::new();
+    for (cmd, changes) in [
+        ("enzyme-sets create 'Lab one' --enzymes EcoRI", true),
+        ("enzyme-sets create Two --enzymes EcoRI", true),
+        (
+            "enzyme-sets edit Two --enzymes BamHI --rename 'Lab two'",
+            true,
+        ),
+        ("enzyme-sets select 'Lab one'", true),
+        ("enzyme-sets list", false),
+    ] {
+        let run = execute_shell_command(&mut engine, &parse_shell_line(cmd).unwrap()).unwrap();
+        assert_eq!(run.state_changed, changes);
+        assert!(run.output["result"]["restriction_display_sets"]["sets"].is_array());
+    }
+    let before = serde_json::to_value(engine.state()).unwrap();
+    for (file, options, valid) in [
+        ("plain.svg", "", true),
+        ("filtered.svg", "--enzyme-set 'Lab two'", true),
+        ("bad.svg", "--enzyme-set Missing", false),
+        ("invalid.gb", "--enzyme-set 'Lab two'", false),
+    ] {
+        let output = dir.path().join(file);
+        let line = format!(
+            "sequence-file export {} --record 2 --expected-sha256 {hash} --output {} {options}",
+            quote_shell_arg(source.to_str().unwrap()),
+            quote_shell_arg(output.to_str().unwrap())
+        );
+        let result = execute_shell_command(&mut engine, &parse_shell_line(&line).unwrap());
+        assert_eq!(result.is_ok(), valid, "{line}");
+        assert_eq!(output.exists(), valid);
+        if valid {
+            let run = result.unwrap();
+            assert!(!run.state_changed);
+            let receipt = &run.output["result"]["sequence_file_record_export"];
+            let svg = std::fs::read_to_string(output).unwrap();
+            assert!(!svg.contains("EcoRI"));
+            if options.is_empty() {
+                assert!(receipt.get("enzyme_set").is_none());
+                assert!(!svg.contains("BamHI"));
+            } else {
+                assert_eq!(
+                    receipt["enzyme_set"]["enzymes"],
+                    serde_json::json!(["BamHI"])
+                );
+                assert!(svg.contains("BamHI"));
+            }
+        }
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(std::fs::read(source).unwrap(), bytes);
+    for bad in [
+        "enzyme-sets edit Lab",
+        "enzyme-sets create Lab",
+        "enzyme-sets create Lab --rename new",
+        "enzyme-sets edit Lab --rename one --rename two",
+        "enzyme-sets delete Lab extra",
+        "enzyme-sets select",
+        "enzyme-sets list Lab",
+        "enzyme-sets reset Lab",
+        "sequence-file export demo.fa --record 1 --expected-sha256 hash --output a.svg --enzyme-set a --enzyme-set b",
+    ] {
+        assert!(parse_shell_line(bad).is_err(), "{bad}");
+    }
 }
 
 #[test]

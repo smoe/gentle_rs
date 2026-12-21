@@ -311,6 +311,7 @@ mod tests {
                 expected_sha256: digest.into(),
                 record_number: number,
                 output: output.to_str().unwrap().into(),
+                enzyme_set: None,
             }),
         }
     }

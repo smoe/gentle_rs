@@ -1445,6 +1445,15 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "nanostructures inspect",
             "sequence-file preview",
             "sequence-file export",
+            "enzyme-sets list",
+            "enzyme-sets create",
+            "enzyme-sets edit",
+            "enzyme-sets delete",
+            "enzyme-sets select",
+            "enzyme-sets custom",
+            "enzyme-sets reset",
+            "enzyme-sets import",
+            "enzyme-sets export",
             "duplex resection-preview",
             "render-plasmid-comparison",
             "sequence-design plan",
@@ -6916,6 +6925,44 @@ mod tests {
                 .is_some_and(|code| !code.is_empty()),
             "typed engine error must survive the MCP boundary: {failed:#}"
         );
+    }
+
+    #[test]
+    fn restriction_display_sets_mcp_requires_confirmation_and_preserves_read_only_state() {
+        let dir = tempdir().unwrap();
+        let state = dir.path().join("map project.json");
+        let path = state.to_str().unwrap();
+        let output = dir.path().join("map library.json");
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let create = json!({"RestrictionDisplaySets":{"request":{
+            "action":"create","name":"Lab","enzymes":["EcoRI"]
+        }}});
+        let denied = op_tool_result(path, &json!({"operation":create}));
+        assert_eq!(denied["isError"], true);
+        assert_eq!(fs::read(&state).unwrap(), before);
+        let result = op_tool_result(path, &json!({"operation":create,"confirm":true}));
+        assert_ne!(result["isError"], true, "{result}");
+        let saved = fs::read(&state).unwrap();
+        assert_ne!(saved, before);
+        for request in [
+            json!({"action":"list"}),
+            json!({"action":"export","path":output}),
+        ] {
+            let run = op_tool_result(
+                path,
+                &json!({"confirm":true, "operation":{"RestrictionDisplaySets":{"request":request}}}),
+            );
+            assert_eq!(
+                run["structuredContent"]["result"]["restriction_display_sets"]["sets"][0]["name"],
+                "Lab",
+                "{run}"
+            );
+            assert_eq!(fs::read(&state).unwrap(), saved);
+        }
+        let library: Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
+        assert_eq!(library["schema"], "gentle.restriction_display_sets.v1");
+        assert!(library.get("selection").is_none());
     }
 
     #[test]
