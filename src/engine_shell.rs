@@ -22217,10 +22217,28 @@ fn dotplot_preview_descriptor(id: &str) -> Value {
         "args": [
             {"name":"QUERY","required":true,"subject_kind":"other","detail":"SEQ_ID or --sequence-text DNA; optional --start/--end (0-based, end exclusive)"},
             {"name":"REFERENCE","required":false,"subject_kind":"other","detail":"--reference-seq ID or --reference-sequence-text DNA for a pair; optional --ref-start/--ref-end"},
+            {"name":"--flex-model","required":false,"subject_kind":"other","detail":"Query profile: at_richness or at_skew, optionally --flex-bin-bp N and --flex-smoothing-bp N"},
             {"name":"--output","required":false,"subject_kind":"other","detail":"New .svg or .json file; without a path only return the report"}
         ],
         "reads": [], "effects": [], "precondition_expr": {"all":[]},
         "description":"Transient self or pair dotplot. No stored plot or imported sequence. File output requires confirmation.",
+        "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
+    })
+}
+
+fn flex_preview_descriptor(id: &str) -> Value {
+    json!({
+        "id": id, "kind": "operation", "mutating": "external",
+        "requires_confirmation": true,
+        "args": [
+            {"name":"QUERY","required":true,"subject_kind":"other","detail":"SEQ_ID or --sequence-text DNA; optional --start/--end (0-based, end exclusive)"},
+            {"name":"--model","required":false,"subject_kind":"other","detail":"at_richness (default) or at_skew"},
+            {"name":"--bin-bp","required":false,"subject_kind":"other","detail":"Bases per bin (default 25)"},
+            {"name":"--smoothing-bp","required":false,"subject_kind":"other","detail":"Smoothing span in bp (default off)"},
+            {"name":"--output","required":false,"subject_kind":"other","detail":"New .svg or .json file; without a path only return the report"}
+        ],
+        "reads": [], "effects": [], "precondition_expr": {"all":[]},
+        "description":"Transient DNA composition profile. No stored track or imported sequence. File output requires confirmation.",
         "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
     })
 }
@@ -26075,6 +26093,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         }),
         dotplot_preview_descriptor("dotplot preview"),
         dotplot_preview_descriptor("PreviewDotplot"),
+        flex_preview_descriptor("flex preview"),
+        flex_preview_descriptor("PreviewFlexibilityTrack"),
         json!({
             "id": "dotplot compute",
             "kind": "operation",
@@ -33143,6 +33163,8 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "InspectPromoterReferences"
         | "dotplot preview"
         | "PreviewDotplot"
+        | "flex preview"
+        | "PreviewFlexibilityTrack"
         | "promoters reference-export"
         | "ExportPromoterReferences"
         | "promoters reference-materialize"
@@ -68045,6 +68067,7 @@ fn execute_op_command(
             | Operation::RenderInlineRnaStructureSvg { .. }
             | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
             | Operation::PreviewDotplot { .. }
+            | Operation::PreviewFlexibilityTrack { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }

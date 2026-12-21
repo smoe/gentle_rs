@@ -10552,6 +10552,7 @@ fn parse_dotplot_preview(args: &[String]) -> Result<ShellCommand, String> {
     let mut step_bp = 2;
     let mut max_mismatches = 0;
     let mut tile_bp = None;
+    let mut flex = crate::engine::FlexibilityPreviewOptions::default();
     let mut path = None;
     let mut seen = std::collections::BTreeSet::new();
     for pair in options.chunks(2) {
@@ -10582,6 +10583,9 @@ fn parse_dotplot_preview(args: &[String]) -> Result<ShellCommand, String> {
             "--step" => step_bp = number()?,
             "--max-mismatches" => max_mismatches = number()?,
             "--tile-bp" => tile_bp = Some(number()?),
+            "--flex-model" => flex.model = parse_flexibility_model(value)?,
+            "--flex-bin-bp" => flex.bin_bp = number()?,
+            "--flex-smoothing-bp" => flex.smoothing_bp = Some(number()?),
             "--output" => path = Some(value.clone()),
             _ => return Err(format!("Unknown option '{flag}' for dotplot preview")),
         }
@@ -10605,6 +10609,13 @@ fn parse_dotplot_preview(args: &[String]) -> Result<ShellCommand, String> {
         }
         None
     };
+    let flex = if seen.contains("--flex-model") {
+        Some(flex)
+    } else if seen.contains("--flex-bin-bp") || seen.contains("--flex-smoothing-bp") {
+        return Err("Dotplot profile settings require --flex-model at_richness|at_skew".into());
+    } else {
+        None
+    };
     let op = Operation::PreviewDotplot {
         request: Box::new(crate::engine::DotplotPreviewRequest {
             query,
@@ -10614,6 +10625,7 @@ fn parse_dotplot_preview(args: &[String]) -> Result<ShellCommand, String> {
             step_bp,
             max_mismatches,
             tile_bp,
+            flex,
         }),
         path,
     };
@@ -11041,11 +11053,62 @@ pub(super) fn parse_dotplot_command(tokens: &[String]) -> Result<ShellCommand, S
     }
 }
 
+fn parse_flex_preview(args: &[String]) -> Result<ShellCommand, String> {
+    let (id, flags) = match args.split_first() {
+        Some((id, _)) if id.trim().is_empty() => return Err("Empty flex preview SEQ_ID".into()),
+        Some((id, flags)) if !id.starts_with("--") => (Some(id.trim().to_owned()), flags),
+        _ => (None, args),
+    };
+    let mut text = None;
+    let mut span = FeatureQueryOptionState::default();
+    let mut options = crate::engine::FlexibilityPreviewOptions::default();
+    let mut path = None;
+    let mut seen = std::collections::BTreeSet::new();
+    for pair in flags.chunks(2) {
+        let flag = pair[0].as_str();
+        if !seen.insert(flag) {
+            return Err(format!("Duplicate {flag} for flex preview"));
+        }
+        let value = pair
+            .get(1)
+            .filter(|s| !s.trim().is_empty() && !s.starts_with("--"))
+            .ok_or_else(|| format!("Missing value for {flag} in flex preview"))?;
+        let number = || parse_usize_option_value(value, flag);
+        match flag {
+            "--sequence-text" => text = Some(value.clone()),
+            "--start" => span.start_arg = Some(number()?),
+            "--end" => span.end_arg = Some(number()?),
+            "--model" => options.model = parse_flexibility_model(value)?,
+            "--bin-bp" => options.bin_bp = number()?,
+            "--smoothing-bp" => options.smoothing_bp = Some(number()?),
+            "--output" => path = Some(value.clone()),
+            _ => return Err(format!("Unknown option '{flag}' for flex preview")),
+        }
+    }
+    let target = build_sequence_scan_target_from_alignment_state(
+        id,
+        text,
+        InlineSequenceTopology::Linear,
+        None,
+        span,
+        "flex preview",
+    )?;
+    let op = Operation::PreviewFlexibilityTrack {
+        target: Box::new(target),
+        options,
+        path,
+    };
+    Ok(ShellCommand::Op {
+        payload: serde_json::to_string(&op).map_err(|e| e.to_string())?,
+    })
+}
+
 pub(super) fn parse_flex_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
-        return Err("flex requires a subcommand: compute, list, show".to_string());
+        return Err("flex requires a subcommand: preview, compute, list, show".to_string());
     }
     match tokens[1].as_str() {
+        "preview" => parse_flex_preview(&tokens[2..]),
         "compute" => {
             if tokens.len() < 3 {
                 return Err(
@@ -11137,7 +11200,7 @@ pub(super) fn parse_flex_command(tokens: &[String]) -> Result<ShellCommand, Stri
             })
         }
         other => Err(format!(
-            "Unknown flex subcommand '{other}' (expected compute, list, show)"
+            "Unknown flex subcommand '{other}' (expected preview, compute, list, show)"
         )),
     }
 }

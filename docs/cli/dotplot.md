@@ -37,17 +37,55 @@ an SVG figure or the same JSON report without the command envelope. Neither
 stores a plot or sequence in the project. Use `dotplot compute` with loaded
 sequences for a saved plot and subsequent overlays.
 
+## Preview a DNA composition profile
+
+Use `flex preview` to see where a sequence is AT-rich or has more A than T.
+These are composition measures, not measurements of mechanical flexibility.
+The same synthetic DNA can be viewed alone or below a dotplot:
+
+```sh
+gentle_cli flex preview --sequence-text AAAACCGGTTTTAT --bin-bp 4 --output content.svg
+gentle_cli flex preview --sequence-text AAAACCGGTTTTAT --model at_skew --bin-bp 4 --output skew.json
+gentle_cli dotplot preview --sequence-text AAAACCGGTTTTAT --word-size 3 --step 1 --flex-model at_skew --flex-bin-bp 4 --output combined.svg
+```
+
+The four bins here are `AAAA`, `CCGG`, `TTTT` and `AT`. The last, shorter bin
+is kept. Choose one of two models:
+
+- `at_richness` (default): the fraction of all letters that are A or T.
+  The scores here are 1, 0, 1, 1. SVG shows them as percentages.
+- `at_skew`: `(A - T) / (A + T)`. The scores here are 1, 0, -1, 0.
+  Zero can mean equal A and T counts **or** no A or T in the bin.
+
+Only literal A and T count toward A and T totals. Ambiguous IUPAC letters
+still occupy positions. Supply ungapped DNA text or a project `SEQ_ID`,
+optionally with `--start` and `--end` as above. Bins start at the selected
+span and default to 25 bp. Smoothing is off by default. For example,
+`--bin-bp 4 --smoothing-bp 12` averages each bin's score with its immediate
+neighbors, using only available bins at the edges.
+
+`result.flex_preview.track` contains the scores and original coordinates.
+On `dotplot preview`, `--flex-model` adds the same track under
+`result.dotplot_preview.flex_track` and beneath the plot in SVG. It always
+follows the forward query (X), even for a reverse-complement reference.
+Use `--flex-bin-bp` and `--flex-smoothing-bp` to adjust this track.
+
+Without `--output`, only the report is returned. A new `.json` file contains
+the report without the command envelope; a new `.svg` file contains the
+figure. Neither preview saves a track. For a reusable project track use
+`flex compute`, then `dotplot render-svg ... --flex-track ID`.
+
 ## Commands
 
 - `gentle_cli`: supported via shared-shell/direct commands:
   - `dotplot preview|compute|overlay-compute|list|show|render-svg`
   - `render-dotplot-svg`
   - `transcripts derive`
-  - `flex compute|list|show`
+  - `flex preview|compute|list|show`
   - `splicing-refs derive`
   - `align compute`
   backed by `PreviewDotplot`, `ComputeDotplot`, `ComputeDotplotOverlay`, `DeriveTranscriptSequences`,
-  `ComputeFlexibilityTrack`, `DeriveSplicingReferences`,
+  `PreviewFlexibilityTrack`, `ComputeFlexibilityTrack`, `DeriveSplicingReferences`,
   `AlignSequences`, and `RenderDotplotSvg`.
   - `dotplot compute` supports self and pairwise modes via
     `--mode self_forward|self_reverse_complement|pair_forward|pair_reverse_complement`
@@ -131,6 +169,7 @@ sequences for a saved plot and subsequent overlays.
     - `dotplot render-svg SEQ_ID DOTPLOT_ID OUTPUT.svg [--flex-track ID] [--display-threshold N] [--intensity-gain N] [--overlay-x-axis percent_length|left_aligned_bp|right_aligned_bp|shared_exon_anchor] [--overlay-anchor-exon START..END]`
     - `transcripts derive SEQ_ID [--feature-id N ...] [--scope all_overlapping_any_strand|target_group_any_strand|all_overlapping_target_strand|target_group_target_strand] [--output-prefix PREFIX]`
     - `transcripts residue-genomic-coordinates SEQ_ID RESIDUE_START [RESIDUE_END] [--transcript ID]`
+    - `flex preview (SEQ_ID|--sequence-text DNA) [--start N] [--end N] [--model at_richness|at_skew] [--bin-bp N] [--smoothing-bp N] [--output FILE.svg|FILE.json]`
     - `flex compute SEQ_ID [--start N] [--end N] [--model at_richness|at_skew] [--bin-bp N] [--smoothing-bp N] [--id TRACK_ID]`
     - `flex list [SEQ_ID]`
     - `flex show TRACK_ID`

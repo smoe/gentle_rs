@@ -23,6 +23,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::RenderInlineRnaStructureSvg { .. }
             | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
             | Operation::PreviewDotplot { .. }
+            | Operation::PreviewFlexibilityTrack { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
@@ -106,6 +107,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
             Some(OperationApprovalPolicy::NoAdditionalConfirmation)
         }
         Operation::PreviewDotplot { path, .. }
+        | Operation::PreviewFlexibilityTrack { path, .. }
         | Operation::ScreenTranscriptionTermination { path, .. } => Some(if path.is_some() {
             OperationApprovalPolicy::ConfirmArtifactWriteAttempt
         } else {

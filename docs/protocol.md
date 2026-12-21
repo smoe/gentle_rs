@@ -5331,11 +5331,32 @@ Current draft operations:
     The preview limits both axes together to 2,000,000 sampled windows
     and 64 MiB of sampled words before matching. The existing mismatch
     comparison limit still applies.
+  - Optional `request.flex` takes the options of `PreviewFlexibilityTrack`
+    below. The returned `flex_track` and SVG panel use the query span and
+    forward orientation, never the Y-axis source. Omit `flex` to retain the
+    original response and SVG (no profile or extra space).
   - Optional `path` creates a new SVG or JSON file via protected staging.
     JSON contains the report; SVG uses the existing single-series renderer
     and its sampling policy. No project save, lineage, undo step or stored
     analysis. The session operation journal retains the request, including
     inline text. Shell writes require confirmation; MCP `op` always does.
+- `PreviewFlexibilityTrack { target, options?, path? }` returns
+  `OpResult.flex_preview` (`gentle.flexibility_preview.v1`). The
+  `SequenceScanTarget` and `source` follow the dotplot query rules above.
+  `options` accepts `model` (`at_richness` by default or `at_skew`),
+  `bin_bp` (positive, default 25) and optional `smoothing_bp` (0/off).
+  `track` uses `gentle.flexibility_track.v1` with an empty `track_id`, a
+  display-only `seq_id` and timestamp zero. Bins are half-open in source
+  coordinates; the SVG uses 1-based positions. See the
+  [models and examples](cli/dotplot.md#preview-a-dna-composition-profile).
+  - Both previews reuse the stored binning and smoothing calculation.
+    Smoothing averages bin scores with equal weights over a centered window
+    of radius `floor(ceil(smoothing_bp / bin_bp) / 2)`, clipped at span ends.
+    Reject more than 100,000 bins or a work estimate above 50,000,000
+    (`bins * min(bins, 2 * radius + 1)`) before computing the profile.
+  - Same optional new-file, approval and session-journal rules as
+    `PreviewDotplot`. Neither preview creates a `flexibility_track.exists`
+    fact or project entry. No measured flexibility is inferred.
 - `ComputeDotplot { seq_id, reference_seq_id?, span_start_0based?, span_end_0based?, reference_span_start_0based?, reference_span_end_0based?, mode, word_size, step_bp, max_mismatches?, tile_bp?, store_as? }` (implemented baseline, self + pairwise)
 - `ComputeFlexibilityTrack { seq_id, span_start_0based?, span_end_0based?, model, bin_bp, smoothing_bp?, store_as? }` (implemented baseline)
 - `DeriveSplicingReferences { seq_id, span_start_0based, span_end_0based, seed_feature_id?, scope?, output_prefix? }` (implemented baseline; emits derived DNA window + mRNA isoforms + exon-reference sequence)

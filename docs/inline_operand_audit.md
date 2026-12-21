@@ -41,15 +41,12 @@ These operations already accept inline ASCII, primarily through `SequenceScanTar
 | `ScanTfbsHits` | `target: SequenceScanTarget`, motifs, thresholds, optional output path | yes |
 | `AlignSequences` | `query`/`target: SequenceScanTarget`, legacy `query_seq_id`/`target_seq_id` accepted, scoring options | yes |
 | `PreviewDotplot` | independent `query` and optional `reference` scan targets; optional file | yes, via `dotplot preview`; transient JSON report and optional SVG/JSON output |
+| `PreviewFlexibilityTrack` | one scan target, options and optional file | yes, via `flex preview`; the same query profile is optional in `dotplot preview` |
 
 ## Bucket 2: Should Accept Inline But Does Not Yet
 
-These operations appear to be inspect/readout operations over sequence letters
-where persisted state is a convenience rather than a biological requirement.
-
-| Priority | Operation | Current operand shape | Smallest source change | Estimated source diff |
-| --- | --- | --- | --- | --- |
-| 5 | `ComputeFlexibilityTrack` | `seq_id`, optional span, model/window options, store id | Replace `seq_id` plus span with `target: SequenceScanTarget`; decide whether inline results are returned report-only or stored as detached tracks keyed by `id_hint`. | 90-160 LOC |
+No remaining candidates in this audit. Verify the transient profile and
+combined SVG against the stored calculation before recording acceptance.
 
 Notes:
 
@@ -72,6 +69,7 @@ or do not inspect caller-supplied sequence letters.
 | `LoadFile` | `path`, optional `as_id` | N/A | inherently-stateful import |
 | `SaveFile` | `seq_id`, `path`, format | no | inherently-stateful sequence export |
 | `ComputeDotplot` | project query and optional project reference, spans, store ID | no | persists an analysis; use `PreviewDotplot` for transient operands |
+| `ComputeFlexibilityTrack` | project sequence, span, options and store ID | no | persists a track; use `PreviewFlexibilityTrack` for a transient profile |
 | `RenderDotplotSvg` | `seq_id`, `dotplot_id`, render options, path | no | inherently-stateful: needs stored dotplot analysis |
 | `RenderFeatureExpertSvg` | `seq_id`, `FeatureExpertTarget`, path | no | inherently-stateful: needs features/sites/panels/projections |
 | `RenderIsoformArchitectureSvg` | `seq_id`, `panel_id`, optional expression TSV, path | no | inherently-stateful: needs imported isoform panel |

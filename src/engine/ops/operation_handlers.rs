@@ -525,7 +525,7 @@ impl GentleEngine {
         Ok(Some(arrangement_id))
     }
 
-    fn dotplot_svg_xml_escape(raw: &str) -> String {
+    pub(in crate::engine) fn dotplot_svg_xml_escape(raw: &str) -> String {
         raw.replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")
@@ -3541,7 +3541,14 @@ impl GentleEngine {
         let dotplot_height =
             (dotplot_width * (reference_span as f32 / query_span as f32)).clamp(420.0, 1280.0);
         let flex_height = if flex_track.is_some() { 108.0 } else { 0.0 };
-        let gap = if flex_track.is_some() { 10.0 } else { 0.0 };
+        let preview_profile = flex_track.is_some() && view.dotplot_id.is_empty();
+        let gap = if preview_profile {
+            48.0 // Keep the query's coordinate labels clear of the profile heading.
+        } else if flex_track.is_some() {
+            10.0
+        } else {
+            0.0
+        };
         let canvas_width = outer_margin + left_margin + dotplot_width + right_margin + outer_margin;
         let canvas_height = outer_margin
             + top_margin
@@ -3782,7 +3789,16 @@ impl GentleEngine {
             view.reference_span_end_0based
         ));
 
-        if let Some(track) = flex_track {
+        if let Some(track) = flex_track.filter(|_| preview_profile) {
+            Self::push_flexibility_preview_panel(
+                &mut svg,
+                track,
+                dotplot_left,
+                dotplot_bottom + gap,
+                dotplot_width,
+                flex_height,
+            );
+        } else if let Some(track) = flex_track {
             let flex_top = dotplot_bottom + gap;
             let flex_bottom = canvas_height - (outer_margin + bottom_margin);
             let flex_height_px = (flex_bottom - flex_top).max(10.0);
@@ -41360,6 +41376,7 @@ impl GentleEngine {
             jaspar_entry_presentation: None,
             sequence_context_view: None,
             cryptic_splicing_screen: None,
+            flex_preview: None,
             dotplot_preview: None,
             promoter_references: None,
             tata_box_screen: None,
@@ -50789,6 +50806,13 @@ impl GentleEngine {
                     ));
                     }
                 }
+                Operation::PreviewFlexibilityTrack { target, options, path } => {
+                    result.flex_preview = Some(Box::new(self.preview_flexibility_track(
+                        *target,
+                        options,
+                        path.as_deref(),
+                    )?));
+                }
                 Operation::ComputeFlexibilityTrack {
                     seq_id,
                     span_start_0based,
@@ -50815,46 +50839,23 @@ impl GentleEngine {
                         span_start_0based,
                         span_end_0based,
                     )?;
-                    let span = &seq_bytes[span_start_0based..span_end_0based];
-                    let bins = Self::compute_flexibility_track_bins(
-                        span,
-                        span_start_0based,
+                    let mut track = Self::compute_flexibility_track(
+                        dotplot_preview::Axis {
+                            label: &seq_id,
+                            bases: &seq_bytes[span_start_0based..span_end_0based],
+                            start: span_start_0based,
+                        },
                         model,
                         bin_bp,
                         smoothing_bp,
                     )?;
-                    let min_score = bins
-                        .iter()
-                        .map(|bin| bin.score)
-                        .fold(f64::INFINITY, f64::min);
-                    let max_score = bins
-                        .iter()
-                        .map(|bin| bin.score)
-                        .fold(f64::NEG_INFINITY, f64::max);
-                    let (min_score, max_score) = if bins.is_empty() {
-                        (0.0, 0.0)
-                    } else {
-                        (min_score, max_score)
-                    };
                     let track_id = if let Some(raw_id) = store_as.as_deref() {
                         Self::normalize_analysis_id(raw_id, "track")?
                     } else {
                         format!("flex_{}", result.op_id)
                     };
-                    let track = FlexibilityTrack {
-                        schema: FLEXIBILITY_TRACK_SCHEMA.to_string(),
-                        track_id: track_id.clone(),
-                        seq_id: seq_id.clone(),
-                        generated_at_unix_ms: Self::now_unix_ms(),
-                        span_start_0based,
-                        span_end_0based,
-                        model,
-                        bin_bp,
-                        smoothing_bp,
-                        min_score,
-                        max_score,
-                        bins,
-                    };
+                    track.track_id = track_id.clone();
+                    track.generated_at_unix_ms = Self::now_unix_ms();
                     let replaced = self
                         .read_dotplot_analysis_store()
                         .flexibility_tracks

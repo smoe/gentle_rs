@@ -90,6 +90,7 @@ fn dotplot_preview_matches_stored_all_modes_and_operand_combinations() {
                     step_bp: 2,
                     max_mismatches,
                     tile_bp: Some(5),
+                    flex: None,
                 };
                 let preview = engine.preview_dotplot(request, None).unwrap();
                 let y_inline = if pair { inline_ref } else { inline_query };
@@ -147,6 +148,7 @@ fn dotplot_preview_does_not_consume_redo_or_add_lineage() {
             step_bp: 1,
             max_mismatches: 0,
             tile_bp: None,
+            flex: None,
         }),
         path: None,
     };
@@ -185,6 +187,7 @@ fn dotplot_preview_reports_point_limit_and_rejects_excessive_word_index() {
         step_bp: 1,
         max_mismatches: 0,
         tile_bp: None,
+        flex: None,
     };
     let engine = GentleEngine::new();
     let result = engine.preview_dotplot(request(510, 1), None).unwrap();

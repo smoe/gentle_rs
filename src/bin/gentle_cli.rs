@@ -504,7 +504,8 @@ fn usage_text() -> String {
   gentle_cli reporters recommend [--assay NAME] [--chassis HOST] [--color COLOR] [--class CLASS] [--max-length-bp N]\n  \
   gentle_cli reporters export-corpus OUTPUT.json|OUTPUT.jsonl [--format json|jsonl]\n\n  \
   gentle_cli reporters plan-handoff CANDIDATE_SET.json [--candidate-id ID] [--catalog PATH] [--backbone-seq-id ID] [--backbone-path PATH] [--backbone-catalog-id ID] [--helper-catalog PATH] [--reference-fragment-seq-id ID] [--alternate-fragment-seq-id ID] [--output-prefix PREFIX] [--output FILE.json]\n\n  \
-  gentle_cli [--state PATH|--project PATH] dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq ID|--reference-sequence-text DNA] [--mode MODE] [--start N] [--end N] [--ref-start N] [--ref-end N] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--output FILE.svg|FILE.json]\n  \
+  gentle_cli [--state PATH|--project PATH] dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq ID|--reference-sequence-text DNA] [--mode MODE] [--start N] [--end N] [--ref-start N] [--ref-end N] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--flex-model at_richness|at_skew [--flex-bin-bp N] [--flex-smoothing-bp N]] [--output FILE.svg|FILE.json]\n  \
+  gentle_cli [--state PATH|--project PATH] flex preview (SEQ_ID|--sequence-text DNA) [--start N] [--end N] [--model at_richness|at_skew] [--bin-bp N] [--smoothing-bp N] [--output FILE.svg|FILE.json]\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-inspect REQUEST_JSON_OR_@FILE\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-export REQUEST_JSON_OR_@FILE --output FILE.json|FILE.tsv [--approve SHA256]\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-materialize REQUEST_JSON_OR_@FILE --approve SHA256 --id EPD_ID [--id EPD_ID ...]\n  \
@@ -1950,6 +1951,47 @@ mod tests {
         assert!(whitespace_state.metadata.is_empty());
         assert!(whitespace_state.container_state.containers.is_empty());
         assert!(whitespace_state.container_state.arrangements.is_empty());
+    }
+
+    #[test]
+    fn flex_preview_cli_and_direct_operation_agree_without_project() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("no project.json");
+        let (changed, output, state) = execute_forwarded_like_cli(
+            ProjectState::default(),
+            [
+                "gentle_cli",
+                "flex",
+                "preview",
+                "--sequence-text",
+                "cc aa TT",
+                "--start",
+                "2",
+                "--model",
+                "at_skew",
+                "--bin-bp",
+                "2",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+        );
+        assert!(!changed);
+        assert!(state.sequences.is_empty() && state.metadata.is_empty());
+        let op = serde_json::from_value(json!({"PreviewFlexibilityTrack":{
+            "target":{"kind":"inline_sequence","sequence_text":"CCAATT","span_start_0based":2},
+            "options":{"model":"at_skew","bin_bp":2}
+        }}))
+        .unwrap();
+        let direct = execute_direct_operation(op, path.to_str().unwrap(), None).unwrap();
+        let report = direct.flex_preview.unwrap();
+        assert_eq!(report.track.span_start_0based, 2);
+        assert_eq!(report.track.bins[1].score, -1.0);
+        assert_eq!(
+            output["result"]["flex_preview"],
+            serde_json::to_value(report).unwrap()
+        );
+        assert!(!path.exists());
     }
 
     #[test]

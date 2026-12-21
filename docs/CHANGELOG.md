@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
+
+- Add [flex preview](cli/dotplot.md#preview-a-dna-composition-profile)
+  for inline or project DNA, with AT content or AT skew, optional smoothing,
+  JSON results and optional SVG/JSON export.
+- `dotplot preview --flex-model` adds the same forward-query profile.
+  Neither preview imports DNA or saves a track. Stored workflows are unchanged.
+
 ## 2026-12-21 - Preview Dotplots Without Importing DNA
 
 - Compare pasted DNA and project sequences on either axis with

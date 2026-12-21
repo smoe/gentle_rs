@@ -2074,6 +2074,7 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
     }
     match path {
         "dotplot preview" => Some("dotplot preview --sequence-text ACGTACGTACGT"),
+        "flex preview" => Some("flex preview --sequence-text ACGTACGTACGT"),
         // Parser only: the glossary smoke never executes this remote command.
         "taxonomy fetch" => Some("taxonomy fetch 9606"),
         // Parser-only fixture; execution requires two circular sequences with annotations.
@@ -47095,6 +47096,158 @@ fn execute_splicing_feature_expert_svg_shell_and_operation_routes_match() {
         "RenderFeatureExpertSvg operation and shell routes must match for splicing"
     );
     assert!(op_text.contains("cell color intensity encodes exon support frequency"));
+}
+
+#[test]
+fn flex_preview_shell_shares_a_query_profile_across_json_and_svg() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = GentleEngine::new();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let query = "--sequence-text 'c aaa tt g' --start 1 --end 6";
+    let flex = format!("flex preview {query} --model at_skew --bin-bp 3");
+    let dot = format!("dotplot preview {query} --reference-text GGGGGGGG --word-size 2");
+    let cmd = parse_shell_line(&flex).unwrap();
+    assert!(!cmd.is_state_mutating());
+    let run = execute_shell_command(&mut engine, &cmd).unwrap();
+    assert!(!run.state_changed);
+    let report = &run.output["result"]["flex_preview"];
+    assert_eq!(report["schema"], "gentle.flexibility_preview.v1");
+    assert!(report["source"]["seq_id"].is_null());
+    assert_eq!(report["track"]["bins"][0]["score"], 1.0);
+    assert_eq!(report["track"]["bins"][1]["score"], -1.0);
+    let combined = format!("{dot} --flex-model at_skew --flex-bin-bp 3");
+    for (line, key) in [(&flex, "flex_preview"), (&combined, "dotplot_preview")] {
+        for ext in ["json", "svg"] {
+            let path = dir.path().join(format!("{key} with spaces.{ext}"));
+            let output = quote_shell_arg(path.to_str().unwrap());
+            let cmd = parse_shell_line(&format!("{line} --output {output}")).unwrap();
+            assert!(cmd.is_state_mutating());
+            let run = execute_shell_command(&mut engine, &cmd).unwrap();
+            assert!(!run.state_changed);
+            let actual = &run.output["result"][key];
+            if key == "flex_preview" {
+                assert_eq!(actual, report);
+            } else {
+                assert_eq!(actual["query"], report["source"]);
+                assert_eq!(actual["flex_track"], report["track"]);
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            if ext == "json" {
+                assert_eq!(&serde_json::from_str::<Value>(&text).unwrap(), actual);
+            } else {
+                assert!(text.contains("<svg"));
+                assert!(text.contains("data-model=\"at_skew\""));
+                assert!(text.contains("AT skew | query [2..6]"));
+                assert!(text.contains("Bin: 3 bp | Smoothing: off"));
+                if key == "dotplot_preview" {
+                    // The last bin is short: change after base 3 of 5 on X,
+                    // not halfway along the plot or relative to the 8-base Y axis.
+                    assert!(text.contains("H1074.00V"));
+                    assert!(text.contains("H1674.00"));
+                }
+            }
+            assert!(execute_shell_command(&mut engine, &cmd).is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        }
+    }
+    let plain = dir.path().join("plain.svg");
+    let cmd = parse_shell_line(&format!(
+        "{dot} --output {}",
+        quote_shell_arg(plain.to_str().unwrap())
+    ))
+    .unwrap();
+    let run = execute_shell_command(&mut engine, &cmd).unwrap();
+    assert!(run.output["result"].get("flex_preview").is_none());
+    assert!(
+        run.output["result"]["dotplot_preview"]
+            .get("flex_track")
+            .is_none()
+    );
+    assert!(
+        !std::fs::read_to_string(plain)
+            .unwrap()
+            .contains("flex-preview")
+    );
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), 0);
+}
+
+#[test]
+fn flex_preview_shell_rejects_bad_inputs_before_publishing() {
+    for line in [
+        "flex preview",
+        "flex preview q --sequence-text ACGT",
+        "flex preview q --id saved",
+        "flex preview q --bin-bp 1 --bin-bp 2",
+        "flex preview q --model unknown",
+        "flex preview q --output",
+        "dotplot preview q --flex-bin-bp 1",
+        "dotplot preview q --flex-smoothing-bp 3",
+        "dotplot preview q --flex-model bogus",
+    ] {
+        assert!(parse_shell_line(line).is_err(), "{line}");
+    }
+    let mut engine = GentleEngine::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("not published.svg");
+    for line in [
+        "flex preview missing",
+        "flex preview --sequence-text ZAAA --start 1",
+        "flex preview --sequence-text AA --end 3",
+        "flex preview --sequence-text AA --bin-bp 0",
+        "dotplot preview --sequence-text AA --word-size 1 --flex-model at_skew --flex-bin-bp 0",
+    ] {
+        let cmd = parse_shell_line(&format!(
+            "{line} --output {}",
+            quote_shell_arg(path.to_str().unwrap())
+        ))
+        .unwrap();
+        assert!(execute_shell_command(&mut engine, &cmd).is_err(), "{line}");
+        assert!(!path.exists());
+    }
+    let reserved = dir.path().join("project.json");
+    engine.set_host_project_path(Some(&reserved)).unwrap();
+    for path in [reserved, dir.path().join("invalid.pdf")] {
+        let cmd = parse_shell_line(&format!(
+            "flex preview --sequence-text AAA --output {}",
+            quote_shell_arg(path.to_str().unwrap())
+        ))
+        .unwrap();
+        assert!(execute_shell_command(&mut engine, &cmd).is_err());
+        assert!(!path.exists());
+    }
+    assert_eq!(engine.journal_len(), 0);
+}
+
+#[test]
+fn flex_preview_shell_project_id_and_inline_readiness() {
+    let mut state = ProjectState::default();
+    state
+        .sequences
+        .insert("roi".into(), DNAsequence::from_sequence("AATTCC").unwrap());
+    let mut engine = GentleEngine::from_state(state);
+    for line in [
+        "flex preview roi --bin-bp 2 --smoothing-bp 4",
+        "dotplot preview roi --word-size 2 --flex-model at_richness --flex-bin-bp 2 --flex-smoothing-bp 4",
+    ] {
+        let cmd = parse_shell_line(line).unwrap();
+        let run = execute_shell_command(&mut engine, &cmd).unwrap();
+        let track = if line.starts_with("flex") {
+            &run.output["result"]["flex_preview"]["track"]
+        } else {
+            &run.output["result"]["dotplot_preview"]["flex_track"]
+        };
+        assert_eq!(track["seq_id"], "roi");
+        assert_eq!(track["bins"][2]["score"], 0.5);
+        assert_eq!(track["smoothing_bp"], 4);
+    }
+    let mut empty = GentleEngine::new();
+    for id in ["flex preview", "PreviewFlexibilityTrack"] {
+        assert_eq!(capability_precondition_atoms(id), Some(vec![]));
+        let cmd = parse_shell_line(&format!("introspect readiness {id} --arg QUERY=AAAC")).unwrap();
+        let run = execute_shell_command(&mut empty, &cmd).unwrap();
+        assert_eq!(run.output["readiness"][0]["readiness"], "ready");
+    }
 }
 
 #[test]

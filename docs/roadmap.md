@@ -142,7 +142,7 @@ targeted tests; defer broad crate surgery. Separate strict engine/reachability
 parity from optional first-class surfacing.
 See [parity policy](architecture.md#1-product-intent).
 
-Continue the [inline-operand audit](inline_operand_audit.md) with flexibility tracks.
+Verify [inline](inline_operand_audit.md) flexibility profiles and dotplot exports against stored results.
 Keep Clariom/probe/transcript evidence
 ambiguity, provenance and unknown states; overlap/intensity are not isoform
 validation or antibody compatibility.

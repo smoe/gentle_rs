@@ -5581,7 +5581,7 @@
          "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "dotplot preview",
          "summary": "Compare inline DNA or project sequences without storing a dotplot. Return JSON and optionally create an SVG or JSON file. Coordinates are zero-based, end exclusive.",
-         "usage": "dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq REF_SEQ_ID|--reference-sequence-text DNA] [--start N] [--end N] [--ref-start N] [--ref-end N] [--mode self_forward|self_reverse_complement|pair_forward|pair_reverse_complement] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--output FILE.svg|FILE.json]"
+         "usage": "dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq REF_SEQ_ID|--reference-sequence-text DNA] [--start N] [--end N] [--ref-start N] [--ref-end N] [--mode self_forward|self_reverse_complement|pair_forward|pair_reverse_complement] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--flex-model at_richness|at_skew [--flex-bin-bp N] [--flex-smoothing-bp N]] [--output FILE.svg|FILE.json]"
       },
       {
          "aliases": [],
@@ -5693,6 +5693,14 @@
          "path": "transcripts residue-genomic-coordinates",
          "summary": "Map transcript-native protein residue(s) back to genomic codon nucleotide coordinates.",
          "usage": "transcripts residue-genomic-coordinates SEQ_ID RESIDUE_START [RESIDUE_END] [--transcript ID]"
+      },
+      {
+         "aliases": [],
+         "engine_operations": ["PreviewFlexibilityTrack"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "flex preview",
+         "summary": "Preview AT content or AT skew from inline DNA or a project sequence, without storing a track. Return JSON and optionally create an SVG or JSON file. Coordinates are zero-based, end exclusive.",
+         "usage": "flex preview (SEQ_ID|--sequence-text DNA) [--start N] [--end N] [--model at_richness|at_skew] [--bin-bp N] [--smoothing-bp N] [--output FILE.svg|FILE.json]"
       },
       {
          "aliases": [],

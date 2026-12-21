@@ -6290,6 +6290,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "PreviewDotplot",
     "ComputeDotplot",
     "ComputeDotplotOverlay",
+    "PreviewFlexibilityTrack",
     "ComputeFlexibilityTrack",
     "DeriveSplicingReferences",
     "AlignSequences",
@@ -8380,6 +8381,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
             | "RenderInlineRnaStructureSvg"
             | "RenderInlineTfbsScoreTrackCorrelationSvg"
             | "PreviewDotplot"
+            | "PreviewFlexibilityTrack"
             | "RenderPlasmidFigureSvg"
             | "RenderPlasmidComparisonFigures"
             | "SuggestVendorPlasmidAnnotations"
@@ -8504,6 +8506,7 @@ fn inline_operand_ok_for_operation(operation: &str) -> Option<bool> {
         | "RenderInlineRnaStructureSvg"
         | "RenderInlineTfbsScoreTrackCorrelationSvg"
         | "PreviewDotplot"
+        | "PreviewFlexibilityTrack"
         | "FindRestrictionSites"
         | "SummarizeTfbsScoreTracks"
         | "SummarizeTfbsTrackSimilarity"

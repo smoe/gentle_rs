@@ -1,11 +1,33 @@
-//! Transient dotplots over independent project or inline DNA operands.
+//! Transient dotplots and composition profiles over project or inline DNA.
 
+use super::sequence_design_preview::JsonReportDestination;
 use super::*;
 use std::io::Write;
 
+#[path = "flexibility_preview_svg.rs"]
+mod flex_svg;
+
+#[cfg(test)]
+#[path = "flexibility_preview_tests.rs"]
+mod flex_tests;
 #[cfg(test)]
 #[path = "dotplot_preview_tests.rs"]
 mod tests;
+
+// Keep validation and export diagnostics specific to the invoking command.
+struct PreviewContext {
+    name: &'static str,
+    namespace: &'static str,
+}
+
+const DOTPLOT: PreviewContext = PreviewContext {
+    name: "Dotplot",
+    namespace: "dotplot_preview",
+};
+const FLEX: PreviewContext = PreviewContext {
+    name: "Flexibility",
+    namespace: "flex_preview",
+};
 
 /// Coordinates stay relative to the original axis, not the sliced byte array.
 #[derive(Clone, Copy)]
@@ -23,6 +45,37 @@ struct Operand {
 }
 
 impl Operand {
+    fn flex_track(
+        &self,
+        options: FlexibilityPreviewOptions,
+    ) -> Result<FlexibilityTrack, EngineError> {
+        let FlexibilityPreviewOptions {
+            model,
+            bin_bp,
+            smoothing_bp,
+        } = options;
+        if bin_bp == 0 {
+            return Err(EngineError::invalid_input(
+                "Flexibility preview requires bin_bp >= 1",
+            ));
+        }
+        // The stored calculator averages a centered slice for each bin. Bound
+        // both the response and the work of those averages before allocating.
+        let bins = self.bases.len().div_ceil(bin_bp);
+        let radius = smoothing_bp.unwrap_or(0).div_ceil(bin_bp) / 2;
+        let window = radius
+            .min(bins)
+            .saturating_mul(2)
+            .saturating_add(1)
+            .min(bins);
+        if bins > 100_000 || bins.saturating_mul(window) > 50_000_000 {
+            return Err(EngineError::invalid_input(
+                "Flexibility preview budget exceeded; increase bin size or reduce smoothing or span",
+            ));
+        }
+        GentleEngine::compute_flexibility_track(self.axis(), model, bin_bp, smoothing_bp)
+    }
+
     fn axis(&self) -> Axis<'_> {
         Axis {
             label: &self.label,
@@ -30,12 +83,15 @@ impl Operand {
             start: self.start,
         }
     }
+}
 
+impl PreviewContext {
     fn resolve(
+        &self,
         engine: &GentleEngine,
         target: SequenceScanTarget,
         fallback: &str,
-    ) -> Result<Self, EngineError> {
+    ) -> Result<Operand, EngineError> {
         let make = |label: String, seq_id: Option<String>, bytes: &[u8], start, end| {
             let (start, end) = GentleEngine::resolve_analysis_span(bytes.len(), start, end)?;
             // Validate the entire submitted text, but only inspect the requested
@@ -49,9 +105,10 @@ impl Operand {
                 let upper = b.to_ascii_uppercase();
                 upper != b'U' && IupacCode::is_valid_letter(upper)
             }) {
-                return Err(EngineError::invalid_input(
-                    "Dotplot preview requires ungapped IUPAC DNA",
-                ));
+                return Err(EngineError::invalid_input(format!(
+                    "{} preview requires ungapped IUPAC DNA",
+                    self.name
+                )));
             }
             let bases = bytes[start..end].to_ascii_uppercase();
             let source = DotplotPreviewSource {
@@ -59,7 +116,7 @@ impl Operand {
                 length_bp: bytes.len(),
                 span_sha256: sha256_prefixed_bytes(&bases),
             };
-            Ok(Self {
+            Ok(Operand {
                 label,
                 bases,
                 start,
@@ -93,9 +150,10 @@ impl Operand {
             } => {
                 sequence_text.retain(|c| !c.is_ascii_whitespace());
                 if sequence_text.is_empty() {
-                    return Err(EngineError::invalid_input(
-                        "Dotplot preview requires nonempty DNA",
-                    ));
+                    return Err(EngineError::invalid_input(format!(
+                        "{} preview requires nonempty DNA",
+                        self.name
+                    )));
                 }
                 let label = id_hint
                     .as_deref()
@@ -103,7 +161,10 @@ impl Operand {
                     .filter(|s| !s.is_empty())
                     .unwrap_or(fallback);
                 if label.chars().any(char::is_control) {
-                    return Err(EngineError::invalid_input("Invalid dotplot label"));
+                    return Err(EngineError::invalid_input(format!(
+                        "Invalid {} label",
+                        self.name.to_ascii_lowercase()
+                    )));
                 }
                 make(
                     label.into(),
@@ -115,29 +176,85 @@ impl Operand {
             }
         }
     }
+
+    fn output(
+        &self,
+        engine: &GentleEngine,
+        path: Option<&str>,
+    ) -> Result<PreviewOutput, EngineError> {
+        let Some(path) = path else {
+            return Ok(PreviewOutput::ReportOnly);
+        };
+        let extension = std::path::Path::new(path)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        if extension.eq_ignore_ascii_case("svg") {
+            Ok(PreviewOutput::Svg(
+                engine.json_report_destination(path, self.namespace)?,
+                self.name,
+            ))
+        } else if extension.eq_ignore_ascii_case("json") {
+            Ok(PreviewOutput::Json(
+                engine.json_report_destination(path, self.namespace)?,
+            ))
+        } else {
+            Err(EngineError::invalid_input(format!(
+                "Choose a new .svg or .json file for the {} preview",
+                self.name.to_ascii_lowercase()
+            )))
+        }
+    }
+}
+
+enum PreviewOutput {
+    ReportOnly,
+    Json(JsonReportDestination),
+    Svg(JsonReportDestination, &'static str),
+}
+
+impl PreviewOutput {
+    fn publish(
+        self,
+        report: &impl serde::Serialize,
+        svg: impl FnOnce() -> String,
+    ) -> Result<(), EngineError> {
+        match self {
+            Self::ReportOnly => Ok(()),
+            Self::Json(destination) => destination.write(report),
+            Self::Svg(destination, name) => destination.publish_with(|file| {
+                file.write_all(svg().as_bytes())
+                    .and_then(|_| file.as_file().sync_all())
+                    .map_err(|e| EngineError::new(ErrorCode::Io, format!("{name} SVG: {e}")))
+            }),
+        }
+    }
 }
 
 impl GentleEngine {
+    pub(super) fn preview_flexibility_track(
+        &self,
+        target: SequenceScanTarget,
+        options: FlexibilityPreviewOptions,
+        path: Option<&str>,
+    ) -> Result<FlexibilityPreviewReport, EngineError> {
+        let output = FLEX.output(self, path)?;
+        let query = FLEX.resolve(self, target, "inline_query")?;
+        let report = FlexibilityPreviewReport {
+            schema: "gentle.flexibility_preview.v1".into(),
+            track: query.flex_track(options)?,
+            source: query.source,
+        };
+        output.publish(&report, || Self::flexibility_preview_svg(&report.track))?;
+        Ok(report)
+    }
+
     pub(super) fn preview_dotplot(
         &self,
         request: DotplotPreviewRequest,
         path: Option<&str>,
     ) -> Result<DotplotPreviewReport, EngineError> {
-        let output = path
-            .map(|path| {
-                let extension = std::path::Path::new(path)
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or_default();
-                let svg = extension.eq_ignore_ascii_case("svg");
-                if !svg && !extension.eq_ignore_ascii_case("json") {
-                    return Err(EngineError::invalid_input(
-                        "Choose a new .svg or .json file for the dotplot preview",
-                    ));
-                }
-                Ok((self.json_report_destination(path, "dotplot_preview")?, svg))
-            })
-            .transpose()?;
+        let output = DOTPLOT.output(self, path)?;
         let pair = request.reference.is_some();
         let mode = request.mode.unwrap_or(if pair {
             DotplotMode::PairForward
@@ -153,10 +270,10 @@ impl GentleEngine {
                 "Pair modes require one reference; self modes require none",
             ));
         }
-        let query = Operand::resolve(self, request.query, "inline_query")?;
+        let query = DOTPLOT.resolve(self, request.query, "inline_query")?;
         let reference = request
             .reference
-            .map(|target| Operand::resolve(self, target, "inline_reference"))
+            .map(|target| DOTPLOT.resolve(self, target, "inline_reference"))
             .transpose()?;
         let y = reference.as_ref().unwrap_or(&query);
         // The match cap does not bound the index built before the first hit.
@@ -170,6 +287,10 @@ impl GentleEngine {
                 "Dotplot preview sampling budget exceeded; increase step or reduce the spans or word size",
             ));
         }
+        let flex_track = request
+            .flex
+            .map(|options| query.flex_track(options))
+            .transpose()?;
         let (mut view, truncated) = Self::transient_dotplot_view(
             query.axis(),
             reference.as_ref().map(Operand::axis),
@@ -193,26 +314,18 @@ impl GentleEngine {
             query: query.source,
             truncated,
             view,
+            flex_track,
         };
-        if let Some((destination, svg)) = output {
-            if svg {
-                let document = Self::build_dotplot_svg_document_for_export(
-                    &report.view,
-                    None,
-                    0.0,
-                    1.0,
-                    DotplotOverlayXAxisMode::default(),
-                    None,
-                );
-                destination.publish_with(|file| {
-                    file.write_all(document.as_bytes())
-                        .and_then(|_| file.as_file().sync_all())
-                        .map_err(|e| EngineError::new(ErrorCode::Io, format!("Dotplot SVG: {e}")))
-                })?;
-            } else {
-                destination.write(&report)?;
-            }
-        }
+        output.publish(&report, || {
+            Self::build_dotplot_svg_document_for_export(
+                &report.view,
+                report.flex_track.as_ref(),
+                0.0,
+                1.0,
+                DotplotOverlayXAxisMode::default(),
+                None,
+            )
+        })?;
         Ok(report)
     }
 }

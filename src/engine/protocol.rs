@@ -1893,6 +1893,9 @@ pub struct DotplotPreviewRequest {
     pub max_mismatches: usize,
     #[serde(default)]
     pub tile_bp: Option<usize>,
+    /// Optional composition profile of the untransformed query (X axis).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flex: Option<FlexibilityPreviewOptions>,
 }
 
 /// Source of one axis. Only a project operand carries a sequence ID.
@@ -1911,6 +1914,35 @@ pub struct DotplotPreviewReport {
     pub reference: DotplotPreviewSource,
     pub truncated: bool,
     pub view: DotplotView,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flex_track: Option<FlexibilityTrack>,
+}
+
+/// Shared options for standalone and dotplot previews, with the flex compute defaults.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FlexibilityPreviewOptions {
+    pub model: FlexibilityModel,
+    pub bin_bp: usize,
+    pub smoothing_bp: Option<usize>,
+}
+
+impl Default for FlexibilityPreviewOptions {
+    fn default() -> Self {
+        Self {
+            model: FlexibilityModel::AtRichness,
+            bin_bp: 25,
+            smoothing_bp: None,
+        }
+    }
+}
+
+/// A composition profile with explicit source identity, not a stored track.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FlexibilityPreviewReport {
+    pub schema: String,
+    pub source: DotplotPreviewSource,
+    pub track: FlexibilityTrack,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -5543,6 +5575,8 @@ pub struct Workflow {
 /// `created_seq_ids` and `changed_seq_ids` are the stable adapter-facing hint
 /// for which sequence windows/views may need refresh after an operation.
 pub struct OpResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flex_preview: Option<Box<FlexibilityPreviewReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dotplot_preview: Option<Box<DotplotPreviewReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

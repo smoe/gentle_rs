@@ -1515,6 +1515,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "promoters compose-study",
             "promoters assess-conserved-modules",
             "dotplot preview",
+            "flex preview",
             "promoters reference-inspect",
             "promoters reference-export",
             "promoters reference-materialize",
@@ -6913,6 +6914,40 @@ mod tests {
                 .is_some_and(|code| !code.is_empty()),
             "typed engine error must survive the MCP boundary: {failed:#}"
         );
+    }
+
+    #[test]
+    fn flex_preview_mcp_preserves_confirmation_and_project_bytes() {
+        let dir = tempdir().unwrap();
+        let state = dir.path().join("unchanged project.json");
+        let output = dir.path().join("profile preview.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let target = json!({"kind":"inline_sequence","sequence_text":"AAGG"});
+        let operation = json!({"PreviewFlexibilityTrack":{"target":target,"path":output}});
+        let denied = op_tool_result(path, &json!({"operation":operation}));
+        assert_eq!(denied["isError"], true);
+        assert!(!output.exists());
+        let run = op_tool_result(path, &json!({"operation":operation,"confirm":true}));
+        assert_ne!(run["isError"], true, "{run}");
+        let report = &run["structuredContent"]["result"]["flex_preview"];
+        assert_eq!(report["track"]["bins"][0]["score"], 0.5);
+        assert_eq!(
+            &serde_json::from_slice::<Value>(&fs::read(output).unwrap()).unwrap(),
+            report
+        );
+        let combined = op_tool_result(
+            path,
+            &json!({"confirm":true,"operation":{
+                "PreviewDotplot":{"request":{"query":target,"word_size":2,"step_bp":1,"flex":{}}}
+            }}),
+        );
+        assert_eq!(
+            combined["structuredContent"]["result"]["dotplot_preview"]["flex_track"],
+            report["track"]
+        );
+        assert_eq!(fs::read(&state).unwrap(), before);
     }
 
     #[test]

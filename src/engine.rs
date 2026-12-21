@@ -5630,6 +5630,13 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<String>,
     },
+    PreviewFlexibilityTrack {
+        target: Box<SequenceScanTarget>,
+        #[serde(default)]
+        options: FlexibilityPreviewOptions,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
     ComputeDotplot {
         seq_id: SeqId,
         #[serde(default)]
@@ -10916,6 +10923,7 @@ impl GentleEngine {
                 | Operation::RenderPlasmidComparisonFigures { .. }
                 | Operation::RenderDotplotSvg { .. }
                 | Operation::PreviewDotplot { .. }
+                | Operation::PreviewFlexibilityTrack { .. }
                 | Operation::RenderTfbsScoreTracksSvg { .. }
                 | Operation::RenderTfbsScoreTrackCorrelationSvg { .. }
                 | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
@@ -30161,6 +30169,35 @@ impl GentleEngine {
             overlay_anchor_exons: vec![],
         };
         Ok((view, truncated))
+    }
+
+    fn compute_flexibility_track(
+        axis: dotplot_preview::Axis<'_>,
+        model: FlexibilityModel,
+        bin_bp: usize,
+        smoothing_bp: Option<usize>,
+    ) -> Result<FlexibilityTrack, EngineError> {
+        let bins =
+            Self::compute_flexibility_track_bins(axis.bases, axis.start, model, bin_bp, smoothing_bp)?;
+        let (min_score, max_score) = bins.first().map_or((0.0, 0.0), |first| {
+            bins.iter()
+                .fold((first.score, first.score), |(min, max), bin| {
+                    (min.min(bin.score), max.max(bin.score))
+                })
+        });
+        Ok(FlexibilityTrack {
+            schema: FLEXIBILITY_TRACK_SCHEMA.to_string(),
+            seq_id: axis.label.to_owned(),
+            span_start_0based: axis.start,
+            span_end_0based: axis.start + axis.bases.len(),
+            model,
+            bin_bp,
+            smoothing_bp,
+            min_score,
+            max_score,
+            bins,
+            ..Default::default()
+        })
     }
 
     fn compute_flexibility_track_bins(
