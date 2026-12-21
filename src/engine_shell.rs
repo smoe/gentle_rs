@@ -22048,6 +22048,32 @@ fn gel_image_capability_descriptor(id: &str) -> Value {
     })
 }
 
+fn sequence_file_preview_descriptor(id: &str) -> Value {
+    json!({
+        "id": id, "kind": "operation", "mutating": "external", "requires_confirmation": true,
+        "args": [{"name": "PATH", "subject_kind": "other", "required": true,
+            "detail": "Explicit local nucleotide sequence file. Reads at most 32 MiB and 256 records."}],
+        "reads": [], "effects": [], "precondition_expr": {"all": []},
+        "description": "List records in source order and hash the exact file bytes; no project edits.",
+        "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
+    })
+}
+
+fn sequence_file_export_descriptor(id: &str) -> Value {
+    json!({
+        "id": id, "kind": "operation", "mutating": "external", "requires_confirmation": true,
+        "args": [
+            {"name":"PATH","subject_kind":"other","required":true,"detail":"The local file inspected by sequence-file preview."},
+            {"name":"RECORD","subject_kind":"other","required":true,"detail":"--record: one-based record_number, not a sequence name."},
+            {"name":"EXPECTED_SHA256","subject_kind":"other","required":true,"detail":"--expected-sha256: exact source_sha256 from that preview, including sha256:."},
+            {"name":"OUTPUT","subject_kind":"other","required":true,"detail":"--output: new SVG map, GenBank or EMBL file."}
+        ],
+        "reads": [], "effects": [], "precondition_expr": {"all": []},
+        "description": "Verify source bytes and export one complete record without importing it or modifying the project.",
+        "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn nanostructure_inspection_descriptor(id: &str, args: Vec<Value>) -> Value {
     json!({
         "id": id, "kind": "operation",
@@ -23877,16 +23903,10 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
                 json!({"name": "PATH", "required": true, "subject_kind": "other", "detail": "external sequence file path carried by the operation payload"}),
             ],
         ),
-        json!({
-            "id": "PreviewSequenceFileRecords", "kind": "operation",
-            "mutating": "external", "requires_confirmation": true,
-            "args": [{"name": "PATH", "subject_kind": "other", "required": true,
-                "detail": "Explicit local nucleotide sequence file. Reads at most 32 MiB and 256 records."}],
-            "reads": [], "effects": [], "precondition_expr": {"all": []},
-            "description": "List records in source order and hash the exact file bytes; no project edits.",
-            "annotation_status": "fact_annotated",
-            "registry": registry_metadata_for_introspection("PreviewSequenceFileRecords")
-        }),
+        sequence_file_preview_descriptor("PreviewSequenceFileRecords"),
+        sequence_file_preview_descriptor("sequence-file preview"),
+        sequence_file_export_descriptor("ExportSequenceFileRecord"),
+        sequence_file_export_descriptor("sequence-file export"),
         nanostructure_inspection_descriptor(
             "InspectNanostructureDesign",
             vec![json!({"name": "REQUEST", "subject_kind": "other", "required": true,
@@ -33113,6 +33133,7 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect all" => Some(vec![]),
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
         | "SearchProject" | "PreviewSequenceFileRecords" | "InspectNanostructureDesign"
+        | "sequence-file preview" | "sequence-file export" | "ExportSequenceFileRecord"
         | "nanostructures inspect" | "ImportSequenceFileRecords" => Some(vec![]),
         "PreviewFivePrimeResection" | "duplex resection-preview" => Some(vec![
             json!({"fact": "sequence.exists", "subject": {"arg": "SEQ_ID"}}),
@@ -46814,6 +46835,7 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
             }
         }
         "sequence" | "sequences" => parse_sequence_command(tokens),
+        "sequence-file" => parse_sequence_file_command(tokens),
         "nanostructure" | "nanostructures" => parse_nanostructure_command(tokens),
         "duplex" => parse_duplex_command(tokens),
         "regions" | "region-sets" => parse_genomic_regions_command(tokens),
@@ -68071,6 +68093,7 @@ fn execute_op_command(
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
+            | Operation::ExportSequenceFileRecord { .. }
             | Operation::InspectNanostructureDesign { .. }
             | Operation::PreviewFivePrimeResection { .. }
             | Operation::SearchProject { .. }

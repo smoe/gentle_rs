@@ -505,6 +505,8 @@ fn usage_text() -> String {
   gentle_cli reporters export-corpus OUTPUT.json|OUTPUT.jsonl [--format json|jsonl]\n\n  \
   gentle_cli reporters plan-handoff CANDIDATE_SET.json [--candidate-id ID] [--catalog PATH] [--backbone-seq-id ID] [--backbone-path PATH] [--backbone-catalog-id ID] [--helper-catalog PATH] [--reference-fragment-seq-id ID] [--alternate-fragment-seq-id ID] [--output-prefix PREFIX] [--output FILE.json]\n\n  \
   gentle_cli [--state PATH|--project PATH] dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq ID|--reference-sequence-text DNA] [--mode MODE] [--start N] [--end N] [--ref-start N] [--ref-end N] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--flex-model at_richness|at_skew [--flex-bin-bp N] [--flex-smoothing-bp N]] [--output FILE.svg|FILE.json]\n  \
+  gentle_cli sequence-file preview PATH\n  \
+  gentle_cli sequence-file export PATH --record N --expected-sha256 HASH --output FILE.svg|FILE.gb|FILE.embl\n  \
   gentle_cli [--state PATH|--project PATH] flex preview (SEQ_ID|--sequence-text DNA) [--start N] [--end N] [--model at_richness|at_skew] [--bin-bp N] [--smoothing-bp N] [--output FILE.svg|FILE.json]\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-inspect REQUEST_JSON_OR_@FILE\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-export REQUEST_JSON_OR_@FILE --output FILE.json|FILE.tsv [--approve SHA256]\n  \
@@ -568,6 +570,7 @@ const SHELL_FORWARDED_COMMANDS: &[&str] = &[
     "align",
     "reverse-translate",
     "sequence-design",
+    "sequence-file",
     "taxonomy",
     "codon-optimization",
     "rna-reads",
@@ -1951,6 +1954,53 @@ mod tests {
         assert!(whitespace_state.metadata.is_empty());
         assert!(whitespace_state.container_state.containers.is_empty());
         assert!(whitespace_state.container_state.arrangements.is_empty());
+    }
+
+    #[test]
+    fn sequence_file_export_cli_forwards_preview_and_export_without_import() {
+        let dir = tempdir().unwrap();
+        let source = dir.path().join("two records.fa");
+        let destination = dir.path().join("second record.embl");
+        fs::write(&source, b">same\nACGT\n>same\nTTCGACCG\n").unwrap();
+        let input = source.to_str().unwrap();
+        let (changed, list, state) = execute_forwarded_like_cli(
+            ProjectState::default(),
+            ["gentle_cli", "sequence-file", "preview", input]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+        );
+        assert!(!changed);
+        let preview = &list["result"]["sequence_file_records_preview"];
+        assert_eq!(preview["records"][1]["length_bp"], 8);
+        let (changed, result, state) = execute_forwarded_like_cli(
+            state,
+            [
+                "gentle_cli",
+                "sequence-file",
+                "export",
+                input,
+                "--record",
+                "2",
+                "--expected-sha256",
+                preview["source_sha256"].as_str().unwrap(),
+                "--output",
+                destination.to_str().unwrap(),
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+        );
+        assert!(!changed);
+        assert!(state.sequences.is_empty() && state.metadata.is_empty());
+        let receipt = &result["result"]["sequence_file_record_export"];
+        assert_eq!(receipt["record"], preview["records"][1]);
+        assert_eq!(receipt["source_sha256"], preview["source_sha256"]);
+        assert_eq!(receipt["output_format"], "embl");
+        let text = fs::read_to_string(destination)
+            .unwrap()
+            .to_ascii_uppercase();
+        assert!(text.contains("TTCGACCG"));
     }
 
     #[test]

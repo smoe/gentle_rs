@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-21 - Share a Sequence File Record Without Import
+
+- Export the displayed record from the [read-only file preview](gui/loading-and-creating-sequences.md#preview-a-sequence-file)
+  as a full SVG map or annotated GenBank or EMBL sequence. Checked rows still
+  apply only to import. [CLI](cli/projects.md#select-records-from-a-sequence-file)
+  and MCP use the same one-based position and exact file hash. Changed inputs
+  and existing destinations are refused. Native acceptance is pending.
+
 ## 2026-12-21 - Compare EPD Starts With Existing Ensembl 116 Installations
 
 - Accept the previous and current Human GRCh38 Ensembl 116 catalog FASTA

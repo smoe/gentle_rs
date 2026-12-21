@@ -27,6 +27,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }
+            | Operation::ExportSequenceFileRecord { .. }
             | Operation::InspectNanostructureDesign { .. }
             | Operation::InspectPromoterReferences { .. }
             | Operation::ExportPromoterReferences { .. }
@@ -128,6 +129,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
         | Operation::RenderPlasmidFigureSvg { .. }
         | Operation::RenderPlasmidComparisonFigures { .. }
         | Operation::ExportPromoterReferences { .. }
+        | Operation::ExportSequenceFileRecord { .. }
         | Operation::ExportRackEquipmentJson { .. }
         | Operation::CancelObservedSpliceJunctions { .. }
         | Operation::SummarizeObservedTranscriptStructures { .. }

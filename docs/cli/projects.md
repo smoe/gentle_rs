@@ -32,6 +32,26 @@ folder scan is performed. See the [search contract](../protocol.md#loaded-projec
 
 ### Select records from a sequence file
 
+Use `sequence-file preview` to list the records in a local SnapGene DNA,
+GenBank, EMBL or nucleotide FASTA file. To share the second record, even if
+its name repeats, use `sequence-file export` with its one-based
+`record_number` and the exact `result.sequence_file_records_preview.source_sha256`
+from the first command. Replace the quoted placeholder, keeping the
+`sha256:` prefix.
+
+```bash
+gentle_cli sequence-file preview collection.gb
+gentle_cli sequence-file export collection.gb --record 2 --expected-sha256 'sha256:<from preview>' --output second.svg
+gentle_cli sequence-file export collection.gb --record 2 --expected-sha256 'sha256:<from preview>' --output second.embl
+```
+
+The output extension selects the full linear or circular map (`.svg`),
+GenBank (`.gb`, `.gbk`, `.genbank`) or EMBL (`.embl`, `.emb`). Use a new
+path. A changed input requires a fresh preview. Neither command imports a
+sequence or saves a project. See the [export receipt and MCP payload](../protocol.md#selected-sequence-file-records).
+
+To **import** records into a project instead:
+
 ```bash
 gentle_cli --state project.gentle.json op '{"PreviewSequenceFileRecords":{"path":"collection.gb"}}'
 gentle_cli --state project.gentle.json op '{"ImportSequenceFileRecords":{"request":{"path":"collection.gb","expected_sha256":"sha256:<from preview>","record_numbers":[1,3]}}}'

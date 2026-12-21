@@ -251,6 +251,11 @@ fn stage(file: &mut NamedTempFile, text: &str) -> Result<(), EngineError> {
 }
 
 impl JsonReportDestination {
+    /// Publish an already serialized document with the same protections as JSON.
+    pub(crate) fn write_text(&self, text: &str) -> Result<(), EngineError> {
+        self.publish_with(|file| stage_for(self.namespace, file, text))
+    }
+
     pub(crate) fn write<T: Serialize>(&self, value: &T) -> Result<(), EngineError> {
         self.write_with(value, |file, text| stage_for(self.namespace, file, text))
     }

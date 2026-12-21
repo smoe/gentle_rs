@@ -2765,6 +2765,10 @@ impl GentleEngine {
                     Self::push_unique_token(&mut summary.file_paths, &locus.prepared_manifest_path);
                 }
             }
+            Operation::ExportSequenceFileRecord { request } => {
+                Self::push_unique_token(&mut summary.file_paths, &request.path);
+                Self::push_unique_token(&mut summary.file_paths, &request.output);
+            }
             Operation::ImportSequenceFileRecords { request } => {
                 Self::push_unique_token(&mut summary.file_paths, &request.path);
             }

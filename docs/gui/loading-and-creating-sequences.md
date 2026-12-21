@@ -133,6 +133,21 @@ inspect its map, or check its box to include it in the import. Nothing is
 preselected; browsing or closing the preview does not edit the project or
 the source file.
 
+To share one record without importing it, click its row and choose **Export
+record N**. Check the number on the button, especially if names repeat. The
+checkboxes are for import only. Choose a **Linear map** or **Circular map**
+(SVG, according to the record's topology), or **Sequence** (GenBank or EMBL)
+with the annotations supported by that format. The export covers the whole
+record, even when you have zoomed in or selected a feature.
+
+Choose a new file name. GENtle adds the selected format's extension if
+omitted. It refuses a conflicting extension, an existing destination or a
+source that changed since preview. If the source changed, reopen it and
+review the record again. Cancelling the save dialog writes nothing.
+The [usual format limits](../sequence_format_parity.md) apply. For example,
+if a FASTA identifier contains a semicolon, GENtle refuses EMBL export
+rather than renaming the record. Choose GenBank instead.
+
 Click **Import selected** to add only the checked records to the current
 project in one undoable step. GENtle checks that the file still matches the
 preview and refuses a changed or malformed source without partially importing

@@ -1341,6 +1341,8 @@ mod region_homology;
 mod regulatory_fragment_panel;
 #[path = "engine/io/sequence_design_preview.rs"]
 mod sequence_design_preview;
+#[path = "engine/io/sequence_file_export.rs"]
+mod sequence_file_export;
 #[path = "engine/analysis/exact_reference.rs"]
 mod exact_reference;
 #[path = "engine/analysis/termination_predictions.rs"]
@@ -3597,6 +3599,9 @@ pub enum Operation {
     },
     PreviewSequenceFileRecords {
         path: String,
+    },
+    ExportSequenceFileRecord {
+        request: Box<gentle_protocol::sequence_file_records::ExportSequenceFileRecordRequest>,
     },
     /// Inspect a local scadnano or cadnano-v2 design without changing project state.
     InspectNanostructureDesign {
@@ -11056,6 +11061,7 @@ impl GentleEngine {
                 | Operation::InspectProductPrimerPair { .. }
                 | Operation::InspectSequenceMapComparison { .. }
                 | Operation::PreviewSequenceFileRecords { .. }
+                | Operation::ExportSequenceFileRecord { .. }
                 | Operation::InspectNanostructureDesign { .. }
                 | Operation::PreviewFivePrimeResection { .. }
                 | Operation::SearchProject { .. }

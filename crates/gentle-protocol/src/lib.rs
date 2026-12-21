@@ -6067,6 +6067,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "ApplyDnaSequenceDesign",
     "LoadFile",
     "PreviewSequenceFileRecords",
+    "ExportSequenceFileRecord",
     "InspectNanostructureDesign",
     "ImportSequenceFileRecords",
     "SaveFile",
@@ -8394,6 +8395,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
             | "InspectPromoterReferences"
             | "ExportPromoterReferences"
             | "PreviewSequenceFileRecords"
+            | "ExportSequenceFileRecord"
             | "InspectNanostructureDesign"
             | "ImportSequenceFileRecords"
             | "PrepareTranscriptAssayPanelMultiReferenceSpecificityHandoff"

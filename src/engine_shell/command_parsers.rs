@@ -18203,6 +18203,65 @@ pub(super) fn parse_duplex_command(tokens: &[String]) -> Result<ShellCommand, St
 }
 
 
+pub(super) fn parse_sequence_file_command(tokens: &[String]) -> Result<ShellCommand, String> {
+    let usage = "sequence-file preview PATH | sequence-file export PATH --record N --expected-sha256 HASH --output FILE";
+    let Some([action, path, flags @ ..]) = tokens.get(1..) else {
+        return Err(usage.into());
+    };
+    if path.trim().is_empty() || path.starts_with("--") {
+        return Err(usage.into());
+    }
+    let op = match action.as_str() {
+        "preview" if flags.is_empty() => {
+            Operation::PreviewSequenceFileRecords { path: path.clone() }
+        }
+        "export" => {
+            let mut record_number = None;
+            let mut expected_sha256 = None;
+            let mut output = None;
+            for pair in flags.chunks(2) {
+                let flag = pair[0].as_str();
+                let value = pair
+                    .get(1)
+                    .filter(|s| !s.trim().is_empty() && !s.starts_with("--"))
+                    .ok_or_else(|| format!("Missing value for {flag} in sequence-file export"))?;
+                match flag {
+                    "--record" if record_number.is_none() => {
+                        let number = parse_usize_option_value(value, flag)?;
+                        if number == 0 {
+                            return Err("Record numbers start at 1".into());
+                        }
+                        record_number = Some(number);
+                    }
+                    "--expected-sha256" if expected_sha256.is_none() => {
+                        expected_sha256 = Some(value.clone())
+                    }
+                    "--output" if output.is_none() => output = Some(value.clone()),
+                    _ => {
+                        return Err(format!(
+                            "Unexpected or duplicate option '{flag}' in sequence-file export"
+                        ));
+                    }
+                }
+            }
+            Operation::ExportSequenceFileRecord {
+                request: Box::new(
+                    gentle_protocol::sequence_file_records::ExportSequenceFileRecordRequest {
+                        path: path.clone(),
+                        record_number: record_number.ok_or(usage)?,
+                        expected_sha256: expected_sha256.ok_or(usage)?,
+                        output: output.ok_or(usage)?,
+                    },
+                ),
+            }
+        }
+        _ => return Err(usage.into()),
+    };
+    Ok(ShellCommand::Op {
+        payload: serde_json::to_string(&op).map_err(|error| error.to_string())?,
+    })
+}
+
 pub(super) fn parse_nanostructure_command(tokens: &[String]) -> Result<ShellCommand, String> {
     use gentle_protocol::nanostructure::{NanostructureFormatHint, NanostructureInspectionRequest,
         NanostructureScaffoldBindingRequest, NanostructureScaffoldOrientation};

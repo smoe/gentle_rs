@@ -2075,6 +2075,10 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
     match path {
         "dotplot preview" => Some("dotplot preview --sequence-text ACGTACGTACGT"),
         "flex preview" => Some("flex preview --sequence-text ACGTACGTACGT"),
+        "sequence-file preview" => Some("sequence-file preview demo.fa"),
+        "sequence-file export" => Some(
+            "sequence-file export demo.fa --record 1 --expected-sha256 sha256:0000000000000000000000000000000000000000000000000000000000000000 --output out.svg",
+        ),
         // Parser only: the glossary smoke never executes this remote command.
         "taxonomy fetch" => Some("taxonomy fetch 9606"),
         // Parser-only fixture; execution requires two circular sequences with annotations.
@@ -47217,6 +47221,53 @@ fn flex_preview_shell_rejects_bad_inputs_before_publishing() {
         assert!(!path.exists());
     }
     assert_eq!(engine.journal_len(), 0);
+}
+
+#[test]
+fn sequence_file_export_shell_requires_one_explicit_verified_record() {
+    for line in [
+        "sequence-file preview",
+        "sequence-file preview file.fa extra",
+        "sequence-file export file.fa --expected-sha256 hash --output new.svg",
+        "sequence-file export file.fa --record 1 --output new.svg",
+        "sequence-file export file.fa --record 1 --expected-sha256 hash",
+        "sequence-file export file.fa --record 0 --expected-sha256 hash --output new.svg",
+        "sequence-file export file.fa --record 1 --expected-sha256 hash --output new.svg --record 2",
+        "sequence-file export file.fa --record 1 --expected-sha256 hash --output new.svg --force",
+    ] {
+        assert!(parse_shell_line(line).is_err(), "{line}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("user's records.fa");
+    let output = dir.path().join("second map.SVG");
+    std::fs::write(&file, b">same\nAAAA\n>same\nTTCGACCG\n").unwrap();
+    let input = quote_shell_arg(file.to_str().unwrap());
+    let mut engine = GentleEngine::new();
+    let cmd = parse_shell_line(&format!("sequence-file preview {input}")).unwrap();
+    let list = execute_shell_command(&mut engine, &cmd).unwrap();
+    assert!(!list.state_changed);
+    let preview = &list.output["result"]["sequence_file_records_preview"];
+    let hash = preview["source_sha256"].as_str().unwrap();
+    let cmd = parse_shell_line(&format!(
+        "sequence-file export {input} --output {} --expected-sha256 {hash} --record 2",
+        quote_shell_arg(output.to_str().unwrap())
+    ))
+    .unwrap();
+    let run = execute_shell_command(&mut engine, &cmd).unwrap();
+    assert!(!run.state_changed);
+    let receipt = &run.output["result"]["sequence_file_record_export"];
+    assert_eq!(receipt["record"], preview["records"][1]);
+    assert_eq!(receipt["output_format"], "svg");
+    assert!(std::fs::read_to_string(output).unwrap().contains("<svg"));
+    assert!(engine.state().sequences.is_empty());
+    for id in [
+        "sequence-file preview",
+        "sequence-file export",
+        "PreviewSequenceFileRecords",
+        "ExportSequenceFileRecord",
+    ] {
+        assert_eq!(capability_precondition_atoms(id), Some(vec![]));
+    }
 }
 
 #[test]
