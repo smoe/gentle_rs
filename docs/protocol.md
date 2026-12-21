@@ -13119,6 +13119,18 @@ Simple PCR constraint handoff:
 
 `QuikChangeStylePlasmidMutagenesis` contract (implemented engine slice):
 
+- The record types live in `gentle_protocol::site_directed_mutagenesis`
+  and remain available through `engine::protocol`. The module's
+  `REQUEST_SCHEMA` identifies the request contract; it does not add a
+  required key to the operation. The report retains its existing schema ID.
+- Unknown keys in constraints, marker policies, selections, reports and
+  their nested records are rejected by name. Omitted constraint and policy
+  fields still use their defaults. This rule does not change the outer
+  operation envelope.
+- Legacy v1 reports may omit `synonymous_screening_marker_plan`,
+  `selected_synonymous_screening_marker` and the candidate list field
+  `mutation_offsets_0based`. Reading and writing a legacy report does not
+  add these keys. Populated values survive a round-trip.
 - Purpose:
   - plan one nucleotide substitution on a circular plasmid/construct with
     QuikChange-style complementary overlapping primers, then materialize a
@@ -13158,6 +13170,9 @@ Simple PCR constraint handoff:
   - ranks candidates with GENtle's shared nearest-neighbor primer-Tm estimator
     and configurable length/Tm/GC constraints, retaining candidate warnings and
     the estimator's explicit assumptions;
+  - discloses in `nonclaims` that uniqueness and off-target specificity are
+    unassessed, alternative geometries were not compared and a model output
+    is not a measurement of binding or yield;
   - reports bounded strand-aware CDS codon/amino-acid consequences;
   - models DpnI parental-template removal with methylation applicability
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
@@ -13172,8 +13187,9 @@ Simple PCR constraint handoff:
     `selected_synonymous_screening_marker` are optional/defaulted. Preview never
     selects a candidate; only an exact explicit selection changes the sequence
     materialized by the existing operation;
-  - creates one sequence-equivalent derived construct with normal From/To
-    lineage, journal, dirty-state, and undo/redo behavior;
+  - labels the newly created singleton container `Mutagenesis design`.
+    This describes a design, not a verified sample. The derived sequence
+    uses normal From/To lineage, journal, dirty-state and undo/redo behavior;
   - explicitly reports the PCR intermediate as nicked circular DNA and does not
     claim covalent closure, genomic correction, clone isolation, complete
     parental removal, or experimental verification.

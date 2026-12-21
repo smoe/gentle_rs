@@ -1,12 +1,14 @@
-//! Portable QuikChange-style overlapping-primer plasmid mutagenesis records.
+//! Portable plasmid SNP report records, independent of engine execution.
 
 use serde::{Deserialize, Serialize};
 
+/// Identifies the existing request contract, not an additional JSON field.
+pub const REQUEST_SCHEMA: &str = "gentle.quikchange_style_plasmid_mutagenesis_request.v1";
 pub const SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA: &str =
     "gentle.quikchange_style_plasmid_mutagenesis_report.v1";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct SiteDirectedMutagenesisConstraints {
     pub min_primer_length_bp: usize,
     pub max_primer_length_bp: usize,
@@ -30,6 +32,7 @@ impl Default for SiteDirectedMutagenesisConstraints {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct MutagenicPrimerPair {
     pub rank: usize,
     pub forward_sequence_5_to_3: String,
@@ -47,7 +50,7 @@ pub struct MutagenicPrimerPair {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct SynonymousScreeningMarkerPolicy {
     pub enabled: bool,
     pub enzyme_names: Vec<String>,
@@ -67,6 +70,7 @@ impl Default for SynonymousScreeningMarkerPolicy {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct SynonymousScreeningMarkerSelection {
     pub position_0based: usize,
     pub desired_base: char,
@@ -74,6 +78,7 @@ pub struct SynonymousScreeningMarkerSelection {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct SynonymousScreeningMarkerCandidate {
     pub rank: usize,
     pub position_0based: usize,
@@ -106,6 +111,7 @@ pub struct SynonymousScreeningMarkerCandidate {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct SynonymousScreeningMarkerPlan {
     pub schema: String,
     pub status: String,
@@ -119,6 +125,7 @@ pub struct SynonymousScreeningMarkerPlan {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct CdsSubstitutionConsequence {
     pub feature_label: String,
     pub strand: String,
@@ -131,6 +138,7 @@ pub struct CdsSubstitutionConsequence {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct DiagnosticRestrictionChange {
     pub enzyme: String,
     pub recognition_sequence: String,
@@ -149,6 +157,7 @@ pub enum MethylationApplicability {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct DpniParentTemplateRemovalPlan {
     pub explicit_step: bool,
     pub methylation_applicability: MethylationApplicability,
@@ -158,12 +167,14 @@ pub struct DpniParentTemplateRemovalPlan {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct SequencingVerificationPlan {
     pub required: bool,
     pub statement: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct SiteDirectedMutagenesisReport {
     pub schema: String,
     pub workflow_style: String,
@@ -188,4 +199,105 @@ pub struct SiteDirectedMutagenesisReport {
     pub sequencing_verification: SequencingVerificationPlan,
     pub warnings: Vec<String>,
     pub nonclaims: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omitted_constraints_default_but_misspelled_keys_are_refused() {
+        let empty: SiteDirectedMutagenesisConstraints = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty, SiteDirectedMutagenesisConstraints::default());
+
+        let partial: SiteDirectedMutagenesisConstraints =
+            serde_json::from_str(r#"{"candidate_limit":0}"#).unwrap();
+        assert_eq!(
+            partial,
+            SiteDirectedMutagenesisConstraints {
+                candidate_limit: 0,
+                ..empty
+            }
+        );
+
+        let error = serde_json::from_str::<SiteDirectedMutagenesisConstraints>(
+            r#"{"candidate_limit":0,"max_gc_fraciton":0.95}"#,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("unknown field") && error.contains("max_gc_fraciton"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn report_and_component_records_refuse_unknown_fields() {
+        fn assert_strict<T: serde::de::DeserializeOwned + std::fmt::Debug>() {
+            let error = serde_json::from_str::<T>(r#"{"unexpected_field":null}"#)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("unknown field") && error.contains("unexpected_field"),
+                "{}: {error}",
+                std::any::type_name::<T>()
+            );
+        }
+        assert_strict::<SiteDirectedMutagenesisReport>();
+        assert_strict::<MutagenicPrimerPair>();
+        assert_strict::<SynonymousScreeningMarkerPolicy>();
+        assert_strict::<SynonymousScreeningMarkerSelection>();
+        assert_strict::<SynonymousScreeningMarkerCandidate>();
+        assert_strict::<SynonymousScreeningMarkerPlan>();
+        assert_strict::<CdsSubstitutionConsequence>();
+        assert_strict::<DiagnosticRestrictionChange>();
+        assert_strict::<DpniParentTemplateRemovalPlan>();
+        assert_strict::<SequencingVerificationPlan>();
+    }
+
+    #[test]
+    fn v1_report_round_trips_with_and_without_optional_fields() {
+        use serde_json::json;
+
+        // Wire placeholders, deliberately not an executable request or sequence.
+        let mut wire = json!({
+            "schema": "gentle.quikchange_style_plasmid_mutagenesis_report.v1",
+            "workflow_style": "", "template_seq_id": "", "output_seq_id": null,
+            "position_0based": 0, "reference_base": "?", "desired_base": "?",
+            "topology": "", "predicted_pcr_product_form": "",
+            "expected_sequence_sha256": "", "primer_tm_model": "",
+            "candidates": [{
+                "rank": 0, "forward_sequence_5_to_3": "", "reverse_sequence_5_to_3": "",
+                "length_bp": 0, "mutation_offset_0based": 0, "tm_c": 0.0,
+                "gc_fraction": 0.0, "score": 0.0, "warnings": []
+            }],
+            "cds_consequences": [], "unresolved_cds_features": [],
+            "dpni_parent_template_removal": {
+                "explicit_step": false, "methylation_applicability": "unknown",
+                "applicability_basis": "", "target": "", "limitation": ""
+            },
+            "diagnostic_restriction_changes": [],
+            "sequencing_verification": {"required": false, "statement": ""},
+            "warnings": [], "nonclaims": []
+        });
+
+        let check = |value: &serde_json::Value| {
+            let report: SiteDirectedMutagenesisReport =
+                serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(report.schema, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA);
+            assert_eq!(&serde_json::to_value(report).unwrap(), value);
+        };
+        check(&wire);
+
+        wire["candidates"][0]["mutation_offsets_0based"] = json!([0]);
+        wire["synonymous_screening_marker_plan"] = json!({
+            "schema": "", "status": "", "cds_context": "", "genetic_code": null,
+            "enzyme_names_scanned": [], "max_distance_from_snp_bp": 0,
+            "max_candidates": 0, "candidates": [], "limitations": []
+        });
+        wire["selected_synonymous_screening_marker"] = json!({
+            "position_0based": 0, "desired_base": "?", "enzyme_name": ""
+        });
+        check(&wire);
+    }
 }

@@ -60,6 +60,8 @@ pub mod restriction_digest_gel;
 pub mod sequence_design;
 pub mod sequence_file_records;
 pub mod sequence_map_comparison;
+/// Shared record types for saved and exchanged plasmid SNP reports.
+pub mod site_directed_mutagenesis;
 /// Display-only splicing groups and row geometry; never changes engine payload order.
 pub mod splicing_presentation;
 pub mod synonymous_restriction;

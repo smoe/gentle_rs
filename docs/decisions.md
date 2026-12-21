@@ -20,6 +20,38 @@ authorizes operations.
 QuikChange remains `interactive` pending native X11 acceptance. Its projection
 uses only the engine report and the selected apply result.
 
+## Methylation Markers Are Not Cleavage Evidence
+
+Status: interpretation boundary active, representation undecided (2026-12-20).
+
+Do not treat a sequence marker, an inferred cut or a simulated band as a
+measurement of methylation or cleavage. Two coordinate limitations apply at
+`acb16603`:
+
+- `MethylationSites::get_nucleotide` (`src/methylation_sites.rs:77-82`)
+  substitutes `N` beyond a linear slice. It receives no topology, so markers
+  spanning a circular origin can be absent. The restriction scanner instead
+  uses topology-aware access (`src/restriction_enzyme.rs:284-299`,
+  `src/dna_sequence.rs:407-414`).
+- The marker list stores `pos + 1` (`src/methylation_sites.rs:54,68`), while
+  `RestrictionEnzymeSite::offset` stores the zero-based match start. The
+  marker value is numerically a one-based start, but the record does not say
+  whether it denotes a start or a base inside the match. Do not equate the
+  two fields or shift all rendered markers on that assumption.
+
+These are not just drawing concerns. In addition to map and SVG rendering,
+Construct Reasoning consumes marker counts (`src/engine.rs:25801-25816`).
+Neither those counts nor the catalogue row for DpnI
+(`assets/enzymes.json:147`, id 146, zero overlap, no dependence metadata)
+supplies a sample's methylation state. The local refusal in
+`src/engine/ops/operation_handlers.rs:48517` is not a general check in
+`FindRestrictionSites`, `Digest` or `PreviewRestrictionDigestGel`. This
+limitation also applies to newly derived records.
+
+Open decision: should dependence metadata belong to `RestrictionEnzyme`
+and its catalogue column, or to a separate table? No scanner, catalogue or
+digest semantics change here.
+
 ## Claim Presentation Is Not Claim Authority
 
 Status: active, 2026-12-19.

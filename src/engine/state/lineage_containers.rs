@@ -4318,6 +4318,9 @@ impl GentleEngine {
             Operation::Pcr { .. }
             | Operation::PcrAdvanced { .. }
             | Operation::PcrMutagenesis { .. } => Some("PCR products".to_string()),
+            Operation::QuikChangeStylePlasmidMutagenesis { .. } => {
+                Some("Mutagenesis design".to_string())
+            }
             Operation::ExtractRegion { .. } => Some("Extracted region".to_string()),
             Operation::ExtractAnchoredRegion { .. } => Some("Extracted region".to_string()),
             Operation::DeriveSplicingReferences { .. } => {

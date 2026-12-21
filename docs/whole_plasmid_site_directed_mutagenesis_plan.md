@@ -4,7 +4,8 @@
 
 This slice supports an **in-silico correction of one selected nucleotide in a circular plasmid or sequence construct** using a narrowly scoped QuikChange-style overlapping-primer PCR plan. It does not claim to permanently correct a genomic SNP in cells.
 
-The shared engine owns the operation and report so CLI/adapters and a future specialist GUI can use the same contract. The initial UI boundary is intentionally left documented rather than adding a partial GUI: a specialist view should gather the template, zero-based substitution position, desired base, configurable primer constraints, optional diagnostic enzymes, and output ID, then render the returned report without independently changing project state.
+The first slice defined the shared engine contract and deferred the specialist
+view. The later GUI work is separate from the portable record changes below.
 
 ## Distinct biological steps
 
@@ -21,6 +22,32 @@ The shared engine owns the operation and report so CLI/adapters and a future spe
 - The normal engine operation journal records every applied operation. Only committed edits receive an undo checkpoint and advance dirty/mutation revision; the applied mutagenesis edit also uses normal singleton-container and From/To lineage paths.
 - CDS consequence calls are limited to unambiguous single-span CDS features whose frame can be interpreted without guessing. Unsupported/complex overlapping CDS annotations are reported as unresolved.
 
-## Deferred product boundary
+## Decision status
 
-A complete GUI specialist view is deferred. It should use the engine-owned report and established operation execution path, expose all scientific defaults, label the corrected sequence as predicted until experimentally verified, and keep DpnI, restriction screening, and sequencing as separate steps. No preview/open/render path should call the mutating operation.
+- **D1: Public names (owner confirmed).** Keep the operation name
+  `QuikChangeStylePlasmidMutagenesis`, the report schema ID
+  `gentle.quikchange_style_plasmid_mutagenesis_report.v1` and the generated
+  ID infix `_qcm_`. Moving the types into `gentle-protocol` is not a wire
+  rename. Existing callers and stored reports require no name migration.
+- **D2: Specialist view (superseded).** After the common base `acb16603`,
+  `main` gained a preview API in `5ed98da3` and the specialist view in
+  `77138842`. The portable record changes add no GUI. Verification of
+  `77138842` alone does not cover the separate record changes.
+- **D3: Diagnostic evidence.** The policy for warnings versus refusals remains
+  open. [Methylation markers are not cleavage evidence](decisions.md#methylation-markers-are-not-cleavage-evidence);
+  the record move does not change diagnostic behavior.
+
+## Report compatibility
+
+The portable v1 reader keeps the optional fields present on `main` at
+`11cb049e`. Older reports may omit the two report-level marker fields and
+the nested `mutation_offsets_0based` list. A JSON round-trip must preserve
+populated fields without inserting empty ones into older documents.
+The contract tests cover serialization only, not biological validity.
+
+## View boundary
+
+Opening, previewing or rendering a report must not invoke the mutating
+operation or change project state. The view should show the engine's report
+and defaults, label the sequence as predicted until experimentally verified,
+and keep DpnI, restriction screening and sequencing distinct.
