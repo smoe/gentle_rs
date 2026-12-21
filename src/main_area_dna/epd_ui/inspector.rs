@@ -4,19 +4,34 @@ use super::*;
 
 fn selectors(ui: &mut egui::Ui, request: &mut PromoterReferenceRequest) -> bool {
     let mut changed = false;
-    let source = &request.source;
+    let source = &mut request.source;
     ui.label(format!(
         "EPDnew / {} {} / {} / taxon {}",
         source.module, source.release, source.assembly, source.taxon_id
     ));
     ui.collapsing("Local input files", |ui| {
         for (role, file) in [
-            ("BED", Some(&source.bed)),
-            ("Symbols", source.symbols.as_ref()),
-            ("Ensembl", source.ensembl.as_ref()),
+            ("BED", Some(&mut source.bed)),
+            ("Symbols", source.symbols.as_mut()),
+            ("Ensembl", source.ensembl.as_mut()),
         ] {
             if let Some(file) = file {
-                ui.label(format!("{role}: {}", file.path));
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button(format!("{role}..."))
+                        .on_hover_text(
+                            "Change the file path, keeping its expected digest and count.",
+                        )
+                        .clicked()
+                        && let Some(path) = rfd::FileDialog::new().pick_file()
+                    {
+                        file.path = path.into_os_string().into_string().unwrap_or_default();
+                        changed = true;
+                    }
+                    changed |= ui
+                        .add(egui::TextEdit::singleline(&mut file.path).desired_width(420.0))
+                        .changed();
+                });
                 ui.small(format!(
                     "Expected SHA-256: {} | rows: {}",
                     file.expected_sha256.as_deref().unwrap_or("not pinned"),
@@ -29,7 +44,7 @@ fn selectors(ui: &mut egui::Ui, request: &mut PromoterReferenceRequest) -> bool 
         }
     });
     let Some(locus) = &mut request.locus else {
-        return false;
+        return changed;
     };
     ui.horizontal_wrapped(|ui| {
         let (kind, key) = match &mut request.query {
@@ -106,6 +121,7 @@ fn source_details(ui: &mut egui::Ui, report: &PromoterReferenceReport) {
     ui.small(&report.non_claim);
     ui.collapsing(format!("Sources and checks | {} warnings", report.warnings.len()), |ui| {
         ui.label(format!("{}: {}", report.provider, report.source_url));
+        ui.label(format!("Report SHA-256: {}", report.content_sha256));
         for (role, file) in [("BED", &report.bed), ("Symbols", &report.symbols), ("Ensembl", &report.ensembl)] {
             ui.label(format!("{role}: {:?} | rows: {} | SHA-256: {}", file.status,
                 file.rows.map_or_else(|| "not read".into(), |n| n.to_string()),
@@ -302,15 +318,91 @@ impl Comparison {
     }
 }
 
+fn review_markers(
+    ui: &mut egui::Ui,
+    state: &mut EpdUi,
+    report: &PromoterReferenceReport,
+) -> Option<Job> {
+    if state.marked.is_empty() {
+        return None;
+    }
+    if !state.reviewing {
+        if ui
+            .button(format!(
+                "Review {} selected EPD marker(s)...",
+                state.marked.len()
+            ))
+            .clicked()
+        {
+            state.reviewing = true;
+        }
+        return None;
+    }
+    let mut job = None;
+    ui.group(|ui| {
+        ui.strong("Add one-base reference markers to the project?");
+        ui.label("These are database TSS positions, not transcripts, promoter boundaries or evidence of expression. Existing markers or changed inputs reject the entire batch.");
+        if let Some(locus) = &report.request.locus {
+            ui.label(format!("{} | EPDnew {} {} | {}", locus.seq_id, report.request.source.release,
+                report.request.source.assembly, report.content_sha256));
+        }
+        for &i in &state.marked {
+            let hit = &report.hits[i];
+            let marker = report.marker(i).expect("mapped EPD selection");
+            ui.label(format!("{} | {}:{} ({}) | local {} ({})", hit.promoter_id, hit.contig,
+                hit.tss_1based, hit.strand, marker.local_0based + 1, if marker.reverse { "-" } else { "+" }));
+            if let Some(url) = &hit.erratum_url { ui.hyperlink_to("Source erratum", url); }
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Add reviewed markers").clicked() {
+                job = Some(Job::Adopt(state.marked.iter().map(|&i| report.hits[i].promoter_id.clone()).collect()));
+            }
+            if ui.button("Cancel review").clicked() { state.reviewing = false; }
+        });
+    });
+    job
+}
+
 impl MainAreaDna {
+    fn epd_export_controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            for (ext, title) in [("tsv", "Export TSV..."), ("json", "Export JSON...")] {
+                if ui.button(title).on_hover_text("Save all results, not just selected markers. Choose a new file. JSON includes local paths.").clicked()
+                    && let Some(path) = rfd::FileDialog::new().add_filter(ext, &[ext])
+                        .set_file_name(format!("epd-reference.{ext}")).save_file()
+                {
+                    if !path.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case(ext)) {
+                        self.epd_ui.message = format!("Choose a new .{ext} file");
+                    } else if let Ok(path) = path.into_os_string().into_string() {
+                        self.start_epd(Job::Export(path), ui.ctx());
+                    } else {
+                        self.epd_ui.message = "Choose a UTF-8 output path".into();
+                    }
+                }
+            }
+        });
+    }
+
     pub(in crate::main_area_dna) fn render_epd_inspector(&mut self, ui: &mut egui::Ui) -> bool {
         let mut navigate = None;
         egui::ScrollArea::vertical().id_salt("epd_inspector").show(ui, |ui| {
-            ui.small("Compare EPDnew starts with a project gene on a verified linear locus. Local files only; use absolute paths or paths relative to GENtle's working directory.");
+            ui.small("Look up EPDnew starts or compare them with a project gene. Choose the local Human 006 folder containing the hg38 BED and db/ tables. No download.");
             let busy = self.epd_ui.pending.is_some();
             ui.horizontal_wrapped(|ui| {
+                if ui.add_enabled(!busy, egui::Button::new("Choose EPDnew 006 folder...")).clicked()
+                    && let Some(dir) = rfd::FileDialog::new().pick_folder()
+                {
+                    self.epd_ui.invalidate("Check paths under Local input files. Enter an exact EPD key.");
+                    match from_directory(&dir, self.seq_id.as_deref().unwrap_or_default()) {
+                        Ok(draft) => self.epd_ui.draft = Some(draft),
+                        Err(error) => {
+                            self.epd_ui.draft = None;
+                            self.epd_ui.message = error;
+                        }
+                    }
+                }
                 if ui.add_enabled(!busy, egui::Button::new("Load request JSON..."))
-                    .on_hover_text("Use the input to promoters reference-inspect (source, query, optional locus). No files listed in it are inspected until Compare.")
+                    .on_hover_text("Use a reference-inspect request. Relative paths refer to GENtle's working directory. Files are read on lookup or comparison.")
                     .clicked()
                     && let Some(path) = rfd::FileDialog::new().add_filter("EPD request", &["json"]).pick_file()
                 {
@@ -318,7 +410,7 @@ impl MainAreaDna {
                 }
                 if busy {
                     ui.spinner();
-                    if ui.button("Stop waiting").on_hover_text("Ignore the private worker result. File reading may finish in the background.").clicked() {
+                    if !self.epd_ui.exporting && ui.button("Stop waiting").on_hover_text("Drop the private result without applying it. File reading may finish in the background.").clicked() {
                         self.epd_ui.invalidate("Stopped waiting; late results will be ignored.");
                     }
                 } else if self.epd_ui.draft.is_some() && ui.button("Clear").clicked() {
@@ -329,22 +421,35 @@ impl MainAreaDna {
             ui.add_enabled_ui(self.epd_ui.pending.is_none(), |ui| {
                 if let Some(request) = self.epd_ui.draft.as_mut() {
                     let changed = selectors(ui, request);
-                    let ready = request.locus.as_ref().is_some_and(|locus| {
+                    let key_ready = match &request.query {
+                        PromoterReferenceQuery::GeneSymbol(key) | PromoterReferenceQuery::PromoterId(key)
+                        | PromoterReferenceQuery::EnsemblGeneId(key) => !key.trim().is_empty(),
+                    };
+                    let ready = key_ready && request.locus.as_ref().is_some_and(|locus| {
                         !locus.gene_query.trim().is_empty() && !locus.prepared_manifest_path.trim().is_empty()
                     });
-                    if ui.add_enabled(ready, egui::Button::new("Compare with annotated starts"))
-                        .on_disabled_hover_text("Specify the project gene and a prepared genome manifest.")
-                        .clicked() {
-                        let job = Job::Compare(request.clone());
-                        self.start_epd(job, ui.ctx());
+                    let (lookup, compare) = ui.horizontal_wrapped(|ui| {
+                        let lookup = ui.add_enabled(key_ready, egui::Button::new("Look up only"))
+                            .on_hover_text("Ignore the project gene and genome manifest. No map links or adoption.").clicked();
+                        let compare = ui.add_enabled(ready, egui::Button::new("Compare with annotated starts"))
+                            .on_disabled_hover_text("Specify an EPD key, project gene and prepared genome manifest.").clicked();
+                        (lookup, compare)
+                    }).inner;
+                    if lookup || compare {
+                        let mut input = request.clone();
+                        if lookup { input.locus = None; }
+                        self.start_epd(Job::Compare(input), ui.ctx());
                     } else if changed {
                         self.epd_ui.invalidate("Inputs changed. Compare again.");
                     }
                 }
             });
             if !self.epd_ui.message.is_empty() { ui.label(&self.epd_ui.message); }
+            if self.epd_ui.pending.is_some() { return; }
             let Some(result) = self.current_epd() else { return };
             source_details(ui, &result.report);
+            self.epd_export_controls(ui);
+            if self.epd_ui.pending.is_some() { return; }
             let rect = ui.available_rect_before_wrap();
             navigate = self.paint_epd_lanes(ui, &result, rect.left() + 8.0, rect.right() - 8.0, true);
             if navigate.is_some() { return; }
@@ -372,14 +477,28 @@ impl MainAreaDna {
                             Target::Reference(index)
                         } else { result.annotations[index - hits].1 };
                         let button = egui::Button::selectable(state.selected == Some(target), result.label(target)).truncate();
-                        if ui.add_sized([ui.available_width(), height], button)
-                            .on_hover_ui(|ui| result.hover(ui, target)).clicked()
-                        {
-                            state.selected = Some(target);
-                        }
+                        ui.horizontal(|ui| {
+                            if let Target::Reference(i) = target && result.report.marker(i).is_some() {
+                                let mut checked = state.marked.contains(&i);
+                                if ui.add_enabled(checked || state.marked.len() < MAX_EPD_REFERENCE_MARKERS,
+                                    egui::Checkbox::new(&mut checked, ""))
+                                    .on_hover_text("Select for explicit review as a one-base EPD reference marker.")
+                                    .changed()
+                                {
+                                    if checked { state.marked.insert(i); } else { state.marked.remove(&i); }
+                                    state.reviewing = false;
+                                }
+                            }
+                            if ui.add_sized([ui.available_width(), height], button)
+                                .on_hover_ui(|ui| result.hover(ui, target)).clicked() {
+                                state.selected = Some(target);
+                            }
+                        });
                     }
                 });
-            if let Some(selected) = state.selected {
+            if let Some(job) = review_markers(ui, state, &result.report) {
+                self.start_epd(job, ui.ctx());
+            } else if let Some(selected) = state.selected {
                 navigate = result.details(ui, selected);
             }
         });

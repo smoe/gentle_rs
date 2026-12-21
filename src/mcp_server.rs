@@ -1515,6 +1515,8 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "promoters compose-study",
             "promoters assess-conserved-modules",
             "promoters reference-inspect",
+            "promoters reference-export",
+            "promoters reference-materialize",
             "promoters tata-screen",
             "promoters tata-materialize",
             "terminators screen",
@@ -6941,7 +6943,61 @@ mod tests {
             &run()["structuredContent"]["result"]["promoter_references"],
             report
         );
+        let output = dir.path().join("reference report.json");
+        let export = json!({"ExportPromoterReferences": {
+            "request":operation["InspectPromoterReferences"]["request"],
+            "path":output,
+            "expected_report_sha256":report["content_sha256"]
+        }});
+        assert_eq!(
+            op_tool_result(path, &json!({"operation":export}))["isError"],
+            true
+        );
+        assert!(!output.exists());
+        let exported = op_tool_result(path, &json!({"operation":export,"confirm":true}));
+        assert_ne!(exported["isError"], true, "{exported}");
+        assert_eq!(
+            &serde_json::from_slice::<Value>(&fs::read(output).unwrap()).unwrap(),
+            report
+        );
         assert_eq!(fs::read(&state).unwrap(), before);
+    }
+
+    #[test]
+    fn promoter_reference_mcp_only_saves_the_confirmed_current_selection() {
+        let dir = tempdir().unwrap();
+        let (engine, request) = crate::engine::synthetic_epd_case(dir.path(), true);
+        let state = dir.path().join("EPD marker project.json");
+        let path = state.to_str().unwrap();
+        engine.state().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let inspection = op_tool_result(path, &json!({
+            "operation":{"InspectPromoterReferences":{"request":request}},
+            "confirm":true
+        }));
+        let report = &inspection["structuredContent"]["result"]["promoter_references"];
+        assert_eq!(report["locus_comparison"]["status"], "evaluated", "{inspection}");
+        let operation = json!({"MaterializePromoterReferences":{
+            "request":request,
+            "expected_report_sha256":report["content_sha256"],
+            "promoter_ids":["C"]
+        }});
+        let denied = op_tool_result(path, &json!({"operation":operation}));
+        assert_eq!(denied["isError"], true);
+        assert_eq!(fs::read(&state).unwrap(), before);
+        let apply = || op_tool_result(path, &json!({"operation":operation,"confirm":true}));
+        let accepted = apply();
+        assert_ne!(accepted["isError"], true, "{accepted}");
+        let after = fs::read(&state).unwrap();
+        let reopened = load_state(path).unwrap();
+        let markers = reopened.sequences["locus"]
+            .features()
+            .iter()
+            .flat_map(|f| f.qualifier_values("epd_reference_id"))
+            .collect::<Vec<_>>();
+        assert_eq!(markers, ["C"]);
+        assert_eq!(apply()["isError"], true);
+        assert_eq!(fs::read(&state).unwrap(), after);
     }
 
     #[test]

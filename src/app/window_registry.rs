@@ -64,6 +64,18 @@ const GUI_PROMINENT_GLOSSARY_ENTRIES: &[GuiProminentGlossaryEntry] = &[
         ui_intent_target: None,
     },
     GuiProminentGlossaryEntry {
+        glossary_path: "promoters reference-export",
+        menu_path: "DNA Sequence Viewer > TFBS scan > EPD promoters... > Export",
+        palette_title: "Transcript Starts / TSS Windows",
+        ui_intent_target: None,
+    },
+    GuiProminentGlossaryEntry {
+        glossary_path: "promoters reference-materialize",
+        menu_path: "DNA Sequence Viewer > TFBS scan > EPD promoters... > Add reviewed markers",
+        palette_title: "Transcript Starts / TSS Windows",
+        ui_intent_target: None,
+    },
+    GuiProminentGlossaryEntry {
         glossary_path: "promoters tss-collection",
         menu_path: "Transcript starts > Inspect stored collection",
         palette_title: "Transcript Starts / TSS Windows",

@@ -1351,7 +1351,7 @@ mod transcription_termination;
 mod epd;
 #[path = "engine/analysis/promoter_references.rs"]
 mod promoter_references;
-#[cfg(all(test, feature = "desktop-gui"))]
+#[cfg(test)]
 pub(crate) use promoter_references::tests::locus_case as synthetic_epd_case;
 #[path = "engine/analysis/tata_boxes.rs"]
 mod tata_boxes;
@@ -4910,6 +4910,17 @@ pub enum Operation {
     },
     InspectPromoterReferences {
         request: Box<gentle_protocol::promoter_references::PromoterReferenceRequest>,
+    },
+    ExportPromoterReferences {
+        request: Box<gentle_protocol::promoter_references::PromoterReferenceRequest>,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_report_sha256: Option<String>,
+    },
+    MaterializePromoterReferences {
+        request: Box<gentle_protocol::promoter_references::PromoterReferenceRequest>,
+        expected_report_sha256: String,
+        promoter_ids: Vec<String>,
     },
     ScreenTataBoxes {
         request: gentle_protocol::tata_boxes::TataBoxScreenRequest,
@@ -10903,6 +10914,7 @@ impl GentleEngine {
                 | Operation::RenderFeatureExpertSvg { .. }
                 | Operation::InspectCrypticSplicingScreen { .. }
                 | Operation::InspectPromoterReferences { .. }
+                | Operation::ExportPromoterReferences { .. }
                 | Operation::ScreenTataBoxes { .. }
                 | Operation::ScreenTranscriptionTermination { .. }
                 | Operation::RenderCrypticSplicingScreenSvg { .. }

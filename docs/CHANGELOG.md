@@ -13,6 +13,16 @@
 - Extend the native specialist with reversible comparison/selection, semantic
   widget IDs, transparent ranking limits and sequencing-required nonclaims.
 
+## 2026-12-20 - Export EPD Comparisons And Adopt Reviewed Reference Starts
+
+- Export complete JSON or signed-offset TSV from a local EPD inspection.
+  Preserve unmatched hits, source hashes and unavailable comparisons.
+- Choose a local Human 006 folder in the TSS workspace without preparing
+  request JSON. Reference lookup remains independent of the project gene.
+- Add explicitly selected, rechecked EPD starts as one-base reference
+  annotations in a single undoable batch. Neither lookup nor export edits
+  the project. Desktop and real-locus acceptance remain pending.
+
 ## 2026-12-20 - Use QuikChange-Style Mutagenesis From The DNA UI
 
 - Open a focused specialist from Patterns or the command palette for one explicit

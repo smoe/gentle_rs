@@ -1,12 +1,15 @@
 //! Project-independent inspection of local EPDnew Human 006 reference tables.
 
 use super::epd::{parse_epd_bed, text_file};
-use super::{EngineError, ErrorCode, GentleEngine, sha256_prefixed_str};
+use super::{EngineError, ErrorCode, GentleEngine, sha256_prefixed_bytes, sha256_prefixed_str};
 use gentle_protocol::promoter_references::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "promoter_locus.rs"]
 mod locus;
+
+#[path = "promoter_reference_export.rs"]
+mod export;
 
 const SOURCE_URL: &str = "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/";
 // Published module size, not the number of direct Ensembl mappings (see P0).
@@ -349,8 +352,9 @@ impl GentleEngine {
             warnings.push("Offsets compare independently selected positions only; proximity or equality does not assign a promoter to a gene or transcript.".into());
         }
         warnings.sort();
-        Ok(PromoterReferenceReport {
+        let mut report = PromoterReferenceReport {
             schema: PROMOTER_REFERENCE_SCHEMA.into(),
+            content_sha256: String::new(),
             provider: "EPDnew".into(),
             source_url: SOURCE_URL.into(),
             request: request.clone(),
@@ -371,7 +375,142 @@ impl GentleEngine {
                 "do not establish promoter absence."
             )
             .into(),
-        })
+        };
+        report.content_sha256 = sha256_prefixed_bytes(
+            &serde_json::to_vec(&report)
+                .map_err(|e| EngineError::new(ErrorCode::Internal, e.to_string()))?,
+        );
+        Ok(report)
+    }
+
+    fn reviewed_promoter_references(
+        &self,
+        request: &PromoterReferenceRequest,
+        expected: Option<&str>,
+    ) -> Result<PromoterReferenceReport, EngineError> {
+        let report = self.inspect_promoter_references(request)?;
+        if expected.is_some_and(|digest| digest != report.content_sha256) {
+            return Err(invalid("EPD report changed since review; inspect again"));
+        }
+        Ok(report)
+    }
+
+    pub(crate) fn materialize_promoter_references(
+        &mut self,
+        request: &PromoterReferenceRequest,
+        expected: &str,
+        promoter_ids: &[String],
+    ) -> Result<PromoterReferenceReport, EngineError> {
+        use gb_io::seq::{Feature, Location};
+        let locus = request
+            .locus
+            .as_ref()
+            .ok_or_else(|| invalid("EPD markers require a loaded locus"))?;
+        if promoter_ids.is_empty() || promoter_ids.len() > MAX_EPD_REFERENCE_MARKERS {
+            return Err(invalid(format!(
+                "Select 1..={MAX_EPD_REFERENCE_MARKERS} EPD IDs"
+            )));
+        }
+        let selected = promoter_ids
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>();
+        if selected.len() != promoter_ids.len() {
+            return Err(invalid("Duplicate EPD ID in selection"));
+        }
+        let report = self.reviewed_promoter_references(request, Some(expected))?;
+        let Some(PromoterLocusComparison::Evaluated { binding, .. }) = &report.locus_comparison
+        else {
+            return Err(invalid("EPD markers require a verified locus comparison"));
+        };
+        let dna = self
+            .state
+            .sequences
+            .get_mut(&locus.seq_id)
+            .ok_or_else(|| invalid("EPD locus no longer available"))?;
+        if dna.features().iter().any(|feature| {
+            feature
+                .qualifier_values("epd_reference_id")
+                .any(|id| selected.contains(id))
+        }) {
+            return Err(invalid(
+                "Selection includes an existing EPD reference marker",
+            ));
+        }
+        // Stage every marker in report order before touching the feature list.
+        let mut features = Vec::with_capacity(selected.len());
+        for (i, hit) in report.hits.iter().enumerate() {
+            if !selected.contains(hit.promoter_id.as_str()) {
+                continue;
+            }
+            let marker = report
+                .marker(i)
+                .filter(|m| m.local_0based < dna.len())
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "No verified local position for {}",
+                        hit.promoter_id
+                    ))
+                })?;
+            let at = marker.local_0based as i64;
+            let mut location = Location::simple_range(at, at + 1);
+            if marker.reverse {
+                location = Location::Complement(Box::new(location));
+            }
+            let source = &report.request.source;
+            let mut qualifiers = vec![
+                (
+                    "label".into(),
+                    Some(format!("EPD {} (reference TSS)", hit.promoter_id)),
+                ),
+                ("gentle_generated".into(), Some("promoter_reference".into())),
+                (
+                    "gentle_feature_source".into(),
+                    Some(report.provider.clone()),
+                ),
+                ("epd_reference_id".into(), Some(hit.promoter_id.clone())),
+                ("epd_module".into(), Some(source.module.clone())),
+                ("epd_release".into(), Some(source.release.clone())),
+                ("epd_assembly".into(), Some(source.assembly.clone())),
+                ("epd_source_url".into(), Some(report.source_url.clone())),
+                (
+                    "epd_genomic_tss_1based".into(),
+                    Some(format!(
+                        "{}:{} ({})",
+                        hit.contig, hit.tss_1based, hit.strand
+                    )),
+                ),
+                (
+                    "epd_report_sha256".into(),
+                    Some(report.content_sha256.clone()),
+                ),
+                (
+                    "epd_interval_sha256".into(),
+                    Some(binding.forward_interval_sha256.clone()),
+                ),
+                ("note".into(), Some(report.non_claim.clone())),
+            ];
+            for (key, value) in [
+                ("epd_bed_sha256", &report.bed.sha256),
+                ("epd_symbols_sha256", &report.symbols.sha256),
+                ("epd_ensembl_sha256", &report.ensembl.sha256),
+                ("epd_erratum_url", &hit.erratum_url),
+            ] {
+                if let Some(value) = value {
+                    qualifiers.push((key.into(), Some(value.clone())));
+                }
+            }
+            features.push(Feature {
+                kind: "misc_feature".into(),
+                location,
+                qualifiers,
+            });
+        }
+        if features.len() != selected.len() {
+            return Err(invalid("Unknown EPD reference ID in selection"));
+        }
+        dna.features_mut().extend(features);
+        Ok(report)
     }
 }
 

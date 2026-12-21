@@ -42476,6 +42476,19 @@ impl GentleEngine {
                 Operation::InspectPromoterReferences { request } => {
                     result.promoter_references = Some(Box::new(self.inspect_promoter_references(&request)?));
                 }
+                Operation::ExportPromoterReferences { request, path, expected_report_sha256 } => {
+                    let report = self.export_promoter_references(&request, &path, expected_report_sha256.as_deref())?;
+                    result.promoter_references = Some(Box::new(report));
+                    result.messages.push(format!("Exported EPD reference report to {path}"));
+                }
+                Operation::MaterializePromoterReferences { request, expected_report_sha256, promoter_ids } => {
+                    let report = self.materialize_promoter_references(&request, &expected_report_sha256, &promoter_ids)?;
+                    let seq_id = &request.locus.as_ref().expect("verified EPD locus").seq_id;
+                    parent_seq_ids.push(seq_id.clone());
+                    result.changed_seq_ids.push(seq_id.clone());
+                    result.messages.push(format!("Added {} reviewed EPD reference starts", promoter_ids.len()));
+                    result.promoter_references = Some(Box::new(report));
+                }
                 Operation::ScreenTataBoxes { request, path } => {
                     let report = self.screen_tata_boxes(&request)?;
                     if let Some(path) = path {

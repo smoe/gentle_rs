@@ -238,13 +238,24 @@ targets that persisted collection independently of the active viewer. See the
 
 **Compare promoter starts on a loaded locus.** Choose **TFBS scan > EPD
 promoters...** or the **EPD promoters** tab in Transcript starts. This does
-not require creating TSS windows. Load the [local EPDnew request JSON](../cli/promoters.md#local-epdnew-promoter-references)
-(up to 1 MiB, not a result file). Use absolute paths unless you know GENtle's
-working directory. If present, the request's sequence ID must match this
-viewer. Choose the exact EPD key independently of the project gene and
-select the prepared genome manifest. Check the input paths before choosing
-**Compare with annotated starts**. No downloads or project edits are needed.
-**Stop waiting** discards the result even if the worker is still reading.
+not require creating TSS windows. Choose **Choose EPDnew 006 folder...**
+and point to the local Human 006 directory with `Hs_EPDnew_006_hg38.bed`
+and the `db/` tables. GENtle uses the [audited file counts and hashes](../promoter_database_epdnew_006_p0.md#bezug-und-prüfsummen).
+Adjust paths under **Local input files** if necessary; this does not
+recalculate the expected hashes from your files. Alternatively, load a
+[local EPDnew request JSON](../cli/promoters.md#local-epdnew-promoter-references)
+(up to 1 MiB, not a result file). Relative paths use GENtle's working
+directory. A supplied sequence ID must match this viewer.
+
+Choose **Gene symbol**, enter e.g. `TP73`, and choose **Look up only** to
+see reference entries without a genome manifest or map links. Exact EPD
+promoter IDs and unversioned Ensembl gene IDs are also supported. Symbol
+and gene-ID searches need their respective tables. A missing table does
+not mean that a gene lacks a promoter.
+
+For **Compare with annotated starts**, specify the project gene separately
+and select the prepared genome manifest. Check the file paths first. Both
+actions are local and read-only. **Stop waiting** drops the pending result.
 
 Select an EPD ID to see its genomic start, strand, supplied gene links and
 each same-strand annotated start. Distances describe the EPD start in the
@@ -265,6 +276,21 @@ hit in the list without a DNA link. A standalone TSS export is not proof of
 a matching genomic anchor. The comparison belongs to this window only,
 not the project, annotations or SVG exports. Compare again after structural
 changes or edits to the locus.
+
+**Export JSON...** saves the full report, including local paths. **Export
+TSV...** saves a table of all results, not just visible or checked rows.
+Choose a new file. Both exports recheck the reviewed report; a changed
+source requires another lookup. Export writes a file, not project data.
+
+**Optional project edit.** Check individual mapped EPD starts, choose
+**Review ... selected EPD marker(s)...**, and verify the IDs, genomic
+positions, local bases, strands and any errata. Selecting a row for
+navigation alone never marks it for adoption. **Add reviewed markers**
+adds one reference base per ID in a single undoable step. These markers
+are not functional boundaries or new transcript assignments. Even a
+mapped start with no same-strand transcript can be included as a database
+reference. An existing reference ID or stale selection rejects the entire
+batch. **Stop waiting** before adoption discards the private changes.
 
 Collection-window requests originating in a child DNA viewer wake the root
 application poller before validation and window creation continue. This keeps

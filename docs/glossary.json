@@ -2714,6 +2714,22 @@
       },
       {
          "aliases": [],
+         "engine_operations": ["ExportPromoterReferences"],
+         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "path": "promoters reference-export",
+         "summary": "Export a local EPDnew inspection as full JSON or a TSV of all hits and same-strand start comparisons. Choose a new file. Optional approval binds the reviewed report; no project edits.",
+         "usage": "promoters reference-export REQUEST_JSON_OR_@FILE --output FILE.json|FILE.tsv [--approve SHA256]"
+      },
+      {
+         "aliases": [],
+         "engine_operations": ["MaterializePromoterReferences"],
+         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "path": "promoters reference-materialize",
+         "summary": "Recheck the reviewed content_sha256 and add explicitly selected one-base EPD reference starts to a verified locus in one undoable step. Does not assign genes or transcripts.",
+         "usage": "promoters reference-materialize REQUEST_JSON_OR_@FILE --approve SHA256 --id EPD_ID [--id EPD_ID ...]"
+      },
+      {
+         "aliases": [],
          "engine_operations": ["ScreenTataBoxes"],
          "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
          "path": "promoters tata-screen",

@@ -2062,8 +2062,7 @@ missing BED fail the operation; no partial report on parse errors.
 
 ### Optional EPD locus comparison
 
-Omitting `locus` omits `locus_comparison` and leaves the reference-only wire
-format unchanged. Otherwise supply nonblank `seq_id`, `gene_query` and
+Omitting `locus` omits `locus_comparison`. Otherwise supply nonblank `seq_id`, `gene_query` and
 `prepared_manifest_path`. The two selectors are independent. Compare
 coordinates, never infer gene or transcript membership from proximity.
 
@@ -2092,6 +2091,46 @@ coordinates, never infer gene or transcript membership from proximity.
   same-strand inventory starts, joined by `tss_id`. On plus, `offset_bp` is
   genomic EPD TSS minus annotated TSS; on minus, negate that difference.
   Reversing the anchor affects local position, not this genomic sign rule.
+
+### EPD export and reference markers
+
+The additive `content_sha256` on `gentle.promoter_reference_inspection.v1`
+is the prefixed SHA-256 of compact typed JSON with this field omitted, not
+the hash of the formatted export. Legacy reports without it remain readable
+but are not approval tokens. The digest includes the request with its paths,
+the original lookup evidence and, if requested, the comparison including
+inventory and interval identity. No timestamp or GUI selection is included.
+The local Human 006 folder preset uses the [P0 observations](promoter_database_epdnew_006_p0.md#bezug-und-prüfsummen),
+not provider signatures or trust on first use.
+
+- `ExportPromoterReferences { request, path, expected_report_sha256? }`
+  re-inspects the sources. A supplied digest must match before publication.
+  The suffix selects pretty JSON (the entire report) or UTF-8 TSV with a
+  header, tab delimiter, CSV double-quote rules and LF records. Both use a
+  staged new file, at most 128 MiB, with host project and sidecar protection.
+  The operation requires confirmation, preserves project content and does
+  not create an undo step. The GUI always supplies the reviewed digest.
+- TSV follows hit order, then inventory offset order. Unpaired hits retain
+  a row; zero hits produce a status row. Positions are 1-based; signed
+  offsets retain their integer values. Missing offsets are empty. The
+  `transcript_ids_json` cell preserves shared start membership. Free-text
+  tabs and line breaks become spaces and spreadsheet formula prefixes
+  receive a leading apostrophe. JSON is authoritative for exact text,
+  warnings, file paths and complete inventory diagnostics.
+- `MaterializePromoterReferences { request, expected_report_sha256, promoter_ids }`
+  re-inspects the same request and requires the exact digest and an evaluated
+  comparison. Select 1 to 256 distinct mapped EPD IDs. Reject unknown,
+  unmapped or already adopted IDs as a batch. Keep different IDs at the same
+  base distinct. No same-strand offset is necessary to mark a reference base.
+  Use the P2 local position and complement the one-base `misc_feature` when
+  genomic and anchor strands differ. The qualifiers retain EPD source, ID,
+  release, genomic coordinate, file hashes, interval and report hashes,
+  and any erratum. No gene, transcript, TATA class or activity is assigned.
+  This is a full undoable edit, not a TSS collection. The result names the
+  changed sequence and contains the pre-edit inspection, not a new approval.
+
+See the [shared shell examples](cli/promoters.md#export-or-adopt-reviewed-epd-starts).
+Both operations are also available via the confirmed MCP `op` tool.
 
 ## TATA-Box Evidence
 
