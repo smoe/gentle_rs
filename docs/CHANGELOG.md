@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-21 - Track Cartoon Evidence Separately From Adapter Availability
+
+- The capability registry and [parity matrix](gui_cli_mcp_parity.md) now
+  distinguish cartoon evidence from GUI, CLI and agent availability. Older
+  descriptors default to `absent`. No adapter status or execution permission
+  changes.
+
 ## 2026-12-20 - Add Optional Synonymous QuikChange Screening Markers
 
 - Add a read-only, bounded planner for one optional synonymous diagnostic

@@ -5854,6 +5854,33 @@ pub enum AdapterSurfacing {
     NotApplicable,
 }
 
+/// Evidence level for a capability's passive molecular-cartoon projection.
+///
+/// This is deliberately independent of adapter reachability. `Verified` means
+/// the same engine/report facts and stable identities are exercised through
+/// native and deterministic headless/SVG projection tests; it never grants
+/// execution authority or permits the cartoon to infer biology.
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CartoonProjectionMaturity {
+    #[default]
+    Absent,
+    Summary,
+    Interactive,
+    Verified,
+}
+
+impl CartoonProjectionMaturity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Absent => "absent",
+            Self::Summary => "summary",
+            Self::Interactive => "interactive",
+            Self::Verified => "verified",
+        }
+    }
+}
+
 impl AdapterSurfacing {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -5885,6 +5912,9 @@ pub struct CapabilityDescriptor {
     pub input_schema: Value,
     pub output_schema: Value,
     pub mutating: CapabilityMutation,
+    /// Maturity of the read-only molecular-cartoon projection, if any.
+    #[serde(default)]
+    pub cartoon_projection: CartoonProjectionMaturity,
     pub gui: AdapterSurfacing,
     pub cli: AdapterSurfacing,
     pub mcp: AdapterSurfacing,
@@ -7135,13 +7165,15 @@ fn push_parity_section<'a>(
     descriptors: impl Iterator<Item = &'a CapabilityDescriptor>,
 ) {
     out.push_str(&format!("## {title}\n\n"));
-    out.push_str("| Capability | Source | GUI | gentle_cli | MCP | JS | Lua | ClawBio | Notes |\n");
-    out.push_str("|---|---|---|---|---|---|---|---|---|\n");
+    out.push_str("| Capability | Source | Cartoon projection | GUI | gentle_cli | MCP | JS | Lua | ClawBio | Notes |\n");
+    out.push_str("|---|---|---|---|---|---|---|---|---|---|\n");
     for descriptor in descriptors {
         out.push_str("| ");
         out.push_str(&markdown_cell(&descriptor.name));
         out.push_str(" | ");
         out.push_str(descriptor.source.as_str());
+        out.push_str(" | ");
+        out.push_str(descriptor.cartoon_projection.as_str());
         for adapter in capability_parity_adapters() {
             let value = descriptor.surfacing_for_adapter(*adapter).as_str();
             out.push_str(" | ");
@@ -7824,6 +7856,7 @@ fn glossary_command_descriptor(
         }),
         output_schema: generic_output_schema(),
         mutating: infer_command_mutation(&command.path, &command.engine_operations),
+        cartoon_projection: CartoonProjectionMaturity::Absent,
         gui: surfacing.gui,
         cli: surfacing.cli,
         mcp: surfacing.mcp,
@@ -7874,6 +7907,7 @@ fn engine_operation_descriptor(
             "description": "Serialized OpResult payload."
         }),
         mutating: infer_engine_operation_mutation(op_name),
+        cartoon_projection: CartoonProjectionMaturity::Absent,
         gui: surfacing.gui,
         cli: surfacing.cli,
         mcp: surfacing.mcp,
@@ -7913,6 +7947,7 @@ fn mcp_tool_descriptor(
         }),
         output_schema: generic_output_schema(),
         mutating,
+        cartoon_projection: CartoonProjectionMaturity::Absent,
         gui: surfacing.gui,
         cli: surfacing.cli,
         mcp: surfacing.mcp,
@@ -8085,7 +8120,7 @@ mod catalog_surfacing_tests {
             }
             assert_eq!(row.clawbio, AdapterSurfacing::NotApplicable, "{path}");
             let prefix = format!(
-                "| {path} | glossary-command | shell-only | prominent | shell-only | shell-only | shell-only | n/a |"
+                "| {path} | glossary-command | absent | shell-only | prominent | shell-only | shell-only | shell-only | n/a |"
             );
             assert!(
                 matrix.lines().any(|line| line.starts_with(&prefix)),

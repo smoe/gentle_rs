@@ -2273,6 +2273,11 @@ not-applicable justifications backed by
 as shell-pass-through on adapters that expose a generic operation/workflow
 route.
 
+Each row also reports `cartoon_projection` (`absent`, `summary`, `interactive`
+or `verified`). A missing field in an older descriptor reads as `absent`;
+unknown values are rejected. This [evidence level](architecture.md#1-product-intent)
+does not affect adapter status, gap totals or permission to run an operation.
+
 Registry identity is `(source, name)`: repeated glossary occurrences share one
 descriptor and union interfaces, aliases and operation links. The first catalog
 description/order is retained. Multiple usages on disjoint interfaces remain

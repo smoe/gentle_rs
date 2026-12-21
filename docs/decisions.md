@@ -1,5 +1,20 @@
 # GENtle Decisions
 
+## Cartoon Projection Maturity Is Explicit Evidence, Not Inference
+
+Status: active, 2026-12-21.
+
+`CapabilityDescriptor.cartoon_projection` is independent of adapter
+reachability and execution permissions. A shared renderer alone does not
+establish a projection for any individual capability.
+
+`verified` requires native and deterministic headless/SVG evidence for the
+same engine facts, operation and sequence identities, inputs, intermediates,
+outputs, warnings and limitations. Targets must distinguish project objects
+from report fields. Opening, rendering, scrolling and hit testing must leave
+project bytes, revision, dirty state and undo/redo unchanged. A cartoon
+neither infers biological results nor authorizes operations.
+
 ## Claim Presentation Is Not Claim Authority
 
 Status: active, 2026-12-19.
