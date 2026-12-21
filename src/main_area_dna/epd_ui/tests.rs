@@ -87,10 +87,11 @@ fn epd_navigation_uses_both_orientations_all_offsets_and_no_project_writes() {
         assert_eq!(inspector::distance(0), "0 bp (same position)");
         area.open_epd();
         area.epd_ui.selected = Some(tied);
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             area.render_epd_tracks(ui, 30.0, 420.0);
             assert!(!area.render_epd_inspector(ui));
         });
+        output.textures_delta.clear();
         assert_eq!(engine.read().unwrap().journal_len(), journal);
         assert_eq!(
             serde_json::to_value(engine.read().unwrap().state()).unwrap(),
