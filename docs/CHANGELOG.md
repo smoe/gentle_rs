@@ -13,6 +13,15 @@
 - Keep exact target bases distinct from transient inline preview identity while
   allowing explicit read-only dotplot/composition inspection without import.
 
+## 2026-12-21 - Pin Legacy TATA EPD Projections
+
+- Preserve the existing TATA/EPD report for both locus orientations with
+  fixed normalized golden hashes. Only machine-local fixture paths and their
+  derived report identifier are excluded from the regression digest.
+- Re-run the legacy reader, Human EPDnew 006 P0 audit and primary-chromosome
+  alias checks against hash-pinned original files. Native acceptance with a
+  manifest-bound real project locus remains separate and open.
+
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 
 - Add [flex preview](cli/dotplot.md#preview-a-dna-composition-profile)

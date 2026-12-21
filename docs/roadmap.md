@@ -56,8 +56,9 @@ remains source-bound.
 3. Carry only remaining read-end/exon-locus, C1-C4, RNA and native-platform gaps;
    do not repeat the completed reader, barcode, VM or bound-artifact campaigns.
    [Detailed boundaries](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
-4. Verify [EPDnew P1-P6](gui/tss--regulatory-dna-display.md), native TSS/tutorials, source-coherent exports and
-   live-host acceptance. Synthetic geometry is not proof.
+4. [EPDnew P1-P6](gui/tss--regulatory-dna-display.md): native TSS/tutorials,
+   source-coherent exports and manifest-bound real-locus/live-host acceptance.
+   Synthetic geometry is not proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
 5. Complete the [matched before/after journal probe](asynchronous_command_execution_plan.md#shared-operation-journal).
