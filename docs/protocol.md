@@ -16571,6 +16571,30 @@ digest of the exact source bytes, and source-ordered rows with one-based
 record number, name, accession, length, topology and feature count. It
 does not repair or save the loaded project or add a history checkpoint.
 
+`sequence-file preview PATH` exposes that operation. For one complete
+record use `sequence-file export PATH --record N --expected-sha256 HASH --output FILE`.
+The shared MCP `op` tool requires confirmation for local file access.
+Example arguments (replace the digest with the exact `source_sha256`):
+
+```json
+{"confirm":true,"operation":{"PreviewSequenceFileRecords":{"path":"collection.gb"}}}
+```
+
+```json
+{"confirm":true,"operation":{"ExportSequenceFileRecord":{"request":{"path":"collection.gb","expected_sha256":"sha256:<from preview>","record_number":2,"output":"second.svg"}}}}
+```
+
+Export verifies and decodes the same bytes and rejects an invalid file or
+record number. It creates one new file, never overwriting the input, the
+project or an existing destination. SVG uses the record's topology and full
+length, not project display settings. GenBank and EMBL use the existing
+[sequence writers](sequence_format_parity.md), not a byte copy of the input.
+`OpResult.sequence_file_record_export` (schema
+`gentle.sequence_file_record_export.v1`) includes the selected preview row
+as `record`, `source_format`, `source_sha256`, `output` (path), `output_format`
+(`svg`, `genbank` or `embl`) and `output_sha256` over the exact written bytes.
+Export neither saves nor edits the project and does not change Undo/Redo.
+
 `ImportSequenceFileRecords { request: { path, expected_sha256, record_numbers } }`
 requires a nonempty set of distinct in-range record numbers. It validates
 the digest and the complete file before inserting any selected record.

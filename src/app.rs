@@ -12929,6 +12929,7 @@ Error: `{err}`"
                 primer_library_preview: None,
                 project_search: None,
                 sequence_file_records_preview: None,
+                sequence_file_record_export: None,
             nanostructure_design: None,
                 five_prime_resection_preview: None,
                 vendor_annotation_review: None,

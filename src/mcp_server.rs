@@ -1443,6 +1443,8 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "rna-reads primer-trace-show",
             "op",
             "nanostructures inspect",
+            "sequence-file preview",
+            "sequence-file export",
             "duplex resection-preview",
             "render-plasmid-comparison",
             "sequence-design plan",
@@ -6914,6 +6916,44 @@ mod tests {
                 .is_some_and(|code| !code.is_empty()),
             "typed engine error must survive the MCP boundary: {failed:#}"
         );
+    }
+
+    #[test]
+    fn sequence_file_export_mcp_requires_confirmation_and_preserves_project_bytes() {
+        let dir = tempdir().unwrap();
+        let state = dir.path().join("unchanged project.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let source = dir.path().join("two records.fa");
+        let output = dir.path().join("record two.svg");
+        fs::write(&source, b">same\nACGT\n>same\nTTCGACCG\n").unwrap();
+        let list = op_tool_result(
+            path,
+            &json!({
+                "operation":{"PreviewSequenceFileRecords":{"path":source}},
+                "confirm":true
+            }),
+        );
+        let preview = &list["structuredContent"]["result"]["sequence_file_records_preview"];
+        assert_eq!(preview["records"][1]["record_number"], 2, "{list}");
+        let operation = json!({"ExportSequenceFileRecord":{"request":{
+            "path":source, "record_number":2, "expected_sha256":preview["source_sha256"],
+            "output":output
+        }}});
+        let denied = op_tool_result(path, &json!({"operation":operation}));
+        assert_eq!(denied["isError"], true);
+        assert!(!output.exists());
+        let run = op_tool_result(path, &json!({"operation":operation,"confirm":true}));
+        assert_ne!(run["isError"], true, "{run}");
+        let receipt = &run["structuredContent"]["result"]["sequence_file_record_export"];
+        assert_eq!(receipt["schema"], "gentle.sequence_file_record_export.v1");
+        assert_eq!(receipt["record"], preview["records"][1]);
+        assert_eq!(
+            receipt["output_sha256"],
+            crate::digest_utils::sha256_prefixed_bytes(&fs::read(&output).unwrap())
+        );
+        assert_eq!(fs::read(&state).unwrap(), before);
     }
 
     #[test]

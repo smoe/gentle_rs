@@ -840,6 +840,20 @@
          "usage": "sequence create --sequence-text DNA [--output-id ID] [--name TEXT] [--topology linear|circular]"
       },
       {
+         "aliases": [], "engine_operations": ["PreviewSequenceFileRecords"],
+         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "path": "sequence-file preview",
+         "summary": "List nucleotide records in one local SnapGene, GenBank, EMBL or FASTA file without importing them. Returns one-based record numbers and the SHA-256 of the file bytes.",
+         "usage": "sequence-file preview PATH"
+      },
+      {
+         "aliases": [], "engine_operations": ["ExportSequenceFileRecord"],
+         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "path": "sequence-file export",
+         "summary": "Export a complete record without import. Use record_number and source_sha256 from sequence-file preview. Write a new SVG map or annotated GenBank or EMBL sequence.",
+         "usage": "sequence-file export PATH --record N --expected-sha256 HASH --output FILE.svg|FILE.gb|FILE.embl"
+      },
+      {
          "aliases": [],
          "engine_operations": [],
          "interfaces": [

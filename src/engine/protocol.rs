@@ -5984,6 +5984,9 @@ pub struct OpResult {
     pub sequence_file_records_preview:
         Option<Box<gentle_protocol::sequence_file_records::SequenceFileRecordsPreview>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence_file_record_export:
+        Option<Box<gentle_protocol::sequence_file_records::SequenceFileRecordExport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nanostructure_design:
         Option<Box<gentle_protocol::nanostructure::NanostructureDesignReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

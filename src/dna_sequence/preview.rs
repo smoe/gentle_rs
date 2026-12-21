@@ -116,6 +116,17 @@ impl SequenceFilePreview {
         })
     }
 
+    pub(crate) fn record_summary(index: usize, dna: &DNAsequence) -> SequenceFileRecord {
+        SequenceFileRecord {
+            record_number: index + 1,
+            name: dna.name().clone(),
+            accession: dna.accession().map(str::to_owned),
+            length_bp: dna.len(),
+            circular: dna.is_circular(),
+            feature_count: dna.features().len(),
+        }
+    }
+
     pub(crate) fn summary(&self) -> SequenceFileRecordsPreview {
         SequenceFileRecordsPreview {
             schema: SEQUENCE_FILE_RECORDS_SCHEMA.into(),
@@ -125,14 +136,7 @@ impl SequenceFilePreview {
                 .records
                 .iter()
                 .enumerate()
-                .map(|(index, dna)| SequenceFileRecord {
-                    record_number: index + 1,
-                    name: dna.name().clone(),
-                    accession: dna.accession().map(str::to_owned),
-                    length_bp: dna.len(),
-                    circular: dna.is_circular(),
-                    feature_count: dna.features().len(),
-                })
+                .map(|(index, dna)| Self::record_summary(index, dna))
                 .collect(),
         }
     }
@@ -283,7 +287,9 @@ mod tests {
     use super::*;
     use crate::engine::{Engine, GentleEngine, Operation};
     use crate::engine_shell::{ShellCommand, execute_shell_command};
-    use gentle_protocol::sequence_file_records::ImportSequenceFileRecordsRequest;
+    use gentle_protocol::sequence_file_records::{
+        ExportSequenceFileRecordRequest, ImportSequenceFileRecordsRequest,
+    };
 
     // Reuse the documented, synthetic import-parity fixtures, including the
     // hand-crafted SnapGene packet stream in snapgene-reader/tests/data.
@@ -296,6 +302,185 @@ mod tests {
         let path = dir.join(format!("toy sample's \u{03b1}.{extension}"));
         fs::write(&path, bytes).unwrap();
         path
+    }
+
+    fn export_op(source: &Path, digest: &str, number: usize, output: &Path) -> Operation {
+        Operation::ExportSequenceFileRecord {
+            request: Box::new(ExportSequenceFileRecordRequest {
+                path: source.to_str().unwrap().into(),
+                expected_sha256: digest.into(),
+                record_number: number,
+                output: output.to_str().unwrap().into(),
+            }),
+        }
+    }
+
+    #[test]
+    fn sequence_file_export_uses_position_and_preserves_annotations_and_topology() {
+        use crate::engine::{DisplaySettings, LifecycleRequest};
+        use crate::render_export::{export_circular_svg, export_linear_svg};
+
+        let dir = tempfile::tempdir().unwrap();
+        // Same name and accession on purpose. The second record differs in
+        // topology, sequence and a reverse-strand annotation.
+        let second = GENBANK
+            .replace("linear", "circular")
+            .replace("toyB", "secondB")
+            .replace("atggccattg", "ctggccattg")
+            .replace("complement(60..90)", "complement(join(110..120,1..12))");
+        let text = format!("{GENBANK}\n{second}");
+        let source = write_input(dir.path(), "gbff", text.as_bytes());
+        let preview = SequenceFilePreview::load(source.clone()).unwrap();
+        let mut engine = GentleEngine::new();
+        let before = serde_json::to_value(engine.state()).unwrap();
+        for (index, dna) in preview.records.iter().enumerate() {
+            let number = index + 1;
+            assert_eq!(dna.is_circular(), index == 1);
+            for ext in ["svg", "gb", "embl"] {
+                let path = dir.path().join(format!("record {number}.{ext}"));
+                let op = export_op(&source, &preview.source_sha256, number, &path);
+                assert!(LifecycleRequest::Operation(&op).preserves_project_content());
+                let result = engine.apply(op).unwrap();
+                assert!(result.created_seq_ids.is_empty() && result.changed_seq_ids.is_empty());
+                let receipt = result.sequence_file_record_export.unwrap();
+                assert_eq!(receipt.source_sha256, preview.source_sha256);
+                assert_eq!(receipt.record, preview.summary().records[index]);
+                let bytes = fs::read(&path).unwrap();
+                assert_eq!(receipt.output_sha256, sha256_prefixed_bytes(&bytes));
+                if ext == "svg" {
+                    let display = DisplaySettings {
+                        show_tfbs: true,
+                        show_gc_contents: false,
+                        show_restriction_enzymes: false,
+                        ..Default::default()
+                    };
+                    let expected = if index == 1 {
+                        export_circular_svg(dna, &display)
+                    } else {
+                        export_linear_svg(dna, &display)
+                    };
+                    assert_eq!(bytes, expected.as_bytes());
+                } else {
+                    let exported = SequenceFilePreview::load(path).unwrap();
+                    assert_eq!(exported.records.len(), 1);
+                    let copy = &exported.records[0];
+                    assert_eq!(
+                        copy.forward_bytes().to_ascii_uppercase(),
+                        dna.forward_bytes().to_ascii_uppercase()
+                    );
+                    assert_eq!(copy.is_circular(), dna.is_circular());
+                    assert_eq!(copy.features().len(), dna.features().len());
+                    assert_eq!(
+                        copy.features()[2].location.to_gb_format(),
+                        dna.features()[2].location.to_gb_format()
+                    );
+                    assert_eq!(copy.features()[2].qualifiers, dna.features()[2].qualifiers);
+                }
+            }
+        }
+        assert_eq!(fs::read(&source).unwrap(), text.as_bytes());
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+        assert_eq!(engine.undo_available(), 0);
+    }
+
+    #[test]
+    fn sequence_file_export_accepts_snapgene_and_embl_and_keeps_redo() {
+        let dir = tempfile::tempdir().unwrap();
+        for (ext, bytes) in [("dna", SNAPGENE), ("embl", EMBL.as_bytes())] {
+            let source = write_input(dir.path(), ext, bytes);
+            let digest = sha256_prefixed_bytes(bytes);
+            let mut engine = GentleEngine::new();
+            engine
+                .apply(Operation::ImportSequenceFileRecords {
+                    request: ImportSequenceFileRecordsRequest {
+                        path: source.to_str().unwrap().into(),
+                        expected_sha256: digest.clone(),
+                        record_numbers: vec![1],
+                    },
+                })
+                .unwrap();
+            engine.undo_last_operation().unwrap();
+            let before = serde_json::to_value(engine.state()).unwrap();
+            let output = dir.path().join(format!("from-{ext}.gbk"));
+            engine
+                .apply(export_op(&source, &digest, 1, &output))
+                .unwrap();
+            let copy = SequenceFilePreview::load(output).unwrap();
+            assert_eq!(copy.records[0].len(), 120);
+            assert!(
+                copy.records[0]
+                    .features()
+                    .iter()
+                    .any(|f| f.location.to_gb_format() == "complement(60..90)")
+            );
+            assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+            assert_eq!((engine.undo_available(), engine.redo_available()), (0, 1));
+            engine.redo_last_operation().unwrap();
+            assert_eq!(engine.state().sequences.len(), 1);
+        }
+    }
+
+    #[test]
+    fn sequence_file_export_refuses_changed_or_partial_input_and_protected_destinations() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = write_input(dir.path(), "gb", GENBANK.as_bytes());
+        let digest = sha256_prefixed_bytes(GENBANK.as_bytes());
+        let output = dir.path().join("result.svg");
+        let mut engine = GentleEngine::new();
+        for number in [0, 2, usize::MAX] {
+            assert!(
+                engine
+                    .apply(export_op(&source, &digest, number, &output))
+                    .is_err()
+            );
+            assert!(!output.exists());
+        }
+        let changed = GENBANK.replace("\r\n", "\n").replace('\n', "\r\n");
+        let changed = if changed == GENBANK {
+            changed.replace("\r\n", "\n")
+        } else {
+            changed
+        };
+        fs::write(&source, changed).unwrap();
+        let error = engine
+            .apply(export_op(&source, &digest, 1, &output))
+            .unwrap_err();
+        assert!(error.message.contains("changed since preview"));
+        let broken = format!("{GENBANK}\nLOCUS       BROKEN\n");
+        fs::write(&source, &broken).unwrap();
+        assert!(
+            engine
+                .apply(export_op(
+                    &source,
+                    &sha256_prefixed_bytes(broken.as_bytes()),
+                    1,
+                    &output
+                ))
+                .is_err()
+        );
+        assert!(!output.exists());
+        fs::write(&source, GENBANK).unwrap();
+        let reserved = dir.path().join("reserved.gb");
+        engine.set_host_project_path(Some(&reserved)).unwrap();
+        let invalid = dir.path().join("not-supported.dna");
+        fs::write(&output, "preserve").unwrap();
+        for path in [&source, &output, &reserved, &invalid] {
+            assert!(engine.apply(export_op(&source, &digest, 1, path)).is_err());
+        }
+        assert!(!reserved.exists() && !invalid.exists());
+        assert_eq!(fs::read(&source).unwrap(), GENBANK.as_bytes());
+        assert_eq!(fs::read(&output).unwrap(), b"preserve");
+
+        // A semicolon is valid in a FASTA identifier, not in EMBL's ID field.
+        // Do not silently rename the record or leave a partial output file.
+        let fasta = write_input(dir.path(), "fa", b">sample;1\nACGT\n");
+        let preview = SequenceFilePreview::load(fasta.clone()).unwrap();
+        let embl = dir.path().join("unrepresentable.embl");
+        let error = engine
+            .apply(export_op(&fasta, &preview.source_sha256, 1, &embl))
+            .unwrap_err();
+        assert!(error.message.contains("EMBL record identifier"));
+        assert!(!embl.exists());
     }
 
     #[test]

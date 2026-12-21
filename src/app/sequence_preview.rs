@@ -1,4 +1,4 @@
-//! A transient sequence viewer with an explicit, separate selection import.
+//! A transient viewer with separate actions for the active record and checked imports.
 
 use super::{
     GENtleApp, help_topics,
@@ -10,14 +10,15 @@ use crate::{
     dna_display::{DnaDisplay, Selection},
     dna_sequence::{DNAsequence, preview::SequenceFilePreview},
     egui_compat,
-    engine::{Engine, EngineError, OpResult, Operation},
+    engine::{Engine, EngineError, GentleEngine, OpResult, Operation},
     render_dna::RenderDna,
     render_sequence::RenderSequence,
 };
 use eframe::egui;
 use gb_io::seq::Location;
 use gentle_protocol::sequence_file_records::{
-    ImportSequenceFileRecordsRequest, SequenceFileFormat, SequenceFileRecordsPreview,
+    ExportSequenceFileRecordRequest, ImportSequenceFileRecordsRequest, SequenceFileExportFormat,
+    SequenceFileFormat, SequenceFileRecordsPreview,
 };
 use std::{
     collections::BTreeSet,
@@ -27,6 +28,72 @@ use std::{
 };
 
 pub(super) const PREVIEW_TITLE: &str = "Sequence File Preview (Read-only)";
+
+enum PreviewAction {
+    Import(ImportSequenceFileRecordsRequest),
+    Export(ExportChoice),
+}
+
+/// Capture the inspected row before opening the native sheet. Import checkboxes
+/// and later browsing must never redirect an export.
+struct ExportChoice {
+    path: String,
+    expected_sha256: String,
+    number: usize,
+    format: SequenceFileExportFormat,
+}
+
+impl ExportChoice {
+    fn request(self, mut output: PathBuf) -> Result<ExportSequenceFileRecordRequest, String> {
+        if output.extension().is_none() {
+            output.set_extension(self.format.extensions()[0]);
+        }
+        let format = output
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .and_then(SequenceFileExportFormat::from_extension);
+        if format != Some(self.format) {
+            return Err(format!(
+                "Choose a new .{} file for this export.",
+                self.format.extensions()[0]
+            ));
+        }
+        Ok(ExportSequenceFileRecordRequest {
+            path: self.path,
+            expected_sha256: self.expected_sha256,
+            record_number: self.number,
+            output: output
+                .into_os_string()
+                .into_string()
+                .map_err(|_| "The export path must be valid UTF-8.")?,
+        })
+    }
+}
+
+enum ExportTask {
+    Choosing {
+        choice: ExportChoice,
+        picker: FileSelection,
+    },
+    Writing {
+        number: usize,
+        finished: mpsc::Receiver<Result<String, String>>,
+    },
+}
+
+async fn pick_export_file(format: SequenceFileExportFormat, number: usize) -> FileSelectionResult {
+    if !native_file_sheet_available() {
+        return Err("Activate the main GENtle window before exporting");
+    }
+    let extensions = format.extensions();
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title(format!("Export record {number} to a new file"))
+        .add_filter("Export format", extensions)
+        .set_file_name(format!("record-{number}.{}", extensions[0]))
+        .save_file()
+        .await
+        .map(|file| file.path().to_path_buf()))
+}
 
 async fn pick_sequence_file(sheet_available: bool) -> FileSelectionResult {
     if !sheet_available {
@@ -63,14 +130,20 @@ pub(super) struct SequencePreview {
     state: PreviewState,
     importing: Option<mpsc::Receiver<Result<OpResult, EngineError>>>,
     import_error: Option<String>,
+    export: Option<ExportTask>,
+    export_status: Option<Result<String, String>>,
 }
 
 impl SequencePreview {
     fn begin(&mut self, picker: impl FnOnce() -> FileSelection) -> bool {
-        if self.importing.is_some() || !matches!(self.state, PreviewState::Closed) {
+        if self.importing.is_some()
+            || self.export.is_some()
+            || !matches!(self.state, PreviewState::Closed)
+        {
             return false;
         }
         self.import_error = None;
+        self.export_status = None;
         self.state = PreviewState::Selecting(picker());
         true
     }
@@ -85,6 +158,9 @@ impl SequencePreview {
     }
 
     fn close(&mut self) {
+        if matches!(self.export, Some(ExportTask::Choosing { .. })) {
+            self.export = None;
+        }
         if let PreviewState::Loading { visible, .. } = &mut self.state {
             // Hold the single worker slot until the outstanding read finishes.
             *visible = false;
@@ -143,11 +219,11 @@ impl SequencePreview {
         }
     }
 
-    fn render(&mut self, ui: &mut egui::Ui) -> (bool, Option<ImportSequenceFileRecordsRequest>) {
+    fn render(&mut self, ui: &mut egui::Ui) -> (bool, Option<PreviewAction>) {
         let close = ui
             .horizontal(|ui| {
                 help_topics::button(ui, help_topics::HelpTopic::SequencePreview);
-                ui.label("Preview only until you import selected records.");
+                ui.label("Export the displayed record or import checked records.");
                 ui.button("Close").clicked()
             })
             .inner;
@@ -155,7 +231,13 @@ impl SequencePreview {
         if let Some(error) = &self.import_error {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
-        let mut import = None;
+        if let Some(status) = &self.export_status {
+            match status {
+                Ok(message) => ui.label(message),
+                Err(reason) => ui.colored_label(ui.visuals().error_fg_color, reason),
+            };
+        }
+        let mut action = None;
         match &mut self.state {
             PreviewState::Loading { .. } => {
                 ui.horizontal(|ui| {
@@ -163,13 +245,15 @@ impl SequencePreview {
                     ui.label("Reading sequence file...");
                 });
             }
-            PreviewState::Ready(document) => import = document.render(ui, self.importing.is_some()),
+            PreviewState::Ready(document) => {
+                action = document.render(ui, self.importing.is_some(), self.export.as_ref());
+            }
             PreviewState::Failed(reason) => {
                 ui.colored_label(ui.visuals().error_fg_color, reason.as_str());
             }
             PreviewState::Closed | PreviewState::Selecting(_) => {}
         }
-        (close, import)
+        (close, action)
     }
 }
 
@@ -216,32 +300,64 @@ impl PreviewDocument {
         })
     }
 
+    fn export_choice(&self, format: SequenceFileExportFormat) -> Option<ExportChoice> {
+        Some(ExportChoice {
+            path: self.source.path.to_str()?.into(),
+            expected_sha256: self.summary.source_sha256.clone(),
+            number: self.summary.records.get(self.active)?.record_number,
+            format,
+        })
+    }
+
     fn render(
         &mut self,
         ui: &mut egui::Ui,
         importing: bool,
-    ) -> Option<ImportSequenceFileRecordsRequest> {
-        let mut request = None;
+        export: Option<&ExportTask>,
+    ) -> Option<PreviewAction> {
+        let mut action = None;
+        let available = !importing && export.is_none() && self.source.path.to_str().is_some();
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!("{} records", self.summary.records.len()));
+            let row = &self.summary.records[self.active];
+            ui.add_enabled_ui(available, |ui| {
+                ui.menu_button(format!("Export record {}", row.record_number), |ui| {
+                    let map = if row.circular { "Circular map (SVG)..." } else { "Linear map (SVG)..." };
+                    for (label, format) in [
+                        (map, SequenceFileExportFormat::Svg),
+                        ("Sequence (GenBank)...", SequenceFileExportFormat::GenBank),
+                        ("Sequence (EMBL)...", SequenceFileExportFormat::Embl),
+                    ] {
+                        if ui.button(label).clicked() {
+                            action = self.export_choice(format).map(PreviewAction::Export);
+                            ui.close();
+                        }
+                    }
+                }).response.on_hover_text("Export the complete displayed record without importing it. Checkboxes apply only to import.");
+            });
             let import = ui
                 .add_enabled(
-                    !importing && !self.selected.is_empty() && self.source.path.to_str().is_some(),
+                    available && !self.selected.is_empty(),
                     egui::Button::new(format!("Import selected ({})", self.selected.len())),
                 )
                 .on_hover_text("Add checked records to the current project as one undoable step.");
             if import.clicked() {
-                request = self.import_request();
+                action = self.import_request().map(PreviewAction::Import);
             }
             if importing {
                 ui.spinner();
                 ui.label("Importing selected records...");
             }
+            if let Some(task) = export {
+                ui.spinner();
+                match task {
+                    ExportTask::Choosing { choice, .. } => ui.label(format!("Choose a file for record {}", choice.number)),
+                    ExportTask::Writing { number, .. } => ui.label(format!("Exporting record {number}...")),
+                };
+            }
         });
         if self.source.path.to_str().is_none() {
-            ui.small(
-                "This path cannot be passed to the shared importer. Preview is still available.",
-            );
+            ui.small("This path cannot be used for import or export. Preview is still available.");
         }
         let row_height = ui.spacing().interact_size.y;
         let mut inspect = None;
@@ -297,7 +413,7 @@ impl PreviewDocument {
         }
         ui.separator();
         ui.push_id(self.active, |ui| self.view.render(ui));
-        request
+        action
     }
 }
 
@@ -494,12 +610,13 @@ impl GENtleApp {
         {
             "Choose one file for a read-only sequence preview".into()
         } else {
-            "A sequence preview selection or read is already in progress".into()
+            "A sequence preview, import or export is already in progress".into()
         }
     }
 
     pub(super) fn render_sequence_preview(&mut self, ctx: &egui::Context) {
         self.finish_selected_sequence_file_import();
+        self.poll_sequence_file_export(ctx);
         let selecting = matches!(self.sequence_preview.state, PreviewState::Selecting(_));
         self.sequence_preview.poll(ctx);
         if selecting && matches!(self.sequence_preview.state, PreviewState::Closed) {
@@ -518,10 +635,10 @@ impl GENtleApp {
         );
         let mut open = true;
         let mut close_button = false;
-        let mut import = None;
+        let mut action = None;
         if ctx.embed_viewports() {
             egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
-                (close_button, import) = self.sequence_preview.render(ui);
+                (close_button, action) = self.sequence_preview.render(ui);
             });
             self.clear_viewport_foreground_request_after_render(viewport_id);
         } else {
@@ -530,14 +647,14 @@ impl GENtleApp {
                 self.note_viewport_focus_if_active(ui.ctx(), viewport_id);
                 if class == egui::ViewportClass::EmbeddedWindow {
                     egui_compat::show_hosted_window(&mut *ui, &spec, &mut open, |ui| {
-                        (close_button, import) = self.sequence_preview.render(ui);
+                        (close_button, action) = self.sequence_preview.render(ui);
                     });
                 } else {
                     egui_compat::show_central_panel(
                         &mut *ui,
                         egui::CentralPanel::default(),
                         |ui| {
-                            (close_button, import) = self.sequence_preview.render(ui);
+                            (close_button, action) = self.sequence_preview.render(ui);
                         },
                     );
                     open &= !Self::viewport_close_requested_or_shortcut(ui.ctx());
@@ -547,9 +664,119 @@ impl GENtleApp {
         if !open || close_button {
             self.sequence_preview.close();
             ctx.request_repaint();
-        } else if let Some(request) = import {
-            self.start_selected_sequence_file_import(ctx, request);
+        } else if let Some(action) = action {
+            self.sequence_preview.export_status = None;
+            self.sequence_preview.import_error = None;
+            match action {
+                PreviewAction::Import(request) => {
+                    self.start_selected_sequence_file_import(ctx, request)
+                }
+                PreviewAction::Export(_) if self.pending_project_open_dialog.is_some() => {
+                    self.sequence_preview.export_status =
+                        Some(Err("Close the project file picker before exporting.".into()));
+                }
+                PreviewAction::Export(choice) => {
+                    self.sequence_preview.export = Some(ExportTask::Choosing {
+                        picker: Box::pin(pick_export_file(choice.format, choice.number)),
+                        choice,
+                    });
+                    ctx.request_repaint();
+                }
+            }
         }
+    }
+
+    fn poll_sequence_file_export(&mut self, ctx: &egui::Context) {
+        let Some(task) = self.sequence_preview.export.take() else {
+            return;
+        };
+        let status = match task {
+            ExportTask::Choosing { choice, mut picker } => {
+                match poll_file_selection(ctx, &mut picker) {
+                    Poll::Pending => {
+                        self.sequence_preview.export =
+                            Some(ExportTask::Choosing { choice, picker });
+                        return;
+                    }
+                    Poll::Ready(Ok(None)) => Ok("Sequence export cancelled".to_owned()),
+                    Poll::Ready(Err(reason)) => Err(reason.to_owned()),
+                    Poll::Ready(Ok(Some(path))) => {
+                        match choice
+                            .request(path)
+                            .and_then(|request| self.start_sequence_file_export(ctx, request))
+                        {
+                            Ok(writing) => {
+                                self.sequence_preview.export = Some(writing);
+                                return;
+                            }
+                            Err(error) => Err(error),
+                        }
+                    }
+                }
+            }
+            ExportTask::Writing { number, finished } => match finished.try_recv() {
+                Ok(status) => status,
+                Err(mpsc::TryRecvError::Empty) => {
+                    self.sequence_preview.export = Some(ExportTask::Writing { number, finished });
+                    return;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Err("The export worker stopped unexpectedly".into())
+                }
+            },
+        };
+        self.app_status = match &status {
+            Ok(message) => message.clone(),
+            Err(error) => format!("Could not export record: {error}"),
+        };
+        self.sequence_preview.export_status = Some(status);
+    }
+
+    fn start_sequence_file_export(
+        &self,
+        ctx: &egui::Context,
+        request: ExportSequenceFileRecordRequest,
+    ) -> Result<ExportTask, String> {
+        let number = request.record_number;
+        // Only the protected project path is relevant. Do not copy sequences,
+        // history or display settings from the open project into this worker.
+        let project_path = self
+            .engine
+            .try_read()
+            .map_err(|_| "Project path unavailable; retry the export.")?
+            .host_project_path()
+            .map(Path::to_owned);
+        let (send, finished) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::Builder::new()
+            .name("gentle-export-file-record".into())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || {
+                let mut engine = GentleEngine::new();
+                let result = engine
+                    .set_host_project_path(project_path.as_deref())
+                    .and_then(|_| {
+                        engine.apply(Operation::ExportSequenceFileRecord {
+                            request: Box::new(request),
+                        })
+                    })
+                    .map_err(|error| error.message)
+                    .and_then(|result| {
+                        result
+                            .sequence_file_record_export
+                            .map(|receipt| {
+                                format!(
+                                    "Exported record {} to {}",
+                                    receipt.record.record_number, receipt.output
+                                )
+                            })
+                            .ok_or_else(|| "Missing export receipt".to_string())
+                    });
+                let _ = send.send(result);
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            })
+            .map_err(|error| format!("Could not start export: {error}"))?;
+        Ok(ExportTask::Writing { number, finished })
     }
 
     fn start_selected_sequence_file_import(
@@ -854,6 +1081,70 @@ mod tests {
         assert_eq!(engine.redo_available(), 0);
         assert_eq!(fs::read(project).unwrap(), project_bytes);
         assert_eq!(fs::read(source).unwrap(), source_bytes);
+    }
+
+    #[test]
+    fn sequence_file_export_gui_uses_inspected_row_even_after_browsing_and_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("two.fa");
+        fs::write(&path, b">same\nACGT\n>same\nGGCCTTA\n").unwrap();
+        let ctx = egui::Context::default();
+        let mut app = GENtleApp::default();
+        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        select_file(&mut app.sequence_preview, &ctx, Some(path));
+        let PreviewState::Ready(document) = &mut app.sequence_preview.state else {
+            panic!("expected preview");
+        };
+        document.selected.insert(1);
+        document.inspect(1);
+        let format = SequenceFileExportFormat::GenBank;
+        let cancelled = document.export_choice(format).unwrap();
+        let choice = document.export_choice(format).unwrap();
+        assert!(
+            document
+                .export_choice(format)
+                .unwrap()
+                .request(dir.path().join("wrong.svg"))
+                .is_err()
+        );
+        document.inspect(0);
+        app.sequence_preview.export = Some(ExportTask::Choosing {
+            choice: cancelled,
+            picker: Box::pin(std::future::ready(Ok(None))),
+        });
+        app.poll_sequence_file_export(&ctx);
+        assert!(app.sequence_preview.export.is_none());
+        assert!(app.app_status.contains("cancelled"));
+        let output = dir.path().join("selected");
+        app.sequence_preview.export = Some(ExportTask::Choosing {
+            choice,
+            picker: Box::pin(std::future::ready(Ok(Some(output.clone())))),
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while app.sequence_preview.export.is_some() {
+            assert!(Instant::now() < deadline, "export worker did not finish");
+            app.poll_sequence_file_export(&ctx);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(
+            app.app_status.contains("Exported record 2"),
+            "{}",
+            app.app_status
+        );
+        let copy = SequenceFilePreview::load(output.with_extension("gb")).unwrap();
+        assert_eq!(
+            copy.records[0].forward_bytes().to_ascii_uppercase(),
+            b"GGCCTTA"
+        );
+        let PreviewState::Ready(document) = &app.sequence_preview.state else {
+            panic!("export must keep the preview open");
+        };
+        assert_eq!(document.active, 0);
+        assert_eq!(document.import_request().unwrap().record_numbers, [1]);
+        assert_eq!(
+            serde_json::to_value(app.engine.read().unwrap().state()).unwrap(),
+            before
+        );
     }
 
     #[test]

@@ -19,11 +19,11 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 
 | Adapter | prominent | shell-only | gap |
 |---|---:|---:|---:|
-| GUI | 70 | 878 | 0 |
-| gentle_cli | 526 | 434 | 0 |
-| MCP | 237 | 600 | 41 |
-| JS | 41 | 723 | 59 |
-| Lua | 40 | 724 | 59 |
+| GUI | 72 | 879 | 0 |
+| gentle_cli | 528 | 435 | 0 |
+| MCP | 239 | 601 | 41 |
+| JS | 41 | 726 | 59 |
+| Lua | 40 | 727 | 59 |
 | ClawBio | 0 | 0 | 0 |
 
 ## Glossary Commands
@@ -107,6 +107,8 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | load-project | glossary-command | absent | prominent | prominent | n/a | n/a | n/a | n/a | MCP: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>JS: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>Lua: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | save-project | glossary-command | absent | prominent | prominent | n/a | n/a | n/a | n/a | MCP: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>JS: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>Lua: Project/file load-save helpers are local adapter I/O, not shared engine operations.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | sequence create | glossary-command | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
+| sequence-file preview | glossary-command | absent | prominent | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
+| sequence-file export | glossary-command | absent | prominent | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | screenshot-window | glossary-command | absent | shell-only | prominent | n/a | n/a | n/a | n/a | MCP: Screenshot capture is policy-disabled and intentionally GUI-local.<br>JS: Screenshot capture is policy-disabled and intentionally GUI-local.<br>Lua: Screenshot capture is policy-disabled and intentionally GUI-local.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | render-svg | glossary-command | absent | shell-only | prominent | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | render-plasmid-comparison | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
@@ -673,6 +675,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | ApplyDnaSequenceDesign | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | LoadFile | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | PreviewSequenceFileRecords | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
+| ExportSequenceFileRecord | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | InspectNanostructureDesign | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ImportSequenceFileRecords | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | SaveFile | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |

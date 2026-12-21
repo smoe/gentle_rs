@@ -41416,6 +41416,7 @@ impl GentleEngine {
             primer_library_preview: None,
             project_search: None,
             sequence_file_records_preview: None,
+            sequence_file_record_export: None,
             nanostructure_design: None,
             five_prime_resection_preview: None,
             vendor_annotation_review: None,
@@ -41710,6 +41711,13 @@ impl GentleEngine {
                     let preview = crate::dna_sequence::preview::SequenceFilePreview::load(path.into())
                         .map_err(|error| EngineError::invalid_input(format!("{error:#}")))?;
                     result.sequence_file_records_preview = Some(Box::new(preview.summary()));
+                }
+                Operation::ExportSequenceFileRecord { request } => {
+                    let receipt = self.export_sequence_file_record(*request)?;
+                    result.messages.push(format!(
+                        "Exported record {} to '{}'", receipt.record.record_number, receipt.output
+                    ));
+                    result.sequence_file_record_export = Some(Box::new(receipt));
                 }
                 Operation::InspectNanostructureDesign { request } => {
                     let scaffold = request
