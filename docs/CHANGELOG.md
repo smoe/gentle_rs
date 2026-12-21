@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-21 - Preview Dotplots Without Importing DNA
+
+- Compare pasted DNA and project sequences on either axis with
+  [dotplot preview](cli/dotplot.md#preview-a-dotplot-without-importing-dna).
+  Return JSON and optionally write a new SVG or JSON file without saving
+  an analysis. Preserve source coordinates and project-reference tracks.
+- Keep stored dotplots, overlays and existing render commands unchanged.
+
 ## 2026-12-21 - Track Cartoon Evidence Separately From Adapter Availability
 
 - The capability registry and [parity matrix](gui_cli_mcp_parity.md) now

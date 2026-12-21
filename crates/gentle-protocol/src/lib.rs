@@ -6287,6 +6287,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "ReverseTranslateProteinSequence",
     "ProteaseDigestProteinSequence",
     "BuildProteinToDnaHandoffReasoning",
+    "PreviewDotplot",
     "ComputeDotplot",
     "ComputeDotplotOverlay",
     "ComputeFlexibilityTrack",
@@ -8378,6 +8379,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
             | "RenderInlineSequenceSvg"
             | "RenderInlineRnaStructureSvg"
             | "RenderInlineTfbsScoreTrackCorrelationSvg"
+            | "PreviewDotplot"
             | "RenderPlasmidFigureSvg"
             | "RenderPlasmidComparisonFigures"
             | "SuggestVendorPlasmidAnnotations"
@@ -8501,6 +8503,7 @@ fn inline_operand_ok_for_operation(operation: &str) -> Option<bool> {
         | "RenderInlineSequenceSvg"
         | "RenderInlineRnaStructureSvg"
         | "RenderInlineTfbsScoreTrackCorrelationSvg"
+        | "PreviewDotplot"
         | "FindRestrictionSites"
         | "SummarizeTfbsScoreTracks"
         | "SummarizeTfbsTrackSimilarity"

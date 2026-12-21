@@ -1878,6 +1878,41 @@ pub enum SequenceScanTarget {
     },
 }
 
+/// A transient comparison; the absence of a second operand selects a self plot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DotplotPreviewRequest {
+    pub query: SequenceScanTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<SequenceScanTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<DotplotMode>,
+    pub word_size: usize,
+    pub step_bp: usize,
+    #[serde(default)]
+    pub max_mismatches: usize,
+    #[serde(default)]
+    pub tile_bp: Option<usize>,
+}
+
+/// Source of one axis. Only a project operand carries a sequence ID.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DotplotPreviewSource {
+    pub seq_id: Option<String>,
+    pub length_bp: usize,
+    pub span_sha256: String,
+}
+
+/// The two sources and the view exported together, never a stored analysis ID.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DotplotPreviewReport {
+    pub schema: String,
+    pub query: DotplotPreviewSource,
+    pub reference: DotplotPreviewSource,
+    pub truncated: bool,
+    pub view: DotplotView,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 /// One restriction-site hit returned by a state-optional restriction scan.
@@ -5508,6 +5543,8 @@ pub struct Workflow {
 /// `created_seq_ids` and `changed_seq_ids` are the stable adapter-facing hint
 /// for which sequence windows/views may need refresh after an operation.
 pub struct OpResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dotplot_preview: Option<Box<DotplotPreviewReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site_directed_mutagenesis: Option<Box<SiteDirectedMutagenesisReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

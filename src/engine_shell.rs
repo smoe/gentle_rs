@@ -22210,6 +22210,21 @@ fn tss_view_svg_capability_descriptor(id: &str) -> Value {
     })
 }
 
+fn dotplot_preview_descriptor(id: &str) -> Value {
+    json!({
+        "id": id, "kind": "operation", "mutating": "external",
+        "requires_confirmation": true,
+        "args": [
+            {"name":"QUERY","required":true,"subject_kind":"other","detail":"SEQ_ID or --sequence-text DNA; optional --start/--end (0-based, end exclusive)"},
+            {"name":"REFERENCE","required":false,"subject_kind":"other","detail":"--reference-seq ID or --reference-sequence-text DNA for a pair; optional --ref-start/--ref-end"},
+            {"name":"--output","required":false,"subject_kind":"other","detail":"New .svg or .json file; without a path only return the report"}
+        ],
+        "reads": [], "effects": [], "precondition_expr": {"all":[]},
+        "description":"Transient self or pair dotplot. No stored plot or imported sequence. File output requires confirmation.",
+        "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
+    })
+}
+
 fn promoter_reference_descriptor(id: &str) -> Value {
     let mut descriptor = json!({
         "id": id, "kind": "operation", "mutating": "external",
@@ -26058,6 +26073,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             "annotation_status": "fact_annotated",
             "registry": registry_metadata_for_introspection("AlignSequences")
         }),
+        dotplot_preview_descriptor("dotplot preview"),
+        dotplot_preview_descriptor("PreviewDotplot"),
         json!({
             "id": "dotplot compute",
             "kind": "operation",
@@ -33124,6 +33141,8 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "AssessPromoterConservedModules"
         | "promoters reference-inspect"
         | "InspectPromoterReferences"
+        | "dotplot preview"
+        | "PreviewDotplot"
         | "promoters reference-export"
         | "ExportPromoterReferences"
         | "promoters reference-materialize"
@@ -68025,6 +68044,7 @@ fn execute_op_command(
             | Operation::RenderInlineSequenceSvg { .. }
             | Operation::RenderInlineRnaStructureSvg { .. }
             | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
+            | Operation::PreviewDotplot { .. }
             | Operation::RenderPlasmidFigureSvg { .. }
             | Operation::RenderPlasmidComparisonFigures { .. }
             | Operation::PreviewSequenceFileRecords { .. }

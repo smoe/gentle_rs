@@ -5577,6 +5577,14 @@
       },
       {
          "aliases": [],
+         "engine_operations": ["PreviewDotplot"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "dotplot preview",
+         "summary": "Compare inline DNA or project sequences without storing a dotplot. Return JSON and optionally create an SVG or JSON file. Coordinates are zero-based, end exclusive.",
+         "usage": "dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq REF_SEQ_ID|--reference-sequence-text DNA] [--start N] [--end N] [--ref-start N] [--ref-end N] [--mode self_forward|self_reverse_complement|pair_forward|pair_reverse_complement] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--output FILE.svg|FILE.json]"
+      },
+      {
+         "aliases": [],
          "engine_operations": [
             "ComputeDotplot"
          ],

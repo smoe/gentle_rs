@@ -3039,7 +3039,7 @@ impl GentleEngine {
         ));
     }
 
-    fn build_dotplot_svg_document_for_export(
+    pub(in crate::engine) fn build_dotplot_svg_document_for_export(
         view: &DotplotView,
         flex_track: Option<&FlexibilityTrack>,
         density_threshold: f32,
@@ -3702,7 +3702,11 @@ impl GentleEngine {
 
         let header = format!(
             "Dotplot workspace export: {} | mode={} | query={} [{}..{}] | reference={} [{}..{}] | word={} step={} mismatches={} | points={} | threshold={:.2} gain={:.2}",
-            view.dotplot_id,
+            match view.dotplot_id.as_str() {
+                "" if view.point_count >= MAX_DOTPLOT_POINTS => "preview (truncated)",
+                "" => "preview",
+                id => id,
+            },
             view.mode.as_str(),
             view.seq_id,
             view.span_start_0based.saturating_add(1),
@@ -41356,6 +41360,7 @@ impl GentleEngine {
             jaspar_entry_presentation: None,
             sequence_context_view: None,
             cryptic_splicing_screen: None,
+            dotplot_preview: None,
             promoter_references: None,
             tata_box_screen: None,
             transcription_termination_screen: None,
@@ -50307,6 +50312,15 @@ impl GentleEngine {
                     ));
                     }
                     result.construct_reasoning_graph = Some(Box::new(graph));
+                }
+                Operation::PreviewDotplot { request, path } => {
+                    let preview = self.preview_dotplot(*request, path.as_deref())?;
+                    if preview.truncated {
+                        result.warnings.push(format!(
+                            "Dotplot preview reached MAX_DOTPLOT_POINTS ({MAX_DOTPLOT_POINTS}); result was truncated"
+                        ));
+                    }
+                    result.dotplot_preview = Some(Box::new(preview));
                 }
                 Operation::ComputeDotplot {
                     seq_id,

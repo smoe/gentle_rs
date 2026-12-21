@@ -2913,6 +2913,16 @@ impl GentleEngine {
             } => {
                 Self::push_unique_token(&mut summary.sequence_ids, genome_id);
             }
+            Operation::PreviewDotplot { request, path } => {
+                for target in std::iter::once(&request.query).chain(&request.reference) {
+                    if let SequenceScanTarget::SeqId { seq_id, .. } = target {
+                        Self::push_unique_token(&mut summary.sequence_ids, seq_id);
+                    }
+                }
+                if let Some(path) = path {
+                    Self::push_unique_token(&mut summary.file_paths, path);
+                }
+            }
             Operation::ComputeDotplotOverlay {
                 owner_seq_id,
                 reference_seq_id,

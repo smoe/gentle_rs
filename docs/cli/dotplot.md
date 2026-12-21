@@ -5,16 +5,48 @@ Related GUI reference: [Map Modes And Dotplot Workspace](../gui/map-modes-and-do
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
 
-Dotplot/flexibility capability status:
+## Preview a dotplot without importing DNA
+
+Use `dotplot preview` to check a sequence against itself or a second sequence.
+For example, these synthetic comparisons need no project:
+
+```sh
+gentle_cli dotplot preview --sequence-text ACGTACGTACGT --word-size 4 --step 1 --output self.svg
+gentle_cli dotplot preview --sequence-text AAACCGTA --reference-sequence-text TACGGTTT --mode pair_reverse_complement --word-size 4 --step 1 --output pair.json
+```
+
+In the shared shell, either axis can instead be an existing project sequence:
+
+```text
+dotplot preview --sequence-text ACGTACGT --reference-seq locus --ref-start 100 --ref-end 200 --word-size 4
+dotplot preview locus --start 100 --end 200 --reference-sequence-text ACGTACGT --word-size 4
+```
+
+The query runs along X and the reference along Y. Supply ungapped IUPAC
+DNA letters, not FASTA headers. ASCII whitespace is ignored. Spans start
+at zero and exclude the end: `100..200` selects bases 101 through 200.
+Omitted bounds extend to the sequence ends. Without a reference the default
+is `self_forward`; with one it is `pair_forward`. Use
+`self_reverse_complement` or `pair_reverse_complement` to compare against
+reverse-complement words. The default word size is 12, step 2, mismatches 0.
+Only a project reference can supply exon/repeat annotations.
+
+The response always includes `result.dotplot_preview`. Check `truncated`
+before interpreting the points. Optional `--output` creates one **new** file:
+an SVG figure or the same JSON report without the command envelope. Neither
+stores a plot or sequence in the project. Use `dotplot compute` with loaded
+sequences for a saved plot and subsequent overlays.
+
+## Commands
 
 - `gentle_cli`: supported via shared-shell/direct commands:
-  - `dotplot compute|overlay-compute|list|show|render-svg`
+  - `dotplot preview|compute|overlay-compute|list|show|render-svg`
   - `render-dotplot-svg`
   - `transcripts derive`
   - `flex compute|list|show`
   - `splicing-refs derive`
   - `align compute`
-  backed by `ComputeDotplot`, `ComputeDotplotOverlay`, `DeriveTranscriptSequences`,
+  backed by `PreviewDotplot`, `ComputeDotplot`, `ComputeDotplotOverlay`, `DeriveTranscriptSequences`,
   `ComputeFlexibilityTrack`, `DeriveSplicingReferences`,
   `AlignSequences`, and `RenderDotplotSvg`.
   - `dotplot compute` supports self and pairwise modes via

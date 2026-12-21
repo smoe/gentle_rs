@@ -19,11 +19,11 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 
 | Adapter | prominent | shell-only | gap |
 |---|---:|---:|---:|
-| GUI | 70 | 874 | 0 |
-| gentle_cli | 524 | 432 | 0 |
-| MCP | 235 | 598 | 41 |
-| JS | 41 | 719 | 59 |
-| Lua | 40 | 720 | 59 |
+| GUI | 70 | 876 | 0 |
+| gentle_cli | 525 | 433 | 0 |
+| MCP | 236 | 599 | 41 |
+| JS | 41 | 721 | 59 |
+| Lua | 40 | 722 | 59 |
 | ClawBio | 0 | 0 | 0 |
 
 ## Glossary Commands
@@ -472,6 +472,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | features window-cohort-tfbs | glossary-command | absent | shell-only | prominent | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | features tfbs-score-tracks-svg | glossary-command | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | features tfbs-score-track-correlation-svg | glossary-command | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
+| dotplot preview | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | dotplot compute | glossary-command | absent | shell-only | prominent | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | dotplot overlay-compute | glossary-command | absent | shell-only | prominent | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | dotplot list | glossary-command | absent | shell-only | prominent | n/a | n/a | n/a | n/a | MCP: Local shell workflow without a portable engine operation; intentionally not projected on this adapter.<br>JS: Local shell workflow without a portable engine operation; intentionally not projected on this adapter.<br>Lua: Local shell workflow without a portable engine operation; intentionally not projected on this adapter.<br>ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
@@ -893,6 +894,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | ReverseTranslateProteinSequence | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ProteaseDigestProteinSequence | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | BuildProteinToDnaHandoffReasoning | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
+| PreviewDotplot | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ComputeDotplot | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ComputeDotplotOverlay | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ComputeFlexibilityTrack | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |

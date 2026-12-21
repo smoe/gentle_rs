@@ -1514,6 +1514,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "splicing cryptic-protein",
             "promoters compose-study",
             "promoters assess-conserved-modules",
+            "dotplot preview",
             "promoters reference-inspect",
             "promoters reference-export",
             "promoters reference-materialize",
@@ -6912,6 +6913,34 @@ mod tests {
                 .is_some_and(|code| !code.is_empty()),
             "typed engine error must survive the MCP boundary: {failed:#}"
         );
+    }
+
+    #[test]
+    fn dotplot_preview_mcp_preserves_confirmation_and_state_bytes() {
+        let dir = tempdir().unwrap();
+        let state = dir.path().join("unchanged project.json");
+        let output = dir.path().join("pair preview.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let operation = json!({"PreviewDotplot":{"request":{
+                "query":{"kind":"inline_sequence","sequence_text":"TGCA"},
+                "reference":{"kind":"inline_sequence","sequence_text":"ATGCA"},
+                "word_size":4,"step_bp":1
+            },"path":output}});
+        let denied = op_tool_result(path, &json!({"operation":operation}));
+        assert_eq!(denied["isError"], true);
+        assert!(!output.exists());
+        let run = op_tool_result(path, &json!({"operation":operation,"confirm":true}));
+        assert_ne!(run["isError"], true, "{run}");
+        let report = &run["structuredContent"]["result"]["dotplot_preview"];
+        assert_eq!(report["view"]["mode"], "pair_forward");
+        assert_eq!(report["view"]["points"][0]["y_0based"], 1);
+        assert_eq!(
+            &serde_json::from_slice::<Value>(&fs::read(output).unwrap()).unwrap(),
+            report
+        );
+        assert_eq!(fs::read(&state).unwrap(), before);
     }
 
     #[test]

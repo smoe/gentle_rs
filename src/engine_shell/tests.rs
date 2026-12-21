@@ -2073,6 +2073,7 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         );
     }
     match path {
+        "dotplot preview" => Some("dotplot preview --sequence-text ACGTACGTACGT"),
         // Parser only: the glossary smoke never executes this remote command.
         "taxonomy fetch" => Some("taxonomy fetch 9606"),
         // Parser-only fixture; execution requires two circular sequences with annotations.
@@ -47094,6 +47095,152 @@ fn execute_splicing_feature_expert_svg_shell_and_operation_routes_match() {
         "RenderFeatureExpertSvg operation and shell routes must match for splicing"
     );
     assert!(op_text.contains("cell color intensity encodes exon support frequency"));
+}
+
+#[test]
+fn dotplot_preview_shell_returns_the_same_report_with_or_without_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = GentleEngine::new();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let line = "dotplot preview --sequence-text 'a aaC' --reference-sequence-text GTTT --mode pair_reverse_complement --word-size 4 --step 1";
+    let cmd = parse_shell_line(line).unwrap();
+    assert!(!cmd.is_state_mutating());
+    let run = execute_shell_command(&mut engine, &cmd).unwrap();
+    assert!(!run.state_changed);
+    let expected = &run.output["result"]["dotplot_preview"];
+    assert_eq!(expected["schema"], "gentle.dotplot_preview.v1");
+    assert_eq!(expected["view"]["point_count"], 1);
+    assert_eq!(expected["view"]["points"][0]["y_0based"], 0);
+    assert!(expected["view"]["reference_annotation"].is_null());
+    assert!(expected["query"]["seq_id"].is_null());
+    assert!(!expected.to_string().contains("sequence_text"));
+    for extension in ["svg", "json"] {
+        let output = dir.path().join(format!("preview with spaces.{extension}"));
+        let arg = quote_shell_arg(output.to_str().unwrap());
+        let cmd = parse_shell_line(&format!("{line} --output {arg}")).unwrap();
+        assert!(cmd.is_state_mutating(), "file writes require approval");
+        let run = execute_shell_command(&mut engine, &cmd).unwrap();
+        assert!(!run.state_changed);
+        assert_eq!(&run.output["result"]["dotplot_preview"], expected);
+        let written = std::fs::read_to_string(&output).unwrap();
+        if extension == "svg" {
+            assert!(written.contains("<svg"));
+            assert!(written.contains("mode=pair_reverse_complement"));
+            assert!(written.contains("query=inline_query [1..4]"));
+            assert!(written.contains("reference=inline_reference [1..4]"));
+            assert!(written.contains("points=1"));
+        } else {
+            assert_eq!(&serde_json::from_str::<Value>(&written).unwrap(), expected);
+        }
+        std::fs::write(&output, "preserve").unwrap();
+        assert!(execute_shell_command(&mut engine, &cmd).is_err());
+        assert_eq!(std::fs::read_to_string(output).unwrap(), "preserve");
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.undo_available(), 0);
+    assert_eq!(engine.journal_len(), 3);
+    for id in ["dotplot preview", "PreviewDotplot"] {
+        assert_eq!(capability_precondition_atoms(id), Some(vec![]));
+        let cmd = parse_shell_line(&format!("introspect readiness {id} --arg QUERY=AAAC")).unwrap();
+        assert_eq!(
+            execute_shell_command(&mut engine, &cmd).unwrap().output["readiness"][0]["readiness"],
+            "ready"
+        );
+    }
+}
+
+#[test]
+fn dotplot_preview_shell_preserves_coordinates_in_both_mixed_directions() {
+    let mut state = ProjectState::default();
+    state.sequences.insert(
+        "roi".into(),
+        DNAsequence::from_sequence("TTGACTAA").unwrap(),
+    );
+    let mut engine = GentleEngine::from_state(state);
+    for (args, x, y) in [
+        (
+            "roi --start 2 --end 6 --reference-text AGACT --ref-start 1",
+            2,
+            1,
+        ),
+        (
+            "--sequence-text AGACT --start 1 --reference-seq roi --ref-start 2 --ref-end 6",
+            1,
+            2,
+        ),
+    ] {
+        let cmd =
+            parse_shell_line(&format!("dotplot preview {args} --word-size 4 --step 1")).unwrap();
+        let run = execute_shell_command(&mut engine, &cmd).unwrap();
+        assert!(!run.state_changed);
+        let report = &run.output["result"]["dotplot_preview"];
+        assert_eq!(
+            report["query"]["seq_id"].as_str(),
+            (x == 2).then_some("roi")
+        );
+        assert_eq!(
+            report["reference"]["seq_id"].as_str(),
+            (y == 2).then_some("roi")
+        );
+        let view = &report["view"];
+        assert_eq!(view["mode"], "pair_forward");
+        assert_eq!(view["point_count"], 1);
+        assert_eq!(view["points"][0]["x_0based"], x);
+        assert_eq!(view["points"][0]["y_0based"], y);
+    }
+}
+
+#[test]
+fn dotplot_preview_rejects_mixed_inputs_bad_spans_and_unsafe_outputs() {
+    for args in [
+        "",
+        "q --sequence-text ACGT",
+        "--sequence-text AA --sequence-text TT",
+        "q --reference-seq r --reference-sequence-text AA",
+        "q --ref-start 1",
+        "q --reference-seq r --ref-seq r",
+        "q --id stored",
+        "q --output",
+    ] {
+        assert!(
+            parse_shell_line(&format!("dotplot preview {args}")).is_err(),
+            "{args}"
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("not published.svg");
+    let mut engine = GentleEngine::new();
+    for args in [
+        "--sequence-text AAU",
+        "--sequence-text AC-G",
+        "--sequence-text ZACG --start 1",
+        "--sequence-text ACGT --mode pair_forward",
+        "--sequence-text ACGT --reference-text ACGT --mode self_forward",
+        "--sequence-text ACGT --reference-seq missing",
+        "--sequence-text ACGT --start 2 --end 2",
+        "--sequence-text ACGT --reference-text ACGT --ref-end 5",
+        "--sequence-text ACGT --step 0",
+    ] {
+        let cmd = parse_shell_line(&format!(
+            "dotplot preview {args} --word-size 2 --output {}",
+            quote_shell_arg(path.to_str().unwrap())
+        ))
+        .unwrap();
+        assert!(execute_shell_command(&mut engine, &cmd).is_err(), "{args}");
+        assert!(!path.exists());
+    }
+    let reserved = dir.path().join("project.json");
+    engine.set_host_project_path(Some(&reserved)).unwrap();
+    for path in [reserved, dir.path().join("plot.png")] {
+        let cmd = parse_shell_line(&format!(
+            "dotplot preview --sequence-text ACGT --word-size 2 --output {}",
+            quote_shell_arg(path.to_str().unwrap())
+        ))
+        .unwrap();
+        assert!(execute_shell_command(&mut engine, &cmd).is_err());
+        assert!(!path.exists());
+    }
+    assert_eq!(engine.journal_len(), 0);
 }
 
 #[test]

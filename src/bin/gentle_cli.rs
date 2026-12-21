@@ -504,6 +504,7 @@ fn usage_text() -> String {
   gentle_cli reporters recommend [--assay NAME] [--chassis HOST] [--color COLOR] [--class CLASS] [--max-length-bp N]\n  \
   gentle_cli reporters export-corpus OUTPUT.json|OUTPUT.jsonl [--format json|jsonl]\n\n  \
   gentle_cli reporters plan-handoff CANDIDATE_SET.json [--candidate-id ID] [--catalog PATH] [--backbone-seq-id ID] [--backbone-path PATH] [--backbone-catalog-id ID] [--helper-catalog PATH] [--reference-fragment-seq-id ID] [--alternate-fragment-seq-id ID] [--output-prefix PREFIX] [--output FILE.json]\n\n  \
+  gentle_cli [--state PATH|--project PATH] dotplot preview (SEQ_ID|--sequence-text DNA) [--reference-seq ID|--reference-sequence-text DNA] [--mode MODE] [--start N] [--end N] [--ref-start N] [--ref-end N] [--word-size N] [--step N] [--max-mismatches N] [--tile-bp N] [--output FILE.svg|FILE.json]\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-inspect REQUEST_JSON_OR_@FILE\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-export REQUEST_JSON_OR_@FILE --output FILE.json|FILE.tsv [--approve SHA256]\n  \
   gentle_cli [--state PATH|--project PATH] promoters reference-materialize REQUEST_JSON_OR_@FILE --approve SHA256 --id EPD_ID [--id EPD_ID ...]\n  \
@@ -1949,6 +1950,41 @@ mod tests {
         assert!(whitespace_state.metadata.is_empty());
         assert!(whitespace_state.container_state.containers.is_empty());
         assert!(whitespace_state.container_state.arrangements.is_empty());
+    }
+
+    #[test]
+    fn dotplot_preview_cli_forwarding_and_direct_operation_need_no_project() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("no project.json");
+        let (changed, output, _) = execute_forwarded_like_cli(
+            ProjectState::default(),
+            vec![
+                "gentle_cli".into(),
+                "dotplot".into(),
+                "preview".into(),
+                "--sequence-text".into(),
+                "acgt ACGT".into(),
+                "--start".into(),
+                "1".into(),
+                "--word-size".into(),
+                "4".into(),
+            ],
+        );
+        assert!(!changed);
+        let op = serde_json::from_value(json!({"PreviewDotplot":{"request":{
+            "query":{"kind":"inline_sequence","sequence_text":"ACGTACGT","span_start_0based":1},
+            "word_size":4,"step_bp":2
+        }}}))
+        .unwrap();
+        let direct = execute_direct_operation(op, path.to_str().unwrap(), None).unwrap();
+        let report = direct.dotplot_preview.unwrap();
+        assert_eq!(report.view.mode.as_str(), "self_forward");
+        assert_eq!(report.view.span_start_0based, 1);
+        assert_eq!(
+            output["result"]["dotplot_preview"],
+            serde_json::to_value(report).unwrap()
+        );
+        assert!(!path.exists());
     }
 
     #[test]

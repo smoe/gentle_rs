@@ -1349,6 +1349,8 @@ mod termination_predictions;
 mod transcription_termination;
 #[path = "engine/analysis/epd.rs"]
 mod epd;
+#[path = "engine/analysis/dotplot_preview.rs"]
+mod dotplot_preview;
 #[path = "engine/analysis/promoter_references.rs"]
 mod promoter_references;
 #[cfg(test)]
@@ -5622,6 +5624,11 @@ pub enum Operation {
         objective_id: Option<String>,
         #[serde(default)]
         graph_id: Option<String>,
+    },
+    PreviewDotplot {
+        request: Box<DotplotPreviewRequest>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
     },
     ComputeDotplot {
         seq_id: SeqId,
@@ -10908,6 +10915,7 @@ impl GentleEngine {
                 | Operation::RenderPlasmidFigureSvg { .. }
                 | Operation::RenderPlasmidComparisonFigures { .. }
                 | Operation::RenderDotplotSvg { .. }
+                | Operation::PreviewDotplot { .. }
                 | Operation::RenderTfbsScoreTracksSvg { .. }
                 | Operation::RenderTfbsScoreTrackCorrelationSvg { .. }
                 | Operation::RenderInlineTfbsScoreTrackCorrelationSvg { .. }
@@ -30062,11 +30070,42 @@ impl GentleEngine {
             Some(reference_span_start_0based),
             Some(reference_span_end_0based),
         )?;
-        let (points, _truncated) = Self::compute_dotplot_points(
-            query_bytes,
-            &reference_bytes[reference_span_start_0based..reference_span_end_0based],
-            0,
-            reference_span_start_0based,
+        Self::transient_dotplot_view(
+            dotplot_preview::Axis {
+                label: query_seq_id.trim(),
+                bases: query_bytes,
+                start: 0,
+            },
+            Some(dotplot_preview::Axis {
+                label: reference_seq_id.trim(),
+                bases: &reference_bytes[reference_span_start_0based..reference_span_end_0based],
+                start: reference_span_start_0based,
+            }),
+            mode,
+            word_size,
+            step_bp,
+            max_mismatches,
+            tile_bp,
+        )
+        .map(|(view, _)| view)
+    }
+
+    fn transient_dotplot_view(
+        query: dotplot_preview::Axis<'_>,
+        reference: Option<dotplot_preview::Axis<'_>>,
+        mode: DotplotMode,
+        word_size: usize,
+        step_bp: usize,
+        max_mismatches: usize,
+        tile_bp: Option<usize>,
+    ) -> Result<(DotplotView, bool), EngineError> {
+        let reference_seq_id = reference.map(|axis| axis.label.to_owned());
+        let reference = reference.unwrap_or(query);
+        let (points, truncated) = Self::compute_dotplot_points(
+            query.bases,
+            reference.bases,
+            query.start,
+            reference.start,
             mode,
             word_size,
             step_bp,
@@ -30075,39 +30114,38 @@ impl GentleEngine {
         )?;
         let boxplot_bins = Self::compute_dotplot_boxplot_bins(
             &points,
-            0,
-            query_bytes.len(),
+            query.start,
+            query.start + query.bases.len(),
             DOTPLOT_BOXPLOT_DEFAULT_BINS,
         );
-        let query_label = query_seq_id.trim().to_string();
         let primary_series = Self::build_dotplot_query_series(
             "preview_series_1".to_string(),
-            query_seq_id.trim().to_string(),
-            query_label.clone(),
+            query.label.to_owned(),
+            query.label.to_owned(),
             Self::default_dotplot_series_color(0),
             None,
             None,
             None,
             mode,
-            0,
-            query_bytes.len(),
+            query.start,
+            query.start + query.bases.len(),
             points,
             boxplot_bins,
         );
-        Ok(DotplotView {
+        let view = DotplotView {
             schema: DOTPLOT_VIEW_SCHEMA.to_string(),
             dotplot_id: String::new(),
-            owner_seq_id: query_seq_id.trim().to_string(),
-            seq_id: query_seq_id.trim().to_string(),
-            reference_seq_id: Some(reference_seq_id.trim().to_string()),
+            owner_seq_id: query.label.to_owned(),
+            seq_id: query.label.to_owned(),
+            reference_seq_id,
             generated_at_unix_ms: 0,
             op_id: None,
             run_id: None,
             inspection_provenance: None,
             span_start_0based: primary_series.span_start_0based,
             span_end_0based: primary_series.span_end_0based,
-            reference_span_start_0based,
-            reference_span_end_0based,
+            reference_span_start_0based: reference.start,
+            reference_span_end_0based: reference.start + reference.bases.len(),
             mode,
             word_size,
             step_bp,
@@ -30121,7 +30159,8 @@ impl GentleEngine {
             query_series: vec![primary_series],
             reference_annotation: None,
             overlay_anchor_exons: vec![],
-        })
+        };
+        Ok((view, truncated))
     }
 
     fn compute_flexibility_track_bins(

@@ -10537,14 +10537,100 @@ pub(super) fn parse_transcripts_command(tokens: &[String]) -> Result<ShellComman
     }
 }
 
+fn parse_dotplot_preview(args: &[String]) -> Result<ShellCommand, String> {
+    let (query_id, options) = match args.split_first() {
+        Some((id, options)) if !id.starts_with("--") => (Some(id.trim().to_owned()), options),
+        _ => (None, args),
+    };
+    let mut query_text = None;
+    let mut reference_id = None;
+    let mut reference_text = None;
+    let mut query_span = FeatureQueryOptionState::default();
+    let mut reference_span = FeatureQueryOptionState::default();
+    let mut mode = None;
+    let mut word_size = 12;
+    let mut step_bp = 2;
+    let mut max_mismatches = 0;
+    let mut tile_bp = None;
+    let mut path = None;
+    let mut seen = std::collections::BTreeSet::new();
+    for pair in options.chunks(2) {
+        let flag = match pair[0].as_str() {
+            "--ref-seq" => "--reference-seq",
+            "--reference-text" => "--reference-sequence-text",
+            "--step-bp" => "--step",
+            name => name,
+        };
+        if !seen.insert(flag) {
+            return Err(format!("Duplicate {flag} for dotplot preview"));
+        }
+        let value = pair
+            .get(1)
+            .filter(|s| !s.trim().is_empty() && !s.starts_with("--"))
+            .ok_or_else(|| format!("Missing value for {flag} in dotplot preview"))?;
+        let number = || parse_usize_option_value(value, flag);
+        match flag {
+            "--sequence-text" => query_text = Some(value.clone()),
+            "--reference-seq" => reference_id = Some(value.trim().to_owned()),
+            "--reference-sequence-text" => reference_text = Some(value.clone()),
+            "--start" => query_span.start_arg = Some(number()?),
+            "--end" => query_span.end_arg = Some(number()?),
+            "--ref-start" => reference_span.start_arg = Some(number()?),
+            "--ref-end" => reference_span.end_arg = Some(number()?),
+            "--mode" => mode = Some(parse_dotplot_mode(value)?),
+            "--word-size" => word_size = number()?,
+            "--step" => step_bp = number()?,
+            "--max-mismatches" => max_mismatches = number()?,
+            "--tile-bp" => tile_bp = Some(number()?),
+            "--output" => path = Some(value.clone()),
+            _ => return Err(format!("Unknown option '{flag}' for dotplot preview")),
+        }
+    }
+    let operand = |id, text, span| {
+        build_sequence_scan_target_from_alignment_state(
+            id,
+            text,
+            InlineSequenceTopology::Linear,
+            None,
+            span,
+            "dotplot preview",
+        )
+    };
+    let query = operand(query_id, query_text, query_span)?;
+    let reference = if reference_id.is_some() || reference_text.is_some() {
+        Some(operand(reference_id, reference_text, reference_span)?)
+    } else {
+        if reference_span.start_arg.is_some() || reference_span.end_arg.is_some() {
+            return Err("Reference coordinates require a reference operand".into());
+        }
+        None
+    };
+    let op = Operation::PreviewDotplot {
+        request: Box::new(crate::engine::DotplotPreviewRequest {
+            query,
+            reference,
+            mode,
+            word_size,
+            step_bp,
+            max_mismatches,
+            tile_bp,
+        }),
+        path,
+    };
+    Ok(ShellCommand::Op {
+        payload: serde_json::to_string(&op).map_err(|e| e.to_string())?,
+    })
+}
+
 pub(super) fn parse_dotplot_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "dotplot requires a subcommand: compute, overlay-compute, list, show, render-svg"
+            "dotplot requires a subcommand: preview, compute, overlay-compute, list, show, render-svg"
                 .to_string(),
         );
     }
     match tokens[1].as_str() {
+        "preview" => parse_dotplot_preview(&tokens[2..]),
         "compute" => {
             if tokens.len() < 3 {
                 return Err(

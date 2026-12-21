@@ -5312,6 +5312,30 @@ Current draft operations:
 - `TestCdnaQpcr { seq_id, source_feature_id, forward_primer, reverse_primer, probe, transcript_id?, transcript_order?, transcript_map_coordinate_mode?, min_amplicon_bp?, max_amplicon_bp?, max_mismatches?, require_3prime_exact_bases?, path?, svg_path?, materialize_products?, product_output_prefix?, product_gel_svg_path?, product_gel_ladders? }` (implemented baseline; transcript-derived cDNA assay test with internal probe and opt-in product materialization/gel)
 - `BuildTranscriptQpcrPanel { seq_id, source_feature_id, shared_qpcr_report_id, path? }` (implemented baseline; shared qPCR components plus transcript-characteristic forward-primer table)
 - `TestCdnaQpcrFasta { cdna_fasta_paths[], forward_primer, reverse_primer, probe, transcript_id?, min_amplicon_bp?, max_amplicon_bp?, max_mismatches?, require_3prime_exact_bases?, path?, svg_path? }` (implemented baseline; cDNA/ncRNA FASTA/FASTA.gz screen with internal probe)
+- `PreviewDotplot { request, path? }` returns `OpResult.dotplot_preview`
+  (`gentle.dotplot_preview.v1`). The request takes independent
+  `SequenceScanTarget` operands `query` and optional `reference`, required
+  `word_size` and `step_bp`, optional `mode`, `max_mismatches` (default 0)
+  and `tile_bp`. Pair modes require a reference; self modes forbid one.
+  Default to forward in the corresponding mode. Spans are zero-based,
+  end-exclusive on the original axes, never wrapping. Inline input ignores
+  ASCII whitespace and accepts ungapped DNA IUPAC letters. See
+  [preview examples](cli/dotplot.md#preview-a-dotplot-without-importing-dna).
+  - `query` and `reference` each report the project `seq_id` (null for
+    inline), full `length_bp` and prefixed SHA-256 of uppercase selected
+    forward bytes (`span_sha256`). Self plots reuse the query on Y.
+    `view` is a transient `DotplotView`: its sequence fields are labels,
+    not bindings, its plot ID is empty and its timestamp zero. Inline
+    `id_hint` never selects project annotations. Only a project Y axis
+    can provide a reference track. `truncated` flags the 250,000-point cap.
+    The preview limits both axes together to 2,000,000 sampled windows
+    and 64 MiB of sampled words before matching. The existing mismatch
+    comparison limit still applies.
+  - Optional `path` creates a new SVG or JSON file via protected staging.
+    JSON contains the report; SVG uses the existing single-series renderer
+    and its sampling policy. No project save, lineage, undo step or stored
+    analysis. The session operation journal retains the request, including
+    inline text. Shell writes require confirmation; MCP `op` always does.
 - `ComputeDotplot { seq_id, reference_seq_id?, span_start_0based?, span_end_0based?, reference_span_start_0based?, reference_span_end_0based?, mode, word_size, step_bp, max_mismatches?, tile_bp?, store_as? }` (implemented baseline, self + pairwise)
 - `ComputeFlexibilityTrack { seq_id, span_start_0based?, span_end_0based?, model, bin_bp, smoothing_bp?, store_as? }` (implemented baseline)
 - `DeriveSplicingReferences { seq_id, span_start_0based, span_end_0based, seed_feature_id?, scope?, output_prefix? }` (implemented baseline; emits derived DNA window + mRNA isoforms + exon-reference sequence)
