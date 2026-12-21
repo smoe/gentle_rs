@@ -3811,6 +3811,17 @@ pub enum Operation {
         protocol: ProtocolCartoonKind,
         path: String,
     },
+    /// Persist one validated desired-construct intent artifact.
+    SaveDesiredConstructTarget {
+        target_json: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_existing_fingerprint: Option<String>,
+    },
+    /// Apply the exact saved target through its currently validated engine route.
+    ApplyDesiredConstructPlan {
+        target_id: String,
+        expected_target_fingerprint: String,
+    },
     ApplyGibsonAssemblyPlan {
         plan_json: String,
     },

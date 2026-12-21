@@ -1,5 +1,41 @@
 # GENtle Decisions
 
+## Intent Cartoons Are Constraint Inputs, Not Evidence Projections
+
+Status: active, 2026-12-21.
+
+A desired-construct cartoon is a user-authored intent surface. It maps to the
+versioned `gentle.desired_construct_target.v1` contract and remains distinct
+from `cartoon_projection`, which is engine/report evidence flowing toward a
+cartoon. `CapabilityDescriptor.cartoon_authoring` records this input direction
+independently and defaults to `absent` for legacy rows.
+
+The first slice supports circular constructs only. Components retain stable
+semantic IDs while order, orientation, exact sequence, project binding, semantic
+requirements and unknown placeholders remain explicit. Unknown sequence is
+never filled. A valid intent may omit every parent/source sequence. Such a target
+yields conditional planning requirements, not an error and not an executable
+protocol. Exact target sequence can identify a conditional commercial synthesis
+strategy, but GENtle does not claim an executable synthesis operation.
+
+The supported executable path is destination-first Gibson assembly. It becomes
+`executable` only after every source is bound to an existing project sequence,
+the opening is explicit, and the existing Gibson preview validator accepts the
+operation inputs. `executable` means only that engine preconditions are met; it
+does not claim primer procurement, material availability or experimental
+success. Draft authoring is UI-local and read-only. Saving and applying are
+separate explicit actions; save is journaled and undoable, and apply requires
+the exact saved fingerprint.
+
+Exact target bases may be copied explicitly into the shared transient
+`SequenceScanTarget::InlineSequence` inspection operand for dotplot or composition
+preview. The operand is not embedded in the persisted target schema: its
+`id_hint` is only a display label and its report carries a span digest, whereas
+target components require stable semantic identity, provenance and explicit
+persistence. Even when an inline label equals a target component ID or project
+sequence ID, it grants neither project identity nor annotation lookup, creates no
+sequence, and cannot improve experiment readiness or satisfy material bindings.
+
 ## Cartoon Projection Maturity Is Explicit Evidence, Not Inference
 
 Status: active, 2026-12-21.

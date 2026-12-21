@@ -145,6 +145,7 @@ mod gel_image_ui;
 
 #[path = "app/gibson_ui.rs"]
 mod gibson_ui;
+mod desired_construct_ui;
 
 #[path = "app/collection_operations_ui.rs"]
 mod collection_operations_ui;
@@ -1054,6 +1055,7 @@ pub struct GENtleApp {
     genome_blast_status: String,
     show_genome_bed_track_dialog: bool,
     show_gibson_dialog: bool,
+    desired_construct_ui: desired_construct_ui::DesiredConstructUiState,
     site_directed_mutagenesis_ui: site_directed_mutagenesis_ui::SiteDirectedMutagenesisUiState,
     show_arrangement_gel_preview_dialog: bool,
     show_rack_labels_preview_dialog: bool,
@@ -2657,6 +2659,7 @@ enum CommandPaletteAction {
     OpenExternalServices,
     OpenGeneSetInspector,
     OpenGibson,
+    OpenDesiredConstruct,
     OpenSiteDirectedMutagenesis,
     OpenMirnaTargetScan,
     OpenNanostructureInspector,
@@ -3042,6 +3045,7 @@ impl Default for GENtleApp {
             genome_blast_import_clear_existing: false,
             show_genome_bed_track_dialog: false,
             show_gibson_dialog: false,
+            desired_construct_ui: Default::default(),
             site_directed_mutagenesis_ui: Default::default(),
             show_arrangement_gel_preview_dialog: false,
             show_rack_labels_preview_dialog: false,
@@ -5861,6 +5865,13 @@ Error: `{err}`"
             },
             CommandPaletteEntry {
                 readiness: ActionReadiness::Ready,
+                title: "Desired Construct Cartoon".to_string(),
+                detail: "Author a circular construct intent contract and inspect conditional or executable plans without changing project state.".to_string(),
+                keywords: "cartoon construct target intent constraints assembly planning".to_string(),
+                action: CommandPaletteAction::OpenDesiredConstruct,
+            },
+            CommandPaletteEntry {
+                readiness: ActionReadiness::Ready,
                 title: "Correct SNP by mutagenesis".to_string(),
                 detail: "Preview QuikChange-style overlapping-primer plasmid mutagenesis, then explicitly create a derived sequence-equivalent design.".to_string(),
                 keywords: "quikchange site directed mutagenesis plasmid snp primer correction".to_string(),
@@ -6110,6 +6121,7 @@ Error: `{err}`"
             CommandPaletteAction::OpenExternalServices => self.open_external_services_dialog(),
             CommandPaletteAction::OpenGeneSetInspector => self.open_gene_set_inspector_dialog(),
             CommandPaletteAction::OpenGibson => self.open_gibson_dialog(),
+            CommandPaletteAction::OpenDesiredConstruct => self.open_desired_construct_dialog(),
             CommandPaletteAction::OpenSiteDirectedMutagenesis => {
                 self.open_site_directed_mutagenesis_dialog()
             }
@@ -26363,6 +26375,7 @@ impl GENtleApp {
                 self.render_pending_catalog_entry_removal_dialog(ctx);
                 self.render_genome_bed_track_dialog(ctx);
                 self.render_gibson_dialog(ctx);
+                self.render_desired_construct_dialog(ctx);
                 self.render_site_directed_mutagenesis_dialog(ctx);
                 self.render_arrangement_gel_preview_dialog(ctx);
                 self.render_gel_image_editor(ctx);

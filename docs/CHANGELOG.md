@@ -14,6 +14,19 @@
   URLs when verifying an EPD locus. Report differing URLs without rewriting
   local data or relaxing the genome key, checksum or sequence checks.
 
+## 2026-12-21 - Add Desired-Construct Intent Contract
+
+- Add a circular desired-construct contract with stable component IDs, explicit
+  knowledge states, constraints, provenance, nonclaims and validation without
+  requiring parent sequences.
+- Compile intent into conceptual, conditional or executable strategies. The only
+  executable route delegates complete inputs to the existing Gibson planner;
+  exact-sequence synthesis remains conditional procurement.
+- Add explicit journaled persistence, stale/double-save guards, a separate native
+  authoring/apply surface and independent `cartoon_authoring` maturity.
+- Keep exact target bases distinct from transient inline preview identity while
+  allowing explicit read-only dotplot/composition inspection without import.
+
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 
 - Add [flex preview](cli/dotplot.md#preview-a-dna-composition-profile)

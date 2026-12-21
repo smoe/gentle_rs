@@ -41180,6 +41180,50 @@ impl GentleEngine {
         }
         let op_for_containers = op.clone();
         let op = match op {
+            Operation::ApplyDesiredConstructPlan {
+                target_id,
+                expected_target_fingerprint,
+            } => {
+                use crate::desired_construct::{
+                    PlanReadiness, TARGET_APPLIED_METADATA_KEY,
+                };
+                let store = self.desired_construct_targets()?;
+                let target = store.targets.get(&target_id).ok_or_else(|| {
+                    EngineError::invalid_input(format!(
+                        "Desired-construct target '{}' is not saved",
+                        target_id
+                    ))
+                })?;
+                let actual = target.fingerprint()?;
+                if actual != expected_target_fingerprint {
+                    return Err(EngineError::invalid_input(
+                        "Desired-construct apply became stale; review and save the current target fingerprint",
+                    ));
+                }
+                if self.state.metadata.get(TARGET_APPLIED_METADATA_KEY)
+                    .and_then(serde_json::Value::as_object)
+                    .is_some_and(|rows| rows.contains_key(&actual))
+                {
+                    return Err(EngineError::invalid_input(
+                        "This exact desired-construct target fingerprint was already applied",
+                    ));
+                }
+                let compiled = self.plan_desired_construct(target)?;
+                let strategy = compiled.strategies.iter().find(|row| {
+                    row.strategy_class == "gibson_assembly"
+                        && row.readiness == PlanReadiness::Executable
+                }).ok_or_else(|| EngineError::invalid_input(
+                    "Desired-construct target is not executable; bind and validate every required source and precondition",
+                ))?;
+                let plan_json = serde_json::to_string(
+                    strategy.operation_input.as_ref().ok_or_else(|| {
+                        EngineError::internal("Executable desired-construct strategy has no operation input")
+                    })?
+                ).map_err(|error| EngineError::internal(format!(
+                    "Could not serialize desired-construct operation input: {error}"
+                )))?;
+                Operation::ApplyGibsonAssemblyPlan { plan_json }
+            }
             Operation::MergeContainersById {
                 container_ids,
                 output_prefix,
@@ -43231,6 +43275,74 @@ impl GentleEngine {
                         path
                     ));
                 }
+                Operation::ApplyDesiredConstructPlan { .. } => {
+                    unreachable!("desired-construct apply is normalized to Gibson before dispatch")
+                }
+                Operation::SaveDesiredConstructTarget {
+                    target_json,
+                    expected_existing_fingerprint,
+                } => {
+                    use crate::desired_construct::{
+                        DesiredConstructTarget, DesiredConstructTargetStore,
+                        TARGET_STORE_METADATA_KEY, TARGET_STORE_SCHEMA,
+                    };
+                    let target: DesiredConstructTarget = serde_json::from_str(&target_json)
+                        .map_err(|error| {
+                            EngineError::invalid_input(format!(
+                                "Could not parse desired-construct target JSON: {error}"
+                            ))
+                        })?;
+                    let validation = target.validate(self.state());
+                    if !validation.satisfiable {
+                        return Err(EngineError::invalid_input(format!(
+                            "Desired-construct target is contradictory: {}",
+                            validation
+                                .findings
+                                .iter()
+                                .filter(|finding| finding.severity
+                                    == crate::desired_construct::FindingSeverity::Error)
+                                .map(|finding| finding.message.as_str())
+                                .collect::<Vec<_>>()
+                                .join(" | ")
+                        )));
+                    }
+                    let fingerprint = target.fingerprint()?;
+                    let mut store = self.desired_construct_targets()?;
+                    let existing = store
+                        .targets
+                        .get(&target.id)
+                        .map(DesiredConstructTarget::fingerprint)
+                        .transpose()?;
+                    if existing.as_deref() != expected_existing_fingerprint.as_deref() {
+                        return Err(EngineError::invalid_input(
+                            "Desired-construct target became stale; reopen it and save against the current fingerprint",
+                        ));
+                    }
+                    if existing.as_deref() == Some(fingerprint.as_str()) {
+                        return Err(EngineError::invalid_input(
+                            "Desired-construct target is already saved at this exact fingerprint",
+                        ));
+                    }
+                    let target_id = target.id.clone();
+                    store.targets.insert(target_id.clone(), target);
+                    store.schema = TARGET_STORE_SCHEMA.into();
+                    self.state.metadata.insert(
+                        TARGET_STORE_METADATA_KEY.into(),
+                        serde_json::to_value(DesiredConstructTargetStore {
+                            schema: store.schema,
+                            targets: store.targets,
+                        })
+                        .map_err(|error| {
+                            EngineError::internal(format!(
+                                "Could not serialize desired-construct store: {error}"
+                            ))
+                        })?,
+                    );
+                    result.messages.push(format!(
+                        "Saved desired-construct target '{}' at {}",
+                        target_id, fingerprint
+                    ));
+                }
                 Operation::ApplyGibsonAssemblyPlan { plan_json } => {
                     let plan: GibsonAssemblyPlan =
                         serde_json::from_str(&plan_json).map_err(|err| EngineError {
@@ -43306,6 +43418,19 @@ impl GentleEngine {
                         execution.preview.destination.seq_id,
                         insert_summary
                     ));
+                    if let Some(fingerprint) = plan.derived_design.as_ref()
+                        .and_then(|value| value.get("target_fingerprint"))
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        self.state.metadata
+                            .entry(crate::desired_construct::TARGET_APPLIED_METADATA_KEY.into())
+                            .or_insert_with(|| serde_json::json!({}))
+                            .as_object_mut()
+                            .ok_or_else(|| EngineError::internal(
+                                "Desired-construct applied-fingerprint store is not an object"
+                            ))?
+                            .insert(fingerprint.to_string(), serde_json::Value::Bool(true));
+                    }
                     if let Some(product_seq_id) = assembled_product_seq_id.as_deref() {
                         let recorded = self.capture_gibson_product_origins(
                             product_seq_id,

@@ -136,3 +136,8 @@ wrapper suite belongs with Glen/CI when local Rust execution is prohibited.
 
 Python passes establish metadata behavior only. They do not establish Rust,
 native GUI, live-model, biological, performance or release acceptance.
+
+
+## Cartoon authoring direction
+
+`cartoon_authoring` is separate from passive `cartoon_projection` and defaults to `absent` for legacy descriptors. Levels are `absent`, `draft`, `constraint_bound`, and `verified`. Verified authoring requires deterministic contract/planner identities plus native and headless read-only evidence; it never grants execution readiness.
