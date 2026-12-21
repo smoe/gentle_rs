@@ -1,0 +1,781 @@
+//! Passive molecular-cartoon projection of engine-owned QuikChange reports.
+//!
+//! This module performs no biological inference. It copies facts from one
+//! [`SiteDirectedMutagenesisReport`] into the existing generic protocol-cartoon
+//! renderer and assigns stable semantic targets to painted regions.
+
+use crate::engine::{
+    MethylationApplicability, SiteDirectedMutagenesisReport, SynonymousScreeningMarkerCandidate,
+};
+use gentle_protocol::molecular_navigation::CartoonStrand;
+use gentle_render::protocol_cartoon::{
+    DnaEndStyle, DnaFeatureCartoon, DnaMoleculeCartoon, DnaTopologyCartoon, ProtocolCartoonAction,
+    ProtocolCartoonEvent, ProtocolCartoonSpec, ProtocolCartoonStrandFillPattern,
+    render_cartoon_with_regions,
+};
+
+pub const QUIKCHANGE_CARTOON_SCHEMA: &str = "gentle.quikchange_cartoon_projection.v1";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QuikChangeCartoonTarget {
+    Sequence { seq_id: String },
+    ReportField { path: String },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuikChangeCartoonHit {
+    pub semantic_id: String,
+    pub label: String,
+    pub bounds: [f32; 4],
+    pub target: QuikChangeCartoonTarget,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuikChangeCartoonProjection {
+    pub schema: String,
+    pub operation_identity: String,
+    pub spec: ProtocolCartoonSpec,
+    pub svg: String,
+    pub hits: Vec<QuikChangeCartoonHit>,
+}
+
+fn feature(id: &str, label: impl Into<String>, length: usize, color: &str) -> DnaFeatureCartoon {
+    DnaFeatureCartoon {
+        id: id.into(),
+        label: label.into(),
+        length_bp: length.max(1),
+        top_length_bp: length.max(1),
+        bottom_length_bp: length.max(1),
+        color_hex: color.into(),
+        bottom_color_hex: color.into(),
+        top_fill_pattern: ProtocolCartoonStrandFillPattern::Solid,
+        bottom_fill_pattern: ProtocolCartoonStrandFillPattern::Solid,
+        top_nick_after: false,
+        bottom_nick_after: false,
+    }
+}
+
+fn molecule(
+    id: &str,
+    label: impl Into<String>,
+    topology: DnaTopologyCartoon,
+    features: Vec<DnaFeatureCartoon>,
+) -> DnaMoleculeCartoon {
+    let linear = topology == DnaTopologyCartoon::Linear;
+    DnaMoleculeCartoon {
+        id: id.into(),
+        label: label.into(),
+        topology,
+        features,
+        left_end: linear.then_some(DnaEndStyle::Continuation),
+        right_end: linear.then_some(DnaEndStyle::Continuation),
+    }
+}
+
+fn selected_marker(
+    report: &SiteDirectedMutagenesisReport,
+) -> Option<&SynonymousScreeningMarkerCandidate> {
+    let selected = report.selected_synonymous_screening_marker.as_ref()?;
+    report
+        .synonymous_screening_marker_plan
+        .as_ref()?
+        .candidates
+        .iter()
+        .find(|candidate| {
+            candidate.position_0based == selected.position_0based
+                && candidate.desired_base == selected.desired_base
+                && candidate.enzyme == selected.enzyme_name
+        })
+}
+
+fn diagnostic_summary(
+    report: &SiteDirectedMutagenesisReport,
+    marker: Option<&SynonymousScreeningMarkerCandidate>,
+) -> String {
+    if let Some(marker) = marker {
+        return format!(
+            "Diagnostic {}: whole-plasmid sites parent / SNP-only / SNP+marker = {} / {} / {}; predicted fragments {:?} / {:?} / {:?}. Screening is predictive and does not prove a clone.",
+            marker.enzyme,
+            marker.parent_site_count,
+            marker.snp_only_site_count,
+            marker.combined_site_count,
+            marker.parent_fragment_lengths_bp,
+            marker.snp_only_fragment_lengths_bp,
+            marker.combined_fragment_lengths_bp,
+        );
+    }
+    if report.diagnostic_restriction_changes.is_empty() {
+        return "No selected diagnostic enzyme produced a reported site-count change. Screening is predictive and does not prove a clone.".into();
+    }
+    report
+        .diagnostic_restriction_changes
+        .iter()
+        .map(|change| {
+            format!(
+                "{} ({}): parent {} site(s), predicted design {} site(s)",
+                change.enzyme,
+                change.recognition_sequence,
+                change.parent_site_count,
+                change.corrected_site_count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+        + ". Screening is predictive and does not prove a clone."
+}
+
+fn report_path(
+    event: &str,
+    molecule: Option<&str>,
+    feature: Option<&str>,
+    strand: Option<CartoonStrand>,
+) -> Option<(&'static str, &'static str)> {
+    match (event, molecule, feature, strand) {
+        ("parent", Some("parent_construct"), None, _) => Some(("parent", "template_seq_id")),
+        ("parent", Some("parent_construct"), Some("snp_locus"), _) => {
+            Some(("snp", "position_0based"))
+        }
+        (
+            "primers",
+            Some("overlapping_primers"),
+            Some("forward_primer_report"),
+            Some(CartoonStrand::Top),
+        ) => Some(("forward-primer", "candidates[0].forward_sequence_5_to_3")),
+        (
+            "primers",
+            Some("overlapping_primers"),
+            Some("reverse_primer_report"),
+            Some(CartoonStrand::Bottom),
+        ) => Some(("reverse-primer", "candidates[0].reverse_sequence_5_to_3")),
+        ("primers", Some("overlapping_primers"), Some("snp_edit"), _) => {
+            Some(("snp-edit", "position_0based"))
+        }
+        ("primers", Some("overlapping_primers"), Some("synonymous_marker_edit"), _) => {
+            Some(("marker-edit", "selected_synonymous_screening_marker"))
+        }
+        ("nicked_intermediate", Some("predicted_nicked_circle"), None, _) => {
+            Some(("intermediate", "predicted_pcr_product_form"))
+        }
+        ("verification", Some("protocol_notes"), Some("dpni_conditional_note"), _) => {
+            Some(("dpni", "dpni_parent_template_removal"))
+        }
+        ("verification", Some("protocol_notes"), Some("diagnostic_screen"), _) => {
+            Some(("diagnostic", "diagnostic_restriction_changes"))
+        }
+        ("verification", Some("protocol_notes"), Some("sequencing_required"), _) => {
+            Some(("sequencing", "sequencing_verification"))
+        }
+        ("verification", Some("protocol_notes"), Some("warnings_nonclaims"), _) => {
+            Some(("warnings", "warnings+nonclaims"))
+        }
+        ("verification", Some("derived_sequence"), None, _) => Some(("output", "output_seq_id")),
+        _ => None,
+    }
+}
+
+/// Build a deterministic, read-only projection of an existing report.
+pub fn project_quikchange_cartoon(
+    report: &SiteDirectedMutagenesisReport,
+) -> QuikChangeCartoonProjection {
+    let marker = selected_marker(report);
+    let primer = marker
+        .and_then(|row| row.combined_primer_candidates.first())
+        .or_else(|| report.candidates.first());
+    let primer_label = primer.map(|pair| format!(
+        "Complementary overlapping primers, 5′→3′; forward {} bp, reverse complement; intended edit offset(s) {:?}",
+        pair.length_bp,
+        if pair.mutation_offsets_0based.is_empty() { vec![pair.mutation_offset_0based] } else { pair.mutation_offsets_0based.clone() },
+    )).unwrap_or_else(|| "No candidate primer pair in report".into());
+    let marker_caption = marker.map(|row| format!(
+        "Distinct synonymous marker at position {} {}>{}; codon {}→{}, amino acid {} unchanged. {}",
+        row.position_0based + 1, row.reference_base, row.desired_base,
+        row.snp_only_codon, row.snp_plus_marker_codon, row.amino_acid, row.synonymous_proof,
+    ));
+    let cds_summary = if report.cds_consequences.is_empty() {
+        "No resolved overlapping CDS consequence in the report".to_string()
+    } else {
+        report
+            .cds_consequences
+            .iter()
+            .map(|row| {
+                format!(
+                    "{} {} strand codon {}: {}→{}, {}→{} ({})",
+                    row.feature_label,
+                    row.strand,
+                    row.codon_number_1based,
+                    row.reference_codon,
+                    row.alternate_codon,
+                    row.reference_amino_acid,
+                    row.alternate_amino_acid,
+                    row.consequence,
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let dpni = &report.dpni_parent_template_removal;
+    let applicability = match dpni.methylation_applicability {
+        MethylationApplicability::Applicable => "applicable",
+        MethylationApplicability::NotApplicable => "not applicable",
+        MethylationApplicability::Unknown => "unknown (default)",
+    };
+    let warning_summary = format!(
+        "Warnings: {}. Nonclaims: {}.",
+        if report.warnings.is_empty() {
+            "none".into()
+        } else {
+            report.warnings.join(" | ")
+        },
+        if report.nonclaims.is_empty() {
+            "none".into()
+        } else {
+            report.nonclaims.join(" | ")
+        },
+    );
+
+    let forward_primer_label = primer.map_or_else(
+        || "Forward primer 5′→3′ unavailable".to_string(),
+        |pair| format!("Forward primer 5′-{}-3′", pair.forward_sequence_5_to_3),
+    );
+    let reverse_primer_label = primer.map_or_else(
+        || "Reverse primer 5′→3′ unavailable".to_string(),
+        |pair| format!("Reverse primer 5′-{}-3′", pair.reverse_sequence_5_to_3),
+    );
+    let mut primer_features = vec![
+        feature("forward_primer_report", forward_primer_label, 35, "#d1495b"),
+        feature(
+            "snp_edit",
+            format!("SNP {}>{}", report.reference_base, report.desired_base),
+            5,
+            "#f28e2b",
+        ),
+    ];
+    if marker.is_some() {
+        primer_features.push(feature(
+            "synonymous_marker_edit",
+            "Synonymous marker",
+            5,
+            "#8e5bb7",
+        ));
+    }
+    primer_features.push(feature(
+        "reverse_primer_report",
+        reverse_primer_label,
+        35,
+        "#3d6fb6",
+    ));
+
+    let output_label = report.output_seq_id.as_deref().map_or_else(
+        || "Derived sequence (available only after explicit apply)".into(),
+        |id| format!("Derived sequence '{id}' (sequence-equivalent design)"),
+    );
+    let spec = ProtocolCartoonSpec {
+        id: format!(
+            "quikchange:{}:{}:{}",
+            report.template_seq_id, report.position_0based, report.expected_sequence_sha256
+        ),
+        title: "QuikChange-style plasmid SNP mutagenesis — report projection".into(),
+        summary: format!(
+            "Engine report facts only. Parent {} · SNP locus {} {}>{}. Cartoon rendering, scrolling and hit-testing are read-only.",
+            report.template_seq_id,
+            report.position_0based + 1,
+            report.reference_base,
+            report.desired_base,
+        ),
+        events: vec![
+            ProtocolCartoonEvent {
+                id: "parent".into(),
+                title: "Parent circular construct".into(),
+                caption: format!(
+                    "Stored sequence '{}'; explicit forward-sequence SNP locus {}.",
+                    report.template_seq_id,
+                    report.position_0based + 1
+                ),
+                action: ProtocolCartoonAction::Context,
+                molecules: vec![molecule(
+                    "parent_construct",
+                    format!("Parent: {}", report.template_seq_id),
+                    DnaTopologyCartoon::Circular,
+                    vec![
+                        feature("parent_backbone", "parent backbone", 95, "#4b7f52"),
+                        feature(
+                            "snp_locus",
+                            format!("SNP {}>{}", report.reference_base, report.desired_base),
+                            5,
+                            "#f28e2b",
+                        ),
+                    ],
+                )],
+            },
+            ProtocolCartoonEvent {
+                id: "primers".into(),
+                title: "Overlapping mutagenic primers".into(),
+                caption: marker_caption.map_or_else(
+                    || format!("{primer_label}. {cds_summary}."),
+                    |proof| format!("{primer_label}. {proof} {cds_summary}."),
+                ),
+                action: ProtocolCartoonAction::Anneal,
+                molecules: vec![molecule(
+                    "overlapping_primers",
+                    "Complementary primer pair",
+                    DnaTopologyCartoon::Linear,
+                    primer_features,
+                )],
+            },
+            ProtocolCartoonEvent {
+                id: "nicked_intermediate".into(),
+                title: "Predicted nicked circular PCR intermediate".into(),
+                caption: format!(
+                    "{}. Never a verified covalently closed clone.",
+                    report.predicted_pcr_product_form
+                ),
+                action: ProtocolCartoonAction::Extend,
+                molecules: vec![molecule(
+                    "predicted_nicked_circle",
+                    "Predicted nicked circular product",
+                    DnaTopologyCartoon::Circular,
+                    vec![{
+                        let mut f = feature(
+                            "nicked_product",
+                            "nicked sequence-equivalent intermediate",
+                            100,
+                            "#2b8ea8",
+                        );
+                        f.top_nick_after = true;
+                        f.bottom_nick_after = true;
+                        f
+                    }],
+                )],
+            },
+            ProtocolCartoonEvent {
+                id: "verification".into(),
+                title: "Conditional protocol and verification".into(),
+                caption: format!(
+                    "DpnI methylation applicability: {applicability}. {} {} {} {} Sequencing required: {}. {warning_summary}",
+                    dpni.applicability_basis,
+                    dpni.target,
+                    dpni.limitation,
+                    diagnostic_summary(report, marker),
+                    report.sequencing_verification.statement,
+                ),
+                action: ProtocolCartoonAction::Custom {
+                    label: "Screen and verify".into(),
+                },
+                molecules: vec![
+                    molecule(
+                        "protocol_notes",
+                        "Report-scoped protocol facts",
+                        DnaTopologyCartoon::Linear,
+                        vec![
+                            feature(
+                                "dpni_conditional_note",
+                                "DpnI conditional note — not a diagnostic-screen enzyme",
+                                25,
+                                "#9c755f",
+                            ),
+                            feature(
+                                "diagnostic_screen",
+                                "Selected-enzyme diagnostic screen",
+                                25,
+                                "#59a14f",
+                            ),
+                            feature("sequencing_required", "Sequencing required", 25, "#e15759"),
+                            feature(
+                                "warnings_nonclaims",
+                                "Warnings and nonclaims",
+                                25,
+                                "#bab0ab",
+                            ),
+                        ],
+                    ),
+                    molecule(
+                        "derived_sequence",
+                        output_label,
+                        DnaTopologyCartoon::Circular,
+                        vec![feature("derived_design", "derived design", 100, "#76b7b2")],
+                    ),
+                ],
+            },
+        ],
+    };
+    let (svg, regions) = render_cartoon_with_regions(&spec, &[]);
+    let operation_identity = spec.id.clone();
+    let mut hits = Vec::new();
+    for region in regions {
+        let Some((suffix, path)) = report_path(
+            &region.event_id,
+            region.molecule_id.as_deref(),
+            region.feature_id.as_deref(),
+            region.strand,
+        ) else {
+            continue;
+        };
+        let target = match suffix {
+            "parent" => QuikChangeCartoonTarget::Sequence {
+                seq_id: report.template_seq_id.clone(),
+            },
+            "output" if report.output_seq_id.is_some() => QuikChangeCartoonTarget::Sequence {
+                seq_id: report.output_seq_id.clone().unwrap(),
+            },
+            _ => QuikChangeCartoonTarget::ReportField { path: path.into() },
+        };
+        hits.push(QuikChangeCartoonHit {
+            semantic_id: format!("{operation_identity}:{suffix}"),
+            label: region.label,
+            bounds: region.bounds,
+            target,
+        });
+    }
+    if !hits.iter().any(|hit| hit.semantic_id.ends_with(":snp")) {
+        if let Some(parent) = hits.iter().find(|hit| hit.semantic_id.ends_with(":parent")) {
+            let [x, y, width, height] = parent.bounds;
+            hits.push(QuikChangeCartoonHit {
+                semantic_id: format!("{operation_identity}:snp"),
+                label: format!(
+                    "SNP locus {} {}>{}",
+                    report.position_0based + 1,
+                    report.reference_base,
+                    report.desired_base
+                ),
+                bounds: [x + width * 0.72, y + height * 0.18, 18.0, 18.0],
+                target: QuikChangeCartoonTarget::ReportField {
+                    path: "position_0based".into(),
+                },
+            });
+        }
+    }
+    QuikChangeCartoonProjection {
+        schema: QUIKCHANGE_CARTOON_SCHEMA.into(),
+        operation_identity,
+        spec,
+        svg,
+        hits,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dna_sequence::DNAsequence;
+    use crate::engine::{
+        Engine, GentleEngine, Operation, ProjectState, SiteDirectedMutagenesisConstraints,
+        SynonymousScreeningMarkerPolicy, SynonymousScreeningMarkerSelection,
+    };
+
+    fn engine_with_plasmid(id: &str, sequence: &str) -> GentleEngine {
+        let mut dna = DNAsequence::from_sequence(sequence).unwrap();
+        dna.set_circular(true);
+        let mut state = ProjectState::default();
+        state.sequences.insert(id.into(), dna);
+        GentleEngine::from_state(state)
+    }
+
+    fn snapshot(engine: &GentleEngine) -> (serde_json::Value, u64, usize, usize) {
+        (
+            serde_json::to_value(engine.state()).unwrap(),
+            engine.mutation_revision(),
+            engine.undo_available(),
+            engine.redo_available(),
+        )
+    }
+
+    #[test]
+    fn snp_only_projection_preserves_report_facts_dpni_boundary_and_specific_hits() {
+        let engine = engine_with_plasmid("parent", "AAAAGAATTTAAAACCCCGGGG");
+        let constraints = SiteDirectedMutagenesisConstraints {
+            min_primer_length_bp: 9,
+            max_primer_length_bp: 9,
+            ..Default::default()
+        };
+        let before = snapshot(&engine);
+        let (report, _) = engine
+            .preview_quikchange_style_plasmid_mutagenesis(
+                "parent",
+                9,
+                'C',
+                &constraints,
+                &["EcoRI".into()],
+            )
+            .unwrap();
+        let projection = project_quikchange_cartoon(&report);
+        if let Some(path) = std::env::var_os("GENTLE_QUIKCHANGE_CARTOON_SVG") {
+            std::fs::write(path, &projection.svg).unwrap();
+        }
+        assert_eq!(snapshot(&engine), before);
+        for semantic in [
+            "data-event-id=\"parent\"",
+            "data-feature-id=\"forward_primer_report\"",
+            "data-feature-id=\"reverse_primer_report\"",
+            "data-event-id=\"nicked_intermediate\"",
+            "data-feature-id=\"dpni_conditional_note\"",
+            "data-feature-id=\"diagnostic_screen\"",
+            "data-feature-id=\"sequencing_required\"",
+            "data-feature-id=\"warnings_nonclaims\"",
+        ] {
+            assert!(projection.svg.contains(semantic), "missing {semantic:?}");
+        }
+        let all_captions = projection
+            .spec
+            .events
+            .iter()
+            .map(|event| event.caption.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        for text in [
+            "Never a verified covalently closed clone",
+            "DpnI methylation applicability: unknown (default)",
+            "EcoRI",
+            "Sequencing required",
+            "Warnings:",
+            "Nonclaims:",
+        ] {
+            assert!(all_captions.contains(text), "missing {text:?}");
+        }
+        assert!(
+            projection.spec.events[3].molecules[0].features[0]
+                .label
+                .contains("not a diagnostic-screen enzyme")
+        );
+        assert!(
+            !projection.svg.contains("DpnI ("),
+            "DpnI must not be a diagnostic digest row"
+        );
+        let parent = projection
+            .hits
+            .iter()
+            .find(|hit| hit.semantic_id.ends_with(":parent"))
+            .unwrap();
+        assert_eq!(
+            parent.target,
+            QuikChangeCartoonTarget::Sequence {
+                seq_id: "parent".into()
+            }
+        );
+        let snp = projection
+            .hits
+            .iter()
+            .find(|hit| hit.semantic_id.ends_with(":snp"))
+            .unwrap();
+        assert_eq!(
+            snp.target,
+            QuikChangeCartoonTarget::ReportField {
+                path: "position_0based".into()
+            }
+        );
+        for suffix in [
+            "forward-primer",
+            "reverse-primer",
+            "snp-edit",
+            "dpni",
+            "diagnostic",
+            "sequencing",
+            "warnings",
+        ] {
+            let hit = projection
+                .hits
+                .iter()
+                .find(|hit| hit.semantic_id.ends_with(&format!(":{suffix}")))
+                .unwrap();
+            assert!(
+                matches!(hit.target, QuikChangeCartoonTarget::ReportField { .. }),
+                "{suffix}"
+            );
+        }
+    }
+
+    #[test]
+    fn selected_marker_projection_includes_codon_proof_combined_primers_and_digest_patterns() {
+        let sequence = "GAGTTCAAACCCGAATTC";
+        let mut engine = engine_with_plasmid("parent", sequence);
+        engine
+            .state_mut()
+            .sequences
+            .get_mut("parent")
+            .unwrap()
+            .features_mut()
+            .push(gb_io::seq::Feature {
+                kind: "CDS".into(),
+                location: gb_io::seq::Location::simple_range(0, sequence.len() as i64),
+                qualifiers: vec![("label".into(), Some("marker_cds".into()))],
+            });
+        let constraints = SiteDirectedMutagenesisConstraints {
+            min_primer_length_bp: 9,
+            max_primer_length_bp: sequence.len(),
+            candidate_limit: 5,
+            ..Default::default()
+        };
+        let policy = SynonymousScreeningMarkerPolicy {
+            enabled: true,
+            enzyme_names: vec!["EcoRI".into()],
+            max_distance_from_snp_bp: 8,
+            max_candidates: 20,
+        };
+        let (plan, _) = engine
+            .preview_quikchange_style_plasmid_mutagenesis_with_marker(
+                "parent",
+                6,
+                'G',
+                &constraints,
+                &[],
+                &policy,
+                None,
+            )
+            .unwrap();
+        let candidate = plan
+            .synonymous_screening_marker_plan
+            .as_ref()
+            .unwrap()
+            .candidates
+            .iter()
+            .find(|row| row.position_0based == 2 && row.desired_base == 'A')
+            .unwrap();
+        let selection = SynonymousScreeningMarkerSelection {
+            position_0based: candidate.position_0based,
+            desired_base: candidate.desired_base,
+            enzyme_name: candidate.enzyme.clone(),
+        };
+        let before = snapshot(&engine);
+        let (report, _) = engine
+            .preview_quikchange_style_plasmid_mutagenesis_with_marker(
+                "parent",
+                6,
+                'G',
+                &constraints,
+                &["EcoRI".into()],
+                &policy,
+                Some(&selection),
+            )
+            .unwrap();
+        let projection = project_quikchange_cartoon(&report);
+        assert_eq!(snapshot(&engine), before);
+        assert!(
+            projection
+                .svg
+                .contains("data-feature-id=\"synonymous_marker_edit\"")
+        );
+        let captions = projection
+            .spec
+            .events
+            .iter()
+            .map(|event| event.caption.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        for text in [
+            "Distinct synonymous marker",
+            "GAG→GAA",
+            "amino acid E unchanged",
+            "parent / SNP-only / SNP+marker = 1 / 1 / 2",
+            "predicted fragments",
+        ] {
+            assert!(captions.contains(text), "missing {text:?}");
+        }
+        assert!(
+            projection
+                .hits
+                .iter()
+                .any(|hit| hit.semantic_id.ends_with(":marker-edit")
+                    && hit.target
+                        == QuikChangeCartoonTarget::ReportField {
+                            path: "selected_synonymous_screening_marker".into()
+                        })
+        );
+        assert!(
+            report
+                .candidates
+                .iter()
+                .all(|pair| pair.mutation_offsets_0based.len() == 2)
+        );
+    }
+
+    #[test]
+    fn origin_crossing_and_reverse_strand_cds_are_projected_without_reinterpretation() {
+        let origin = engine_with_plasmid("origin", "AACCGGTTAACCGGTT");
+        let constraints = SiteDirectedMutagenesisConstraints {
+            min_primer_length_bp: 9,
+            max_primer_length_bp: 9,
+            ..Default::default()
+        };
+        let (origin_report, _) = origin
+            .preview_quikchange_style_plasmid_mutagenesis("origin", 0, 'T', &constraints, &[])
+            .unwrap();
+        let origin_projection = project_quikchange_cartoon(&origin_report);
+        assert!(origin_projection.svg.contains("SNP locus 1 A&gt;T"));
+        assert!(
+            origin_projection.spec.events[1].molecules[0].features[0]
+                .label
+                .contains(&origin_report.candidates[0].forward_sequence_5_to_3)
+        );
+
+        let mut reverse = engine_with_plasmid("reverse", "CCCCCCCCCCTTTCATCCCC");
+        reverse
+            .state_mut()
+            .sequences
+            .get_mut("reverse")
+            .unwrap()
+            .features_mut()
+            .push(gb_io::seq::Feature {
+                kind: "CDS".into(),
+                location: gb_io::seq::Location::Complement(Box::new(
+                    gb_io::seq::Location::simple_range(10, 16),
+                )),
+                qualifiers: vec![("label".into(), Some("reverse_cds".into()))],
+            });
+        let before = snapshot(&reverse);
+        let (reverse_report, _) = reverse
+            .preview_quikchange_style_plasmid_mutagenesis("reverse", 11, 'G', &constraints, &[])
+            .unwrap();
+        let projection = project_quikchange_cartoon(&reverse_report);
+        assert_eq!(snapshot(&reverse), before);
+        assert!(
+            projection.spec.events[1]
+                .caption
+                .contains("reverse_cds reverse strand codon")
+        );
+        assert!(projection.spec.events[1].caption.contains("AAA→ACA"));
+    }
+
+    #[test]
+    fn applied_output_navigation_and_projection_remain_read_only_and_stable() {
+        let mut engine = engine_with_plasmid("parent", "AACCGGTT".repeat(10).as_str());
+        let constraints = SiteDirectedMutagenesisConstraints {
+            min_primer_length_bp: 25,
+            max_primer_length_bp: 25,
+            candidate_limit: 1,
+            ..Default::default()
+        };
+        let result = engine
+            .apply(Operation::QuikChangeStylePlasmidMutagenesis {
+                template: "parent".into(),
+                position_0based: 0,
+                desired_base: 'T',
+                constraints,
+                diagnostic_enzyme_names: vec![],
+                synonymous_screening_marker_policy: SynonymousScreeningMarkerPolicy::default(),
+                selected_synonymous_screening_marker: None,
+                output_id: Some("corrected".into()),
+            })
+            .unwrap();
+        let report = result.site_directed_mutagenesis.as_deref().unwrap();
+        let before = snapshot(&engine);
+        let first = project_quikchange_cartoon(report);
+        let second = project_quikchange_cartoon(report);
+        assert_eq!(first, second);
+        assert_eq!(snapshot(&engine), before);
+        let output = first
+            .hits
+            .iter()
+            .find(|hit| hit.semantic_id.ends_with(":output"))
+            .unwrap();
+        assert_eq!(
+            output.target,
+            QuikChangeCartoonTarget::Sequence {
+                seq_id: "corrected".into()
+            }
+        );
+        assert!(
+            first
+                .operation_identity
+                .contains(&report.expected_sequence_sha256)
+        );
+    }
+}

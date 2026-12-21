@@ -4,16 +4,21 @@
 
 Status: active, 2026-12-21.
 
-`CapabilityDescriptor.cartoon_projection` is independent of adapter
-reachability and execution permissions. A shared renderer alone does not
-establish a projection for any individual capability.
+`CapabilityDescriptor.cartoon_projection` records `absent`, `summary`,
+`interactive` or `verified` independently of adapter reachability and
+execution permissions. A missing field defaults to `absent`. A shared
+renderer alone does not establish a projection for any individual capability.
 
 `verified` requires native and deterministic headless/SVG evidence for the
-same engine facts, operation and sequence identities, inputs, intermediates,
-outputs, warnings and limitations. Targets must distinguish project objects
-from report fields. Opening, rendering, scrolling and hit testing must leave
-project bytes, revision, dirty state and undo/redo unchanged. A cartoon
-neither infers biological results nor authorizes operations.
+same engine and report facts, stable operation and sequence identities,
+inputs, intermediates, outputs, warnings and limitations. Hit targets must
+distinguish project objects from report fields. Opening, rendering, scrolling
+and hit testing must leave project bytes, mutation revision, dirty state and
+undo/redo unchanged. A cartoon neither infers biological results nor
+authorizes operations.
+
+QuikChange remains `interactive` pending native X11 acceptance. Its projection
+uses only the engine report and the selected apply result.
 
 ## Claim Presentation Is Not Claim Authority
 

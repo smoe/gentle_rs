@@ -42,6 +42,10 @@ A diagnostic restriction screen neither performs nor proves the substitution.
 Sequencing remains required. The predicted PCR material is nicked circular DNA,
 and a materialized sequence is only a sequence-equivalent design.
 
+After **Preview**, a horizontally scrollable molecular cartoon projects the exact engine report. It separates the circular parent and SNP locus, complementary 5′→3′ primers, an optional visually distinct synonymous marker with its codon/amino-acid proof, the predicted nicked circular PCR intermediate, conditional DpnI guidance, diagnostic screening, and sequencing/warning/nonclaim cards. The intermediate is never presented as a verified covalently closed clone.
+
+**Cartoon targets** use stable semantic identities. Parent and applied-output targets open their real sequence objects. Primer, edit, DpnI, diagnostic, sequencing, warning and nonclaim targets resolve to exact report fields and explicitly say that they are report-scoped rather than persisted sequences. Opening, rendering, scrolling and clicking these targets are read-only.
+
 Only **Create derived sequence** executes
 `QuikChangeStylePlasmidMutagenesis`. It preserves the parent, creates one normal
 From/To lineage derivation and adds an undo checkpoint. The button requires a

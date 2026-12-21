@@ -6,6 +6,7 @@ use crate::engine::{
     SiteDirectedMutagenesisReport, SynonymousScreeningMarkerPolicy,
     SynonymousScreeningMarkerSelection,
 };
+use crate::quikchange_cartoon::{QuikChangeCartoonTarget, project_quikchange_cartoon};
 
 #[derive(Clone, Debug)]
 pub(super) struct SiteDirectedMutagenesisUiState {
@@ -329,8 +330,7 @@ impl GENtleApp {
             .read()
             .ok()
             .map(|engine| engine.mutation_revision());
-        if self.site_directed_mutagenesis_ui.preview_mutation_revision
-            != current_mutation_revision
+        if self.site_directed_mutagenesis_ui.preview_mutation_revision != current_mutation_revision
         {
             self.site_directed_mutagenesis_ui.status =
                 "Project state changed after Preview; run a fresh read-only preview before creating a derived sequence.".into();
@@ -444,6 +444,85 @@ impl GENtleApp {
             }
             for limitation in &plan.limitations { ui.small(format!("Limitation: {limitation}")); }
             ui.strong("Selection is read-only and reversible until Create derived sequence. No candidate is selected automatically.");
+        });
+    }
+
+    fn render_mutagenesis_cartoon(
+        &mut self,
+        ui: &mut Ui,
+        report: &SiteDirectedMutagenesisReport,
+        subject_scope: &str,
+    ) {
+        let projection = project_quikchange_cartoon(report);
+        ui.group(|ui| {
+            ui.heading("Molecular cartoon — passive report projection");
+            ui.small(format!(
+                "Identity: {} · {}. Rendering, scrolling and hit-testing do not execute biology or change the project.",
+                projection.operation_identity, projection.schema
+            ));
+            egui::ScrollArea::horizontal()
+                .id_salt("mutagenesis_cartoon_scroll")
+                .max_height(560.0)
+                .show(ui, |ui| {
+                    let image = ui.add(
+                        egui::Image::from_bytes(
+                            format!("bytes://{}.svg", projection.operation_identity),
+                            projection.svg.clone().into_bytes(),
+                        )
+                        .max_height(520.0),
+                    );
+                    capture_mutagenesis(
+                        &image,
+                        "mutagenesis.cartoon.svg",
+                        Some(subject_scope),
+                        "image",
+                        false,
+                        Some("read_only"),
+                    );
+                });
+            ui.collapsing("Cartoon targets", |ui| {
+                let mut seen = std::collections::BTreeSet::new();
+                let mut action = None;
+                for hit in &projection.hits {
+                    if !seen.insert(hit.semantic_id.clone()) {
+                        continue;
+                    }
+                    let scope = match &hit.target {
+                        QuikChangeCartoonTarget::Sequence { seq_id } => {
+                            format!("sequence object: {seq_id}")
+                        }
+                        QuikChangeCartoonTarget::ReportField { path } => {
+                            format!("report field: {path} (report-scoped; not a persisted sequence object)")
+                        }
+                    };
+                    let response = ui.button(format!("{} — {}", hit.label, scope));
+                    capture_mutagenesis(
+                        &response,
+                        &format!("mutagenesis.cartoon.target.{}", hit.semantic_id),
+                        Some(subject_scope),
+                        "button",
+                        false,
+                        Some("read_only"),
+                    );
+                    if response.clicked() {
+                        action = Some((hit.label.clone(), hit.target.clone()));
+                    }
+                }
+                if let Some((label, target)) = action {
+                    match target {
+                        QuikChangeCartoonTarget::Sequence { seq_id } => {
+                            self.open_sequence_window(&seq_id);
+                            self.site_directed_mutagenesis_ui.status =
+                                format!("Cartoon target '{label}' opened real sequence object '{seq_id}'.");
+                        }
+                        QuikChangeCartoonTarget::ReportField { path } => {
+                            self.site_directed_mutagenesis_ui.status = format!(
+                                "Cartoon target '{label}' resolves to exact report field '{path}'; it is report-scoped and is not a persisted sequence object."
+                            );
+                        }
+                    }
+                }
+            });
         });
     }
 
@@ -724,8 +803,9 @@ impl GENtleApp {
             None,
         );
         self.render_marker_comparison(ui, &subject_scope);
-        if let Some(report) = self.site_directed_mutagenesis_ui.preview.as_ref() {
-            Self::render_mutagenesis_report(ui, report);
+        if let Some(report) = self.site_directed_mutagenesis_ui.preview.clone() {
+            self.render_mutagenesis_cartoon(ui, &report, &subject_scope);
+            Self::render_mutagenesis_report(ui, &report);
         }
     }
 
@@ -1087,8 +1167,7 @@ mod tests {
                 desired_base: 'G',
                 constraints,
                 diagnostic_enzyme_names: vec![],
-                synonymous_screening_marker_policy:
-                    SynonymousScreeningMarkerPolicy::default(),
+                synonymous_screening_marker_policy: SynonymousScreeningMarkerPolicy::default(),
                 selected_synonymous_screening_marker: None,
                 output_id: Some("other_edit".into()),
             })

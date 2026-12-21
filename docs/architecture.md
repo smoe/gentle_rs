@@ -106,12 +106,15 @@ The long-term requirement is strict behavioral parity:
 The [parity matrix](gui_cli_mcp_parity.md) records cartoon evidence separately
 from adapter reachability:
 
-- `absent`: the registry makes no claim about a cartoon. This is the default.
-- `summary`: a read-only visual summary is available.
-- `interactive`: a target resolves to an exact project object or an explicitly
-  identified field in a report.
+- `absent`: the registry makes no claim about a cartoon. This is the default
+  for legacy rows without a projection field.
+- `summary`: a read-only visual summary is available, without a claim about
+  interactive targets.
+- `interactive`: stable targets resolve to exact project objects or explicitly
+  identified fields within a report.
 - `verified`: native and deterministic headless/SVG checks confirm the same
-  facts, identities, target behavior and [read-only guarantees](decisions.md#cartoon-projection-maturity-is-explicit-evidence-not-inference).
+  facts, identities, interactive behavior and
+  [read-only guarantees](decisions.md#cartoon-projection-maturity-is-explicit-evidence-not-inference).
 
 Adapter parity policy — three levels:
 
