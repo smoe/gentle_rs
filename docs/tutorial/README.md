@@ -26,6 +26,9 @@ You do not need to understand the tutorial machinery before beginning.
   or [Annotation Curation](./02-05_feature_editor_gui_cli.md).
 - **Plan cloning or assembly:** use the
   [Gibson specialist walkthrough](./03-05_gibson_specialist_testing_gui.md).
+  If the desired construct exists only as intent, begin with
+  [Design From a Desired Construct Cartoon](./03-12_desired_construct_cartoon.md)
+  before choosing or binding an experimental route.
   For work, waiting, cost and protocol-supplier discovery, use
   [Cloning planning with Promega as the worked context](./09-04_cloning_time_cost_and_protocol_suppliers.md).
 - **Follow a synthetic-biology design-build-verify route:** use
@@ -191,6 +194,7 @@ Context** when reporting confusion or an execution failure.
 - `03.09` [Synthetic Biology in GENtle: Design, Build, Track and Verify](./03-09_synthetic_biology_design_build_verify.md) - operational learning route; status `manual/reference` - [file feedback](../../.github/ISSUE_TEMPLATE/tutorial-confusion.md). Use this when: You want an honest route across sequence design, Gibson assembly, lineage/rack planning and sequencing confirmation, with explicit planning-versus-experiment boundaries.
 - `03.10` [Place A Logical Gene Set Into A Storage Rack](./03-10_gene_set_storage_projection.md) - guided CLI / GUI Shell; status `manual/hybrid` - [file feedback](../../.github/ISSUE_TEMPLATE/tutorial-confusion.md). Use this when: You want to explicitly bind a synthetic logical set to source tubes and inspect arrangement, rack, labels, isometric SVG and OpenSCAD outputs without claiming physical inventory. Runtime acceptance remains pending.
 - `03.11` [Follow a PCR Cartoon Through the Workflow to the Project Record](./03-11_molecular_workflow_navigation.md) - guided GUI; status `manual/hybrid` - [file feedback](../../.github/ISSUE_TEMPLATE/tutorial-confusion.md). Use this when: You want to trace a cartoon strand to a saved record or work backwards from a planned operation without running it.
+- `03.12` [Design From a Desired Construct Cartoon](./03-12_desired_construct_cartoon.md) - guided GUI; status `manual/hybrid` - [file feedback](../../.github/ISSUE_TEMPLATE/tutorial-confusion.md). Use this when: The target structure and constraints are known before parental plasmids or complete DNA are available.
 
 ### Primers, PCR & qPCR
 
@@ -431,9 +435,10 @@ Use the review badge to decide what kind of feedback is most useful:
 ### Path E: Synthetic Biology design-build-verify
 
 1. Read [03.09 Synthetic Biology in GENtle](./03-09_synthetic_biology_design_build_verify.md) for the evidence boundaries between design, predicted assembly, physical tracking and verification.
-2. Exercise the exact-output constraint workflow in [06.07](./06-07_synthetic_sequence_design.md).
-3. Preview and apply the separate synthetic Gibson fixture in [03.05](./03-05_gibson_specialist_testing_gui.md), then inspect arrangements and rack exports in [03.07](./03-07_gibson_arrangements_gui.md) and [03.08](./03-08_gibson_physical_rack_gui.md).
-4. Finish with [10.02 Sequencing Confirmation](./10-02_sequencing_confirmation_gui.md), retaining uncertainty and save/reopen evidence rather than claiming biological function.
+2. Author the target and unresolved constraints in [03.12 Desired Construct Cartoon](./03-12_desired_construct_cartoon.md) without inventing parent sequences.
+3. Exercise the exact-output constraint workflow in [06.07](./06-07_synthetic_sequence_design.md).
+4. Preview and apply the separate synthetic Gibson fixture in [03.05](./03-05_gibson_specialist_testing_gui.md), then inspect arrangements and rack exports in [03.07](./03-07_gibson_arrangements_gui.md) and [03.08](./03-08_gibson_physical_rack_gui.md).
+5. Finish with [10.02 Sequencing Confirmation](./10-02_sequencing_confirmation_gui.md), retaining uncertainty and save/reopen evidence rather than claiming biological function.
 
 ### Path J: Gibson physical rack and README figure export
 

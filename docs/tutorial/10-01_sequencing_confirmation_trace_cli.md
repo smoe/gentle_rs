@@ -1,5 +1,10 @@
 # Confirm a Construct from an Imported Sequencing Trace (CLI Tutorial)
 
+Treat the expected construct as the verification-target cartoon: it states
+what should be present, while imported traces are observations and alignments
+are computed comparisons. A visual match outside covered, confident positions
+must not be promoted to confirmation.
+
 > Type: `CLI walkthrough + shared-shell parity`
 > Status: `manual/hybrid`
 > Drift note: this page is hand-written, but it is intentionally tied to the

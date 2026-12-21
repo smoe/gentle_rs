@@ -125,6 +125,8 @@ pub struct TutorialCatalogEntry {
     pub review_issue_template_path: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphics: Vec<TutorialGraphic>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cartoon_checkpoints: Vec<TutorialCartoonCheckpoint>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -486,6 +488,8 @@ pub struct TutorialSourceUnit {
     pub group_position: Option<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphics: Vec<TutorialGraphic>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cartoon_checkpoints: Vec<TutorialCartoonCheckpoint>,
     #[serde(default)]
     pub catalog: Option<TutorialSourceCatalogSection>,
     #[serde(default)]
@@ -548,6 +552,43 @@ pub struct TutorialGraphic {
     pub regen_command: Option<String>,
 }
 
+/// A tutorial-level use of a molecular cartoon as an interface contract.
+///
+/// These rows do not raise a capability's maturity. They bind teaching prose
+/// to an existing intent, protocol, report or navigation contract and retain
+/// the scientific nonclaims that must remain visible to the learner.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TutorialCartoonCheckpoint {
+    pub id: String,
+    pub role: TutorialCartoonRole,
+    pub contract: String,
+    pub learner_check: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub establishes: Vec<String>,
+    pub nonclaims: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TutorialCartoonRole {
+    DesiredTarget,
+    OperationPlan,
+    WorkflowNavigation,
+    VerificationTarget,
+}
+
+impl TutorialCartoonRole {
+    fn title(self) -> &'static str {
+        match self {
+            Self::DesiredTarget => "Desired target",
+            Self::OperationPlan => "Operation plan",
+            Self::WorkflowNavigation => "Workflow navigation",
+            Self::VerificationTarget => "Verification target",
+        }
+    }
+}
+
 impl TutorialSourceCatalogSection {
     fn into_catalog_entry(
         self,
@@ -556,6 +597,7 @@ impl TutorialSourceCatalogSection {
         placement: TutorialPlacement,
         review: TutorialReviewProjection,
         graphics: Vec<TutorialGraphic>,
+        cartoon_checkpoints: Vec<TutorialCartoonCheckpoint>,
         generated_prerequisites: Vec<String>,
     ) -> TutorialCatalogEntry {
         let prerequisites = if self.prerequisites.is_empty() {
@@ -594,6 +636,7 @@ impl TutorialSourceCatalogSection {
             review_issue_template: review.issue_template,
             review_issue_template_path: review.issue_template_path,
             graphics,
+            cartoon_checkpoints,
         }
     }
 }
@@ -605,6 +648,7 @@ impl TutorialSourceGeneratedChapterSection {
         title: String,
         placement: TutorialPlacement,
         graphics: Vec<TutorialGraphic>,
+        cartoon_checkpoints: Vec<TutorialCartoonCheckpoint>,
     ) -> TutorialChapter {
         TutorialChapter {
             id,
@@ -637,6 +681,7 @@ impl TutorialSourceGeneratedChapterSection {
             retain_outputs: self.retain_outputs,
             checkpoints: self.checkpoints,
             graphics,
+            cartoon_checkpoints,
             gui_acceptance: self.gui_acceptance,
         }
     }
@@ -658,6 +703,7 @@ impl TutorialSourceUnit {
             group,
             group_position,
             graphics,
+            cartoon_checkpoints,
             catalog,
             generated_chapter,
             ..
@@ -702,6 +748,7 @@ impl TutorialSourceUnit {
                 placement,
                 review,
                 graphics,
+                cartoon_checkpoints,
                 generated_prerequisites,
             );
             (order, entry)
@@ -718,6 +765,7 @@ impl TutorialSourceUnit {
             group,
             group_position,
             graphics,
+            cartoon_checkpoints,
             catalog,
             generated_chapter,
             ..
@@ -736,8 +784,9 @@ impl TutorialSourceUnit {
             effective_group_position,
             group_lookup,
         )?;
-        Ok(generated_chapter
-            .map(|generated| generated.into_manifest_chapter(id, title, placement, graphics)))
+        Ok(generated_chapter.map(|generated| {
+            generated.into_manifest_chapter(id, title, placement, graphics, cartoon_checkpoints)
+        }))
     }
 }
 
@@ -844,6 +893,8 @@ pub struct TutorialChapter {
     pub checkpoints: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphics: Vec<TutorialGraphic>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cartoon_checkpoints: Vec<TutorialCartoonCheckpoint>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gui_acceptance: Option<TutorialGuiAcceptance>,
 }
@@ -1708,6 +1759,34 @@ pub fn load_tutorial_source_units(source_dir: &Path) -> Result<Vec<TutorialSourc
                 ));
             }
         }
+        let mut cartoon_ids = HashSet::new();
+        for checkpoint in &unit.cartoon_checkpoints {
+            if checkpoint.id.trim().is_empty()
+                || checkpoint.contract.trim().is_empty()
+                || checkpoint.learner_check.trim().is_empty()
+                || checkpoint.nonclaims.is_empty()
+                || checkpoint
+                    .nonclaims
+                    .iter()
+                    .any(|value| value.trim().is_empty())
+                || checkpoint
+                    .establishes
+                    .iter()
+                    .any(|value| value.trim().is_empty())
+            {
+                return Err(format!(
+                    "Tutorial source '{}' has an incomplete cartoon checkpoint",
+                    display_path(&path)
+                ));
+            }
+            if !cartoon_ids.insert(checkpoint.id.as_str()) {
+                return Err(format!(
+                    "Tutorial source '{}' repeats cartoon checkpoint id '{}'",
+                    display_path(&path),
+                    checkpoint.id
+                ));
+            }
+        }
         if !seen_ids.insert(unit.id.clone()) {
             return Err(format!(
                 "Tutorial source directory '{}' has duplicate tutorial id '{}'",
@@ -2161,6 +2240,33 @@ pub fn load_tutorial_manifest(manifest_path: &Path) -> Result<TutorialManifest, 
                 return Err(format!(
                     "Tutorial chapter '{}' screenshot graphic '{}' needs capture_date",
                     chapter.id, graphic.path
+                ));
+            }
+        }
+        let mut cartoon_ids = HashSet::new();
+        for checkpoint in &chapter.cartoon_checkpoints {
+            if checkpoint.id.trim().is_empty()
+                || checkpoint.contract.trim().is_empty()
+                || checkpoint.learner_check.trim().is_empty()
+                || checkpoint.nonclaims.is_empty()
+                || checkpoint
+                    .nonclaims
+                    .iter()
+                    .any(|value| value.trim().is_empty())
+                || checkpoint
+                    .establishes
+                    .iter()
+                    .any(|value| value.trim().is_empty())
+            {
+                return Err(format!(
+                    "Tutorial chapter '{}' has an incomplete cartoon checkpoint",
+                    chapter.id
+                ));
+            }
+            if !cartoon_ids.insert(checkpoint.id.as_str()) {
+                return Err(format!(
+                    "Tutorial chapter '{}' repeats cartoon checkpoint id '{}'",
+                    chapter.id, checkpoint.id
                 ));
             }
         }
@@ -5172,6 +5278,40 @@ fn render_tutorial_gui_steps(chapter: &TutorialChapter, output_dir: &Path) -> St
     out
 }
 
+fn render_tutorial_cartoon_checkpoints(chapter: &TutorialChapter) -> String {
+    if chapter.cartoon_checkpoints.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    out.push_str("\n## Cartoon Interface Checkpoints\n\n");
+    out.push_str("Treat each cartoon as a projection of the named contract, not as decorative evidence. The checks below constrain interpretation without upgrading planning to experimental fact.\n\n");
+    for checkpoint in &chapter.cartoon_checkpoints {
+        out.push_str("### ");
+        out.push_str(checkpoint.role.title());
+        out.push_str(": `");
+        out.push_str(checkpoint.id.trim());
+        out.push_str("`\n\n");
+        out.push_str("- Contract: `");
+        out.push_str(checkpoint.contract.trim());
+        out.push_str("`\n");
+        out.push_str("- Learner check: ");
+        out.push_str(checkpoint.learner_check.trim());
+        out.push('\n');
+        for establishes in &checkpoint.establishes {
+            out.push_str("- Establishes: ");
+            out.push_str(establishes.trim());
+            out.push('\n');
+        }
+        for nonclaim in &checkpoint.nonclaims {
+            out.push_str("- Does not establish: ");
+            out.push_str(nonclaim.trim());
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    out
+}
+
 fn render_tutorial_outer_agent_replay(chapter: &TutorialChapter, workflow_path: &str) -> String {
     let state_name = chapter.id.replace('_', "-");
     // Online chapters may need to populate multi-gigabyte reference caches.
@@ -5423,6 +5563,7 @@ fn render_tutorial_chapter_markdown(
         out.push('\n');
     }
     out.push_str(&render_tutorial_at_a_glance(chapter));
+    out.push_str(&render_tutorial_cartoon_checkpoints(chapter));
     out.push_str(&render_tutorial_gui_steps(chapter, output_dir));
     if !tutorial_chapter_has_complete_cli_steps(chapter) {
         out.push_str("\n## Complete Workflow Replay\n\n");
@@ -7067,6 +7208,7 @@ mod tests {
             retain_outputs: vec![],
             checkpoints: vec![],
             graphics: vec![],
+            cartoon_checkpoints: vec![],
             gui_acceptance: None,
         }
     }
@@ -9280,7 +9422,9 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             group_codes,
-            ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"]
+            [
+                "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"
+            ]
         );
         assert_eq!(meta.groups[10].label, "DNA Nanotechnology");
     }
@@ -10066,6 +10210,26 @@ mod tests {
         assert!(markdown.contains("a headless CLI returns the UI intent but does not open a GUI"));
         assert!(markdown.contains("does not inherit the open GUI project's unsaved state"));
         assert!(markdown.contains("a listing command only inspects results"));
+    }
+
+    #[test]
+    fn tutorial_cartoon_checkpoint_keeps_contract_and_nonclaim_together() {
+        let mut chapter = minimal_tutorial_chapter("cartoon_contract");
+        chapter.cartoon_checkpoints = vec![TutorialCartoonCheckpoint {
+            id: "desired-target".into(),
+            role: TutorialCartoonRole::DesiredTarget,
+            contract: "gentle.desired_construct_target.v1".into(),
+            learner_check: "Keep the unknown insert explicit.".into(),
+            establishes: vec!["The intended component order.".into()],
+            nonclaims: vec!["That source material exists.".into()],
+        }];
+
+        let markdown = render_tutorial_cartoon_checkpoints(&chapter);
+        assert!(markdown.contains("## Cartoon Interface Checkpoints"));
+        assert!(markdown.contains("Desired target: `desired-target`"));
+        assert!(markdown.contains("`gentle.desired_construct_target.v1`"));
+        assert!(markdown.contains("Establishes: The intended component order."));
+        assert!(markdown.contains("Does not establish: That source material exists."));
     }
 
     #[test]

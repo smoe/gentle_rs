@@ -61,5 +61,45 @@
       "geneart_external_service_handoff_gui_cli",
       "protein_expression_handoff_cli"
     ]
-  }
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "desired-construct-intent",
+      "role": "desired_target",
+      "contract": "gentle.desired_construct_target.v1",
+      "learner_check": "State the desired component order, fixed constraints and remaining unknowns before choosing an experimental route or requiring parent sequences.",
+      "establishes": [
+        "A versioned design intent with explicit knowledge and authority boundaries."
+      ],
+      "nonclaims": [
+        "That source material exists.",
+        "That unknown DNA has been inferred or that any strategy is executable."
+      ]
+    },
+    {
+      "id": "assembly-operation-plan",
+      "role": "operation_plan",
+      "contract": "gibson.single_insert_dual_junction",
+      "learner_check": "Compare the selected assembly strategy and both planned junctions with the saved target contract and current source bindings.",
+      "establishes": [
+        "How the selected operation proposes to transform the bound inputs into a predicted product."
+      ],
+      "nonclaims": [
+        "That the assembly occurred or that a physical product exists."
+      ]
+    },
+    {
+      "id": "construct-verification-target",
+      "role": "verification_target",
+      "contract": "gentle.sequencing_confirmation_report.v1",
+      "learner_check": "Compare observations with the expected construct while keeping uncovered or low-confidence positions visible.",
+      "establishes": [
+        "Which expected regions and intended differences are supported, contradicted or still insufficiently observed."
+      ],
+      "nonclaims": [
+        "Whole-plasmid correctness outside observed coverage.",
+        "Biological function or independent experimental replication."
+      ]
+    }
+  ]
 }

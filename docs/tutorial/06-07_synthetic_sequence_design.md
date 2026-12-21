@@ -1,5 +1,12 @@
 # Redesign a synthetic coding insert: remove a motif and control GC
 
+If the redesigned insert is one component of a target that does not yet have
+complete parent DNA, first state its role and fixed constraints in
+[03.12 Design From a Desired Construct Cartoon](./03-12_desired_construct_cartoon.md).
+The target cartoon can retain an exact insert or a semantic/unknown component;
+this tutorial supplies an explicit sequence-design operation only for the
+small exact coding example below.
+
 Can you change a coding DNA sequence without changing its protein, while removing
 an unwanted recognition sequence and controlling both overall and local GC?
 This ten-minute exercise makes every change small enough to check by eye.

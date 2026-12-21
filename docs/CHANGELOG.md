@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-21 - Use Cartoons As Tutorial Interface Contracts
+
+- Add machine-readable cartoon checkpoints that bind a visual contract, learner
+  check, established facts and explicit nonclaims within one tutorial element.
+- Introduce a target-first desired-construct tutorial for designing before
+  parental DNA exists, with exact, project-bound, semantic and unknown knowledge
+  states and conceptual, conditional and executable planning boundaries.
+- Thread target, operation, navigation and verification cartoons through the
+  cloning, PCR, qPCR, sequence-design and sequencing-confirmation tutorials
+  without treating a schematic as experimental evidence.
+
 ## 2026-12-21 - Add Desired-Construct Intent Contract
 
 - Add a circular desired-construct contract with stable component IDs, explicit

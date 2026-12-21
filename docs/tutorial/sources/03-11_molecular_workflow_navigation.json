@@ -8,17 +8,44 @@
     "type": "gui_walkthrough",
     "status": "manual/hybrid",
     "source": "hand_written_markdown",
-    "audiences": ["gui_first", "new_users", "cloning_planning"],
+    "audiences": [
+      "gui_first",
+      "new_users",
+      "cloning_planning"
+    ],
     "notes": "Follow either strand of a PCR cartoon to a saved record, trace two branches back from a planned join and distinguish the owning operation from experimental evidence. Frozen synthetic project; no execution of planned steps.",
     "estimated_minutes": 10,
     "difficulty": "beginner",
     "network": "offline",
-    "interfaces": ["GUI"],
+    "interfaces": [
+      "GUI"
+    ],
     "starting_state": "Extract baseline.gentle.json from docs/tutorial/inputs/molecular-workflow.zip and open it as a disposable project.",
-    "produces": ["Read-only comparison of two saved handoffs"],
+    "produces": [
+      "Read-only comparison of two saved handoffs"
+    ],
     "group": "03",
     "group_position": 11,
-    "prerequisites": ["load_branch_reverse_complement_pgex_fasta"],
-    "next_steps": ["simple_pcr_selection_gui"]
-  }
+    "prerequisites": [
+      "load_branch_reverse_complement_pgex_fasta"
+    ],
+    "next_steps": [
+      "simple_pcr_selection_gui"
+    ]
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "cartoon-to-record-navigation",
+      "role": "workflow_navigation",
+      "contract": "gentle.molecular_navigation_map.v1",
+      "learner_check": "Click a strand or component and verify the stable target, owning operation and From/To record rather than inferring identity from colour or position.",
+      "establishes": [
+        "The stored relationship between a rendered target, workflow node and project record."
+      ],
+      "nonclaims": [
+        "That a planned step was executed.",
+        "That the linked record is experimental evidence."
+      ]
+    }
+  ]
 }

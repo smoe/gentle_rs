@@ -1,0 +1,59 @@
+{
+  "schema": "gentle.tutorial_source.v4",
+  "id": "desired_construct_cartoon",
+  "title": "Design From a Desired Construct Cartoon",
+  "cartoon_checkpoints": [
+    {
+      "id": "desired-construct-intent",
+      "role": "desired_target",
+      "contract": "gentle.desired_construct_target.v1",
+      "learner_check": "Draw the intended circular component order, mark exact, project-bound, semantic and unknown components, then inspect which constraints prevent or permit planning.",
+      "establishes": [
+        "A versioned desired-target intent that can exist before parent plasmids or complete DNA are available.",
+        "The boundary between user-fixed requirements and planner-flexible choices."
+      ],
+      "nonclaims": [
+        "That unknown sequence has been inferred.",
+        "That source material exists, a plan is executable or an experiment will succeed."
+      ]
+    }
+  ],
+  "catalog": {
+    "order": 127,
+    "path": "docs/tutorial/03-12_desired_construct_cartoon.md",
+    "type": "gui_walkthrough",
+    "status": "manual/hybrid",
+    "source": "hand_written_markdown",
+    "audiences": [
+      "gui_first",
+      "new_users",
+      "cloning_planning",
+      "sequence_design",
+      "agent_users"
+    ],
+    "notes": "Target-first walkthrough for authoring a circular desired-construct contract before parental sequences exist, keeping draft edits read-only and persistence/execution explicit.",
+    "estimated_minutes": 15,
+    "difficulty": "beginner",
+    "network": "offline",
+    "interfaces": [
+      "native GUI",
+      "saved target contract",
+      "deterministic SVG projection"
+    ],
+    "starting_state": "Disposable project; parent plasmids and complete target DNA are optional for the draft.",
+    "produces": [
+      "reviewable desired-construct target contract",
+      "conceptual, conditional or executable candidate-plan status"
+    ],
+    "group": "03",
+    "group_position": 12,
+    "prerequisites": [
+      "synthetic_biology_design_build_verify"
+    ],
+    "next_steps": [
+      "gibson_two_fragment_overlap_preview",
+      "gibson_specialist_testing_gui",
+      "synthetic_sequence_design"
+    ]
+  }
+}

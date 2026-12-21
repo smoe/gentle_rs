@@ -2,7 +2,15 @@
   "schema": "gentle.tutorial_source.v4",
   "id": "simple_pcr_selection_gui",
   "title": "Simple PCR From a Selected Core Region",
-  "graphics": [],
+  "graphics": [
+    {
+      "kind": "generated",
+      "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+      "caption": "Deterministic pair-PCR mechanism template. Use the current report for actual ROI, windows, oligos and amplicon; the template is not specificity or amplification evidence.",
+      "illustrates_step": 4,
+      "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+    }
+  ],
   "catalog": {
     "order": 18,
     "path": "docs/tutorial/04-01_simple_pcr_selection_gui.md",
@@ -519,5 +527,20 @@
         }
       ]
     }
-  }
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "simple-pcr-plan",
+      "role": "operation_plan",
+      "contract": "pcr.assay.pair",
+      "learner_check": "Verify that the green required ROI is flanked by the red and blue primer-search windows and that the selected candidate binds inside those windows.",
+      "establishes": [
+        "The selection, search-window and predicted amplicon geometry of the current pair-PCR plan."
+      ],
+      "nonclaims": [
+        "Genome-wide primer specificity.",
+        "Successful amplification or experimental product identity."
+      ]
+    }
+  ]
 }

@@ -107,11 +107,11 @@
     "chapters/02-04_tp73_cdna_genomic_dotplot_online.md": "97fc3aea689a001cdcd692e39b5c02423fec5a0491d822f6944428e7c425ce04",
     "chapters/03-01_load_and_digest_pgex.md": "af9d30eb5634e8444b258a86b0791816b47104625a0c0edc3f6da1178e822e82",
     "chapters/03-02_digest_ligation_extract_region_minimal.md": "a9eedc8fd3718dce07942fcf18ab4603a5746a4368751e2828329bf8036f0b33",
-    "chapters/03-03_gibson_two_fragment_overlap_preview.md": "b6f2eed799af01377ce38e250c2ea64a1a75a153021d70a2e1f81365ae69d881",
+    "chapters/03-03_gibson_two_fragment_overlap_preview.md": "07f4d99e2c5a7aeaf785f64271d6dfd9710ce9d5a8d613020022229da0229ba2",
     "chapters/03-04_gibson_specialist_testing_baseline.md": "b916684e14a6c31fb2e1915f65ea50ca94f29b11f6f6832790dc18393696127a",
     "chapters/03-06_gibson_arrangements_baseline.md": "77705b3f99c8d030c5969fe1a4fa34506aa800ca935d30733bfbf33006946f1d",
-    "chapters/04-01_simple_pcr_selection_gui.md": "b306b192dcbbfa6520c2f0ee8045b1d4aaded1eb022bf37e26cb87fc52fd344b",
-    "chapters/04-02_pcr_selection_batch_primer_pairs_offline.md": "a34952a16142faa839520430b40de90028452abee130555d01d633cac322c840",
+    "chapters/04-01_simple_pcr_selection_gui.md": "3975beb4e3de7386ccc47de1a4e2ff536d09bd9edd6bb9232b347ebbe7f5491f",
+    "chapters/04-02_pcr_selection_batch_primer_pairs_offline.md": "f1161a91212528601f2b2045521587f6f01ce431b573bdb707c0a213bc065d48",
     "chapters/04-04_guides_filter_and_generate_oligos.md": "5670774eb977ecb078901147b2252f4f372a4462d0194d8b4168bb2af7f32e7f",
     "chapters/04-05_guides_export_csv_and_protocol.md": "e889d98c0ba67ce43e4f85aeb03824f6c0c4ee489f323df1d2351c6d6c678571",
     "chapters/04-06_patz1_transcript_assay_panels_cli.md": "96009babcbaffc892fbb150d2273ee3c4aa41896604f25c55e27aa8e770cc6a5",
@@ -276,6 +276,15 @@
       "executed": true,
       "review_status": "codex_reviewed",
       "codex_reviewed_at": "2026-10-01",
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/gibson_two_fragment_protocol_cartoon.svg",
+          "caption": "Deterministic two-fragment Gibson mechanism template. Its schematic lengths do not replace the overlap validation report or establish an assembled product.",
+          "illustrates_step": 3,
+          "regen_command": "gentle_cli protocol-cartoon render-svg gibson.two_fragment OUTPUT.svg"
+        }
+      ],
       "retained_artifacts": []
     },
     {
@@ -529,6 +538,15 @@
       "executed": true,
       "review_status": "codex_reviewed",
       "codex_reviewed_at": "2026-10-01",
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+          "caption": "Deterministic pair-PCR mechanism template used to check ROI and primer-window roles before comparing ranked candidate details.",
+          "illustrates_step": 3,
+          "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+        }
+      ],
       "retained_artifacts": [
         "artifacts/pcr_selection_batch_primer_pairs_offline/artifacts/tp73_as2_promoter_batch_r01.report.json",
         "artifacts/pcr_selection_batch_primer_pairs_offline/artifacts/tp73_as2_promoter_batch_r02.report.json"
@@ -669,6 +687,15 @@
       "executed": true,
       "review_status": "codex_reviewed",
       "codex_reviewed_at": "2026-10-01",
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+          "caption": "Deterministic pair-PCR mechanism template. Use the current report for actual ROI, windows, oligos and amplicon; the template is not specificity or amplification evidence.",
+          "illustrates_step": 4,
+          "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+        }
+      ],
       "retained_artifacts": []
     },
     {

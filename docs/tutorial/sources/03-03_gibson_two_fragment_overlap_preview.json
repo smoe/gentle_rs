@@ -21,7 +21,9 @@
     ],
     "group": "03",
     "group_position": 3,
-    "next_steps": ["gibson_specialist_testing_baseline"]
+    "next_steps": [
+      "gibson_specialist_testing_baseline"
+    ]
   },
   "generated_chapter": {
     "order": 4,
@@ -100,5 +102,29 @@
       "A separately approved mutating run creates deterministic 640 bp preview outputs (`${assembly_prefix}_*` and `${output_id}`); an overlap-elided 620 bp Gibson product is intentionally not claimed.",
       "The canonical outer-agent workflow receipt covers input preparation and concatenation previews only; retain the separate validate-only macro preflight report as the overlap evidence."
     ]
-  }
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "gibson-overlap-plan",
+      "role": "operation_plan",
+      "contract": "gibson.two_fragment",
+      "learner_check": "Compare the overlap and fragment roles in the current validation report with the generic two-fragment cartoon before approving output creation.",
+      "establishes": [
+        "The intended two-fragment order and the existence of an overlap-bearing plan."
+      ],
+      "nonclaims": [
+        "That the illustrated lengths are the current fragment lengths.",
+        "That an overlap-elided physical Gibson product exists or that assembly succeeded."
+      ]
+    }
+  ],
+  "graphics": [
+    {
+      "kind": "generated",
+      "path": "docs/figures/gibson_two_fragment_protocol_cartoon.svg",
+      "caption": "Deterministic two-fragment Gibson mechanism template. Its schematic lengths do not replace the overlap validation report or establish an assembled product.",
+      "illustrates_step": 3,
+      "regen_command": "gentle_cli protocol-cartoon render-svg gibson.two_fragment OUTPUT.svg"
+    }
+  ]
 }

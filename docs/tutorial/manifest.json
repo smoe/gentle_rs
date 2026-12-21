@@ -799,6 +799,30 @@
         "Mismatch overlap inputs return explicit Gibson overlap diagnostics.",
         "A separately approved mutating run creates deterministic 640 bp preview outputs (`${assembly_prefix}_*` and `${output_id}`); an overlap-elided 620 bp Gibson product is intentionally not claimed.",
         "The canonical outer-agent workflow receipt covers input preparation and concatenation previews only; retain the separate validate-only macro preflight report as the overlap evidence."
+      ],
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/gibson_two_fragment_protocol_cartoon.svg",
+          "caption": "Deterministic two-fragment Gibson mechanism template. Its schematic lengths do not replace the overlap validation report or establish an assembled product.",
+          "illustrates_step": 3,
+          "regen_command": "gentle_cli protocol-cartoon render-svg gibson.two_fragment OUTPUT.svg"
+        }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "gibson-overlap-plan",
+          "role": "operation_plan",
+          "contract": "gibson.two_fragment",
+          "learner_check": "Compare the overlap and fragment roles in the current validation report with the generic two-fragment cartoon before approving output creation.",
+          "establishes": [
+            "The intended two-fragment order and the existence of an overlap-bearing plan."
+          ],
+          "nonclaims": [
+            "That the illustrated lengths are the current fragment lengths.",
+            "That an overlap-elided physical Gibson product exists or that assembly succeeded."
+          ]
+        }
       ]
     },
     {
@@ -1615,6 +1639,30 @@
         "The second rank-1 forward primer has a five-base homopolymer and `forward_secondary_structure_ok: false`; the tutorial therefore does not call it order-ready.",
         "Both JSON exports preserve the ROI, primer-window constraints, backend provenance, ranked alternatives, diagnostics, and rejection summary.",
         "The chapter explicitly distinguishes deterministic local ranking from whole-genome specificity, successful amplification, and experimental validation."
+      ],
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+          "caption": "Deterministic pair-PCR mechanism template used to check ROI and primer-window roles before comparing ranked candidate details.",
+          "illustrates_step": 3,
+          "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+        }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "ranked-pcr-plan",
+          "role": "operation_plan",
+          "contract": "pcr.assay.pair",
+          "learner_check": "Use the cartoon to compare ROI and primer-window geometry, then return to the ranked report for sequence, score and advisory differences.",
+          "establishes": [
+            "The intended role and orientation of the two primers around the required ROI."
+          ],
+          "nonclaims": [
+            "That rank 1 is order-ready.",
+            "That secondary-structure heuristics or local hits establish experimental specificity."
+          ]
+        }
       ]
     },
     {
@@ -2121,6 +2169,30 @@
         "A non-empty selection exposes `Simple PCR from selection` in the DNA-window context menu.",
         "The PCR Designer shows the `Simple PCR starter` block.",
         "After primer design, the report preview shows left/right distance from the core ROI and whether the pair cleanly flanks the core."
+      ],
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+          "caption": "Deterministic pair-PCR mechanism template. Use the current report for actual ROI, windows, oligos and amplicon; the template is not specificity or amplification evidence.",
+          "illustrates_step": 4,
+          "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+        }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "simple-pcr-plan",
+          "role": "operation_plan",
+          "contract": "pcr.assay.pair",
+          "learner_check": "Verify that the green required ROI is flanked by the red and blue primer-search windows and that the selected candidate binds inside those windows.",
+          "establishes": [
+            "The selection, search-window and predicted amplicon geometry of the current pair-PCR plan."
+          ],
+          "nonclaims": [
+            "Genome-wide primer specificity.",
+            "Successful amplification or experimental product identity."
+          ]
+        }
       ],
       "gui_acceptance": {
         "schema": "gentle.tutorial_gui_acceptance.v1",

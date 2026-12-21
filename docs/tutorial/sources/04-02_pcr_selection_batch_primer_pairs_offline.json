@@ -22,7 +22,9 @@
     ],
     "group": "04",
     "group_position": 2,
-    "next_steps": ["patz1_transcript_assay_panels_cli"]
+    "next_steps": [
+      "patz1_transcript_assay_panels_cli"
+    ]
   },
   "generated_chapter": {
     "order": 13,
@@ -147,5 +149,29 @@
       "Both JSON exports preserve the ROI, primer-window constraints, backend provenance, ranked alternatives, diagnostics, and rejection summary.",
       "The chapter explicitly distinguishes deterministic local ranking from whole-genome specificity, successful amplification, and experimental validation."
     ]
-  }
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "ranked-pcr-plan",
+      "role": "operation_plan",
+      "contract": "pcr.assay.pair",
+      "learner_check": "Use the cartoon to compare ROI and primer-window geometry, then return to the ranked report for sequence, score and advisory differences.",
+      "establishes": [
+        "The intended role and orientation of the two primers around the required ROI."
+      ],
+      "nonclaims": [
+        "That rank 1 is order-ready.",
+        "That secondary-structure heuristics or local hits establish experimental specificity."
+      ]
+    }
+  ],
+  "graphics": [
+    {
+      "kind": "generated",
+      "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+      "caption": "Deterministic pair-PCR mechanism template used to check ROI and primer-window roles before comparing ranked candidate details.",
+      "illustrates_step": 3,
+      "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+    }
+  ]
 }

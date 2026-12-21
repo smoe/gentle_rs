@@ -24,6 +24,16 @@ start.
 > every acceptable product must contain**. It is not the whole amplicon and it
 > is not a primer-search window.
 
+## Cartoon checkpoint
+
+![Pair-PCR mechanism template](../figures/pcr_pair_protocol_cartoon.svg)
+
+Use the picture to check roles, not to read sequence evidence: the green ROI
+must be contained by the product, while the red and blue windows constrain
+where the two primers may bind. The current report remains authoritative for
+the actual coordinates, oligos and amplicon. The cartoon does not establish
+genome-wide specificity or successful amplification.
+
 ## What You Will Do
 
 By the end of this tutorial, you should be able to:

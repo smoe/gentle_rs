@@ -212,6 +212,21 @@
           "illustrates_step": 8,
           "capture_date": "2026-03-23"
         }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "gibson-dual-junction-plan",
+          "role": "operation_plan",
+          "contract": "gibson.single_insert_dual_junction",
+          "learner_check": "Follow both destination-insert junctions from the current preview into the cartoon and back to the bound source sequences.",
+          "establishes": [
+            "The reviewed destination, insert orientation and two planned junction roles."
+          ],
+          "nonclaims": [
+            "That template example overhangs are the current oligos.",
+            "That the predicted product is a measured clone or successful assembly."
+          ]
+        }
       ]
     },
     {
@@ -330,7 +345,22 @@
       ],
       "notes": "Offline Sanger sequencing trace tutorial: seq-trace import/list/show, seq-confirm run --trace-id, show-report and JSON/TSV exports using existing 3100.ab1, fake.ab1 and 48 bp construct fixtures with fresh state. ABI/AB1 and SCF import use magic bytes; SCF coverage is synthetic-only, not a bundled public SCF walkthrough. File-supplied confidence is not quality-weighted consensus or independent biological validation. Prerequisite: already-built gentle_cli. Open with ui open tutorial-guide sequencing_confirmation_trace_cli. codex source review 2026-09-11 against code 32875224 and this revised source: scoped workflow clarity, links and nonclaims reviewed for wet-lab biologists and inner agents; not binary execution sign-off, live GUI acceptance or human scientific approval. Structured review records remain in the separate review manifest.",
       "review_status": "codex_reviewed",
-      "codex_reviewed_at": "2026-09-11"
+      "codex_reviewed_at": "2026-09-11",
+      "cartoon_checkpoints": [
+        {
+          "id": "trace-confirmation-target",
+          "role": "verification_target",
+          "contract": "gentle.sequencing_confirmation_report.v1",
+          "learner_check": "Treat the expected construct as the target cartoon and compare each bound trace observation with its covered target interval and intended differences.",
+          "establishes": [
+            "The scoped support, contradiction or insufficiency reported for the expected target."
+          ],
+          "nonclaims": [
+            "Unobserved sequence correctness.",
+            "Sample purity, biological function or clinical suitability."
+          ]
+        }
+      ]
     },
     {
       "id": "sequencing_confirmation_gui",
@@ -353,7 +383,22 @@
       ],
       "notes": "Offline Sanger sequencing confirmation GUI tutorial: Patterns -> Sequencing Confirmation..., Raw Trace Import, ABI/AB1 evidence, baseline/reference intended-edit checkpoints, chromatogram curves, lineage reopen, Save Project and JSON/TSV export. Prerequisites: already-built GUI, bundled 3100.ab1 and construct/baseline FASTA pair. The matching base-24 call has confidence 9: expect low_confidence_or_ambiguous and overall insufficient_evidence, not an intended-edit confirmation. SCF import exists but public SCF fixture coverage is absent; no invented qualities, peak re-calling, automatic quality trimming or independent biological validation. No uncovered-gap or primer-overlay exercise. Open with ui open tutorial-guide sequencing_confirmation_gui. codex source review 2026-09-11 against code 32875224 and this revised source: scoped workflow clarity, UI labels, links and nonclaims reviewed for wet-lab biologists and inner agents; not live GUI acceptance, binary execution sign-off or human scientific approval. Structured review records remain in the separate review manifest.",
       "review_status": "codex_reviewed",
-      "codex_reviewed_at": "2026-09-11"
+      "codex_reviewed_at": "2026-09-11",
+      "cartoon_checkpoints": [
+        {
+          "id": "trace-confirmation-target",
+          "role": "verification_target",
+          "contract": "gentle.sequencing_confirmation_report.v1",
+          "learner_check": "Navigate from the expected construct target to the trace, alignment, intended-edit checkpoint and chromatogram while retaining low-confidence status.",
+          "establishes": [
+            "The scoped relationship between the expected target and imported sequence observations."
+          ],
+          "nonclaims": [
+            "That a matching low-confidence call confirms the edit.",
+            "Whole-plasmid correctness, sample purity or biological function."
+          ]
+        }
+      ]
     },
     {
       "id": "rna_read_batch_gene_support_cli",
@@ -610,7 +655,31 @@
         "qpcr_exon_junctions_gui"
       ],
       "review_status": "codex_reviewed",
-      "codex_reviewed_at": "2026-10-01"
+      "codex_reviewed_at": "2026-10-01",
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+          "caption": "Deterministic pair-PCR mechanism template. Use the current report for actual ROI, windows, oligos and amplicon; the template is not specificity or amplification evidence.",
+          "illustrates_step": 4,
+          "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+        }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "simple-pcr-plan",
+          "role": "operation_plan",
+          "contract": "pcr.assay.pair",
+          "learner_check": "Verify that the green required ROI is flanked by the red and blue primer-search windows and that the selected candidate binds inside those windows.",
+          "establishes": [
+            "The selection, search-window and predicted amplicon geometry of the current pair-PCR plan."
+          ],
+          "nonclaims": [
+            "Genome-wide primer specificity.",
+            "Successful amplification or experimental product identity."
+          ]
+        }
+      ]
     },
     {
       "id": "protein_transcript_native_expert_gui",
@@ -820,6 +889,21 @@
           "illustrates_step": 6,
           "regen_command": "Use the NR_187362.1 TP73-AS3 primers test-cdna-qpcr command and pinned oligos documented in docs/figures/README.md with a fresh tp73.ncbi.gb state."
         }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "qpcr-probe-plan",
+          "role": "operation_plan",
+          "contract": "pcr.assay.qpcr",
+          "learner_check": "Verify that primer and probe windows are distinct, the probe lies within the predicted amplicon, and transcript/junction evidence comes from the bound report.",
+          "establishes": [
+            "The planned primer/probe roles and amplicon geometry."
+          ],
+          "nonclaims": [
+            "Transcript specificity from geometry alone.",
+            "Measured efficiency, fluorescence or expression."
+          ]
+        }
       ]
     },
     {
@@ -991,7 +1075,31 @@
         "gibson_specialist_testing_baseline"
       ],
       "review_status": "codex_reviewed",
-      "codex_reviewed_at": "2026-10-01"
+      "codex_reviewed_at": "2026-10-01",
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/gibson_two_fragment_protocol_cartoon.svg",
+          "caption": "Deterministic two-fragment Gibson mechanism template. Its schematic lengths do not replace the overlap validation report or establish an assembled product.",
+          "illustrates_step": 3,
+          "regen_command": "gentle_cli protocol-cartoon render-svg gibson.two_fragment OUTPUT.svg"
+        }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "gibson-overlap-plan",
+          "role": "operation_plan",
+          "contract": "gibson.two_fragment",
+          "learner_check": "Compare the overlap and fragment roles in the current validation report with the generic two-fragment cartoon before approving output creation.",
+          "establishes": [
+            "The intended two-fragment order and the existence of an overlap-bearing plan."
+          ],
+          "nonclaims": [
+            "That the illustrated lengths are the current fragment lengths.",
+            "That an overlap-elided physical Gibson product exists or that assembly succeeded."
+          ]
+        }
+      ]
     },
     {
       "id": "guides_filter_and_generate_oligos",
@@ -1296,7 +1404,31 @@
         "patz1_transcript_assay_panels_cli"
       ],
       "review_status": "codex_reviewed",
-      "codex_reviewed_at": "2026-10-01"
+      "codex_reviewed_at": "2026-10-01",
+      "graphics": [
+        {
+          "kind": "generated",
+          "path": "docs/figures/pcr_pair_protocol_cartoon.svg",
+          "caption": "Deterministic pair-PCR mechanism template used to check ROI and primer-window roles before comparing ranked candidate details.",
+          "illustrates_step": 3,
+          "regen_command": "gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg"
+        }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "ranked-pcr-plan",
+          "role": "operation_plan",
+          "contract": "pcr.assay.pair",
+          "learner_check": "Use the cartoon to compare ROI and primer-window geometry, then return to the ranked report for sequence, score and advisory differences.",
+          "establishes": [
+            "The intended role and orientation of the two primers around the required ROI."
+          ],
+          "nonclaims": [
+            "That rank 1 is order-ready.",
+            "That secondary-structure heuristics or local hits establish experimental specificity."
+          ]
+        }
+      ]
     },
     {
       "id": "tp73_cdna_genomic_dotplot_online",
@@ -2232,7 +2364,22 @@
         "agent_interfaces"
       ],
       "review_status": "codex_reviewed",
-      "codex_reviewed_at": "2026-10-06"
+      "codex_reviewed_at": "2026-10-06",
+      "cartoon_checkpoints": [
+        {
+          "id": "sequence-design-target",
+          "role": "desired_target",
+          "contract": "gentle.desired_construct_target.v1",
+          "learner_check": "Keep exact bases, fixed motif/GC constraints and planner-flexible choices distinct before approving a redesigned sequence.",
+          "establishes": [
+            "The desired sequence role and constraints even when no parent plasmid is available."
+          ],
+          "nonclaims": [
+            "That a source molecule exists.",
+            "Expression, folding, fitness or globally optimal recoding."
+          ]
+        }
+      ]
     },
     {
       "id": "reference_bound_primer_specificity",
@@ -2340,6 +2487,46 @@
           "caption": "Deterministic lineage export showing two inputs, one Gibson operation and its predicted products.",
           "illustrates_step": 3,
           "regen_command": "Replay gibson_specialist_testing_baseline.json, apply docs/figures/gibson_single_insert_readme.plan.json and run render-lineage-svg as documented in docs/figures/README.md."
+        }
+      ],
+      "cartoon_checkpoints": [
+        {
+          "id": "desired-construct-intent",
+          "role": "desired_target",
+          "contract": "gentle.desired_construct_target.v1",
+          "learner_check": "State the desired component order, fixed constraints and remaining unknowns before choosing an experimental route or requiring parent sequences.",
+          "establishes": [
+            "A versioned design intent with explicit knowledge and authority boundaries."
+          ],
+          "nonclaims": [
+            "That source material exists.",
+            "That unknown DNA has been inferred or that any strategy is executable."
+          ]
+        },
+        {
+          "id": "assembly-operation-plan",
+          "role": "operation_plan",
+          "contract": "gibson.single_insert_dual_junction",
+          "learner_check": "Compare the selected assembly strategy and both planned junctions with the saved target contract and current source bindings.",
+          "establishes": [
+            "How the selected operation proposes to transform the bound inputs into a predicted product."
+          ],
+          "nonclaims": [
+            "That the assembly occurred or that a physical product exists."
+          ]
+        },
+        {
+          "id": "construct-verification-target",
+          "role": "verification_target",
+          "contract": "gentle.sequencing_confirmation_report.v1",
+          "learner_check": "Compare observations with the expected construct while keeping uncovered or low-confidence positions visible.",
+          "establishes": [
+            "Which expected regions and intended differences are supported, contradicted or still insufficiently observed."
+          ],
+          "nonclaims": [
+            "Whole-plasmid correctness outside observed coverage.",
+            "Biological function or independent experimental replication."
+          ]
         }
       ]
     },
@@ -3066,7 +3253,83 @@
       ],
       "review_status": "unreviewed",
       "review_issue_template": "Tutorial confusion",
-      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md"
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md",
+      "cartoon_checkpoints": [
+        {
+          "id": "cartoon-to-record-navigation",
+          "role": "workflow_navigation",
+          "contract": "gentle.molecular_navigation_map.v1",
+          "learner_check": "Click a strand or component and verify the stable target, owning operation and From/To record rather than inferring identity from colour or position.",
+          "establishes": [
+            "The stored relationship between a rendered target, workflow node and project record."
+          ],
+          "nonclaims": [
+            "That a planned step was executed.",
+            "That the linked record is experimental evidence."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desired_construct_cartoon",
+      "title": "Design From a Desired Construct Cartoon",
+      "path": "docs/tutorial/03-12_desired_construct_cartoon.md",
+      "group": "03",
+      "group_label": "Cloning & Assembly",
+      "group_order": 3,
+      "group_position": 12,
+      "decimal_id": "03.12",
+      "type": "gui_walkthrough",
+      "status": "manual/hybrid",
+      "source": "hand_written_markdown",
+      "audiences": [
+        "gui_first",
+        "new_users",
+        "cloning_planning",
+        "sequence_design",
+        "agent_users"
+      ],
+      "notes": "Target-first walkthrough for authoring a circular desired-construct contract before parental sequences exist, keeping draft edits read-only and persistence/execution explicit.",
+      "estimated_minutes": 15,
+      "difficulty": "beginner",
+      "network": "offline",
+      "interfaces": [
+        "native GUI",
+        "saved target contract",
+        "deterministic SVG projection"
+      ],
+      "starting_state": "Disposable project; parent plasmids and complete target DNA are optional for the draft.",
+      "produces": [
+        "reviewable desired-construct target contract",
+        "conceptual, conditional or executable candidate-plan status"
+      ],
+      "prerequisites": [
+        "synthetic_biology_design_build_verify"
+      ],
+      "next_steps": [
+        "gibson_two_fragment_overlap_preview",
+        "gibson_specialist_testing_gui",
+        "synthetic_sequence_design"
+      ],
+      "review_status": "unreviewed",
+      "review_issue_template": "Tutorial confusion",
+      "review_issue_template_path": ".github/ISSUE_TEMPLATE/tutorial-confusion.md",
+      "cartoon_checkpoints": [
+        {
+          "id": "desired-construct-intent",
+          "role": "desired_target",
+          "contract": "gentle.desired_construct_target.v1",
+          "learner_check": "Draw the intended circular component order, mark exact, project-bound, semantic and unknown components, then inspect which constraints prevent or permit planning.",
+          "establishes": [
+            "A versioned desired-target intent that can exist before parent plasmids or complete DNA are available.",
+            "The boundary between user-fixed requirements and planner-flexible choices."
+          ],
+          "nonclaims": [
+            "That unknown sequence has been inferred.",
+            "That source material exists, a plan is executable or an experiment will succeed."
+          ]
+        }
+      ]
     }
   ]
 }

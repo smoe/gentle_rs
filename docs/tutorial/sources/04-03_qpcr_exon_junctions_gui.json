@@ -46,6 +46,23 @@
     ],
     "group": "04",
     "group_position": 3,
-    "prerequisites": ["simple_pcr_selection_gui"]
-  }
+    "prerequisites": [
+      "simple_pcr_selection_gui"
+    ]
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "qpcr-probe-plan",
+      "role": "operation_plan",
+      "contract": "pcr.assay.qpcr",
+      "learner_check": "Verify that primer and probe windows are distinct, the probe lies within the predicted amplicon, and transcript/junction evidence comes from the bound report.",
+      "establishes": [
+        "The planned primer/probe roles and amplicon geometry."
+      ],
+      "nonclaims": [
+        "Transcript specificity from geometry alone.",
+        "Measured efficiency, fluorescence or expression."
+      ]
+    }
+  ]
 }
