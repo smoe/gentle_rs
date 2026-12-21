@@ -17395,3 +17395,11 @@ separate explicit operation: it requires the exact saved fingerprint, recompiles
 and revalidates the current route, rejects incomplete/stale/already-applied
 fingerprints, and then delegates to `ApplyGibsonAssemblyPlan`. Neither operation
 claims that materials exist or that assembly succeeded experimentally.
+
+Exact DNA held by a target component remains target knowledge. Callers may
+explicitly copy those bases into a transient `SequenceScanTarget::InlineSequence`
+for dotplot or composition preview, but the scan operand is not serialized into
+the target contract and never imports a project sequence. Its `id_hint` is a
+display label rather than a semantic or project identity; preview reports keep
+`seq_id` absent and identify the inspected span by digest. Such previews do not
+change conceptual/conditional/executable readiness.

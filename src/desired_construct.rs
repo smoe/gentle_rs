@@ -1023,6 +1023,113 @@ mod tests {
         );
     }
     #[test]
+    fn inline_exact_preview_is_transient_and_identity_disjoint_from_target_and_project() {
+        use crate::engine::{
+            DotplotMode, DotplotPreviewRequest, FlexibilityPreviewOptions, InlineSequenceTopology,
+            SequenceScanTarget,
+        };
+
+        let mut engine = GentleEngine::new();
+        let project_sequence = DNAsequence::from_sequence("TTTTCCCCAAAAGGGG").unwrap();
+        engine
+            .state_mut()
+            .sequences
+            .insert("shared".into(), project_sequence);
+        let target = DesiredConstructTarget {
+            id: "target.inline-preview".into(),
+            components: vec![component(
+                "shared",
+                "CDS",
+                ComponentKnowledge::ExactSequence {
+                    sequence: "ACGTACGTACGTACGT".into(),
+                },
+            )],
+            ..Default::default()
+        };
+        let exact_bases = match &target.components[0].knowledge {
+            ComponentKnowledge::ExactSequence { sequence } => sequence.clone(),
+            _ => unreachable!("fixture uses exact sequence knowledge"),
+        };
+        let inline = || SequenceScanTarget::InlineSequence {
+            sequence_text: exact_bases.clone(),
+            topology: InlineSequenceTopology::Circular,
+            // Deliberately collides with both a target semantic ID and a project seq_id.
+            id_hint: Some("shared".into()),
+            span_start_0based: None,
+            span_end_0based_exclusive: None,
+        };
+        let target_before = target.clone();
+        let state_before = serde_json::to_value(engine.state()).unwrap();
+        let revisions_before = (engine.mutation_revision(), engine.structural_revision());
+        let history_before = (engine.undo_available(), engine.redo_available());
+
+        let dotplot = engine
+            .apply(Operation::PreviewDotplot {
+                request: Box::new(DotplotPreviewRequest {
+                    query: inline(),
+                    reference: None,
+                    mode: Some(DotplotMode::SelfForward),
+                    word_size: 4,
+                    step_bp: 1,
+                    max_mismatches: 0,
+                    tile_bp: None,
+                    flex: Some(FlexibilityPreviewOptions::default()),
+                }),
+                path: None,
+            })
+            .unwrap()
+            .dotplot_preview
+            .unwrap();
+        assert_eq!(dotplot.query.seq_id, None);
+        assert_eq!(dotplot.view.seq_id, "shared");
+        assert!(dotplot.view.reference_annotation.is_none());
+        assert!(dotplot.flex_track.is_some());
+
+        let flex = engine
+            .apply(Operation::PreviewFlexibilityTrack {
+                target: Box::new(inline()),
+                options: FlexibilityPreviewOptions::default(),
+                path: None,
+            })
+            .unwrap()
+            .flex_preview
+            .unwrap();
+        assert_eq!(flex.source.seq_id, None);
+        assert!(flex.track.track_id.is_empty());
+        assert_eq!(target, target_before);
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), state_before);
+        assert_eq!(
+            (engine.mutation_revision(), engine.structural_revision()),
+            revisions_before
+        );
+        assert_eq!(
+            (engine.undo_available(), engine.redo_available()),
+            history_before
+        );
+
+        engine
+            .apply(Operation::SaveDesiredConstructTarget {
+                target_json: serde_json::to_string(&target).unwrap(),
+                expected_existing_fingerprint: None,
+            })
+            .unwrap();
+        assert_eq!(engine.state().sequences.len(), 1);
+        assert_eq!(
+            engine
+                .state()
+                .sequences
+                .get("shared")
+                .unwrap()
+                .get_forward_string(),
+            "TTTTCCCCAAAAGGGG"
+        );
+        assert_eq!(
+            engine.desired_construct_targets().unwrap().targets[&target.id],
+            target
+        );
+    }
+
+    #[test]
     fn order_orientation_junction_and_motif_contradictions_fail_closed() {
         let engine = GentleEngine::default();
         let target = DesiredConstructTarget {

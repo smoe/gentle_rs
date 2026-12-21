@@ -10,6 +10,8 @@
   exact-sequence synthesis remains conditional procurement.
 - Add explicit journaled persistence, stale/double-save guards, a separate native
   authoring/apply surface and independent `cartoon_authoring` maturity.
+- Keep exact target bases distinct from transient inline preview identity while
+  allowing explicit read-only dotplot/composition inspection without import.
 
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 

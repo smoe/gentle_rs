@@ -27,6 +27,15 @@ success. Draft authoring is UI-local and read-only. Saving and applying are
 separate explicit actions; save is journaled and undoable, and apply requires
 the exact saved fingerprint.
 
+Exact target bases may be copied explicitly into the shared transient
+`SequenceScanTarget::InlineSequence` inspection operand for dotplot or composition
+preview. The operand is not embedded in the persisted target schema: its
+`id_hint` is only a display label and its report carries a span digest, whereas
+target components require stable semantic identity, provenance and explicit
+persistence. Even when an inline label equals a target component ID or project
+sequence ID, it grants neither project identity nor annotation lookup, creates no
+sequence, and cannot improve experiment readiness or satisfy material bindings.
+
 ## Cartoon Projection Maturity Is Explicit Evidence, Not Inference
 
 Status: active, 2026-12-21.
