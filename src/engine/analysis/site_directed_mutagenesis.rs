@@ -348,7 +348,7 @@ pub(crate) fn plan(
             "Diagnostic restriction-site differences support screening only; sequencing remains required".into(),
             "Primer uniqueness on the template and off-target specificity were not assessed".into(),
             "Alternative primer geometries were not compared; the ranking is not evidence of an optimal placement".into(),
-            "The temperature estimate is a model output, not a measurement of binding to the original template or a prediction of reaction yield".into(),
+            "The temperature estimate assumes an exact match to the predicted sequence. It is not a measurement of binding to the original template and does not predict first-cycle binding or reaction yield".into(),
         ],
     }, corrected_string))
 }
@@ -917,7 +917,13 @@ mod tests {
                 .contains("nicked circular")
         );
         assert!(report.primer_tm_model.contains("nearest-neighbor"));
-        for limitation in ["uniqueness", "geometries", "not a measurement"] {
+        for limitation in [
+            "uniqueness",
+            "geometries",
+            "exact match to the predicted sequence",
+            "not a measurement of binding to the original template",
+            "does not predict first-cycle binding or reaction yield",
+        ] {
             assert!(
                 report.nonclaims.iter().any(|text| text.contains(limitation)),
                 "missing report limitation: {limitation}"
