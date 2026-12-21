@@ -501,3 +501,20 @@ These entry points retain older bookmarks. Follow the link to the full topic.
 
 [Open this topic](gui/tss--regulatory-dna-display.md#export-the-native-tss-view).
 <!-- manual-legacy:end -->
+
+
+## Desired Construct Cartoon
+
+Open **Desired Construct Cartoon** from the command palette. This specialist is
+an intent editor, not a sequence viewer: add, remove and reorder circular target
+components; set orientation and knowledge state; bind existing project sequences;
+and inspect live validation plus planning readiness. The window scrolls within a
+compact desktop viewport.
+
+Opening, editing, validation and planning are draft-only and do not alter project
+bytes, dirty state, journal or undo history. **Save target contract** persists one
+versioned target artifact through the shared engine operation. **Apply executable
+Gibson plan** is separate and remains disabled until the exact saved target has
+all source bindings and passes the existing Gibson validator. Unknown sequence
+is never invented, and a complete-looking cartoon is not evidence that material
+exists or that an experiment will succeed.

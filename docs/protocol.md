@@ -17370,3 +17370,28 @@ This contract does not authenticate acquisition, validate physical samples,
 persist a claim, alter navigation/project selection, or authorize execution.
 There is no GUI badge, agent route, migration or universal Claim/Evidence
 ontology in this stage.
+
+## Desired-construct intent contract
+
+`gentle.desired_construct_target.v1` is a versioned intent artifact for a desired
+circular DNA construct. It carries stable component and junction IDs, order,
+orientation, knowledge state (`exact_sequence`, `project_sequence`,
+`semantic_requirement`, or `unknown_placeholder`), user-fixed versus
+planner-flexible authority, motif/feature constraints, provenance, assumptions
+and nonclaims. Validation does not require a parent plasmid or complete DNA and
+never fills unknown sequence.
+
+`gentle.desired_construct_plan.v1` reports each candidate strategy as
+`conceptual`, `conditional`, or `executable`. In the first slice, exact-sequence
+commercial synthesis is conditional procurement only. Destination-first Gibson
+is the only executable strategy and reaches that state only after all project
+sequence bindings and opening coordinates are present and the existing Gibson
+preview accepts the operation inputs.
+
+`SaveDesiredConstructTarget` explicitly persists one contract in the project
+metadata store with optimistic fingerprint checking, journaling and undo/redo.
+Draft editing and planning are read-only. `ApplyDesiredConstructPlan` is a
+separate explicit operation: it requires the exact saved fingerprint, recompiles
+and revalidates the current route, rejects incomplete/stale/already-applied
+fingerprints, and then delegates to `ApplyGibsonAssemblyPlan`. Neither operation
+claims that materials exist or that assembly succeeded experimentally.

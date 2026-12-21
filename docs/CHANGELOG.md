@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-21 - Add Desired-Construct Intent Contract
+
+- Add a circular desired-construct contract with stable component IDs, explicit
+  knowledge states, constraints, provenance, nonclaims and validation without
+  requiring parent sequences.
+- Compile intent into conceptual, conditional or executable strategies. The only
+  executable route delegates complete inputs to the existing Gibson planner;
+  exact-sequence synthesis remains conditional procurement.
+- Add explicit journaled persistence, stale/double-save guards, a separate native
+  authoring/apply surface and independent `cartoon_authoring` maturity.
+
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 
 - Add [flex preview](cli/dotplot.md#preview-a-dna-composition-profile)

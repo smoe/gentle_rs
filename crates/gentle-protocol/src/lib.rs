@@ -5872,6 +5872,32 @@ pub enum CartoonProjectionMaturity {
     Verified,
 }
 
+/// Evidence level for user-authored cartoon intent flowing into constraints.
+///
+/// This direction is independent of passive `cartoon_projection`. `Verified`
+/// requires deterministic contract mapping plus native/headless read-only proof;
+/// it never makes an incomplete plan executable.
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CartoonAuthoringMaturity {
+    #[default]
+    Absent,
+    Draft,
+    ConstraintBound,
+    Verified,
+}
+
+impl CartoonAuthoringMaturity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Absent => "absent",
+            Self::Draft => "draft",
+            Self::ConstraintBound => "constraint_bound",
+            Self::Verified => "verified",
+        }
+    }
+}
+
 impl CartoonProjectionMaturity {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -5917,6 +5943,9 @@ pub struct CapabilityDescriptor {
     /// Maturity of the read-only molecular-cartoon projection, if any.
     #[serde(default)]
     pub cartoon_projection: CartoonProjectionMaturity,
+    /// Maturity of user-authored cartoon intent flowing into constraints.
+    #[serde(default)]
+    pub cartoon_authoring: CartoonAuthoringMaturity,
     pub gui: AdapterSurfacing,
     pub cli: AdapterSurfacing,
     pub mcp: AdapterSurfacing,
@@ -7861,6 +7890,7 @@ fn glossary_command_descriptor(
         output_schema: generic_output_schema(),
         mutating: infer_command_mutation(&command.path, &command.engine_operations),
         cartoon_projection: CartoonProjectionMaturity::Absent,
+        cartoon_authoring: CartoonAuthoringMaturity::Absent,
         gui: surfacing.gui,
         cli: surfacing.cli,
         mcp: surfacing.mcp,
@@ -7916,6 +7946,11 @@ fn engine_operation_descriptor(
         } else {
             CartoonProjectionMaturity::Absent
         },
+        cartoon_authoring: if op_name == "SaveDesiredConstructTarget" {
+            CartoonAuthoringMaturity::ConstraintBound
+        } else {
+            CartoonAuthoringMaturity::Absent
+        },
         gui: surfacing.gui,
         cli: surfacing.cli,
         mcp: surfacing.mcp,
@@ -7956,6 +7991,7 @@ fn mcp_tool_descriptor(
         output_schema: generic_output_schema(),
         mutating,
         cartoon_projection: CartoonProjectionMaturity::Absent,
+        cartoon_authoring: CartoonAuthoringMaturity::Absent,
         gui: surfacing.gui,
         cli: surfacing.cli,
         mcp: surfacing.mcp,
@@ -11436,7 +11472,8 @@ pub struct RnaReadInterpretationReportSummary {
 #[cfg(test)]
 mod dotplot_and_concatemer_setting_tests {
     use super::{
-        CapabilitySource, CollectionContextRequirement, CollectionLiftSupport,
+        CapabilityDescriptor, CapabilitySource, CartoonAuthoringMaturity,
+        CartoonProjectionMaturity, CollectionContextRequirement, CollectionLiftSupport,
         CollectionLiftingMode, CollectionSubjectKind, CutRunRegulatoryTfbsConfirmationStatus,
         CutRunRegulatoryTfbsRow, DotplotInspectionProvenanceCitation, DotplotMode,
         DotplotOverlayAnchorExonRef, DotplotOverlayResolvedAnchorSeries, DotplotOverlayXAxisMode,
@@ -11738,4 +11775,19 @@ mod dotplot_and_concatemer_setting_tests {
         assert!(lines.iter().any(|line| line.contains("5' G^AATTC 3'")));
         assert!(lines.iter().any(|line| line.contains("3' CTTAA^G 5'")));
     }
+    #[test]
+    fn cartoon_authoring_defaults_absent_and_is_directional() {
+        let descriptor: CapabilityDescriptor = serde_json::from_value(serde_json::json!({
+            "name": "legacy", "description": "legacy descriptor",
+            "input_schema": {}, "output_schema": {}, "mutating": "false",
+            "cartoon_projection": "verified", "gui": "prominent",
+            "cli": "prominent", "mcp": "prominent", "js": "prominent",
+            "lua": "prominent", "clawbio": "prominent",
+            "source": "engine_operation"
+        })).unwrap();
+        assert_eq!(descriptor.cartoon_projection, CartoonProjectionMaturity::Verified);
+        assert_eq!(descriptor.cartoon_authoring, CartoonAuthoringMaturity::Absent);
+        assert_eq!(serde_json::to_value(descriptor).unwrap()["cartoon_authoring"], "absent");
+    }
+
 }

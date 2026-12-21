@@ -50,6 +50,8 @@ pub mod dna_display;
 pub mod dna_ladder;
 /// Core DNA sequence model and sequence-level biological operations.
 pub mod dna_sequence;
+/// User-authored desired-construct contracts and conservative strategy compilation.
+pub mod desired_construct;
 /// Local GUI repro harness for bisecting DNA-viewer layout surfaces.
 #[cfg(feature = "desktop-gui")]
 #[doc(hidden)]
