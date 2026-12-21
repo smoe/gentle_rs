@@ -24,11 +24,11 @@ view. The later GUI work is separate from the portable record changes below.
 
 ## Decision status
 
-- **D1: Public names.** The [adapter matrix](gui_cli_mcp_parity.md) already lists
-  `QuikChangeStylePlasmidMutagenesis`. The move to `gentle-protocol` retains that
-  operation name and `gentle.quikchange_style_plasmid_mutagenesis_report.v1`.
-  A vendor-neutral rename needs a compatibility decision for existing JSON
-  clients and stored reports.
+- **D1: Public names (owner confirmed).** Keep the operation name
+  `QuikChangeStylePlasmidMutagenesis`, the report schema ID
+  `gentle.quikchange_style_plasmid_mutagenesis_report.v1` and the generated
+  ID infix `_qcm_`. Moving the types into `gentle-protocol` is not a wire
+  rename. Existing callers and stored reports require no name migration.
 - **D2: Specialist view (superseded).** After the common base `acb16603`,
   `main` gained a preview API in `5ed98da3` and the specialist view in
   `77138842`. The portable record changes add no GUI. Verification of
@@ -36,6 +36,16 @@ view. The later GUI work is separate from the portable record changes below.
 - **D3: Diagnostic evidence.** The policy for warnings versus refusals remains
   open. [Methylation markers are not cleavage evidence](decisions.md#methylation-markers-are-not-cleavage-evidence);
   the record move does not change diagnostic behavior.
+
+## Report compatibility
+
+The two JSON tests on `ba2ade31` cover defaults and unknown fields on the
+original contract, not compatibility with the later report on `main`.
+At `11cb049e` the same v1 report can also contain
+`synonymous_screening_marker_plan` and `selected_synonymous_screening_marker`.
+The original strict reader rejects those fields if present. A compatibility
+check must distinguish these known optional fields from misspelled keys:
+older reports may omit them and newer reports must retain them on round-trip.
 
 ## View boundary
 
