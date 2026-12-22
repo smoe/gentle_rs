@@ -1,5 +1,18 @@
 # GENtle Changelog
 
+## 2026-12-22 - Separate Desired-Construct Semantics From Cartoon Style
+
+- Add a pure render specification between the persisted desired-construct
+  target and deterministic SVG output, retaining stable segment and boundary
+  identities, knowledge, authority and orientation without duplicating planner
+  biology.
+- Add a read-only native target preview with horizontal callouts and shared SVG
+  rasterization. Keep plain junctions visually optional and render a TSS arrow
+  only from an explicit boundary glyph, never from names or adjacency.
+- Keep palette, label layout, marker visibility and hit geometry in the renderer
+  so later user drawings can revise presentation without migrating target
+  contracts or experiment plans.
+
 ## 2026-12-21 - Add Desired-Construct Intent Contract
 
 - Add a circular desired-construct contract with stable component IDs, explicit
