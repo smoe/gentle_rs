@@ -22,7 +22,8 @@ uses only the engine report and the selected apply result.
 
 ## Methylation Markers Are Not Cleavage Evidence
 
-Status: interpretation boundary active, representation undecided (2026-12-20).
+Status: active — interpretation boundary enforced; representation undecided
+(2026-12-20).
 
 Do not treat a sequence marker, an inferred cut or a simulated band as a
 measurement of methylation or cleavage. Two coordinate limitations apply at

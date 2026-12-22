@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-22 - Repair Cross-Platform Contract Gates
+
+- Supply the required reference or flex-model companion only when glossary
+  smoke tests isolate dependent `dotplot preview` flags; keep the documented
+  shell grammar and runtime parser unchanged.
+- Normalize the methylation decision status to the repository's explicit
+  `active` prefix without changing the decision boundary.
+
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 
 - Add [flex preview](cli/dotplot.md#preview-a-dna-composition-profile)
