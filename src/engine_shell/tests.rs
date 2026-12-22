@@ -3006,6 +3006,15 @@ fn specificity_matrix_parser_is_read_only_and_keeps_exact_panel_identity() {
 }
 
 fn add_required_glossary_flag_companion(path: &str, flag: &str, line: &mut String) {
+    if path == "dotplot preview" {
+        match flag {
+            "--flex-bin-bp" | "--flex-smoothing-bp" => {
+                line.push_str(" --flex-model at_richness")
+            }
+            "--ref-start" | "--ref-end" => line.push_str(" --reference-seq demo-reference"),
+            _ => {}
+        }
+    }
     if path == "nanostructures inspect" {
         match flag {
             "--scaffold" => line.push_str(" --orientation forward"),

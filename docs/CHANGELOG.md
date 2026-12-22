@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-22 - Repair Cross-Platform Contract Gates
+
+- Supply the required reference or flex-model companion only when glossary
+  smoke tests isolate dependent `dotplot preview` flags; keep the documented
+  shell grammar and runtime parser unchanged.
+- Normalize the methylation decision status to the repository's explicit
+  `active` prefix without changing the decision boundary.
+
 ## 2026-12-22 - Inspect Cartoon Components Without Import
 
 - Preview a self-dotplot or AT content for individual inline or project
