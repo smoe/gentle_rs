@@ -52,6 +52,8 @@ pub mod dna_ladder;
 pub mod dna_sequence;
 /// User-authored desired-construct contracts and conservative strategy compilation.
 pub mod desired_construct;
+/// Pure projection from desired-construct intent into a render-only cartoon spec.
+pub mod desired_construct_cartoon;
 /// Local GUI repro harness for bisecting DNA-viewer layout surfaces.
 #[cfg(feature = "desktop-gui")]
 #[doc(hidden)]

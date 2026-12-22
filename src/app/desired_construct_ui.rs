@@ -6,6 +6,7 @@ use crate::desired_construct::{
     DesiredConstructPlan, DesiredConstructTarget, GibsonAssemblyHint, JunctionConstraint,
     MotifConstraint, PlanReadiness,
 };
+use gentle_render::desired_construct_cartoon::render_desired_construct_cartoon_svg;
 
 mod preview;
 
@@ -219,6 +220,18 @@ impl DesiredConstructUiState {
             ui.text_edit_singleline(&mut self.draft.title);
         });
         ui.label("Output topology: circular (the only supported mode in this slice)");
+        let cartoon_spec =
+            crate::desired_construct_cartoon::desired_construct_cartoon_spec(&self.draft);
+        let cartoon_svg = render_desired_construct_cartoon_svg(&cartoon_spec);
+        ui.collapsing("Target cartoon preview", |ui| {
+            ui.small("Schematic constraint projection; component sizes are not to scale.");
+            super::molecular_navigation_ui::show_molecular_diagram(
+                ui,
+                "desired_construct_cartoon_preview",
+                &cartoon_svg,
+                440.0,
+            );
+        });
 
         let sequence_ids = engine
             .read()

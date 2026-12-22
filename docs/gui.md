@@ -508,8 +508,13 @@ These entry points retain older bookmarks. Follow the link to the full topic.
 Open **Desired Construct Cartoon** from the command palette. This specialist is
 an intent editor, not a sequence viewer: add, remove and reorder circular target
 components; set orientation and knowledge state; bind existing project sequences;
-and inspect live validation plus planning readiness. The window scrolls within a
-compact desktop viewport.
+and inspect live validation plus planning readiness. A collapsible target
+preview projects the same draft through a render-only cartoon specification.
+Labels remain horizontal, knowledge and choice authority remain distinct, and
+the schematic geometry is explicitly not to scale. Ordinary junction markers
+are hidden unless a presentation requests them; biological glyphs such as a TSS
+must be supplied explicitly and are never inferred from component names. The
+window scrolls within a compact desktop viewport.
 
 For an **Exact sequence** or a selected **Project sequence**, choose
 **Dotplot** to compare the component with itself or **Composition** to view

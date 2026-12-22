@@ -36,6 +36,17 @@ persistence. Even when an inline label equals a target component ID or project
 sequence ID, it grants neither project identity nor annotation lookup, creates no
 sequence, and cannot improve experiment readiness or satisfy material bindings.
 
+The desired-construct drawing is a replaceable projection, not part of that
+persisted intent schema. A pure adapter maps stable component and junction IDs,
+knowledge state, authority and orientation into
+`DesiredConstructCartoonSpec`; the renderer owns only layout, palette, label
+placement and hit geometry. It must not infer a promoter, TSS, transcription
+unit or relationship from labels, feature names, colors or adjacency. Ordinary
+junctions are hidden by default. A TSS arrow is rendered only when an explicit
+`TranscriptionStart` boundary glyph is supplied by a future domain contract.
+Consequently, a revised visual grammar can follow user drawings without
+rewriting saved targets or experiment-planning semantics.
+
 ## Cartoon Projection Maturity Is Explicit Evidence, Not Inference
 
 Status: active, 2026-12-21.

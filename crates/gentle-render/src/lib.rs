@@ -5,6 +5,8 @@
 //! the shared gel-figure renderers used by workflow-driven demos.
 
 mod feature_expert;
+/// Deterministic desired-construct diagrams from an explicit presentation spec.
+pub mod desired_construct_cartoon;
 /// Annotated measured-gel images; consumes engine-calibrated reports only.
 pub mod gel_image;
 /// Frozen measured-gel comparisons and ordered before/after overview pages.
