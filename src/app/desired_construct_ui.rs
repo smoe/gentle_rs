@@ -7,10 +7,12 @@ use crate::desired_construct::{
     MotifConstraint, PlanReadiness,
 };
 
-#[derive(Debug)]
+mod preview;
+
 pub(super) struct DesiredConstructUiState {
     pub(super) open: bool,
     draft: DesiredConstructTarget,
+    preview: Option<preview::ComponentPreview>,
     status: String,
     applied_fingerprint: Option<String>,
 }
@@ -46,6 +48,7 @@ impl Default for DesiredConstructUiState {
                 ..Default::default()
             },
             status: "Draft only — no project state has changed.".into(),
+            preview: None,
             applied_fingerprint: None,
         };
         state.rebuild_junctions();
@@ -340,6 +343,7 @@ impl DesiredConstructUiState {
                             });
                         }
                     }
+                    preview::show(ui, component, engine, &mut self.preview);
                 });
             });
         }
@@ -352,7 +356,10 @@ impl DesiredConstructUiState {
             self.rebuild_junctions();
         }
         if let Some(index) = remove {
-            self.draft.components.remove(index);
+            let removed = self.draft.components.remove(index);
+            if self.preview.as_ref().is_some_and(|p| p.id == removed.id) {
+                self.preview = None;
+            }
             self.rebuild_junctions();
         }
         if ui.button("Add component").clicked() {
@@ -507,6 +514,9 @@ impl GENtleApp {
                     .show(ui, |ui| state.render(ui, &engine));
             });
         state.open = open;
+        if !open {
+            state.preview = None;
+        }
     }
 }
 

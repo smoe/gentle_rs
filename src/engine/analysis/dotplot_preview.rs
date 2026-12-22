@@ -239,14 +239,23 @@ impl GentleEngine {
         path: Option<&str>,
     ) -> Result<FlexibilityPreviewReport, EngineError> {
         let output = FLEX.output(self, path)?;
+        let report = self.inspect_flexibility_track(target, options)?;
+        output.publish(&report, || Self::flexibility_preview_svg(&report.track))?;
+        Ok(report)
+    }
+
+    /// In-memory inspection only: no export destination or operation journal.
+    pub(crate) fn inspect_flexibility_track(
+        &self,
+        target: SequenceScanTarget,
+        options: FlexibilityPreviewOptions,
+    ) -> Result<FlexibilityPreviewReport, EngineError> {
         let query = FLEX.resolve(self, target, "inline_query")?;
-        let report = FlexibilityPreviewReport {
+        Ok(FlexibilityPreviewReport {
             schema: "gentle.flexibility_preview.v1".into(),
             track: query.flex_track(options)?,
             source: query.source,
-        };
-        output.publish(&report, || Self::flexibility_preview_svg(&report.track))?;
-        Ok(report)
+        })
     }
 
     pub(super) fn preview_dotplot(
@@ -255,6 +264,25 @@ impl GentleEngine {
         path: Option<&str>,
     ) -> Result<DotplotPreviewReport, EngineError> {
         let output = DOTPLOT.output(self, path)?;
+        let report = self.inspect_dotplot(request)?;
+        output.publish(&report, || {
+            Self::build_dotplot_svg_document_for_export(
+                &report.view,
+                report.flex_track.as_ref(),
+                0.0,
+                1.0,
+                DotplotOverlayXAxisMode::default(),
+                None,
+            )
+        })?;
+        Ok(report)
+    }
+
+    /// In-memory inspection only: no export destination or operation journal.
+    pub(crate) fn inspect_dotplot(
+        &self,
+        request: DotplotPreviewRequest,
+    ) -> Result<DotplotPreviewReport, EngineError> {
         let pair = request.reference.is_some();
         let mode = request.mode.unwrap_or(if pair {
             DotplotMode::PairForward
@@ -308,24 +336,13 @@ impl GentleEngine {
                 view.reference_span_end_0based,
             );
         }
-        let report = DotplotPreviewReport {
+        Ok(DotplotPreviewReport {
             schema: "gentle.dotplot_preview.v1".into(),
             reference: y.source.clone(),
             query: query.source,
             truncated,
             view,
             flex_track,
-        };
-        output.publish(&report, || {
-            Self::build_dotplot_svg_document_for_export(
-                &report.view,
-                report.flex_track.as_ref(),
-                0.0,
-                1.0,
-                DotplotOverlayXAxisMode::default(),
-                None,
-            )
-        })?;
-        Ok(report)
+        })
     }
 }

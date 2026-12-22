@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-22 - Inspect Cartoon Components Without Import
+
+- Preview a self-dotplot or AT content for individual inline or project
+  sequences in the [Desired Construct Cartoon](gui.md#desired-construct-cartoon).
+  Inspection leaves the draft, project and operation journal unchanged.
+
 ## 2026-12-21 - Named Restriction Enzyme Display Sets
 
 - Save and exchange [project map filters](cli/projects.md#restriction-enzyme-display-sets)

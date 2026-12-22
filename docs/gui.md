@@ -511,6 +511,17 @@ components; set orientation and knowledge state; bind existing project sequences
 and inspect live validation plus planning readiness. The window scrolls within a
 compact desktop viewport.
 
+For an **Exact sequence** or a selected **Project sequence**, choose
+**Dotplot** to compare the component with itself or **Composition** to view
+AT content. Hover over the chart for one-based positions or bin values.
+The dotplot shows the word length and sampling step. Both views use the
+forward source, not the component's orientation in the draft or the whole
+target. The interactive input limit is 1 MiB per component.
+
+Click the active preview again to hide it. Changing the source or orientation
+clears the preview. Pasted DNA stays inline even if its label matches a project
+ID. Inspection creates no records, files, journal entries or undo steps.
+
 Opening, editing, validation and planning are draft-only and do not alter project
 bytes, dirty state, journal or undo history. **Save target contract** persists one
 versioned target artifact through the shared engine operation. **Apply executable
