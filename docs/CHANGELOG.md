@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-23 - Disclose Shortened Plasmid Report Lists
+
+- Flag omitted rows separately for the main list, the marker plan and each
+  nested list. Keep the notice with the displayed rows without changing
+  ranking, limits or the strict v1 JSON shape.
+
 ## 2026-12-23 - Name And Freeze The Default Target-Cartoon Style
 
 - Name the initial modular presentation profile `schematic_default_v1` and

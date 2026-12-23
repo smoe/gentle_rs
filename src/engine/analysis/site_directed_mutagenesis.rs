@@ -15,7 +15,7 @@ use crate::{
     feature_location::exact_feature_location_snapshot,
     restriction_enzyme::RestrictionEnzyme,
 };
-use gentle_protocol::FeatureLocationEditStrand;
+use gentle_protocol::{FeatureLocationEditStrand, site_directed_mutagenesis::CandidateListDisclosure};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn complement(base: u8) -> u8 {
@@ -170,7 +170,7 @@ fn primer_candidates_for_edits(
     sequence: &[u8],
     edit_positions: &[usize],
     constraints: &SiteDirectedMutagenesisConstraints,
-) -> Result<Vec<MutagenicPrimerPair>, String> {
+) -> Result<(Vec<MutagenicPrimerPair>, CandidateListDisclosure), String> {
     if edit_positions.is_empty()
         || edit_positions
             .iter()
@@ -246,11 +246,12 @@ fn primer_candidates_for_edits(
             .then(a.length_bp.cmp(&b.length_bp))
             .then(a.forward_sequence_5_to_3.cmp(&b.forward_sequence_5_to_3))
     });
-    candidates.truncate(constraints.candidate_limit.max(1));
+    let disclosure =
+        CandidateListDisclosure::truncate(&mut candidates, constraints.candidate_limit.max(1));
     for (index, candidate) in candidates.iter_mut().enumerate() {
         candidate.rank = index + 1;
     }
-    Ok(candidates)
+    Ok((candidates, disclosure))
 }
 
 pub(crate) fn plan(
@@ -307,7 +308,10 @@ pub(crate) fn plan(
     let mut corrected = parent.clone().into_bytes();
     corrected[position_0based] = desired_base as u8;
     let corrected_string = String::from_utf8(corrected.clone()).unwrap();
-    let candidates = primer_candidates_for_edits(&corrected, &[position_0based], constraints)?;
+    let (candidates, disclosure) =
+        primer_candidates_for_edits(&corrected, &[position_0based], constraints)?;
+    let mut warnings = Vec::new();
+    disclosure.write_to(&mut warnings);
     let (cds_consequences, unresolved_cds_features) =
         cds_consequences(dna, parent.as_bytes(), &corrected, position_0based);
 
@@ -340,7 +344,7 @@ pub(crate) fn plan(
             required: true,
             statement: "Verify the intended substitution and relevant surrounding construct sequence by sequencing; diagnostic digestion alone is not definitive".into(),
         },
-        warnings: vec![],
+        warnings,
         nonclaims: vec![
             "The materialized circular sequence is a sequence-equivalent design representation; it does not assert that the PCR intermediate is fully covalently closed".into(),
             "The predicted PCR product is a nicked circular DNA intermediate, not a verified isolated plasmid clone".into(),
@@ -632,7 +636,7 @@ pub(crate) fn plan_synonymous_screening_markers(
                 }
                 combined[genomic] = desired_genomic;
                 let combined_string = String::from_utf8(combined.clone()).unwrap();
-                let Ok(combined_primers) = primer_candidates_for_edits(
+                let Ok((combined_primers, disclosure)) = primer_candidates_for_edits(
                     &combined,
                     &[position_0based, genomic],
                     constraints,
@@ -654,6 +658,7 @@ pub(crate) fn plan_synonymous_screening_markers(
                         .bytes()
                         .any(|base| !matches!(base, b'A' | b'C' | b'G' | b'T'));
                     let mut warnings = vec![];
+                    disclosure.write_to(&mut warnings);
                     if !practical {
                         warnings.push("Whole-plasmid predicted fragment lengths are unchanged; this motif change is not ranked as a useful gel pattern.".into());
                     }
@@ -726,7 +731,8 @@ pub(crate) fn plan_synonymous_screening_markers(
             && a.desired_base == b.desired_base
             && a.enzyme.eq_ignore_ascii_case(&b.enzyme)
     });
-    plan.candidates.truncate(policy.max_candidates);
+    CandidateListDisclosure::truncate(&mut plan.candidates, policy.max_candidates)
+        .write_to(&mut plan.limitations);
     for (index, candidate) in plan.candidates.iter_mut().enumerate() {
         candidate.rank = index + 1;
     }

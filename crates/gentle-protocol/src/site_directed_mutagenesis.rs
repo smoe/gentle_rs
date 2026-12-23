@@ -7,6 +7,47 @@ pub const REQUEST_SCHEMA: &str = "gentle.quikchange_style_plasmid_mutagenesis_re
 pub const SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA: &str =
     "gentle.quikchange_style_plasmid_mutagenesis_report.v1";
 
+/// List-local metadata carried in existing v1 warnings or limitations. Legacy
+/// reports without the notice do not establish that the list was complete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CandidateListDisclosure {
+    NotReported,
+    Truncated,
+}
+
+impl CandidateListDisclosure {
+    const CODE: &'static str = "candidate_list_truncated:";
+
+    /// Record actual omissions, not merely a list whose length equals its cap.
+    #[must_use]
+    pub fn truncate<T>(rows: &mut Vec<T>, limit: usize) -> Self {
+        if rows.len() <= limit {
+            return Self::NotReported;
+        }
+        rows.truncate(limit);
+        Self::Truncated
+    }
+
+    pub fn from_notices(notices: &[String]) -> Self {
+        if notices.iter().any(|text| text.starts_with(Self::CODE)) {
+            Self::Truncated
+        } else {
+            Self::NotReported
+        }
+    }
+
+    /// Replace only this list's disclosure when the displayed rows change.
+    pub fn write_to(self, notices: &mut Vec<String>) {
+        notices.retain(|text| !text.starts_with(Self::CODE));
+        if self == Self::Truncated {
+            notices.push(format!(
+                "{} Additional rows were omitted. The reporting limit is not evidence that no other solution exists.",
+                Self::CODE
+            ));
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SiteDirectedMutagenesisConstraints {
@@ -206,6 +247,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn candidate_list_discloses_only_actual_omissions() {
+        use CandidateListDisclosure::{NotReported, Truncated};
+
+        for (limit, expected) in [
+            (0, Truncated),
+            (2, Truncated),
+            (3, NotReported),
+            (4, NotReported),
+        ] {
+            let mut rows = vec![3, 1, 2];
+            let notice = CandidateListDisclosure::truncate(&mut rows, limit);
+            assert_eq!(notice, expected);
+            assert_eq!(rows, [3, 1, 2][..limit.min(3)]);
+            let mut messages = vec![];
+            notice.write_to(&mut messages);
+            assert_eq!(CandidateListDisclosure::from_notices(&messages), expected);
+            if expected == Truncated {
+                assert!(messages[0].starts_with("candidate_list_truncated:"));
+                assert!(messages[0].contains("not evidence"));
+            } else {
+                assert!(messages.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn replacing_list_disclosure_does_not_transfer_unrelated_warnings() {
+        let mut report = vec!["report warning".to_owned()];
+        let child = vec![
+            "child warning".to_owned(),
+            "candidate_list_truncated: earlier wording".to_owned(),
+        ];
+        for _ in 0..2 {
+            CandidateListDisclosure::from_notices(&child).write_to(&mut report);
+        }
+        assert_eq!(report.len(), 2);
+        assert_eq!(report[0], "report warning");
+        assert!(report[1].starts_with("candidate_list_truncated:"));
+        CandidateListDisclosure::from_notices(&[]).write_to(&mut report);
+        assert_eq!(report, ["report warning"]);
+    }
+
+    #[test]
     fn omitted_constraints_default_but_misspelled_keys_are_refused() {
         let empty: SiteDirectedMutagenesisConstraints = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, SiteDirectedMutagenesisConstraints::default());
@@ -298,6 +382,21 @@ mod tests {
         wire["selected_synonymous_screening_marker"] = json!({
             "position_0based": 0, "desired_base": "?", "enzyme_name": ""
         });
+        check(&wire);
+
+        let mut report: SiteDirectedMutagenesisReport =
+            serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(
+            CandidateListDisclosure::from_notices(&report.warnings),
+            CandidateListDisclosure::NotReported
+        );
+        CandidateListDisclosure::Truncated.write_to(&mut report.warnings);
+        let plan = report.synonymous_screening_marker_plan.as_mut().unwrap();
+        CandidateListDisclosure::Truncated.write_to(&mut plan.limitations);
+        let notice = &report.warnings[0];
+        wire["warnings"] = json!([notice]);
+        wire["synonymous_screening_marker_plan"]["limitations"] = json!([notice]);
+        assert_eq!(serde_json::to_value(report).unwrap(), wire);
         check(&wire);
     }
 }
