@@ -41305,6 +41305,7 @@ impl GentleEngine {
             rack_equipment: None,
             rack_equipment_validation: None,
             dna_sequence_design: None,
+            negative_design_preview: None,
             synonymous_restriction: None,
             ncbi_taxonomy: None,
             codon_optimization_preparation: None,
@@ -53454,6 +53455,16 @@ impl GentleEngine {
                 Operation::PreviewRestrictionDigestGel { request } => {
                     let (report, _) = self.preview_restriction_digest_gel(request)?;
                     result.restriction_digest_gel = Some(Box::new(report));
+                }
+                Operation::PreviewNegativeDesign { request } => {
+                    let report = self.preview_negative_design(*request)?;
+                    result.messages.push(format!(
+                        "Negative-design preview: {:?}; {} motif and {} rule finding(s); candidate unchanged",
+                        report.status,
+                        report.total_motif_finding_count,
+                        report.total_rule_finding_count,
+                    ));
+                    result.negative_design_preview = Some(Box::new(report));
                 }
                 Operation::PlanDnaSequenceDesign { request, path } => {
                     let output = path

@@ -12784,6 +12784,7 @@ Error: `{err}`"
                 rna_read_panel_summary: None,
                 rna_read_panel_verification: None,
                 dna_sequence_design: None,
+            negative_design_preview: None,
                 synonymous_restriction: None,
                 ncbi_taxonomy: None,
                 codon_optimization_preparation: None,

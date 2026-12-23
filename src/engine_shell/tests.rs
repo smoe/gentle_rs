@@ -52181,3 +52181,51 @@ fn duplex_resection_preview_parser_and_discovery_share_one_read_only_operation()
         assert!(capability_precondition_atoms(id).is_some());
     }
 }
+
+
+#[test]
+fn negative_design_named_preview_is_read_only_and_returns_bound_receipt() {
+    use gentle_protocol::negative_design::{
+        NegativeDesignPolicy, NegativeDesignPreviewRequest, NegativeDesignRules,
+        NegativeDesignTarget, NegativeDesignTopology, REQUEST_SCHEMA,
+    };
+    let request = NegativeDesignPreviewRequest {
+        schema: REQUEST_SCHEMA.into(),
+        target: NegativeDesignTarget::InlineSequence {
+            sequence_text: "ACGT".into(),
+            topology: NegativeDesignTopology::Linear,
+            id_hint: Some("shell-candidate".into()),
+        },
+        policy: NegativeDesignPolicy {
+            policy_id: "shell-policy".into(),
+            catalogs: vec![],
+            rules: NegativeDesignRules {
+                max_homopolymer_bp: Some(10),
+                ..Default::default()
+            },
+            max_reported_findings: 16,
+        },
+    };
+    let payload = serde_json::to_string(&request).unwrap();
+    let command = parse_shell_line(&format!(
+        "negative-design preview {}",
+        quote_shell_arg(&payload)
+    ))
+    .unwrap();
+    assert!(!command.is_state_mutating());
+    let mut engine = GentleEngine::new();
+    let before_state = serde_json::to_value(engine.state()).unwrap();
+    let before_revision = engine.mutation_revision();
+    let before_journal = engine.journal_len();
+    let output = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!output.state_changed);
+    assert_eq!(
+        output.output["result"]["negative_design_preview"]["status"],
+        "no_hits_in_bound_screens"
+    );
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before_state);
+    assert_eq!(engine.mutation_revision(), before_revision);
+    assert_eq!(engine.journal_len(), before_journal + 1);
+    assert!(parse_shell_line("negative-design preview").is_err());
+    assert!(parse_shell_line("negative-design generate '{}'").is_err());
+}

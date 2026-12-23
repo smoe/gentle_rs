@@ -41,6 +41,8 @@ pub mod molecular_navigation;
 pub mod molecular_workflow;
 /// Portable, loss-aware read-only DNA nanostructure inspection contracts.
 pub mod nanostructure;
+/// Read-only, hash-bound screening of candidate DNA against named negative-design policies.
+pub mod negative_design;
 pub mod orthologs;
 /// Transient, element-addressed epistemic presentation descriptors.
 pub mod presentation;
@@ -6094,6 +6096,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "AssessCodonUsage",
     "BuildGenomicCodonProfile",
     "ComputeBenchCalculation",
+    "PreviewNegativeDesign",
     "PlanDnaSequenceDesign",
     "ApplyDnaSequenceDesign",
     "LoadFile",
@@ -8449,6 +8452,7 @@ fn infer_engine_operation_mutation(operation: &str) -> CapabilityMutation {
             | "ImportSequenceFileRecords"
             | "PrepareTranscriptAssayPanelMultiReferenceSpecificityHandoff"
             | "ComputeTssTfbsProfiles"
+            | "PreviewNegativeDesign"
             | "PlanDnaSequenceDesign"
             | "TracePrimerReads"
             | "PreparePrimerPayloadAlignmentQueries"

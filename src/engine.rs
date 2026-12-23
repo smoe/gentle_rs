@@ -1316,6 +1316,8 @@ mod lineage_containers;
 mod microarray_tracks;
 #[path = "engine/analysis/motif_statistics.rs"]
 mod motif_statistics;
+#[path = "engine/analysis/negative_design.rs"]
+mod negative_design;
 #[path = "engine/ops/operation_handlers.rs"]
 mod operation_handlers;
 #[path = "engine/analysis/orthologs.rs"]
@@ -3553,6 +3555,10 @@ pub enum Operation {
     /// Convert units or calculate a dilution without using project state.
     ComputeBenchCalculation {
         request: gentle_protocol::bench_calculator::BenchCalculationRequest,
+    },
+    /// Screen exact candidate DNA against caller-bound catalogs and rules without mutation.
+    PreviewNegativeDesign {
+        request: Box<gentle_protocol::negative_design::NegativeDesignPreviewRequest>,
     },
     PlanDnaSequenceDesign {
         request: Box<gentle_protocol::sequence_design::DnaSequenceDesignRequest>,
@@ -10936,6 +10942,7 @@ impl GentleEngine {
                 | Operation::AssessCodonUsage { .. }
                 | Operation::BuildGenomicCodonProfile { .. }
                 | Operation::ComputeBenchCalculation { .. }
+                | Operation::PreviewNegativeDesign { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::PlanSynonymousRestriction { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }
