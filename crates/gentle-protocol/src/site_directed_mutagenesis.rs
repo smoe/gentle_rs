@@ -7,6 +7,47 @@ pub const REQUEST_SCHEMA: &str = "gentle.quikchange_style_plasmid_mutagenesis_re
 pub const SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA: &str =
     "gentle.quikchange_style_plasmid_mutagenesis_report.v1";
 
+/// List-local metadata carried in existing v1 warnings or limitations. Legacy
+/// reports without the notice do not establish that the list was complete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CandidateListDisclosure {
+    NotReported,
+    Truncated,
+}
+
+impl CandidateListDisclosure {
+    const CODE: &'static str = "candidate_list_truncated:";
+
+    /// Record actual omissions, not merely a list whose length equals its cap.
+    #[must_use]
+    pub fn truncate<T>(rows: &mut Vec<T>, limit: usize) -> Self {
+        if rows.len() <= limit {
+            return Self::NotReported;
+        }
+        rows.truncate(limit);
+        Self::Truncated
+    }
+
+    pub fn from_notices(notices: &[String]) -> Self {
+        if notices.iter().any(|text| text.starts_with(Self::CODE)) {
+            Self::Truncated
+        } else {
+            Self::NotReported
+        }
+    }
+
+    /// Replace only this list's disclosure when the displayed rows change.
+    pub fn write_to(self, notices: &mut Vec<String>) {
+        notices.retain(|text| !text.starts_with(Self::CODE));
+        if self == Self::Truncated {
+            notices.push(format!(
+                "{} Additional rows were omitted. The reporting limit is not evidence that no other solution exists.",
+                Self::CODE
+            ));
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SiteDirectedMutagenesisConstraints {
@@ -204,6 +245,50 @@ pub struct SiteDirectedMutagenesisReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn candidate_list_discloses_only_actual_omissions() {
+        use CandidateListDisclosure::{NotReported, Truncated};
+
+        for (limit, expected) in [
+            (0, Truncated),
+            (2, Truncated),
+            (3, NotReported),
+            (4, NotReported),
+        ] {
+            let mut rows = vec![3, 1, 2];
+            let notice = CandidateListDisclosure::truncate(&mut rows, limit);
+            assert_eq!(notice, expected);
+            assert_eq!(rows, [3, 1, 2][..limit.min(3)]);
+            let mut messages = vec![];
+            notice.write_to(&mut messages);
+            assert_eq!(CandidateListDisclosure::from_notices(&messages), expected);
+            if expected == Truncated {
+                assert!(messages[0].starts_with("candidate_list_truncated:"));
+                assert!(messages[0].contains("not evidence"));
+            } else {
+                assert!(messages.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn replacing_list_disclosure_does_not_transfer_unrelated_warnings() {
+        let mut report = vec!["report warning".to_owned()];
+        let child = vec![
+            "child warning".to_owned(),
+            "candidate_list_truncated: earlier wording".to_owned(),
+        ];
+        for _ in 0..2 {
+            CandidateListDisclosure::from_notices(&child).write_to(&mut report);
+        }
+        assert_eq!(report.len(), 2);
+        assert_eq!(report[0], "report warning");
+        assert!(report[1].starts_with("candidate_list_truncated:"));
+        CandidateListDisclosure::from_notices(&[]).write_to(&mut report);
+        assert_eq!(report, ["report warning"]);
+    }
 
     #[test]
     fn omitted_constraints_default_but_misspelled_keys_are_refused() {
@@ -255,12 +340,9 @@ mod tests {
         assert_strict::<SequencingVerificationPlan>();
     }
 
-    #[test]
-    fn v1_report_round_trips_with_and_without_optional_fields() {
-        use serde_json::json;
-
+    fn v1_report_wire() -> serde_json::Value {
         // Wire placeholders, deliberately not an executable request or sequence.
-        let mut wire = json!({
+        json!({
             "schema": "gentle.quikchange_style_plasmid_mutagenesis_report.v1",
             "workflow_style": "", "template_seq_id": "", "output_seq_id": null,
             "position_0based": 0, "reference_base": "?", "desired_base": "?",
@@ -279,8 +361,12 @@ mod tests {
             "diagnostic_restriction_changes": [],
             "sequencing_verification": {"required": false, "statement": ""},
             "warnings": [], "nonclaims": []
-        });
+        })
+    }
 
+    #[test]
+    fn v1_report_round_trips_with_and_without_optional_fields() {
+        let mut wire = v1_report_wire();
         let check = |value: &serde_json::Value| {
             let report: SiteDirectedMutagenesisReport =
                 serde_json::from_value(value.clone()).unwrap();
@@ -299,5 +385,66 @@ mod tests {
             "position_0based": 0, "desired_base": "?", "enzyme_name": ""
         });
         check(&wire);
+
+        let mut report: SiteDirectedMutagenesisReport =
+            serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(
+            CandidateListDisclosure::from_notices(&report.warnings),
+            CandidateListDisclosure::NotReported
+        );
+        CandidateListDisclosure::Truncated.write_to(&mut report.warnings);
+        let plan = report.synonymous_screening_marker_plan.as_mut().unwrap();
+        CandidateListDisclosure::Truncated.write_to(&mut plan.limitations);
+        let notice = &report.warnings[0];
+        wire["warnings"] = json!([notice]);
+        wire["synonymous_screening_marker_plan"]["limitations"] = json!([notice]);
+        assert_eq!(serde_json::to_value(report).unwrap(), wire);
+        check(&wire);
+    }
+
+    #[test]
+    fn v1_nested_list_disclosure_stays_local_across_json_round_trip() {
+        let mut wire = v1_report_wire();
+        let row = &wire["candidates"][0];
+        let mut extra_row = row.clone();
+        extra_row["warnings"] = json!(["omitted row"]);
+        let child = json!({
+            "rank": 0, "position_0based": 0, "reference_base": "?", "desired_base": "?",
+            "distance_from_snp_bp": 0, "feature_label": "", "strand": "",
+            "codon_number_1based": 0, "snp_only_codon": "", "snp_plus_marker_codon": "",
+            "amino_acid": "", "synonymous_proof": "", "enzyme": "", "recognition_sequence": "",
+            "change": "", "parent_site_count": 0, "snp_only_site_count": 0,
+            "combined_site_count": 0, "parent_fragment_lengths_bp": [],
+            "snp_only_fragment_lengths_bp": [], "combined_fragment_lengths_bp": [],
+            "practically_distinguishable": false, "motif_contains_ambiguity": false,
+            "score": 0, "ranking_basis": [], "warnings": ["child warning"],
+            "combined_primer_candidates": [row, extra_row], "expected_sequence_sha256": ""
+        });
+        wire["synonymous_screening_marker_plan"] = json!({
+            "schema": "", "status": "", "cds_context": "", "genetic_code": null,
+            "enzyme_names_scanned": [], "max_distance_from_snp_bp": 0,
+            "max_candidates": 2, "candidates": [child, child], "limitations": ["plan note"]
+        });
+        let mut report: SiteDirectedMutagenesisReport =
+            serde_json::from_value(wire.clone()).unwrap();
+        let plan = report.synonymous_screening_marker_plan.as_mut().unwrap();
+        let first = &mut plan.candidates[0];
+        CandidateListDisclosure::truncate(&mut first.combined_primer_candidates, 1)
+            .write_to(&mut first.warnings);
+
+        let saved = serde_json::to_string(&report).unwrap();
+        let reopened: SiteDirectedMutagenesisReport = serde_json::from_str(&saved).unwrap();
+        let plan = reopened.synonymous_screening_marker_plan.as_ref().unwrap();
+        let first = &plan.candidates[0];
+        assert_eq!(
+            CandidateListDisclosure::from_notices(&first.warnings),
+            CandidateListDisclosure::Truncated
+        );
+        // Only the shortened list and its own notice may differ from the input.
+        let retained = wire["candidates"].clone();
+        let expected = &mut wire["synonymous_screening_marker_plan"]["candidates"][0];
+        expected["combined_primer_candidates"] = retained;
+        expected["warnings"] = json!(["child warning", first.warnings[1]]);
+        assert_eq!(serde_json::to_value(reopened).unwrap(), wire);
     }
 }

@@ -13136,6 +13136,17 @@ Simple PCR constraint handoff:
   `selected_synonymous_screening_marker` and the candidate list field
   `mutation_offsets_0based`. Reading and writing a legacy report does not
   add these keys. Populated values survive a round-trip.
+- A notice beginning with `candidate_list_truncated:` means the reporting
+  limit omitted additional rows. Filling the last available row alone does
+  not trigger it. The limit is not evidence that no other solution exists.
+  The notice belongs to the list's owner: report `warnings` for `candidates`,
+  marker plan `limitations` for that plan's `candidates`, and each marker's
+  `warnings` for its `combined_primer_candidates`. When the latter list
+  replaces the main list, its disclosure replaces the main disclosure too.
+  Rust readers can use `engine::protocol::CandidateListDisclosure::from_notices`.
+  Other readers should match the prefix, not the prose. Absence means
+  **not reported**, not proof of completeness: older v1 writers silently
+  shortened lists.
 - Purpose:
   - plan one nucleotide substitution on a circular plasmid/construct with
     QuikChange-style complementary overlapping primers, then materialize a

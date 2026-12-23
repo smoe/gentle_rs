@@ -7721,6 +7721,8 @@ impl GentleEngine {
                     EngineError::internal("Combined marker sequence was not ASCII DNA")
                 })?;
                 report.candidates = candidate.combined_primer_candidates.clone();
+                CandidateListDisclosure::from_notices(&candidate.warnings)
+                    .write_to(&mut report.warnings);
                 report.expected_sequence_sha256 = candidate.expected_sequence_sha256.clone();
                 report.selected_synonymous_screening_marker = Some(selection.clone());
             }

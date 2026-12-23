@@ -66,9 +66,10 @@ mod primer_specificity_multi;
 pub use primer_specificity_multi::*;
 
 pub use gentle_protocol::site_directed_mutagenesis::{
-    CdsSubstitutionConsequence, DiagnosticRestrictionChange, DpniParentTemplateRemovalPlan,
-    MethylationApplicability, MutagenicPrimerPair, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA,
-    SequencingVerificationPlan, SiteDirectedMutagenesisConstraints, SiteDirectedMutagenesisReport,
+    CandidateListDisclosure, CdsSubstitutionConsequence, DiagnosticRestrictionChange,
+    DpniParentTemplateRemovalPlan, MethylationApplicability, MutagenicPrimerPair,
+    SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA, SequencingVerificationPlan,
+    SiteDirectedMutagenesisConstraints, SiteDirectedMutagenesisReport,
     SynonymousScreeningMarkerCandidate, SynonymousScreeningMarkerPlan,
     SynonymousScreeningMarkerPolicy, SynonymousScreeningMarkerSelection,
 };
