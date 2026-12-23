@@ -43,7 +43,10 @@ The portable v1 reader keeps the optional fields present on `main` at
 `11cb049e`. Older reports may omit the two report-level marker fields and
 the nested `mutation_offsets_0based` list. A JSON round-trip must preserve
 populated fields without inserting empty ones into older documents.
-The contract tests cover serialization only, not biological validity.
+The `candidate_list_truncated:` notice uses existing warnings and
+limitations rather than adding JSON keys.
+The contract tests cover serialization, detection of omitted rows and
+isolation of list notices. They do not validate the engine or the biology.
 
 ## View boundary
 

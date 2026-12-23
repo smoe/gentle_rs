@@ -5,17 +5,17 @@ use crate::{
     digest_utils::sha256_prefixed_str,
     dna_sequence::DNAsequence,
     engine::{
-        CdsSubstitutionConsequence, DiagnosticRestrictionChange, DpniParentTemplateRemovalPlan,
-        GentleEngine, MethylationApplicability, MutagenicPrimerPair, RestrictionSiteScanReport,
-        SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA, SequencingVerificationPlan,
-        SiteDirectedMutagenesisConstraints, SiteDirectedMutagenesisReport,
-        SynonymousScreeningMarkerCandidate, SynonymousScreeningMarkerPlan,
-        SynonymousScreeningMarkerPolicy,
+        CandidateListDisclosure, CdsSubstitutionConsequence, DiagnosticRestrictionChange,
+        DpniParentTemplateRemovalPlan, GentleEngine, MethylationApplicability, MutagenicPrimerPair,
+        RestrictionSiteScanReport, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA,
+        SequencingVerificationPlan, SiteDirectedMutagenesisConstraints,
+        SiteDirectedMutagenesisReport, SynonymousScreeningMarkerCandidate,
+        SynonymousScreeningMarkerPlan, SynonymousScreeningMarkerPolicy,
     },
     feature_location::exact_feature_location_snapshot,
     restriction_enzyme::RestrictionEnzyme,
 };
-use gentle_protocol::{FeatureLocationEditStrand, site_directed_mutagenesis::CandidateListDisclosure};
+use gentle_protocol::FeatureLocationEditStrand;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn complement(base: u8) -> u8 {

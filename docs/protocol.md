@@ -13143,8 +13143,10 @@ Simple PCR constraint handoff:
   marker plan `limitations` for that plan's `candidates`, and each marker's
   `warnings` for its `combined_primer_candidates`. When the latter list
   replaces the main list, its disclosure replaces the main disclosure too.
-  Read the prefix, not the prose. Absence means **not reported**, not proof
-  of completeness: older v1 writers silently shortened lists.
+  Rust readers can use `engine::protocol::CandidateListDisclosure::from_notices`.
+  Other readers should match the prefix, not the prose. Absence means
+  **not reported**, not proof of completeness: older v1 writers silently
+  shortened lists.
 - Purpose:
   - plan one nucleotide substitution on a circular plasmid/construct with
     QuikChange-style complementary overlapping primers, then materialize a

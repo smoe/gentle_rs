@@ -105,7 +105,6 @@ use gentle_protocol::molecular_navigation::{
     MolecularFocusAddress, MolecularFocusElement, MolecularFocusTargetState,
     MolecularSpecialistRow, MolecularSpecialistView, NavigationAvailability,
 };
-use gentle_protocol::site_directed_mutagenesis::CandidateListDisclosure;
 
 pub use gentle_protocol::{
     AnnotationCandidate, AnnotationCandidateSummary, AnnotationCandidateWriteback, Arrangement,
