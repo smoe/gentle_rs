@@ -5,6 +5,12 @@ large wizard. It is intended for a first synthetic-biology exercise in which a
 designed coding insert is assembled into a vector and then followed through
 physical planning and sequence confirmation.
 
+When the target is known before its parent sequences, start with
+[03.12 Design From a Desired Construct Cartoon](./03-12_desired_construct_cartoon.md).
+That target-first contract preserves component order, fixed constraints and
+unknown DNA without inventing a plasmid. The later operation cartoons must fit
+that target; they do not silently redefine it.
+
 The examples linked below use small synthetic or public teaching inputs. They
 do **not** describe one continuous experimental construct: the sequence-design
 fixture and the Gibson fixture are deliberately separate. Treat each stage as
@@ -26,6 +32,11 @@ Write down the product you want, the sequence constraints that are mandatory,
 and which observations will count as verification. Keep these three concepts
 separate. A forbidden motif is a design constraint; an intact reading frame is
 an output check; protein expression is a later biological observation.
+
+Use the Desired Construct Cartoon when this intent is naturally structural.
+Mark exact, project-bound, semantic and unknown components separately. A
+complete-looking circle establishes only the target contract, not material
+availability or execution readiness.
 
 For a small, executable design example, follow
 [06.07 Redesign a synthetic coding insert](./06-07_synthetic_sequence_design.md).

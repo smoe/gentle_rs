@@ -82,6 +82,17 @@
   URLs when verifying an EPD locus. Report differing URLs without rewriting
   local data or relaxing the genome key, checksum or sequence checks.
 
+## 2026-12-21 - Use Cartoons As Tutorial Interface Contracts
+
+- Add machine-readable cartoon checkpoints that bind a visual contract, learner
+  check, established facts and explicit nonclaims within one tutorial element.
+- Introduce a target-first desired-construct tutorial for designing before
+  parental DNA exists, with exact, project-bound, semantic and unknown knowledge
+  states and conceptual, conditional and executable planning boundaries.
+- Thread target, operation, navigation and verification cartoons through the
+  cloning, PCR, qPCR, sequence-design and sequencing-confirmation tutorials
+  without treating a schematic as experimental evidence.
+
 ## 2026-12-21 - Add Desired-Construct Intent Contract
 
 - Add a circular desired-construct contract with stable component IDs, explicit
@@ -94,6 +105,15 @@
   authoring/apply surface and independent `cartoon_authoring` maturity.
 - Keep exact target bases distinct from transient inline preview identity while
   allowing explicit read-only dotplot/composition inspection without import.
+
+## 2026-12-21 - Pin Legacy TATA EPD Projections
+
+- Preserve the existing TATA/EPD report for both locus orientations with
+  fixed normalized golden hashes. Only machine-local fixture paths and their
+  derived report identifier are excluded from the regression digest.
+- Re-run the legacy reader, Human EPDnew 006 P0 audit and primary-chromosome
+  alias checks against hash-pinned original files. Native acceptance with a
+  manifest-bound real project locus remains separate and open.
 
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 

@@ -1,8 +1,8 @@
 //! Three-source TATA-box inspection and explicitly approved map annotations.
 //! No external software or network access is needed; EPD files are optional.
 
-use super::*;
 use super::epd::{EpdPromoter, parse_epd_bed, text_file};
+use super::*;
 use gentle_protocol::tata_boxes::*;
 
 fn invalid(message: impl Into<String>) -> EngineError {
@@ -733,6 +733,21 @@ mod tests {
         }
     }
 
+    fn normalized_epd_report_hash(mut report: TataBoxScreenReport) -> String {
+        let source = report
+            .request
+            .epd
+            .as_mut()
+            .expect("EPD report keeps its source request");
+        source.bed_path = "<EPD_BED>".into();
+        source.motifs_path = "<EPD_MOTIFS>".into();
+        // The public report identifier is derived from the unnormalised report,
+        // so it necessarily includes the caller's local source paths too.
+        report.report_id.clear();
+        report.content_sha256.clear();
+        json_hash(&report).unwrap()
+    }
+
     #[test]
     fn tata_tss_scan_is_strand_aware_and_deterministic_read_only() {
         let _lock = crate::tf_motifs::test_registry_lock().lock().unwrap();
@@ -851,6 +866,16 @@ mod tests {
             );
             assert!(report.epd_bed_sha256.is_some() && report.epd_motifs_sha256.is_some());
             assert_eq!(report.request.epd.as_ref(), Some(&source));
+            let expected_normalized_hash = if reverse {
+                "sha256:d40b1e23a4a9102378ce5f963f09440fb684ca4dfec6166c936ed05b0e104dfc"
+            } else {
+                "sha256:2f2e302e204b3b20a4eb28136be48f4392db686871fd974d7d41fead2d9de88b"
+            };
+            assert_eq!(
+                normalized_epd_report_hash(report.clone()),
+                expected_normalized_hash,
+                "the legacy TATA EPD projection must remain byte-stable apart from local fixture paths and their derived report id"
+            );
             let mut original = report.clone();
             original.content_sha256.clear();
             assert_eq!(report.content_sha256, json_hash(&original).unwrap());

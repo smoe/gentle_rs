@@ -18,5 +18,20 @@
     "notes": "Offline Sanger sequencing trace tutorial: seq-trace import/list/show, seq-confirm run --trace-id, show-report and JSON/TSV exports using existing 3100.ab1, fake.ab1 and 48 bp construct fixtures with fresh state. ABI/AB1 and SCF import use magic bytes; SCF coverage is synthetic-only, not a bundled public SCF walkthrough. File-supplied confidence is not quality-weighted consensus or independent biological validation. Prerequisite: already-built gentle_cli. Open with ui open tutorial-guide sequencing_confirmation_trace_cli. codex source review 2026-09-11 against code 32875224 and this revised source: scoped workflow clarity, links and nonclaims reviewed for wet-lab biologists and inner agents; not binary execution sign-off, live GUI acceptance or human scientific approval. Structured review records remain in the separate review manifest.",
     "group": "10",
     "group_position": 1
-  }
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "trace-confirmation-target",
+      "role": "verification_target",
+      "contract": "gentle.sequencing_confirmation_report.v1",
+      "learner_check": "Treat the expected construct as the target cartoon and compare each bound trace observation with its covered target interval and intended differences.",
+      "establishes": [
+        "The scoped support, contradiction or insufficiency reported for the expected target."
+      ],
+      "nonclaims": [
+        "Unobserved sequence correctness.",
+        "Sample purity, biological function or clinical suitability."
+      ]
+    }
+  ]
 }

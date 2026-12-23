@@ -40,6 +40,19 @@ Gibson assembly in practice depends on overlap design quality. This chapter anch
 - You need fast overlap and fragment-order feedback before primer ordering or wet-lab execution, while retaining the distinction between a preview and a final construct.
 - You want one routine that can be explained to collaborators through GUI + shell parity.
 
+## Cartoon Interface Checkpoints
+
+Treat each cartoon as a projection of the named contract, not as decorative evidence. The checks below constrain interpretation without upgrading planning to experimental fact.
+
+### Operation plan: `gibson-overlap-plan`
+
+- Contract: `gibson.two_fragment`
+- Learner check: Compare the overlap and fragment roles in the current validation report with the generic two-fragment cartoon before approving output creation.
+- Establishes: The intended two-fragment order and the existence of an overlap-bearing plan.
+- Does not establish: That the illustrated lengths are the current fragment lengths.
+- Does not establish: That an overlap-elided physical Gibson product exists or that assembly succeeded.
+
+
 ## Walkthrough: GUI, CLI and Inner Agent
 
 Each step pairs GUI instructions with related terminal commands or guidance and a review-only inner-agent prompt. Some steps require GUI interaction; a listing command only inspects results, it does not perform the design. CLI snippets assume an installed `gentle_cli` and use GENtle's default `.gentle_state.json` unless stated otherwise. From a source checkout, replace `gentle_cli` with `cargo run --bin gentle_cli --`. Add `--state PATH` or `--project PATH` for an explicit sandbox; a separate CLI process does not inherit the open GUI project's unsaved state.
@@ -105,6 +118,12 @@ gentle_cli shell 'macros template-run gibson_two_fragment_overlap_preview --bind
 **Expected**
 
 > The validate-only run reports executable bindings for the chosen overlap; a separately approved `--transactional` run creates the named 640 bp concatenation preview, not a final Gibson product.
+
+![Deterministic two-fragment Gibson mechanism template. Its schematic lengths do not replace the overlap validation report or establish an assembled product.](../../../figures/gibson_two_fragment_protocol_cartoon.svg)
+
+*Figure: Deterministic two-fragment Gibson mechanism template. Its schematic lengths do not replace the overlap validation report or establish an assembled product. Regenerate with `gentle_cli protocol-cartoon render-svg gibson.two_fragment OUTPUT.svg`.*
+
+> SVG text labels: `GENtle Protocol Cartoon: Gibson Two-Fragment (A+B) | Five-step Gibson mechanism with origin colors (A=yellow, B=blue) and a 30 bp homologous overlap | 1 | Context | Fragment A e...`. If the embedded preview omits text in the GUI, open the linked SVG or use these labels as the figure legend.
 
 
 ## Ask an Outer Agent (MCP or ClawBio/OpenClaw)

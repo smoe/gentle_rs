@@ -50,6 +50,19 @@ See also: guided walkthrough [docs/tutorial/04-01_simple_pcr_selection_gui.md](.
 4. In PCR Designer, read the seeded core and flank windows before adjusting max primer distance from core or max amplicon; click Apply simple flank windows after changing the distance.
 5. Set report ID simple_pcr_demo_primers, run Design Primer Pairs, and inspect the in-panel saved-report preview for a non-empty pair list, left/right distance from the core ROI, and clean flanking.
 
+## Cartoon Interface Checkpoints
+
+Treat each cartoon as a projection of the named contract, not as decorative evidence. The checks below constrain interpretation without upgrading planning to experimental fact.
+
+### Operation plan: `simple-pcr-plan`
+
+- Contract: `pcr.assay.pair`
+- Learner check: Verify that the green required ROI is flanked by the red and blue primer-search windows and that the selected candidate binds inside those windows.
+- Establishes: The selection, search-window and predicted amplicon geometry of the current pair-PCR plan.
+- Does not establish: Genome-wide primer specificity.
+- Does not establish: Successful amplification or experimental product identity.
+
+
 ## Walkthrough: GUI, CLI and Inner Agent
 
 Each step pairs GUI instructions with related terminal commands or guidance and a review-only inner-agent prompt. Some steps require GUI interaction; a listing command only inspects results, it does not perform the design. CLI snippets assume an installed `gentle_cli` and use GENtle's default `.gentle_state.json` unless stated otherwise. From a source checkout, replace `gentle_cli` with `cargo run --bin gentle_cli --`. Add `--state PATH` or `--project PATH` for an explicit sandbox; a separate CLI process does not inherit the open GUI project's unsaved state.
@@ -151,6 +164,12 @@ In `PCR Designer`, read the seeded core and flank windows before adjusting `max 
 **Why it matters**
 
 These two limits control where primers may move and how long the product may become before detailed thermodynamic tuning is attempted.
+
+![Deterministic pair-PCR mechanism template. Use the current report for actual ROI, windows, oligos and amplicon; the template is not specificity or amplification evidence.](../../../figures/pcr_pair_protocol_cartoon.svg)
+
+*Figure: Deterministic pair-PCR mechanism template. Use the current report for actual ROI, windows, oligos and amplicon; the template is not specificity or amplification evidence. Regenerate with `gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg`.*
+
+> SVG text labels: `GENtle Protocol Cartoon: PCR Assay (pair-primer baseline) | Four-step PCR strip: context+ROI, primer constraint windows, primer placement, and ROI-bounded amplicon outcome. | 1 ...`. If the embedded preview omits text in the GUI, open the linked SVG or use these labels as the figure legend.
 
 ### Step 5: Design and review primer pairs
 

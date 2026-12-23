@@ -38,7 +38,26 @@
     ],
     "group": "03",
     "group_position": 5,
-    "prerequisites": ["gibson_specialist_testing_baseline"],
-    "next_steps": ["gibson_arrangements_baseline"]
-  }
+    "prerequisites": [
+      "gibson_specialist_testing_baseline"
+    ],
+    "next_steps": [
+      "gibson_arrangements_baseline"
+    ]
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "gibson-dual-junction-plan",
+      "role": "operation_plan",
+      "contract": "gibson.single_insert_dual_junction",
+      "learner_check": "Follow both destination-insert junctions from the current preview into the cartoon and back to the bound source sequences.",
+      "establishes": [
+        "The reviewed destination, insert orientation and two planned junction roles."
+      ],
+      "nonclaims": [
+        "That template example overhangs are the current oligos.",
+        "That the predicted product is a measured clone or successful assembly."
+      ]
+    }
+  ]
 }

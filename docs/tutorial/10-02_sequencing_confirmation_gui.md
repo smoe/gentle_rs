@@ -11,6 +11,11 @@ This tutorial shows the current GUI-first sequencing-confirmation workflow with
 raw trace import, baseline-aware variant classification, and chromatogram
 inspection.
 
+Here the expected construct is the verification-target cartoon. Navigate from
+that target to the bound trace, computed alignment, intended-edit checkpoint
+and chromatogram. Keep each layer distinct: the cartoon is intent, the trace is
+an observation, and the report is an assessment of scoped evidence.
+
 You will:
 
 1. load one tiny expected construct and one tiny baseline/reference sequence,

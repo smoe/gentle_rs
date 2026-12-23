@@ -8,17 +8,31 @@
     "type": "gui_cli_walkthrough",
     "status": "manual/hybrid",
     "source": "hand_written_markdown",
-    "audiences": ["wet_lab_biologists", "gui_first", "cli_first", "agent_users"],
+    "audiences": [
+      "wet_lab_biologists",
+      "gui_first",
+      "cli_first",
+      "agent_users"
+    ],
     "notes": "Offline, executable synthetic MFK example: synonymous motif removal with joint whole-CDS and sliding-window GC constraints. Preview exact edits/counts, separately approve the real digest, apply a new sequence, then undo/redo in the same GUI Shell session. CLI and inner-agent routes use the same contract; no dedicated editor, automatic approval, natural-gene recoding, expression claim or DNA Chisel compatibility. Independent Glen/native/scientific acceptance remains pending; outside the .12 gate.",
     "estimated_minutes": 10,
     "difficulty": "introductory",
     "network": "offline",
-    "interfaces": ["GUI Shell", "CLI / shared shell", "Agent Assistant (inner, review-first)"],
+    "interfaces": [
+      "GUI Shell",
+      "CLI / shared shell",
+      "Agent Assistant (inner, review-first)"
+    ],
     "starting_state": "Disposable empty project; no genome, motif database or inner agent required",
-    "produces": ["reviewable synonymous-design preview", "explicitly approved synthetic DNA and receipt"],
+    "produces": [
+      "reviewable synonymous-design preview",
+      "explicitly approved synthetic DNA and receipt"
+    ],
     "group": "06",
     "group_position": 7,
-    "prerequisites": ["agent_interfaces"]
+    "prerequisites": [
+      "agent_interfaces"
+    ]
   },
   "agent_parity": {
     "schema": "gentle.tutorial_agent_parity.v1",
@@ -40,5 +54,20 @@
         "mutating": false
       }
     ]
-  }
+  },
+  "cartoon_checkpoints": [
+    {
+      "id": "sequence-design-target",
+      "role": "desired_target",
+      "contract": "gentle.desired_construct_target.v1",
+      "learner_check": "Keep exact bases, fixed motif/GC constraints and planner-flexible choices distinct before approving a redesigned sequence.",
+      "establishes": [
+        "The desired sequence role and constraints even when no parent plasmid is available."
+      ],
+      "nonclaims": [
+        "That a source molecule exists.",
+        "Expression, folding, fitness or globally optimal recoding."
+      ]
+    }
+  ]
 }

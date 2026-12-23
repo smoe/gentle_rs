@@ -162,7 +162,28 @@ keine vom Anbieter signierten Prüfsummen. Kein Originaldatensatz ist eingecheck
 | `errata/TXNIP_2.err` | 89 | 1 | `04013851c47207c068f48627ac16ca52be02488a38c16276ab8e33b7a0661ae3` |
 | `hg38.chromAlias.txt` | 27287 | 455 | `17b722eba14273aa36b9b490762f9ef079af298f0fadf9669623fbf96493c802` |
 
-## Noch offen: GENtle-Abnahme im Main-Thread
+## GENtle-Abnahme mit den Originaldateien
+
+Am 21. Dezember 2026 wurden die unten benannten Originaldateien auf einem
+Arbeitszweig direkt ab `f29437d70617505b302e7540d3dbbc81a1e55e22` erneut
+geprüft. Vor dem Test stimmten SHA-256 und Zeilenzahl für BED, Motiv-, Symbol-
+und Ensembl-Tabelle sowie `hg38.chromAlias.txt` mit der Tabelle oben überein.
+Die Originaldateien blieben außerhalb des Git-Baums.
+
+- die vier `tata_epd_`-Regressionen liefen **4/4** grün, darunter der nur bei
+  gesetzten Originalpfaden aktive Test;
+- der vollständige Human-006-P0-Test lief explizit mit `--ignored` **1/1** grün;
+- der Vergleich aller 24 primären Chromosomen mit der UCSC-Aliastabelle lief
+  explizit mit `--ignored` **1/1** grün;
+- die übrigen Promotorreferenztests liefen **19/19**, der CLI-Test **1/1** grün.
+
+Zusätzlich pinnt der synthetische TATA-BED8-Vertrag nun je einen festen,
+normalisierten Golden-Hash für Plus- und Minusorientierung. Nur die lokalen
+BED-/Motivpfade und die daraus abgeleitete Berichts-ID werden vor dem Hashen
+entfernt; der öffentliche Produktionsbericht und sein Provenienzhash bleiben
+unverändert.
+
+### Reproduktion
 
 Nur nach Abgleich der beiden Prüfsummen und mit `EPD_DIR` als lokalem
 Release-Verzeichnis, aus dem GENtle-Checkout:
@@ -178,7 +199,7 @@ Der Filter umfasst die TATA-Regressionen zu BED-Geometrie, Fehlerreihenfolge,
 Klassifikation und Quellenprüfung. Ohne BED-Variable kehrt der zusätzliche
 Originaldatentest `tata_epd_published_files_opt_in` vorzeitig zurück. Er prüft
 den bisherigen TATA-Leser, nicht die neun Sollwerte oder die neue Suche.
-Der direkte Dateiabgleich ist kein bestandener Rust-Test.
+Der direkte Dateiabgleich allein ist kein bestandener Rust-Test.
 
 Für [P1](cli/promoters.md#local-epdnew-promoter-references) zusätzlich:
 
@@ -204,6 +225,11 @@ GENTLE_TEST_EPD_006_DIR="${EPD_DIR:?}" \
 cargo test --locked --offline --lib promoter_reference_locus_p0_chromosomes -- --ignored
 ```
 
-Zusätzlich offen: Vergleich mit einem echten verankerten Projektlocus und
-der zugehörigen lokalen Präparation. Die P0-Dateien allein belegen weder
-die Herkunft der Projektsequenz noch die Kompatibilität ihrer Annotation.
+### Weiterhin offen
+
+Weiterhin offen bleibt die native Abnahme mit einem echten verankerten
+Projektlocus und der zugehörigen lokalen Referenzpräparation. Auf dem
+Prüfhost lag keine vom Manifest gebundene, bytegenau passende Genomextraktion
+vor. Die P0-Dateien allein belegen weder die Herkunft der Projektsequenz noch
+die Kompatibilität ihrer Annotation; ein synthetischer Locus darf diese
+Evidenz nicht ersetzen.

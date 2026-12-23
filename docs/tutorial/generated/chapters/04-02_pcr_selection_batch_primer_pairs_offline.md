@@ -58,6 +58,19 @@ The canonical offline workflow uses two GC-rich TP73-AS2 promoter-proximal examp
 7. Repeat with ROI 62040..62140, upstream 61940..61965, and downstream 62158..62188. In tp73_as2_promoter_batch_r02, notice that the top forward primer has a five-base homopolymer and forward_secondary_structure_ok: false; the report preserves this advisory even though the pair ranks first.
 8. Use Export to retain each full JSON report. Record why you selected or rejected a candidate, then perform the separate genomic-specificity handoff and wet-lab validation before procurement.
 
+## Cartoon Interface Checkpoints
+
+Treat each cartoon as a projection of the named contract, not as decorative evidence. The checks below constrain interpretation without upgrading planning to experimental fact.
+
+### Operation plan: `ranked-pcr-plan`
+
+- Contract: `pcr.assay.pair`
+- Learner check: Use the cartoon to compare ROI and primer-window geometry, then return to the ranked report for sequence, score and advisory differences.
+- Establishes: The intended role and orientation of the two primers around the required ROI.
+- Does not establish: That rank 1 is order-ready.
+- Does not establish: That secondary-structure heuristics or local hits establish experimental specificity.
+
+
 ## Walkthrough: GUI, CLI and Inner Agent
 
 Each step pairs GUI instructions with related terminal commands or guidance and a review-only inner-agent prompt. Some steps require GUI interaction; a listing command only inspects results, it does not perform the design. CLI snippets assume an installed `gentle_cli` and use GENtle's default `.gentle_state.json` unless stated otherwise. From a source checkout, replace `gentle_cli` with `cargo run --bin gentle_cli --`. Add `--state PATH` or `--project PATH` for an explicit sandbox; a separate CLI process does not inherit the open GUI project's unsaved state.
@@ -123,6 +136,12 @@ jq '{required_roi:[.roi_start_0based,.roi_end_0based],forward_window:[.forward.s
 **Expected**
 
 > The upstream and downstream windows lie outside the required ROI, and `require_roi_flanking` is true.
+
+![Deterministic pair-PCR mechanism template used to check ROI and primer-window roles before comparing ranked candidate details.](../../../figures/pcr_pair_protocol_cartoon.svg)
+
+*Figure: Deterministic pair-PCR mechanism template used to check ROI and primer-window roles before comparing ranked candidate details. Regenerate with `gentle_cli protocol-cartoon render-svg pcr.assay.pair OUTPUT.svg`.*
+
+> SVG text labels: `GENtle Protocol Cartoon: PCR Assay (pair-primer baseline) | Four-step PCR strip: context+ROI, primer constraint windows, primer placement, and ROI-bounded amplicon outcome. | 1 ...`. If the embedded preview omits text in the GUI, open the linked SVG or use these labels as the figure legend.
 
 ### Step 4: Set primer length 18..24 nt, Tm 55..78 C, GC fraction 0.30..0.80, maximum local annealing hits 1, amplicon length 90..350 bp, maximum pair Tm difference 5 C, backend internal, and maximum returned pairs 5
 
