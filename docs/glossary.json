@@ -855,63 +855,63 @@
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets list",
          "summary": "List project display sets and the current map selection without changing project state.",
          "usage": "enzyme-sets list"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets create",
          "summary": "Create a named map filter from comma-separated REBASE names without selecting it.",
          "usage": "enzyme-sets create NAME --enzymes CSV"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets edit",
          "summary": "Rename a map filter or replace its enzyme list, retaining any active selection.",
          "usage": "enzyme-sets edit NAME [--rename NEW_NAME] [--enzymes CSV]"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets delete",
          "summary": "Delete a display set. Deleting the selected set returns maps to inherited preferences.",
          "usage": "enzyme-sets delete NAME"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets select",
          "summary": "Show only preferred site groups using the named display set, without changing analysis defaults.",
          "usage": "enzyme-sets select NAME"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets custom",
          "summary": "Use a custom list of REBASE names as the project map filter without changing analysis defaults.",
          "usage": "enzyme-sets custom --enzymes CSV"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets reset",
          "summary": "Return map preferences to the inherited enzyme list. Keep the saved sets.",
          "usage": "enzyme-sets reset"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets import",
          "summary": "Merge a portable JSON library after validating every entry. Reject name conflicts and keep the current selection.",
          "usage": "enzyme-sets import PATH"
       },
       {
          "aliases": [], "engine_operations": ["RestrictionDisplaySets"],
-         "interfaces": ["cli-shell", "gui-shell", "gui-menu", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "enzyme-sets export",
          "summary": "Write all named sets to a new portable JSON file without selection or analysis defaults.",
          "usage": "enzyme-sets export PATH"

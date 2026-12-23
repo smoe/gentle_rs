@@ -130,6 +130,18 @@ const GUI_PROMINENT_GLOSSARY_ENTRIES: &[GuiProminentGlossaryEntry] = &[
         ui_intent_target: None,
     },
     GuiProminentGlossaryEntry {
+        glossary_path: "sequence-file preview",
+        menu_path: "File > Preview Sequence File...",
+        palette_title: "Preview Sequence File",
+        ui_intent_target: Some(UiIntentTarget::SequencePreview),
+    },
+    GuiProminentGlossaryEntry {
+        glossary_path: "sequence-file export",
+        menu_path: "File > Preview Sequence File... > Export selected record",
+        palette_title: "Preview Sequence File",
+        ui_intent_target: Some(UiIntentTarget::SequencePreview),
+    },
+    GuiProminentGlossaryEntry {
         glossary_path: "history undo",
         menu_path: "Edit > Undo",
         palette_title: "Undo Last Operation",

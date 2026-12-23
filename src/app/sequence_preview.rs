@@ -152,6 +152,11 @@ pub(super) struct SequencePreview {
 }
 
 impl SequencePreview {
+    #[cfg(test)]
+    pub(super) fn is_active(&self) -> bool {
+        !matches!(self.state, PreviewState::Closed)
+    }
+
     fn begin(&mut self, picker: impl FnOnce() -> FileSelection) -> bool {
         if self.importing.is_some()
             || self.export.is_some()

@@ -516,16 +516,20 @@ impl GENtleApp {
         let engine = Arc::clone(&self.engine);
         let state = &mut self.desired_construct_ui;
         let mut open = state.open;
-        egui::Window::new("Desired Construct Cartoon")
-            .id(egui::Id::unique("desired_construct_cartoon_window"))
-            .open(&mut open)
-            .default_size([760.0, 540.0])
-            .min_size([520.0, 360.0])
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("desired_construct_scroll")
-                    .show(ui, |ui| state.render(ui, &engine));
-            });
+        let spec = crate::egui_compat::HostedWindowSpec::new(
+            "Desired Construct Cartoon",
+            egui::Id::unique("desired_construct_cartoon_window"),
+            egui::vec2(760.0, 540.0),
+            egui::vec2(520.0, 360.0),
+        )
+        .collapsible(false)
+        .resizable(true)
+        .cleanup_legacy_title_layer(true);
+        crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("desired_construct_scroll")
+                .show(ui, |ui| state.render(ui, &engine));
+        });
         state.open = open;
         if !open {
             state.preview = None;
