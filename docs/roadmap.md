@@ -73,6 +73,11 @@ remains source-bound.
    2D aptamer/protein demonstrator before any enzyme-channeling claim.
 9. Verify [UniProt feature windows](protein_domain_codon_profiles_plan.md)
    against saved synthetic and authentic entries before family comparisons.
+10. Specify and review additive negative-design contracts for unassigned target
+    regions before implementing sequence generation. Bind deterministic seeds,
+    exact candidate bytes, catalog/model hashes, thresholds, both strands and
+    circular boundaries; never equate a bounded no-hit result with function-free
+    DNA or upgrade target readiness without a receipt.
 
 ## .13 Priorities
 

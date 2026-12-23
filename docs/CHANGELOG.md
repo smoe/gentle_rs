@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-23 - Name And Freeze The Default Target-Cartoon Style
+
+- Name the initial modular presentation profile `schematic_default_v1` and
+  centralize its palette separately from desired-construct biology.
+- Bind a synthetic Golden SVG across LF and CRLF checkout modes. Keep the
+  fixture explicitly non-biological and retain horizontal labels, hidden plain
+  junctions and TSS glyphs only when the projection supplies one.
+- Record the design boundary for unassigned regions: random provenance and
+  versioned no-hit screens are distinct, and neither establishes biological
+  neutrality. Defer executable generation until catalog and receipt contracts
+  are reviewed.
+
 ## 2026-12-23 - Repair Hosted Cartoon Windows And EMBL Strand Tokens
 
 - Render the Desired Construct Cartoon specialist through the shared hosted
