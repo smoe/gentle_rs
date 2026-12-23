@@ -2260,6 +2260,41 @@ class TutorialCheckoutTests(unittest.TestCase):
                     "generator's exact bytes with .gitattributes text eol=lf",
                 )
 
+    def test_desired_construct_cartoon_golden_survives_both_checkout_modes(self):
+        relative = Path(
+            "crates/gentle-render/tests/snapshots/desired_construct_cartoon/"
+            "schematic_default_v1.svg"
+        )
+        payload = (checker.ROOT / relative).read_bytes()
+        self.assertIn(b"\n", payload)
+        self.assertNotIn(b"\r", payload)
+        attributes = (checker.ROOT / ".gitattributes").read_bytes()
+        rule = relative.as_posix().encode() + b" text eol=lf"
+        self.assertIn(rule, attributes)
+        (self.root / ".gitattributes").write_bytes(attributes)
+        destination = self.root / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "desired construct cartoon golden")
+
+        unprotected = b"\n".join(
+            line for line in attributes.split(b"\n") if rule not in line
+        )
+        broken = Path(self.tmp.name) / "desired-cartoon-golden-unprotected"
+        prepare_unprotected_checkout(self.root, broken, unprotected)
+        self.assertEqual(
+            (broken / relative).read_bytes(),
+            payload.replace(b"\n", b"\r\n"),
+            "The missing-rule control must reproduce CRLF drift of the Golden SVG",
+        )
+        for mode in checker.MODES:
+            with self.subTest(mode=mode[0]):
+                target = Path(self.tmp.name) / f"desired-cartoon-golden-{mode[0]}"
+                checker.prepare_checkout(self.root, target, mode)
+                self.assertEqual((target / relative).read_bytes(), payload)
+
     def test_replay_uses_existing_binary_and_forces_offline(self):
         with patch.dict(os.environ, {"GENTLE_TEST_ONLINE": "1"}), \
                 patch.object(checker, "check_tutorial_visuals") as visuals, \
