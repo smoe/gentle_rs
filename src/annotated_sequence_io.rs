@@ -171,6 +171,17 @@ pub fn embl_bytes(seq: &Seq) -> Result<Vec<u8>> {
         bail!("EMBL record identifier must be nonempty ASCII without whitespace or semicolons");
     }
     let molecule = seq.molecule_type.as_deref().unwrap_or("DNA");
+    // Synthetic FASTA intake records strandness with GENtle's canonical
+    // `dsDNA`/`ssDNA` spellings. EMBL uses the equivalent INSDC tokens with
+    // a hyphen. Keep this projection deliberately narrow: unsupported
+    // molecule types must still fail rather than being relabelled as DNA.
+    let molecule = match molecule.to_ascii_lowercase().as_str() {
+        "dsdna" => "ds-DNA",
+        "ssdna" => "ss-DNA",
+        "dsrna" => "ds-RNA",
+        "ssrna" => "ss-RNA",
+        _ => molecule,
+    };
     if !matches!(
         molecule.to_ascii_lowercase().as_str(),
         "dna"
@@ -700,6 +711,29 @@ mod tests {
         );
         seq.name = Some("invalid; name".into());
         assert!(embl_bytes(&seq).is_err());
+    }
+
+    #[test]
+    fn embl_export_projects_internal_strand_tokens_without_mutating_the_record() {
+        for (internal, embl) in [
+            ("dsDNA", "ds-DNA"),
+            ("ssDNA", "ss-DNA"),
+            ("dsRNA", "ds-RNA"),
+            ("ssRNA", "ss-RNA"),
+        ] {
+            let mut seq = fixture();
+            seq.molecule_type = Some(internal.into());
+            let before = seq.clone();
+            let output = String::from_utf8(embl_bytes(&seq).unwrap()).unwrap();
+            assert!(
+                output
+                    .lines()
+                    .next()
+                    .unwrap()
+                    .contains(&format!("; {embl};"))
+            );
+            assert_eq!(seq, before);
+        }
     }
 
     #[test]

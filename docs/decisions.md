@@ -47,6 +47,42 @@ junctions are hidden by default. A TSS arrow is rendered only when an explicit
 Consequently, a revised visual grammar can follow user drawings without
 rewriting saved targets or experiment-planning semantics.
 
+The initial named presentation profile is `schematic_default_v1`. Its Golden
+SVG is a synthetic visual-interface fixture, not a biological example or
+evidence record. Palette, horizontal callouts and glyph styling may evolve only
+through a new named profile or an explicitly reviewed baseline update; neither
+route changes the persisted target contract. Exact cross-platform bytes are
+kept separate from renderer semantics so platform line-ending conversion cannot
+masquerade as a visual change.
+
+## Unassigned DNA Is Not Function-Free DNA
+
+Status: active, 2026-12-23.
+
+A desired component with no assigned biological role is **unassigned**, not
+neutral or function-free. An unknown placeholder says that its bases are not
+fixed. A randomly generated candidate says only how bases were selected; record
+the algorithm, version and seed. Neither state excludes a promoter, TF binding
+site, splice/polyadenylation signal, restriction site, repeat, extreme GC tract
+or another unmodelled activity.
+
+A future negative-design policy may request a candidate with no detected hits
+against exact, versioned catalogs and thresholds. Report that result only as
+`no_hits_in_bound_screens`, never as biological neutrality. Its receipt must
+bind the exact candidate bytes, both strands and circular-boundary treatment,
+catalog/model IDs and content digests, thresholds/background assumptions,
+software version, deterministic seed and bounded attempt count. Missing or
+unreadable catalogs make the result unassessed. Exhausting attempts is a failed
+design search, not permission to accept the last candidate.
+
+Exact/IUPAC motifs and unwanted restriction sites can become the first bounded
+screen class. PWM-based TFBS, cryptic splice/polyadenylation models and
+organism-/cell-state-dependent regulation need their own reviewed model and
+threshold contracts; absence of a modeled hit is especially not evidence of
+absence in vivo. The current v1 target contract has no executable sequence
+generator or screening receipt. Until those contracts exist, keep this policy
+conceptual and do not upgrade planning readiness or cartoon knowledge state.
+
 ## Cartoon Projection Maturity Is Explicit Evidence, Not Inference
 
 Status: active, 2026-12-21.

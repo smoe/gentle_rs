@@ -7947,13 +7947,22 @@ fn command_palette_conservation_focuses_existing_sequence_window() {
 }
 
 fn assert_command_palette_ui_intent_side_effect(app: &GENtleApp, target: UiIntentTarget) {
-    assert!(
-        app.app_status
-            .contains(&format!("ui intent open '{}'", target.as_str())),
-        "expected app status to record dispatched UI intent `{}`; status was `{}`",
-        target.as_str(),
-        app.app_status
-    );
+    if target == UiIntentTarget::SequencePreview {
+        assert!(
+            app.app_status == "Choose one file for a read-only sequence preview"
+                || app.app_status == "Focused the existing sequence preview",
+            "expected sequence-preview picker/focus status; status was `{}`",
+            app.app_status
+        );
+    } else {
+        assert!(
+            app.app_status
+                .contains(&format!("ui intent open '{}'", target.as_str())),
+            "expected app status to record dispatched UI intent `{}`; status was `{}`",
+            target.as_str(),
+            app.app_status
+        );
+    }
     match target {
         UiIntentTarget::BenchCalculator => assert!(app.bench_calculator.open),
         UiIntentTarget::ProteinExpressionHandoff => assert!(app.protein_expression_ui.open),
@@ -8012,8 +8021,10 @@ fn assert_command_palette_ui_intent_side_effect(app: &GENtleApp, target: UiInten
         UiIntentTarget::Configuration => {
             assert!(app.show_configuration_dialog);
         }
+        UiIntentTarget::SequencePreview => {
+            assert!(app.sequence_preview.is_active());
+        }
         UiIntentTarget::OpenSequence
-        | UiIntentTarget::SequencePreview
         | UiIntentTarget::TssView
         | UiIntentTarget::SplicingExpert
         | UiIntentTarget::RecentProject
@@ -8092,6 +8103,7 @@ fn command_palette_gui_prominent_ui_intents_dispatch_to_expected_windows() {
             UiIntentTarget::SavedGenomicRegions.as_str(),
             UiIntentTarget::PcrDesign.as_str(),
             UiIntentTarget::SequencingConfirmation.as_str(),
+            UiIntentTarget::SequencePreview.as_str(),
         ])
     );
 }

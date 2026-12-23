@@ -17475,3 +17475,14 @@ the target contract and never imports a project sequence. Its `id_hint` is a
 display label rather than a semantic or project identity; preview reports keep
 `seq_id` absent and identify the inspected span by digest. Such previews do not
 change conceptual/conditional/executable readiness.
+
+Unassigned sequence and negative design are intentionally not encoded as a new
+knowledge state in v1. `unknown_placeholder` still means that bases are absent,
+not that arbitrary bases are safe. A later additive policy may distinguish an
+unconstrained filler request from deterministic generation followed by bound
+negative screens. It must return a separate receipt for the exact candidate and
+may say only that no hits were detected in named catalog/model versions under
+named thresholds. Random provenance, a no-hit receipt and biological function
+are three independent facts. Until a reviewed generator, catalog binding and
+receipt schema exist, such targets remain conceptual or conditional and the
+cartoon must render them as unresolved rather than screened-neutral.

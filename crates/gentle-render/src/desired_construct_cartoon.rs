@@ -121,7 +121,68 @@ pub enum DesiredConstructLabelLayout {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DesiredConstructCartoonStyleProfile {
+    /// Neutral, high-contrast schematic baseline. Presentation-only changes may
+    /// revise or add profiles without migrating desired-construct contracts.
+    SchematicDefaultV1,
+}
+
+impl DesiredConstructCartoonStyleProfile {
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::SchematicDefaultV1 => "schematic_default_v1",
+        }
+    }
+
+    pub const fn palette(self) -> DesiredConstructCartoonPalette {
+        match self {
+            Self::SchematicDefaultV1 => DesiredConstructCartoonPalette {
+                canvas: "#f8fbfa",
+                panel: "#ffffff",
+                text_primary: "#123746",
+                text_secondary: "#45636c",
+                text_muted: "#587179",
+                segment_outline: "#173f4a",
+                leader: "#56727a",
+                panel_outline: "#bfd0d4",
+                semantic_glyph: "#0f5966",
+                exact_sequence: "#f2c94c",
+                project_sequence: "#56ccf2",
+                semantic_requirement: "#6fcf97",
+                unknown_background: "#e7ebee",
+                unknown_stroke: "#9aa7ad",
+                error_background: "#fff8f6",
+                error_primary: "#7d2c20",
+                error_secondary: "#593b36",
+            },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DesiredConstructCartoonPalette {
+    pub canvas: &'static str,
+    pub panel: &'static str,
+    pub text_primary: &'static str,
+    pub text_secondary: &'static str,
+    pub text_muted: &'static str,
+    pub segment_outline: &'static str,
+    pub leader: &'static str,
+    pub panel_outline: &'static str,
+    pub semantic_glyph: &'static str,
+    pub exact_sequence: &'static str,
+    pub project_sequence: &'static str,
+    pub semantic_requirement: &'static str,
+    pub unknown_background: &'static str,
+    pub unknown_stroke: &'static str,
+    pub error_background: &'static str,
+    pub error_primary: &'static str,
+    pub error_secondary: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DesiredConstructCartoonStyle {
+    pub profile: DesiredConstructCartoonStyleProfile,
     pub label_layout: DesiredConstructLabelLayout,
     /// Show plain segment junctions. Semantic glyphs such as an explicitly
     /// supplied TSS remain visible independently of this presentation choice.
@@ -133,6 +194,7 @@ pub struct DesiredConstructCartoonStyle {
 impl Default for DesiredConstructCartoonStyle {
     fn default() -> Self {
         Self {
+            profile: DesiredConstructCartoonStyleProfile::SchematicDefaultV1,
             label_layout: DesiredConstructLabelLayout::HorizontalCallouts,
             show_junction_markers: false,
             show_legend: true,
@@ -242,11 +304,14 @@ fn authority_label(value: DesiredConstructCartoonAuthority) -> &'static str {
     }
 }
 
-fn fill_for(value: DesiredConstructCartoonKnowledge) -> &'static str {
+fn fill_for(
+    value: DesiredConstructCartoonKnowledge,
+    palette: DesiredConstructCartoonPalette,
+) -> &'static str {
     match value {
-        DesiredConstructCartoonKnowledge::ExactSequence => "#f2c94c",
-        DesiredConstructCartoonKnowledge::ProjectSequence => "#56ccf2",
-        DesiredConstructCartoonKnowledge::SemanticRequirement => "#6fcf97",
+        DesiredConstructCartoonKnowledge::ExactSequence => palette.exact_sequence,
+        DesiredConstructCartoonKnowledge::ProjectSequence => palette.project_sequence,
+        DesiredConstructCartoonKnowledge::SemanticRequirement => palette.semantic_requirement,
         DesiredConstructCartoonKnowledge::UnknownPlaceholder => "url(#dc_unknown)",
     }
 }
@@ -260,10 +325,19 @@ fn evenly_spaced_y(index: usize, count: usize, layout: Layout) -> f32 {
     top + (bottom - top) * index as f32 / (count - 1) as f32
 }
 
-fn render_invalid(spec: &DesiredConstructCartoonSpec, message: &str) -> String {
+fn render_invalid(
+    spec: &DesiredConstructCartoonSpec,
+    message: &str,
+    style: DesiredConstructCartoonStyle,
+) -> String {
+    let palette = style.profile.palette();
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"720\" height=\"180\" viewBox=\"0 0 720 180\" role=\"img\" data-desired-construct-id=\"{}\"><rect width=\"720\" height=\"180\" fill=\"#fff8f6\"/><text x=\"30\" y=\"55\" font-family=\"sans-serif\" font-size=\"24\" font-weight=\"700\" fill=\"#7d2c20\">Invalid desired-construct cartoon</text><text x=\"30\" y=\"98\" font-family=\"sans-serif\" font-size=\"16\" fill=\"#593b36\">{}</text></svg>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"720\" height=\"180\" viewBox=\"0 0 720 180\" role=\"img\" data-desired-construct-id=\"{}\" data-style-profile=\"{}\"><rect width=\"720\" height=\"180\" fill=\"{}\"/><text x=\"30\" y=\"55\" font-family=\"sans-serif\" font-size=\"24\" font-weight=\"700\" fill=\"{}\">Invalid desired-construct cartoon</text><text x=\"30\" y=\"98\" font-family=\"sans-serif\" font-size=\"16\" fill=\"{}\">{}</text></svg>",
         escape_xml(&spec.id),
+        style.profile.id(),
+        palette.error_background,
+        palette.error_primary,
+        palette.error_secondary,
         escape_xml(message)
     )
 }
@@ -287,8 +361,9 @@ pub fn render_desired_construct_cartoon_with_regions(
     style: DesiredConstructCartoonStyle,
 ) -> (String, Vec<DesiredConstructCartoonRegion>) {
     if let Err(message) = spec.validate() {
-        return (render_invalid(spec, &message), vec![]);
+        return (render_invalid(spec, &message, style), vec![]);
     }
+    let palette = style.profile.palette();
     let layout = layout_for(spec);
     let count = spec.segments.len();
     let sweep = 360.0 / count as f32;
@@ -324,23 +399,30 @@ pub fn render_desired_construct_cartoon_with_regions(
 
     let mut regions = vec![];
     let mut svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{:.0}\" height=\"{:.0}\" viewBox=\"0 0 {:.0} {:.0}\" role=\"img\" aria-labelledby=\"dc_title dc_desc\" data-desired-construct-id=\"{}\" data-label-layout=\"horizontal_callouts\">",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{:.0}\" height=\"{:.0}\" viewBox=\"0 0 {:.0} {:.0}\" role=\"img\" aria-labelledby=\"dc_title dc_desc\" data-desired-construct-id=\"{}\" data-style-profile=\"{}\" data-label-layout=\"horizontal_callouts\">",
         layout.width,
         layout.height,
         layout.width,
         layout.height,
-        escape_xml(&spec.id)
+        escape_xml(&spec.id),
+        style.profile.id()
     );
     svg.push_str(&format!(
         "<title id=\"dc_title\">{}</title><desc id=\"dc_desc\">Schematic desired-construct constraint diagram; segment sizes are not to scale.</desc>",
         escape_xml(&spec.title)
     ));
-    svg.push_str("<defs><pattern id=\"dc_unknown\" width=\"12\" height=\"12\" patternUnits=\"userSpaceOnUse\"><rect width=\"12\" height=\"12\" fill=\"#e7ebee\"/><path d=\"M-3 3 L3 -3 M0 12 L12 0 M9 15 L15 9\" stroke=\"#9aa7ad\" stroke-width=\"3\"/></pattern><marker id=\"dc_tss_arrow\" markerWidth=\"10\" markerHeight=\"10\" refX=\"8\" refY=\"5\" orient=\"auto\"><path d=\"M0 0 L10 5 L0 10 Z\" fill=\"#0f5966\"/></marker></defs>");
     svg.push_str(&format!(
-        "<rect width=\"{:.0}\" height=\"{:.0}\" fill=\"#f8fbfa\"/><text x=\"38\" y=\"50\" font-family=\"sans-serif\" font-size=\"28\" font-weight=\"700\" fill=\"#123746\">{}</text><text x=\"38\" y=\"78\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#45636c\">Target intent · schematic geometry · not evidence of material or function</text>",
+        "<defs><pattern id=\"dc_unknown\" width=\"12\" height=\"12\" patternUnits=\"userSpaceOnUse\"><rect width=\"12\" height=\"12\" fill=\"{}\"/><path d=\"M-3 3 L3 -3 M0 12 L12 0 M9 15 L15 9\" stroke=\"{}\" stroke-width=\"3\"/></pattern><marker id=\"dc_tss_arrow\" markerWidth=\"10\" markerHeight=\"10\" refX=\"8\" refY=\"5\" orient=\"auto\"><path d=\"M0 0 L10 5 L0 10 Z\" fill=\"{}\"/></marker></defs>",
+        palette.unknown_background, palette.unknown_stroke, palette.semantic_glyph
+    ));
+    svg.push_str(&format!(
+        "<rect width=\"{:.0}\" height=\"{:.0}\" fill=\"{}\"/><text x=\"38\" y=\"50\" font-family=\"sans-serif\" font-size=\"28\" font-weight=\"700\" fill=\"{}\">{}</text><text x=\"38\" y=\"78\" font-family=\"sans-serif\" font-size=\"14\" fill=\"{}\">Target intent · schematic geometry · not evidence of material or function</text>",
         layout.width,
         layout.height,
-        escape_xml(&spec.title)
+        palette.canvas,
+        palette.text_primary,
+        escape_xml(&spec.title),
+        palette.text_secondary
     ));
 
     for (index, segment) in spec.segments.iter().enumerate() {
@@ -355,8 +437,9 @@ pub fn render_desired_construct_cartoon_with_regions(
         .then_some(" stroke-dasharray=\"10 7\"")
         .unwrap_or("");
         svg.push_str(&format!(
-            "<path d=\"{path}\" fill=\"{}\" stroke=\"#173f4a\" stroke-width=\"3\"{dash} data-segment-id=\"{}\" data-feature-kind=\"{}\" data-knowledge=\"{}\" data-authority=\"{}\" data-orientation=\"{}\"/>",
-            fill_for(segment.knowledge),
+            "<path d=\"{path}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"3\"{dash} data-segment-id=\"{}\" data-feature-kind=\"{}\" data-knowledge=\"{}\" data-authority=\"{}\" data-orientation=\"{}\"/>",
+            fill_for(segment.knowledge, palette),
+            palette.segment_outline,
             escape_xml(&segment.id),
             escape_xml(&segment.feature_kind),
             knowledge_label(segment.knowledge).replace(' ', "_"),
@@ -388,15 +471,20 @@ pub fn render_desired_construct_cartoon_with_regions(
         };
         let target_y = box_y + layout.label_height * 0.5;
         svg.push_str(&format!(
-            "<path d=\"M {anchor_x:.1} {anchor_y:.1} L {elbow_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}\" fill=\"none\" stroke=\"#56727a\" stroke-width=\"2\"/><rect x=\"{box_x:.1}\" y=\"{box_y:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"10\" fill=\"#ffffff\" stroke=\"#bfd0d4\" data-label-for=\"{}\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"17\" font-weight=\"700\" fill=\"#123746\">{}</text><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#45636c\">{} · {} · {}</text>",
+            "<path d=\"M {anchor_x:.1} {anchor_y:.1} L {elbow_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/><rect x=\"{box_x:.1}\" y=\"{box_y:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" data-label-for=\"{}\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"17\" font-weight=\"700\" fill=\"{}\">{}</text><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">{} · {} · {}</text>",
+            palette.leader,
             layout.label_width,
             layout.label_height,
+            palette.panel,
+            palette.panel_outline,
             escape_xml(&segment.id),
             box_x + 14.0,
             box_y + 24.0,
+            palette.text_primary,
             escape_xml(&segment.label),
             box_x + 14.0,
             box_y + 46.0,
+            palette.text_secondary,
             escape_xml(knowledge_label(segment.knowledge)),
             escape_xml(authority_label(segment.authority)),
             escape_xml(orientation_label(segment.orientation)),
@@ -431,19 +519,23 @@ pub fn render_desired_construct_cartoon_with_regions(
             DesiredConstructBoundaryGlyph::Junction => {
                 if style.show_junction_markers {
                     svg.push_str(&format!(
-                        "<circle cx=\"{x2:.1}\" cy=\"{y2:.1}\" r=\"5\" fill=\"#ffffff\" stroke=\"#0f5966\" stroke-width=\"2\" data-boundary-id=\"{}\" data-boundary-glyph=\"junction\"/>",
+                        "<circle cx=\"{x2:.1}\" cy=\"{y2:.1}\" r=\"5\" fill=\"{}\" stroke=\"{}\" stroke-width=\"2\" data-boundary-id=\"{}\" data-boundary-glyph=\"junction\"/>",
+                        palette.panel,
+                        palette.semantic_glyph,
                         escape_xml(&boundary.id)
                     ));
                 }
             }
             DesiredConstructBoundaryGlyph::TranscriptionStart => {
                 svg.push_str(&format!(
-                    "<path d=\"M {x1:.1} {y1:.1} Q {:.1} {:.1} {x2:.1} {y2:.1}\" fill=\"none\" stroke=\"#0f5966\" stroke-width=\"4\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#0f5966\">{}</text>",
+                    "<path d=\"M {x1:.1} {y1:.1} Q {:.1} {:.1} {x2:.1} {y2:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"{}\">{}</text>",
                     (x1 + x2) * 0.5,
                     (y1 + y2) * 0.5 - 16.0,
+                    palette.semantic_glyph,
                     escape_xml(&boundary.id),
                     x2 + 8.0,
                     y2 - 8.0,
+                    palette.semantic_glyph,
                     escape_xml(if boundary.label.trim().is_empty() { "TSS" } else { &boundary.label }),
                 ));
             }
@@ -465,21 +557,28 @@ pub fn render_desired_construct_cartoon_with_regions(
     }
 
     svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"#123746\">Desired</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"#123746\">Construct</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#587179\">not to scale</text>",
+        "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"{}\">Desired</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"{}\">Construct</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">not to scale</text>",
         layout.center_x,
         layout.center_y - 10.0,
+        palette.text_primary,
         layout.center_x,
         layout.center_y + 18.0,
+        palette.text_primary,
         layout.center_x,
         layout.center_y + 42.0,
+        palette.text_muted,
     ));
     if style.show_legend {
         let legend_y = layout.height - 76.0;
         svg.push_str(&format!(
-            "<g data-cartoon-legend=\"knowledge\"><text x=\"38\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"700\" fill=\"#45636c\">Knowledge:</text><rect x=\"122\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"#f2c94c\"/><text x=\"146\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">exact</text><rect x=\"202\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"#56ccf2\"/><text x=\"226\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">project-bound</text><rect x=\"330\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"#6fcf97\"/><text x=\"354\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">semantic</text><rect x=\"430\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"url(#dc_unknown)\"/><text x=\"454\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">unknown</text></g>",
+            "<g data-cartoon-legend=\"knowledge\"><text x=\"38\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"700\" fill=\"{}\">Knowledge:</text><rect x=\"122\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"{}\"/><text x=\"146\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">exact</text><rect x=\"202\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"{}\"/><text x=\"226\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">project-bound</text><rect x=\"330\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"{}\"/><text x=\"354\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">semantic</text><rect x=\"430\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"url(#dc_unknown)\"/><text x=\"454\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"12\">unknown</text></g>",
+            palette.text_secondary,
             legend_y - 11.0,
+            palette.exact_sequence,
             legend_y - 11.0,
+            palette.project_sequence,
             legend_y - 11.0,
+            palette.semantic_requirement,
             legend_y - 11.0,
         ));
     }
@@ -490,9 +589,10 @@ pub fn render_desired_construct_cartoon_with_regions(
             .map(String::as_str)
             .unwrap_or("Cartoon = constraint contract, not evidence of a built construct");
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"12\" font-style=\"italic\" fill=\"#587179\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"12\" font-style=\"italic\" fill=\"{}\">{}</text>",
             layout.width - 38.0,
             layout.height - 34.0,
+            palette.text_muted,
             escape_xml(disclosure)
         ));
     }
@@ -503,6 +603,8 @@ pub fn render_desired_construct_cartoon_with_regions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "snapshot-tests")]
+    use std::fs;
 
     fn spec() -> DesiredConstructCartoonSpec {
         DesiredConstructCartoonSpec {
@@ -535,6 +637,62 @@ mod tests {
         }
     }
 
+    fn golden_spec() -> DesiredConstructCartoonSpec {
+        DesiredConstructCartoonSpec {
+            schema: DESIRED_CONSTRUCT_CARTOON_SPEC_SCHEMA.into(),
+            id: "target.synthetic_style_fixture".into(),
+            title: "Synthetic desired construct".into(),
+            topology: DesiredConstructCartoonTopology::Circular,
+            segments: vec![
+                DesiredConstructCartoonSegment {
+                    id: "promoter".into(),
+                    label: "Promoter requirement".into(),
+                    feature_kind: "promoter".into(),
+                    orientation: DesiredConstructCartoonOrientation::Forward,
+                    knowledge: DesiredConstructCartoonKnowledge::SemanticRequirement,
+                    authority: DesiredConstructCartoonAuthority::UserFixed,
+                    length_hint_bp: None,
+                },
+                DesiredConstructCartoonSegment {
+                    id: "unresolved_5prime".into(),
+                    label: "Unresolved 5′ region".into(),
+                    feature_kind: "unresolved_region".into(),
+                    orientation: DesiredConstructCartoonOrientation::Forward,
+                    knowledge: DesiredConstructCartoonKnowledge::UnknownPlaceholder,
+                    authority: DesiredConstructCartoonAuthority::PlannerFlexible,
+                    length_hint_bp: Some(40),
+                },
+                DesiredConstructCartoonSegment {
+                    id: "cds".into(),
+                    label: "Exact CDS".into(),
+                    feature_kind: "CDS".into(),
+                    orientation: DesiredConstructCartoonOrientation::Forward,
+                    knowledge: DesiredConstructCartoonKnowledge::ExactSequence,
+                    authority: DesiredConstructCartoonAuthority::UserFixed,
+                    length_hint_bp: Some(12),
+                },
+                DesiredConstructCartoonSegment {
+                    id: "backbone".into(),
+                    label: "Project backbone".into(),
+                    feature_kind: "backbone".into(),
+                    orientation: DesiredConstructCartoonOrientation::Forward,
+                    knowledge: DesiredConstructCartoonKnowledge::ProjectSequence,
+                    authority: DesiredConstructCartoonAuthority::PlannerFlexible,
+                    length_hint_bp: None,
+                },
+            ],
+            boundaries: vec![DesiredConstructCartoonBoundary {
+                id: "tss.primary".into(),
+                after_segment_id: "unresolved_5prime".into(),
+                glyph: DesiredConstructBoundaryGlyph::TranscriptionStart,
+                label: "TSS".into(),
+            }],
+            disclosures: vec![
+                "Synthetic style fixture; no biological function or material is asserted.".into(),
+            ],
+        }
+    }
+
     #[test]
     fn horizontal_callouts_keep_semantics_separate_from_layout() {
         let (svg, regions) = render_desired_construct_cartoon_with_regions(
@@ -542,6 +700,7 @@ mod tests {
             DesiredConstructCartoonStyle::default(),
         );
         assert!(svg.contains("data-label-layout=\"horizontal_callouts\""));
+        assert!(svg.contains("data-style-profile=\"schematic_default_v1\""));
         assert!(svg.contains("data-segment-id=\"promoter\""));
         assert!(svg.contains("data-knowledge=\"unknown_sequence\""));
         assert!(svg.contains("data-authority=\"planner_flexible\""));
@@ -623,5 +782,26 @@ mod tests {
         );
         assert!(svg.contains("Invalid desired-construct cartoon"));
         assert!(regions.is_empty());
+    }
+
+    #[test]
+    fn schematic_default_v1_matches_the_committed_golden_svg() {
+        let svg = format!("{}\n", render_desired_construct_cartoon_svg(&golden_spec()));
+        let expected =
+            include_str!("../tests/snapshots/desired_construct_cartoon/schematic_default_v1.svg");
+        assert_eq!(svg, expected);
+    }
+
+    #[test]
+    #[cfg(feature = "snapshot-tests")]
+    #[ignore = "regenerates the synthetic desired-construct style snapshot"]
+    fn write_schematic_default_v1_snapshot() {
+        let output = "tests/snapshots/desired_construct_cartoon/schematic_default_v1.svg";
+        fs::create_dir_all("tests/snapshots/desired_construct_cartoon").unwrap();
+        fs::write(
+            output,
+            format!("{}\n", render_desired_construct_cartoon_svg(&golden_spec())),
+        )
+        .unwrap();
     }
 }

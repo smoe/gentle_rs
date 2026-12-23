@@ -1,5 +1,32 @@
 # GENtle Changelog
 
+## 2026-12-23 - Name And Freeze The Default Target-Cartoon Style
+
+- Name the initial modular presentation profile `schematic_default_v1` and
+  centralize its palette separately from desired-construct biology.
+- Bind a synthetic Golden SVG across LF and CRLF checkout modes. Keep the
+  fixture explicitly non-biological and retain horizontal labels, hidden plain
+  junctions and TSS glyphs only when the projection supplies one.
+- Record the design boundary for unassigned regions: random provenance and
+  versioned no-hit screens are distinct, and neither establishes biological
+  neutrality. Defer executable generation until catalog and receipt contracts
+  are reviewed.
+
+## 2026-12-23 - Repair Hosted Cartoon Windows And EMBL Strand Tokens
+
+- Render the Desired Construct Cartoon specialist through the shared hosted
+  window compatibility layer while preserving its stable ID, size and scroll
+  surface. This restores the cross-platform window-shell invariant and keeps
+  the target-cartoon preview read-only.
+- Project GENtle's canonical `dsDNA`, `ssDNA`, `dsRNA` and `ssRNA` molecule
+  types to the equivalent hyphenated INSDC tokens during EMBL export, without
+  mutating the source record or accepting otherwise unsupported molecule
+  types.
+- Register file preview and its in-window export against the existing Sequence
+  Preview menu/palette target. Keep contextual DNA-viewer enzyme-set controls
+  out of the global `gui-menu` projection until they gain their own first-class
+  menu or palette launcher.
+
 ## 2026-12-22 - Separate Desired-Construct Semantics From Cartoon Style
 
 - Add a pure render specification between the persisted desired-construct

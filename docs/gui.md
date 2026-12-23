@@ -514,7 +514,10 @@ Labels remain horizontal, knowledge and choice authority remain distinct, and
 the schematic geometry is explicitly not to scale. Ordinary junction markers
 are hidden unless a presentation requests them; biological glyphs such as a TSS
 must be supplied explicitly and are never inferred from component names. The
-window scrolls within a compact desktop viewport.
+window scrolls within a compact desktop viewport. The initial named presentation
+profile is `schematic_default_v1`; it centralizes palette, labels and glyph
+styling without entering the saved biological target contract. Later styles may
+change this projection without migrating targets or experiment plans.
 
 For an **Exact sequence** or a selected **Project sequence**, choose
 **Dotplot** to compare the component with itself or **Composition** to view
