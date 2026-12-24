@@ -50,6 +50,44 @@ limitations rather than adding JSON keys.
 The contract tests cover serialization, detection of omitted rows and
 isolation of list notices. They do not validate the engine or the biology.
 
+### Verification record: 2026-12-23 (macOS, arm64)
+
+**Partial.** Source review of `main` at
+`3db86c07521bbd74db95c6fba86b549ff368b68a` confirmed the report changes
+merged via `a49b0718`. The following results are from earlier
+`gentle-protocol` runs with `--locked --offline`, not a run on this merge:
+
+| Source as committed | Scope | Result |
+| --- | --- | --- |
+| `5e1a2102` | List limits, disclosure replacement, defaults, unknown fields and v1 JSON compatibility | 5/5 passed |
+| `7685cae9` | Existing v1 round-trip and new nested-list isolation round-trip | 2/2 passed |
+
+The two runs covered six distinct tests: the original v1 round-trip ran
+twice. The protocol module on `main` matches `7685cae9`, but
+neither run compiled the engine re-export added in `7a857ac2` or exercised
+the enclosing `OpResult` JSON. The available `gentle_cli` (build
+`1798043146222`) reported source `e0cc4c19`, before the merge. Neither
+that binary nor an in-progress Nextest run establishes a pass on the
+reviewed SHA.
+
+Status against the 2026-12-20 review of `178dab84` (source inspection,
+not acceptance results):
+
+| Review items | Evidence or remaining gap |
+| --- | --- |
+| M1, M2 | Registry guard and parity entry present (`e7a0b490`); scope and limitations recorded in the changelog (`acb16603`). |
+| M3 | Open pending the D3 policy decision above. |
+| M4, M5, M9 | The report states limits on interpretation. The requested classification, heuristic and score changes are not covered by the report work. |
+| M6, M7 | Strict v1 records live in `gentle-protocol`; the engine re-exports them. The public names follow D1. |
+| M8 | The tests above cover the M8.3 disclosure contract, not the remaining engine cases or end-to-end generation of the notice. |
+| M10 | The estimate's reference is disclosed (`4913c1de`, M10b). No range was measured for M10a. |
+| M11 | The output digest is not an input guard (M11a remains open). The container label (`f4fe0ac7`) and evidence boundary (`d960714c`) are recorded. |
+
+This review was documentation-only. No new build, library `mutagenesis`
+filter, `capability_registry_parity`, `parity_matrix_freshness` or
+`cargo check` was run. Native GUI behavior, Windows/macOS CI on the
+reviewed SHA and biological validity were not assessed here.
+
 ## View boundary
 
 Opening, previewing or rendering a report must not invoke the mutating
