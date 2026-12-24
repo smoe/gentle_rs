@@ -1,5 +1,45 @@
 # GENtle Decisions
 
+## Preserve Evidence And Withhold Unsupported Conclusions
+
+Status: active, owner confirmed 2026-12-24. General policy, not a claim of
+implementation or acceptance. This resolves the principle behind
+[D3](whole_plasmid_site_directed_mutagenesis_plan.md#decision-status).
+
+**Show what is known. Say what is missing. Do not assert what the evidence
+cannot establish.** Apply this to each conclusion, not just the report as a
+whole. The shared engine owns the distinction. The GUI, exports, CLI, scripts,
+MCP and Agent Assistant must preserve it, including in summaries.
+
+1. **Separate evidence from conclusions (D3).** Keep independently supported
+   observations and calculations visible with their source and scope. Warn
+   when a limitation qualifies a still-supported statement. If a necessary
+   premise is missing, conflicting or stale, withhold the dependent conclusion
+   and explain why. A warning or acknowledgement is not evidence. Unknown is
+   neither a negative result nor a pass. Refuse actions requiring that
+   conclusion; do not weaken existing input checks or execution restrictions.
+2. **Recheck saved inputs.** Before treating a saved design as current or
+   applying it, verify the identity and content of its original input sequence
+   and other result-defining inputs against the recorded binding. A reused ID,
+   an output checksum or a session revision alone is insufficient. Keep stale
+   or unverifiable records readable as history; require fresh review of current
+   inputs before reuse. Never silently rebind an old result.
+3. **Put assumptions beside the result.** Label estimates and predictions as
+   such. Show the model, relevant assumptions, scope and material limitations
+   with the value or result group, not only in a tooltip, appendix or log.
+   Preserve the distinction from a measurement when a result is copied.
+4. **Disclose incomplete lists locally.** Mark actual omissions on the affected
+   list, including nested lists. Give shown and total counts only when known.
+   A display limit, incomplete search and missing completeness information are
+   different. Neither reaching a limit nor seeing no warning proves completeness.
+
+For example, a calculated sequence match remains reportable. It does not
+establish a sample's methylation state or observed cleavage. This decision
+does not select an enzyme classification, catalogue representation, numerical
+threshold or universal claim schema. See the [implementation plan](evidence_bound_reporting_plan.md),
+[marker boundary](#methylation-markers-are-not-cleavage-evidence) and
+[presentation boundary](#claim-presentation-is-not-claim-authority).
+
 ## Intent Cartoons Are Constraint Inputs, Not Evidence Projections
 
 Status: active, 2026-12-21.

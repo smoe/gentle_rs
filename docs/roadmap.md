@@ -224,7 +224,7 @@ See [release procedures](release.md).
 
 ## Phase F: Interpretation Later
 
-Keep interpretation inspectable, bounded and separately approved before
+Keep [interpretation](evidence_bound_reporting_plan.md) inspectable, bounded and separately approved before
 mutation. For read-end/exon-locus and C1-C4, verify only unproved native/data/
 release boundaries; preserve original hypotheses, counts, bindings and caps.
 See [remaining evidence navigation](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
