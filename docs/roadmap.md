@@ -57,7 +57,7 @@ remains source-bound.
    do not repeat the completed reader, barcode, VM or bound-artifact campaigns.
    [Detailed boundaries](glen_next_verification_handoff.md#roadmap-detail-navigation-2026-11-20).
 4. [EPDnew P1-P6](gui/tss--regulatory-dna-display.md): native TSS/tutorials,
-   source-coherent exports and manifest-bound real-locus/live-host acceptance.
+   [manifest-bound TATA and Ensembl 116 acceptance](promoter_database_epdnew_006_p0.md#weiterhin-offen).
    Synthetic geometry is not proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).

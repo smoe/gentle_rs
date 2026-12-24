@@ -52,15 +52,17 @@ fn chromosome_ids(source: &str, chromosome: &str) -> Option<(&'static str, &'sta
     })
 }
 
-fn bind(
+/// Bind an EPD projection without requiring a gene query or inspecting starts.
+pub(in crate::engine) fn bind_epd_locus(
     engine: &GentleEngine,
-    locus: &PromoterLocusRequest,
+    seq_id: &str,
+    prepared_manifest_path: &str,
     warnings: &mut Vec<String>,
 ) -> Result<PromoterLocusBinding, (Block, String)> {
     let dna = engine
         .state
         .sequences
-        .get(&locus.seq_id)
+        .get(seq_id)
         .filter(|dna| !dna.is_circular() && (1..=20_000_000).contains(&dna.len()))
         .ok_or_else(|| {
             (
@@ -78,10 +80,10 @@ fn bind(
     // The summary reader may skip malformed entries. Require agreement with
     // the latest typed extraction before using the inventory's projection.
     let extraction = engine
-        .latest_genome_extraction_provenance_for_seq(&locus.seq_id)
+        .latest_genome_extraction_provenance_for_seq(seq_id)
         .ok_or_else(unverified)?;
     let anchor = engine
-        .sequence_genome_anchor_summary(&locus.seq_id)
+        .sequence_genome_anchor_summary(seq_id)
         .map_err(|_| unverified())?;
     let strand = anchor
         .strand
@@ -122,7 +124,7 @@ fn bind(
             )
         })?;
     let (forward, prepared_source) = crate::genomes::read_bound_prepared_interval(
-        Path::new(&locus.prepared_manifest_path),
+        Path::new(prepared_manifest_path),
         &anchor.genome_id,
         allowed_sources,
         &checksum,
@@ -231,7 +233,12 @@ pub(super) fn compare(
     if hits.is_empty() {
         return unavailable(Block::NoReferenceHits, "No EPD entries to compare".into());
     }
-    let binding = match bind(engine, request, warnings) {
+    let binding = match bind_epd_locus(
+        engine,
+        &request.seq_id,
+        &request.prepared_manifest_path,
+        warnings,
+    ) {
         Ok(binding) => binding,
         Err((reason, detail)) => return unavailable(reason, detail),
     };

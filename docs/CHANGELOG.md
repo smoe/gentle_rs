@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-24 - Verify The Reference Before Projecting TATA Evidence
+
+- Require pinned Human 006 files and the [same verified locus](tata_box_evidence.md#optional-epdnew-inputs)
+  as the EPD promoter comparison. Reinspect before applying old selections.
+  Genome names and version-stripped accessions are not reference evidence.
+- Make the original-file test explicitly ignored by default. Separate
+  [reader checks from native and real-locus evidence](promoter_database_epdnew_006_p0.md#abnahme-p1-bis-p6).
+
 ## 2026-12-23 - Add Bound Negative-Design Preview
 
 - Add read-only `PreviewNegativeDesign` / `negative-design preview` for exact
@@ -125,8 +133,8 @@
   fixed normalized golden hashes. Only machine-local fixture paths and their
   derived report identifier are excluded from the regression digest.
 - Re-run the legacy reader, Human EPDnew 006 P0 audit and primary-chromosome
-  alias checks against hash-pinned original files. Native acceptance with a
-  manifest-bound real project locus remains separate and open.
+  alias checks against hash-pinned original files. See the separate
+  [macOS TP73 acceptance and its limits](promoter_database_epdnew_006_p0.md#abnahme-p1-bis-p6).
 
 ## 2026-12-21 - Preview DNA Composition Alone or Below a Dotplot
 

@@ -164,7 +164,7 @@ keine vom Anbieter signierten Prüfsummen. Kein Originaldatensatz ist eingecheck
 
 ## GENtle-Abnahme mit den Originaldateien
 
-Am 21. Dezember 2026 wurden die unten benannten Originaldateien auf einem
+Am 21. Dezember 2026 wurden die oben benannten Originaldateien auf einem
 Arbeitszweig direkt ab `f29437d70617505b302e7540d3dbbc81a1e55e22` erneut
 geprüft. Vor dem Test stimmten SHA-256 und Zeilenzahl für BED, Motiv-, Symbol-
 und Ensembl-Tabelle sowie `hg38.chromAlias.txt` mit der Tabelle oben überein.
@@ -177,29 +177,91 @@ Die Originaldateien blieben außerhalb des Git-Baums.
   explizit mit `--ignored` **1/1** grün;
 - die übrigen Promotorreferenztests liefen **19/19**, der CLI-Test **1/1** grün.
 
-Zusätzlich pinnt der synthetische TATA-BED8-Vertrag nun je einen festen,
-normalisierten Golden-Hash für Plus- und Minusorientierung. Nur die lokalen
-BED-/Motivpfade und die daraus abgeleitete Berichts-ID werden vor dem Hashen
-entfernt; der öffentliche Produktionsbericht und sein Provenienzhash bleiben
-unverändert.
+Diese Zahlen betreffen den damaligen Leser, nicht die spätere TATA-Projektion
+mit Manifestpflicht. Ein früherer grüner Lauf ohne belegte Originalpfade zählt
+nicht als Originaldatenprüfung.
+
+### Abnahme P1 bis P6
+
+Separater Offline-Lauf am 21.12.2026 auf macOS 27.3 arm64, Build
+`1797853850317`, GUI und CLI aus `11cb049e3f0f4cfe934e7a16284911e986fb7c6f`.
+Human 006 wie oben, Projektloci aus **Human GRCh38 Ensembl 113** mit dem
+zugehörigen Manifest. Beide Anker lagen vorwärts. Die annotierten Starts
+wurden unabhängig aus der GTF, die Intervalle aus FASTA/FAI und die EPD-Starts
+aus den Originaltabellen gegengeprüft.
+
+| Locus (1-basiert, inklusiv) | Symbol / direkte Gen-ID | Verschiedene annotierte Starts | Abstände |
+|---|---:|---:|---:|
+| TP73, chr1:3652516..3736201 (+) | 3 / 2 | 10 | 30/30 |
+| PATZ1, chr22:31325804..31346346 (-) | 3 / 3 | 5 | 10/10 |
+
+Für `TP73_2` blieb die Gen-ID leer. `PATZ1_1` lag außerhalb des Locus:
+Nachschlagetreffer, keine lokale Position und kein Abstand. Auf Minus ergab
+`PATZ1_3` +23 bp zu 31346346 und -91 bp zu 31346232. Ein fremdes Manifest
+und eine geänderte Projektbase verhinderten den Vergleich, nicht die Suche.
+
+**Nativ nur TP73:** Ordnerwahl, getrennte Suche und Vergleich, Quellen,
+Navigation zur Karte, Abbruch, verworfene Vorschau und Export geprüft.
+Suche und Export ließen das Projekt unverändert. GUI und CLI lieferten
+bytegleiche Dateien (SHA-256 JSON
+`de007bc61eb42dba53209c0f7534316c31868474d4a7db4947be02f89d93cbcb`,
+TSV `0898bf60f4e4eab635c717b08ed750ed1c8a53e567f60211d946f021e756c848`).
+Nur die gewählten Marker `TP73_1` und `TP73_2` wurden übernommen. Undo/Redo,
+Speichern, Wiederöffnen und atomare Ablehnung einer gemischten Auswahl mit
+Duplikat waren erfolgreich. Separates Scrollen änderte den Anzeigeversatz.
+
+**Grenzen:** Damals 32 von 33 automatisierten Tests bestanden; der
+Headless-Navigationstest verwarf Texturänderungen (Korrektur `3eb19dc7`).
+Das lokale Ensembl-116-Manifest scheiterte an der historischen FASTA-URL
+(eng begrenzte Korrektur `5d767b6c`). Die identische FASTA-Prüfsumme von
+113 und 116 belegt keine identische GTF. Dieser Lauf belegt weder einen
+116-Vergleich noch eine native PATZ1- oder Windows-Abnahme.
+
+**Nachprüfung der Belege am 24.12.2026:** Die beiden Intervalle wurden per
+FAI erneut aus der lokalen 113-FASTA gelesen. Ihre SHA-256-Werte auf der
+genomischen Vorwärtsachse stimmen mit beiden archivierten CLI-Berichten
+überein. Die 40 protokollierten Abstände wurden aus den beiden Positionsspalten
+mit Strangvorzeichen nachgerechnet; auch die obigen Exportprüfsummen wurden
+erneut verglichen. Das ist keine neue GUI- oder EPD-Originaldatenabnahme.
+
+### TATA-Referenzprüfung am 24.12.2026
+
+macOS 27.3 arm64, lokaler Arbeitsstand auf
+`762d23895060c74718e351790f6beb8aed75fce7`. Mit
+`cargo test --locked --offline --lib -j1 -- tata_ promoter_reference epd_ui`
+bestanden 46 Tests, darunter alle sieben EPD-UI-Tests. Der separat ausgeführte
+CLI-Test zur Projektneutralität bestand ebenfalls. Die Referenztests verwenden
+synthetische Präparationen, auch für den Wechsel der Prüfsumme bei identischen
+lokalen Basen. Der erste Lauf enthielt noch die alten Berichts-Hashes; nach
+Prüfung der Positionen und Klassen wurden beide Sollwerte für die zusätzliche
+Referenzbindung aktualisiert.
+
+**Drei Originaldatenprüfungen ignoriert:** TATA-Dateien, P0-Tabellen und
+UCSC-Aliase. Der temporäre Release-Ordner war nicht mehr vorhanden. Die
+Gegenprobe mit explizitem `--ignored` ohne BED-Variable brach wie vorgesehen
+ab; sie zählt nicht als Originaldatenlauf.
 
 ### Reproduktion
 
-Nur nach Abgleich der beiden Prüfsummen und mit `EPD_DIR` als lokalem
-Release-Verzeichnis, aus dem GENtle-Checkout:
+Für wiederholte Prüfungen die unveränderten Dateien einschließlich `db/` und
+`hg38.chromAlias.txt` dauerhaft außerhalb des Checkouts und von `/tmp` aufbewahren,
+z. B. unter `$HOME/GENtle-data/EPDnew/H_sapiens/006`. `EPD_DIR` auf den
+tatsächlichen Release-Ordner setzen. Nach Prüfsummenabgleich aus dem Checkout:
 
 ```sh
+cargo test --locked --offline --lib tata_epd_
 GENTLE_TEST_EPD_BED="${EPD_DIR:?}/Hs_EPDnew_006_hg38.bed" \
 GENTLE_TEST_EPD_MOTIFS="$EPD_DIR/db/promoter_motifs.txt" \
-cargo test --locked --offline --lib tata_epd_
+cargo test --locked --offline --lib tata_epd_published_files_opt_in -- --ignored
 ```
 
 Stand, tatsächliche Testanzahl und gesetzte Eingaben protokollieren.
-Der Filter umfasst die TATA-Regressionen zu BED-Geometrie, Fehlerreihenfolge,
-Klassifikation und Quellenprüfung. Ohne BED-Variable kehrt der zusätzliche
-Originaldatentest `tata_epd_published_files_opt_in` vorzeitig zurück. Er prüft
-den bisherigen TATA-Leser, nicht die neun Sollwerte oder die neue Suche.
-Der direkte Dateiabgleich allein ist kein bestandener Rust-Test.
+Der erste Befehl ignoriert den Originaldatentest auch bei gesetzten Variablen.
+Der zweite muss genau einen Test ausführen. Er verlangt beide Pfade und prüft
+Hashes, Zeilenzahlen, ID-Abdeckung sowie die TSS von TP73_1 und PATZ1_1.
+Das ist eine Leserprüfung, kein Projektvergleich. Der synthetische
+Golden-Test bindet beide Orientierungen einschließlich der geprüften Referenz;
+lokale Pfade und abgeleitete Berichtskennungen werden nur im Test normalisiert.
 
 Für [P1](cli/promoters.md#local-epdnew-promoter-references) zusätzlich:
 
@@ -227,9 +289,8 @@ cargo test --locked --offline --lib promoter_reference_locus_p0_chromosomes -- -
 
 ### Weiterhin offen
 
-Weiterhin offen bleibt die native Abnahme mit einem echten verankerten
-Projektlocus und der zugehörigen lokalen Referenzpräparation. Auf dem
-Prüfhost lag keine vom Manifest gebundene, bytegenau passende Genomextraktion
-vor. Die P0-Dateien allein belegen weder die Herkunft der Projektsequenz noch
-die Kompatibilität ihrer Annotation; ein synthetischer Locus darf diese
-Evidenz nicht ersetzen.
+Den [TATA-Pfad mit Manifest](tata_box_evidence.md#optional-epdnew-inputs)
+an einem echten Projektlocus prüfen. Dafür BED, Motivtabelle und genau die
+zur Extraktion gehörende Präparation verwenden. Die obige Abnahme des
+EPD-Promotorvergleichs ersetzt weder diese Prüfung noch eine erneute
+Abnahme des aktuellen Builds.

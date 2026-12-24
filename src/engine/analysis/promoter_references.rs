@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "promoter_locus.rs"]
 mod locus;
+pub(super) use locus::bind_epd_locus;
 
 #[path = "promoter_reference_export.rs"]
 mod export;
@@ -45,9 +46,7 @@ fn validate_request(request: &PromoterReferenceRequest) -> Result<(), EngineErro
     }
     let source = &request.source;
     if source.module != "H_sapiens"
-        || source.release != "006"
-        || source.taxon_id != 9606
-        || source.assembly != "hg38"
+        || !is_human_006(&source.release, source.taxon_id, &source.assembly)
     {
         return Err(invalid(
             "Expected EPDnew H_sapiens release 006, taxon 9606, assembly hg38",
@@ -68,8 +67,12 @@ fn validate_request(request: &PromoterReferenceRequest) -> Result<(), EngineErro
     }
 }
 
+pub(super) fn is_human_006(release: &str, taxon_id: u64, assembly: &str) -> bool {
+    release == "006" && taxon_id == 9606 && assembly == "hg38"
+}
+
 // Hash precisely the bytes decoded by the bounded reader, before splitting lines.
-fn read_source(
+pub(super) fn read_source(
     role: &str,
     file: Option<&PromoterReferenceFile>,
 ) -> Result<(ReferenceFileEvidence, Option<String>), EngineError> {
@@ -124,8 +127,8 @@ fn read_source(
     ))
 }
 
-// Unlike the legacy TATA reader, this release has exactly eight columns and no header.
-fn validate_human_bed(text: &str) -> Result<(), EngineError> {
+// Check the release-specific format separately from the generic BED geometry.
+pub(super) fn validate_human_bed(text: &str) -> Result<(), EngineError> {
     for (i, line) in text.lines().enumerate() {
         let fields: Vec<_> = line.split_whitespace().take(9).collect();
         if fields.len() != 8

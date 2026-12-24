@@ -248,18 +248,7 @@ impl MainAreaDna {
                                     .desired_width(f32::INFINITY),
                             );
                             if ui.button(Self::tr("tata.epd_template")).clicked() {
-                                let source = TataBoxEpdSource {
-                                    bed_path: "data/resources/epd/Hs_EPDnew_006_hg38.bed".into(),
-                                    motifs_path: "data/resources/epd/promoter_motifs.txt".into(),
-                                    assembly: "GRCh38".into(),
-                                    taxon_id: 9606,
-                                    release: "006".into(),
-                                    source_url: "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/"
-                                        .into(),
-                                    required: true,
-                                    expected_bed_sha256: None,
-                                    expected_motifs_sha256: None,
-                                };
+                                let source = TataBoxEpdSource::human_006_template();
                                 if let Ok(json) = serde_json::to_string_pretty(&source) {
                                     self.tata_ui.epd_json = json;
                                 }

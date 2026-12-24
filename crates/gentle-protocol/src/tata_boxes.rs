@@ -2,6 +2,7 @@
 //! sequence-model predictions separate. All local intervals are zero-based,
 //! half-open; a TSS is the position of its first transcribed base.
 
+use crate::promoter_references::{EpdReferenceSource, PromoterLocusBinding};
 use serde::{Deserialize, Serialize};
 
 pub const TATA_BOX_SCREEN_SCHEMA: &str = "gentle.tata_box_screen.v1";
@@ -56,7 +57,8 @@ pub struct TataBoxTss {
 }
 
 /// EPD's published BED8 and promoter_motifs.txt, joined by promoter ID.
-/// Files are local-only; reads never trigger a download. Identity can be pinned.
+/// Files are local-only. Legacy requests deserialize but projection requires
+/// both file pins and the preparation manifest of the extracted locus.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct TataBoxEpdSource {
@@ -72,6 +74,37 @@ pub struct TataBoxEpdSource {
     pub expected_bed_sha256: Option<String>,
     #[serde(default)]
     pub expected_motifs_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_bed_rows: Option<usize>,
+    /// Physical lines, including the header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_motifs_rows: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepared_manifest_path: Option<String>,
+}
+
+impl TataBoxEpdSource {
+    /// Audited P0 file pins; callers supply the actual local paths before use.
+    pub fn human_006_template() -> Self {
+        let source = EpdReferenceSource::human_006(std::path::Path::new("data/resources/epd"))
+            .expect("static ASCII template directory");
+        Self {
+            bed_path: source.bed.path,
+            motifs_path: "data/resources/epd/promoter_motifs.txt".into(),
+            assembly: source.assembly,
+            taxon_id: source.taxon_id,
+            release: source.release,
+            source_url: "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/".into(),
+            required: true,
+            expected_bed_sha256: source.bed.expected_sha256,
+            expected_motifs_sha256: Some(
+                "sha256:1e7692f5368816e7e777e910a04065f02c6d4318be6f073c17c6bd20d3a628b0".into(),
+            ),
+            expected_bed_rows: source.bed.expected_rows,
+            expected_motifs_rows: Some(29_599),
+            prepared_manifest_path: Some(String::new()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -128,6 +161,9 @@ pub struct TataBoxScreenReport {
     pub epd_status: String,
     pub epd_bed_sha256: Option<String>,
     pub epd_motifs_sha256: Option<String>,
+    /// Present only when the current bases match the verified prepared interval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epd_locus: Option<PromoterLocusBinding>,
     pub tss: Vec<TataBoxTss>,
     pub rows: Vec<TataBoxEvidenceRow>,
     pub scored_windows: usize,

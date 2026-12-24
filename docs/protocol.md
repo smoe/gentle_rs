@@ -2209,11 +2209,22 @@ The optional EPD adapter joins published promoter BED8 and `promoter_motifs.txt`
 by exact promoter ID. Official 60-bp/11-bp display geometry is checked: TSS is
 `thickStart` on `+`, `thickEnd-1` on `-`. This is not a generic BED importer.
 EPD `TATA-box=0` is an explicit negative *classification*; missing rows stay null.
-Release, source URL, assembly, taxonomy and both file hashes are retained.
-Human hg19/GRCh37, hg38/GRCh38 and mouse mm10/GRCm38, mm39/GRCm39 resources must
-match the anchored sequence; unknown/mismatching assemblies are rejected.
-Missing optional files do not disable local annotations or predictions; a
-required source fails closed. No download occurs during inspection.
+Projection requires Human release `006`, literal `hg38`, taxon 9606, source URL,
+`expected_bed_sha256`, `expected_motifs_sha256`, `expected_bed_rows`,
+`expected_motifs_rows` (including header) and `prepared_manifest_path`.
+The shared [EPD locus check](cli/promoters.md#compare-with-annotated-starts-in-a-loaded-locus)
+rechecks the latest verified extraction, exact source-specific chromosome,
+manifest and oriented interval. The report's `epd_locus` records this binding
+and participates in the approval hash. No genome-name guessing, version
+stripping, liftOver or download. Other assemblies have no reviewed mapping.
+
+Older requests still deserialize. Without an anchor, a supported reference,
+both files or complete pins, optional EPD returns `unavailable_no_genome_anchor`,
+`unavailable_reference`, `unavailable_missing_files` or
+`unavailable_unpinned_files` with a warning. No EPD starts seed predictions;
+independent local evidence remains available. A required source fails instead.
+Malformed files and mismatches against supplied pins are errors. Reinspect
+before applying markers from an older report.
 
 `content_sha256` hashes the complete deterministic report with that field empty.
 Sequence, annotation, anchor and exact PFM hashes are separately available.

@@ -1,8 +1,10 @@
 //! Three-source TATA-box inspection and explicitly approved map annotations.
 //! No external software or network access is needed; EPD files are optional.
 
-use super::epd::{EpdPromoter, parse_epd_bed, text_file};
+use super::epd::{EpdPromoter, parse_epd_bed};
+use super::promoter_references::{bind_epd_locus, is_human_006, read_source, validate_human_bed};
 use super::*;
+use gentle_protocol::promoter_references::{PromoterReferenceFile, ReferenceFileStatus};
 use gentle_protocol::tata_boxes::*;
 
 fn invalid(message: impl Into<String>) -> EngineError {
@@ -27,24 +29,18 @@ fn exact_location(location: &gb_io::seq::Location) -> bool {
     }
 }
 
-fn assembly_family(value: &str) -> Option<(&'static str, u64)> {
-    let tokens = value
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .collect::<Vec<_>>();
-    for (family, alias, taxon) in [
-        ("grch38", "hg38", 9606),
-        ("grch37", "hg19", 9606),
-        ("grcm38", "mm10", 10090),
-        ("grcm39", "mm39", 10090),
-    ] {
-        if tokens
-            .iter()
-            .any(|t| t.eq_ignore_ascii_case(family) || t.eq_ignore_ascii_case(alias))
-        {
-            return Some((family, taxon));
-        }
+fn unavailable_epd(
+    source: &TataBoxEpdSource,
+    report: &mut TataBoxScreenReport,
+    status: &str,
+    detail: impl Into<String>,
+) -> Result<(), EngineError> {
+    if source.required {
+        return Err(invalid(detail));
     }
-    None
+    report.epd_status = status.into();
+    report.warnings.push(detail.into());
+    Ok(())
 }
 
 fn parse_epd(
@@ -202,6 +198,7 @@ impl GentleEngine {
             motif_id: None, matrix_sha256: None,
             score_policy: "GENtle LLR bits; shared smoothing; uniform A/C/G/T background; threshold is not a p-value".into(),
             epd_status: "not_requested".into(), epd_bed_sha256: None, epd_motifs_sha256: None,
+            epd_locus: None,
             tss: vec![], rows: vec![], scored_windows: 0, ambiguous_windows: 0, warnings: vec![], non_claim: TATA_BOX_NON_CLAIM.into(),
         };
         for t in &request.additional_tss {
@@ -242,7 +239,7 @@ impl GentleEngine {
             }
         }
         if let Some(source) = &request.epd {
-            self.tata_epd_rows(source, dna, anchor.as_ref(), &mut report)?;
+            self.tata_epd_rows(source, &mut report)?;
         }
         report.tss.sort();
         report.tss.dedup();
@@ -415,91 +412,102 @@ impl GentleEngine {
     fn tata_epd_rows(
         &self,
         source: &TataBoxEpdSource,
-        dna: &DNAsequence,
-        anchor: Option<&SequenceGenomeAnchorSummary>,
         report: &mut TataBoxScreenReport,
     ) -> Result<(), EngineError> {
-        if source.release.trim().is_empty()
+        if report.genome_id.is_none() {
+            return unavailable_epd(
+                source,
+                report,
+                "unavailable_no_genome_anchor",
+                "EPD projection requires a genome-anchored sequence",
+            );
+        }
+        if !is_human_006(&source.release, source.taxon_id, &source.assembly)
             || source.source_url.trim().is_empty()
-            || source.bed_path.trim().is_empty()
-            || source.motifs_path.trim().is_empty()
         {
-            return Err(invalid(
-                "EPD requires release, source_url, bed_path and motifs_path",
-            ));
+            return unavailable_epd(
+                source,
+                report,
+                "unavailable_reference",
+                "EPD projection requires Human release 006, hg38, taxon 9606 and a source URL",
+            );
         }
-        let Some(anchor) = anchor else {
-            if source.required {
-                return Err(invalid(
-                    "Required EPD source needs a genome-anchored sequence",
-                ));
-            }
-            report.epd_status = "unavailable_no_genome_anchor".into();
-            return Ok(());
+        let Some(manifest) = source
+            .prepared_manifest_path
+            .as_deref()
+            .filter(|s| !s.is_empty() && s.trim() == *s)
+        else {
+            return unavailable_epd(
+                source,
+                report,
+                "unavailable_reference",
+                "EPD projection requires an explicit prepared_manifest_path without surrounding whitespace",
+            );
         };
-        let family = assembly_family(&source.assembly).ok_or_else(|| {
-            invalid("EPD assembly must be GRCh37/hg19, GRCh38/hg38, GRCm38/mm10 or GRCm39/mm39")
-        })?;
-        if assembly_family(&anchor.genome_id) != Some(family) || family.1 != source.taxon_id {
-            return Err(invalid(format!(
-                "EPD assembly/species mismatch: {} taxon {} versus sequence genome {}",
-                source.assembly, source.taxon_id, anchor.genome_id
-            )));
-        }
-        if anchor.strand.is_none()
-            || anchor.start_1based == 0
-            || anchor
-                .end_1based
-                .checked_sub(anchor.start_1based)
-                .and_then(|v| v.checked_add(1))
-                != Some(dna.len())
-        {
-            return Err(invalid(
-                "EPD projection requires an exact full-length strand-aware genome anchor",
-            ));
-        }
-        let bed = text_file(&source.bed_path)?;
-        let motifs = text_file(&source.motifs_path)?;
+        let (bed_info, bed) = read_source(
+            "BED",
+            Some(&PromoterReferenceFile {
+                path: source.bed_path.clone(),
+                expected_sha256: source.expected_bed_sha256.clone(),
+                expected_rows: source.expected_bed_rows,
+            }),
+        )?;
+        let (motifs_info, motifs) = read_source(
+            "motifs",
+            Some(&PromoterReferenceFile {
+                path: source.motifs_path.clone(),
+                expected_sha256: source.expected_motifs_sha256.clone(),
+                expected_rows: source.expected_motifs_rows,
+            }),
+        )?;
         let (Some(bed), Some(motifs)) = (bed, motifs) else {
-            if source.required {
-                return Err(invalid("Required EPD BED or motif table is missing"));
-            }
-            report.epd_status = "unavailable_missing_files".into();
-            report
-                .warnings
-                .push("EPD files missing; no EPD classification was inferred".into());
-            return Ok(());
+            return unavailable_epd(
+                source,
+                report,
+                "unavailable_missing_files",
+                "EPD BED or motif table missing; no EPD classification was inferred",
+            );
         };
-        let bed_hash = sha256_prefixed_str(&bed);
-        let motif_hash = sha256_prefixed_str(&motifs);
-        if source
-            .expected_bed_sha256
-            .as_ref()
-            .is_some_and(|v| *v != bed_hash)
-            || source
-                .expected_motifs_sha256
-                .as_ref()
-                .is_some_and(|v| *v != motif_hash)
+        report.epd_bed_sha256 = bed_info.sha256;
+        report.epd_motifs_sha256 = motifs_info.sha256;
+        if bed_info.status != ReferenceFileStatus::Verified
+            || motifs_info.status != ReferenceFileStatus::Verified
         {
-            return Err(invalid("EPD input content hash mismatch"));
+            return unavailable_epd(
+                source,
+                report,
+                "unavailable_unpinned_files",
+                "Pin the SHA-256 and row count of both EPD files before projection",
+            );
         }
-        report.epd_bed_sha256 = Some(bed_hash);
-        report.epd_motifs_sha256 = Some(motif_hash);
         let (promoters, classes) = parse_epd(&bed, &motifs)?;
+        validate_human_bed(&bed)?;
+        let binding =
+            match bind_epd_locus(self, &report.request.seq_id, manifest, &mut report.warnings) {
+                Ok(binding) => binding,
+                Err((reason, detail)) => {
+                    return unavailable_epd(
+                        source,
+                        report,
+                        "unavailable_reference",
+                        format!("EPD locus {reason:?}: {detail}"),
+                    );
+                }
+            };
         report.epd_status = "available".into();
         for promoter in promoters {
-            if !Self::genome_chromosome_matches(&promoter.chromosome, &anchor.chromosome)
-                || promoter.tss < anchor.start_1based - 1
-                || promoter.tss >= anchor.end_1based
+            if promoter.chromosome != binding.epd_contig
+                || promoter.tss < binding.start_1based - 1
+                || promoter.tss >= binding.end_1based
             {
                 continue;
             }
-            let local = if anchor.strand == Some('-') {
-                anchor.end_1based - promoter.tss - 1
+            let local = if binding.anchor_strand == '-' {
+                binding.end_1based - promoter.tss - 1
             } else {
-                promoter.tss - (anchor.start_1based - 1)
+                promoter.tss - (binding.start_1based - 1)
             };
-            let reverse = promoter.reverse != (anchor.strand == Some('-'));
+            let reverse = promoter.reverse != (binding.anchor_strand == '-');
             report.tss.push(TataBoxTss {
                 id: promoter.id.clone(),
                 position_0based: local,
@@ -507,7 +515,10 @@ impl GentleEngine {
                 source: format!("EPDnew:{}", source.release),
             });
             if local < report.request.start_0based
-                || local >= report.request.end_0based_exclusive.unwrap_or(dna.len())
+                || report
+                    .request
+                    .end_0based_exclusive
+                    .is_some_and(|end| local >= end)
             {
                 continue;
             }
@@ -534,6 +545,7 @@ impl GentleEngine {
                 tss_associations: vec![],
             });
         }
+        report.epd_locus = Some(binding);
         Ok(())
     }
 
@@ -711,6 +723,53 @@ mod tests {
         }
     }
 
+    // Match the preparation reader, including the actual FASTA header and index.
+    // The URL selects a reviewed naming policy; all file contents are synthetic.
+    fn epd_engine(dir: &std::path::Path, reverse: bool, chromosome: &str) -> GentleEngine {
+        let mut engine = engine(reverse);
+        let bases = engine.state().sequences["toy"].forward_bytes();
+        let forward = std::str::from_utf8(bases).unwrap();
+        let genomic = if reverse {
+            GentleEngine::reverse_complement(forward)
+        } else {
+            forward.to_owned()
+        };
+        let source = if chromosome.starts_with("NC_") {
+            "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.fna.gz"
+        } else {
+            "https://ftp.ensembl.org/pub/release-116/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna_sm.toplevel.fa.gz"
+        };
+        let fasta = dir.join("sequence.fa");
+        let index = dir.join("sequence.fa.fai");
+        let header = format!(">{chromosome}\n");
+        std::fs::write(&fasta, format!("{header}{}{genomic}\n", "N".repeat(1000))).unwrap();
+        std::fs::write(
+            &index,
+            format!("{chromosome}\t1220\t{}\t1220\t1221\n", header.len()),
+        )
+        .unwrap();
+        let checksum = "a".repeat(40);
+        let manifest = serde_json::json!({
+            "genome_id":"GRCh38.p14", "sequence_source":source, "sequence_sha1":checksum,
+            "sequence_path":fasta, "fasta_index_path":index, "annotation_source":"synthetic",
+            "annotation_path":"unused", "installed_at_unix_ms":1
+        });
+        std::fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
+        let extraction = &mut engine
+            .state_mut()
+            .metadata
+            .get_mut(PROVENANCE_METADATA_KEY)
+            .unwrap()[GENOME_EXTRACTIONS_METADATA_KEY][0];
+        extraction["chromosome"] = chromosome.into();
+        extraction["recorded_at_unix_ms"] = 1.into();
+        extraction["operation"] = "ExtractGenomeRegion".into();
+        extraction["catalog_path"] = "synthetic.json".into();
+        extraction["anchor_verified"] = true.into();
+        extraction["sequence_source"] = source.into();
+        extraction["sequence_sha1"] = checksum.into();
+        engine
+    }
+
     fn epd_source(directory: &std::path::Path) -> TataBoxEpdSource {
         let bed_path = directory.join("toy.bed");
         let motifs_path = directory.join("motifs.txt");
@@ -723,13 +782,15 @@ mod tests {
         TataBoxEpdSource {
             bed_path: bed_path.to_string_lossy().into(),
             motifs_path: motifs_path.to_string_lossy().into(),
-            assembly: "GRCh38".into(),
-            taxon_id: 9606,
-            release: "synthetic-001".into(),
             source_url: "synthetic:epd-format".into(),
-            required: true,
-            expected_bed_sha256: None,
-            expected_motifs_sha256: None,
+            expected_bed_sha256: Some(sha256_prefixed_bytes(&std::fs::read(bed_path).unwrap())),
+            expected_motifs_sha256: Some(sha256_prefixed_bytes(
+                &std::fs::read(motifs_path).unwrap(),
+            )),
+            expected_bed_rows: Some(3),
+            expected_motifs_rows: Some(3),
+            prepared_manifest_path: Some(directory.join("manifest.json").to_str().unwrap().into()),
+            ..TataBoxEpdSource::human_006_template()
         }
     }
 
@@ -741,6 +802,7 @@ mod tests {
             .expect("EPD report keeps its source request");
         source.bed_path = "<EPD_BED>".into();
         source.motifs_path = "<EPD_MOTIFS>".into();
+        source.prepared_manifest_path = Some("<MANIFEST>".into());
         // The public report identifier is derived from the unnormalised report,
         // so it necessarily includes the caller's local source paths too.
         report.report_id.clear();
@@ -836,11 +898,16 @@ mod tests {
         let _lock = crate::tf_motifs::test_registry_lock().lock().unwrap();
         let dir = tempdir().unwrap();
         let source = epd_source(dir.path());
+        let mut hashes = Vec::new();
         for reverse in [false, true] {
-            let engine = engine(reverse);
+            let engine = epd_engine(dir.path(), reverse, "1");
             let mut request = request();
             request.epd = Some(source.clone());
             let report = engine.screen_tata_boxes(&request).unwrap();
+            let binding = report.epd_locus.as_ref().unwrap();
+            assert_eq!(binding.epd_contig, "chr1");
+            assert_eq!(binding.refseq_contig, "NC_000001.11");
+            assert_eq!(binding.anchor_strand, if reverse { '-' } else { '+' });
             let epd = report
                 .rows
                 .iter()
@@ -866,21 +933,21 @@ mod tests {
             );
             assert!(report.epd_bed_sha256.is_some() && report.epd_motifs_sha256.is_some());
             assert_eq!(report.request.epd.as_ref(), Some(&source));
-            let expected_normalized_hash = if reverse {
-                "sha256:d40b1e23a4a9102378ce5f963f09440fb684ca4dfec6166c936ed05b0e104dfc"
-            } else {
-                "sha256:2f2e302e204b3b20a4eb28136be48f4392db686871fd974d7d41fead2d9de88b"
-            };
-            assert_eq!(
-                normalized_epd_report_hash(report.clone()),
-                expected_normalized_hash,
-                "the legacy TATA EPD projection must remain byte-stable apart from local fixture paths and their derived report id"
-            );
+            hashes.push(normalized_epd_report_hash(report.clone()));
             let mut original = report.clone();
             original.content_sha256.clear();
             assert_eq!(report.content_sha256, json_hash(&original).unwrap());
             assert_eq!(report, engine.screen_tata_boxes(&request).unwrap());
         }
+        drop(_lock);
+        assert_eq!(
+            hashes,
+            [
+                "sha256:e05e89b9e47534735e5fe0c8f40fbc937abdd3cf87fd69802814394f8a9f40e8",
+                "sha256:4ac480c13e71ebbe04ec10e3ea57bf64d31d1eab323de9f4e8c5b39cdbd18798",
+            ],
+            "normalized TATA EPD reports in forward and reverse orientation"
+        );
     }
 
     #[test]
@@ -888,14 +955,17 @@ mod tests {
         let _lock = crate::tf_motifs::test_registry_lock().lock().unwrap();
         let dir = tempdir().unwrap();
         let source = epd_source(dir.path());
-        let engine = engine(false);
+        let engine = epd_engine(dir.path(), false, "1");
         let mut req = request();
         req.epd = Some(source.clone());
-        for wrong in ["assembly", "taxon", "hash"] {
+        for wrong in ["assembly", "alias", "taxon", "release", "rows", "hash"] {
             let mut bad = source.clone();
             match wrong {
                 "assembly" => bad.assembly = "hg19".into(),
+                "alias" => bad.assembly = "hg19_liftover_from_GRCh38".into(),
                 "taxon" => bad.taxon_id = 10090,
+                "release" => bad.release = "005".into(),
+                "rows" => bad.expected_bed_rows = Some(2),
                 _ => bad.expected_motifs_sha256 = Some("sha256:wrong".into()),
             }
             req.epd = Some(bad);
@@ -919,6 +989,125 @@ mod tests {
                 .iter()
                 .any(|r| r.evidence_kind == TataBoxEvidenceKind::EpdClassification)
         );
+    }
+
+    #[test]
+    fn tata_epd_requires_exact_reference_and_verified_extraction() {
+        let dir = tempdir().unwrap();
+        let mut req = request();
+        req.predict = false;
+        req.epd = Some(epd_source(dir.path()));
+        for chromosome in ["NC_000001.10", "NC_000001", "chr1"] {
+            let engine = epd_engine(dir.path(), false, chromosome);
+            let error = engine.screen_tata_boxes(&req).unwrap_err();
+            assert!(error.message.contains("UnsupportedReference"), "{error}");
+        }
+        let mut engine = epd_engine(dir.path(), false, "NC_000001.11");
+        let report = engine.screen_tata_boxes(&req).unwrap();
+        assert_eq!(report.epd_locus.unwrap().epd_contig, "chr1");
+        assert_eq!(report.rows.len(), 3);
+        for (field, wrong, reason) in [
+            ("anchor_verified", false.into(), "AnchorUnverified"),
+            (
+                "sequence_sha1",
+                "b".repeat(40).into(),
+                "PreparedReferenceMismatch",
+            ),
+            (
+                "genome_id",
+                "hg19_liftover_from_GRCh38".into(),
+                "PreparedReferenceMismatch",
+            ),
+            ("sequence_source", "GRCh38".into(), "UnsupportedReference"),
+        ] {
+            let metadata = engine
+                .state_mut()
+                .metadata
+                .get_mut(PROVENANCE_METADATA_KEY)
+                .unwrap();
+            let old = std::mem::replace(
+                &mut metadata[GENOME_EXTRACTIONS_METADATA_KEY][0][field],
+                wrong,
+            );
+            let error = engine.screen_tata_boxes(&req).unwrap_err();
+            assert!(error.message.contains(reason), "{field}: {error}");
+            engine
+                .state_mut()
+                .metadata
+                .get_mut(PROVENANCE_METADATA_KEY)
+                .unwrap()[GENOME_EXTRACTIONS_METADATA_KEY][0][field] = old;
+        }
+    }
+
+    #[test]
+    fn tata_epd_unverified_inputs_never_seed_tss_windows() {
+        let _lock = crate::tf_motifs::test_registry_lock().lock().unwrap();
+        let dir = tempdir().unwrap();
+        let engine = epd_engine(dir.path(), false, "1");
+        let local = engine.screen_tata_boxes(&request()).unwrap();
+        let source = epd_source(dir.path());
+        for (key, status) in [
+            ("prepared_manifest_path", "unavailable_reference"),
+            ("expected_bed_sha256", "unavailable_unpinned_files"),
+            ("expected_motifs_rows", "unavailable_unpinned_files"),
+        ] {
+            let mut json = serde_json::to_value(&source).unwrap();
+            json.as_object_mut().unwrap().remove(key);
+            let mut req = request();
+            req.epd = Some(serde_json::from_value(json).unwrap());
+            assert!(engine.screen_tata_boxes(&req).is_err());
+            req.epd.as_mut().unwrap().required = false;
+            let report = engine.screen_tata_boxes(&req).unwrap();
+            assert_eq!(report.epd_status, status);
+            assert!(report.epd_locus.is_none() && !report.warnings.is_empty());
+            assert_eq!(report.tss, local.tss);
+            assert_eq!(report.rows, local.rows);
+        }
+    }
+
+    #[test]
+    fn tata_epd_rechecks_preparation_before_materialization() {
+        let dir = tempdir().unwrap();
+        let mut engine = epd_engine(dir.path(), false, "1");
+        let mut screen = request();
+        screen.predict = false;
+        screen.epd = Some(epd_source(dir.path()));
+        let report = engine.screen_tata_boxes(&screen).unwrap();
+        let apply = TataBoxMaterializeRequest {
+            screen,
+            expected_report_sha256: report.content_sha256,
+            row_ids: vec!["epd_SYNTH_1".into()],
+        };
+        // A different preparation can contain identical local bases. Even if
+        // it verifies, a review of the previous binding cannot authorize it.
+        let manifest_path = dir.path().join("manifest.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+        let checksum = "b".repeat(40);
+        manifest["sequence_sha1"] = checksum.clone().into();
+        std::fs::write(manifest_path, manifest.to_string()).unwrap();
+        engine
+            .state_mut()
+            .metadata
+            .get_mut(PROVENANCE_METADATA_KEY)
+            .unwrap()[GENOME_EXTRACTIONS_METADATA_KEY][0]["sequence_sha1"] = checksum.into();
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let rebound = engine.screen_tata_boxes(&apply.screen).unwrap();
+        assert_eq!(report.rows, rebound.rows);
+        assert_eq!(report.anchor_sha256, rebound.anchor_sha256);
+        assert_ne!(report.epd_locus, rebound.epd_locus);
+        assert_ne!(apply.expected_report_sha256, rebound.content_sha256);
+        let error = engine.materialize_tata_boxes(&apply).unwrap_err();
+        assert!(error.message.contains("changed since review"), "{error}");
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+
+        let fasta = dir.path().join("sequence.fa");
+        let mut bytes = std::fs::read(&fasta).unwrap();
+        bytes[1003] = b'T';
+        std::fs::write(fasta, bytes).unwrap();
+        let error = engine.materialize_tata_boxes(&apply).unwrap_err();
+        assert!(error.message.contains("SequenceMismatch"), "{error}");
+        assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
     }
 
     #[test]
@@ -992,7 +1181,7 @@ mod tests {
     fn tata_materialization_is_digest_gated_explicit_and_undoable() {
         let _lock = crate::tf_motifs::test_registry_lock().lock().unwrap();
         let dir = tempdir().unwrap();
-        let mut engine = engine(false);
+        let mut engine = epd_engine(dir.path(), false, "1");
         let mut req = request();
         req.epd = Some(epd_source(dir.path()));
         let report = engine.screen_tata_boxes(&req).unwrap();
@@ -1067,18 +1256,37 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires local Human 006 GENTLE_TEST_EPD_BED and GENTLE_TEST_EPD_MOTIFS"]
     fn tata_epd_published_files_opt_in() {
-        let Ok(bed_path) = std::env::var("GENTLE_TEST_EPD_BED") else {
-            return;
+        let read = |key| {
+            let path = std::env::var(key).unwrap_or_else(|_| panic!("Set {key} for Human 006"));
+            super::super::epd::text_file(&path)
+                .unwrap()
+                .expect("missing Human 006 input")
         };
-        let motifs_path = std::env::var("GENTLE_TEST_EPD_MOTIFS")
-            .expect("GENTLE_TEST_EPD_MOTIFS accompanies EPD BED");
-        let (rows, classes) = parse_epd(
-            &std::fs::read_to_string(bed_path).unwrap(),
-            &std::fs::read_to_string(motifs_path).unwrap(),
-        )
-        .unwrap();
-        assert!(rows.len() > 1000);
+        let bed = read("GENTLE_TEST_EPD_BED");
+        let motifs = read("GENTLE_TEST_EPD_MOTIFS");
+        let pins = TataBoxEpdSource::human_006_template();
+        assert_eq!(Some(sha256_prefixed_str(&bed)), pins.expected_bed_sha256);
+        assert_eq!(
+            Some(sha256_prefixed_str(&motifs)),
+            pins.expected_motifs_sha256
+        );
+        assert_eq!(Some(bed.lines().count()), pins.expected_bed_rows);
+        assert_eq!(Some(motifs.lines().count()), pins.expected_motifs_rows);
+        validate_human_bed(&bed).unwrap();
+        let (rows, classes) = parse_epd(&bed, &motifs).unwrap();
+        assert_eq!((rows.len(), classes.len()), (29_598, 29_598));
+        for (id, chromosome, reverse, tss) in [
+            ("TP73_1", "chr1", false, 3_652_515),
+            ("PATZ1_1", "chr22", true, 31_346_573),
+        ] {
+            let row = rows.iter().find(|r| r.id == id).unwrap();
+            assert_eq!(
+                (row.chromosome.as_str(), row.reverse, row.tss),
+                (chromosome, reverse, tss)
+            );
+        }
         assert!(classes.values().any(|v| *v) && classes.values().any(|v| !v));
         assert!(rows.iter().all(|r| classes.contains_key(&r.id)));
     }

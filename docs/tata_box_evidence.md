@@ -63,37 +63,49 @@ curl --fail --location https://epd.expasy.org/ftp/epdnew/H_sapiens/006/db/promot
 ```
 
 Supply this EPD object in a screen request, or paste it in the viewer's optional
-EPD source section. A button provides the same human template:
+EPD source section. The human template includes the [audited Human 006
+pins](promoter_database_epdnew_006_p0.md#bezug-und-prüfsummen). Fill in the
+empty `prepared_manifest_path` with the local `manifest.json` for the genome
+from which you extracted the displayed locus, not the EPD folder:
 
 ```json
 {
   "bed_path": "data/resources/epd/Hs_EPDnew_006_hg38.bed",
   "motifs_path": "data/resources/epd/promoter_motifs.txt",
-  "assembly": "GRCh38",
+  "assembly": "hg38",
   "taxon_id": 9606,
   "release": "006",
   "source_url": "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/",
+  "expected_bed_sha256": "sha256:3ecac81b26ed99cc4d91e84f9dedd123de250a42981920d8d065e09c2ca114f8",
+  "expected_motifs_sha256": "sha256:1e7692f5368816e7e777e910a04065f02c6d4318be6f073c17c6bd20d3a628b0",
+  "expected_bed_rows": 29598,
+  "expected_motifs_rows": 29599,
+  "prepared_manifest_path": "",
   "required": true
 }
 ```
 
-Use source metadata appropriate to your actual download, never relabel an hg19
-file as hg38. The files do not themselves encode their assembly; supplied source
-metadata is an assertion whose compatibility is checked against the genome
-anchor, not a sequence-level validation of the download. For repeat runs, set
-`expected_bed_sha256` and `expected_motifs_sha256` from a reviewed report.
-Only loaded, assembly-compatible chromosomes can be projected; no liftOver or
-coordinate inference from gene names occurs. Missing motif-table IDs remain
-unassessed. The adapter preserves all promoters, not just one promoter per gene.
+Refresh old templates rather than relabelling a file. The EPD declaration is
+`hg38`; the project requires an independently verified GRCh38 extraction.
+The [same checks as the promoter comparison](cli/promoters.md#compare-with-annotated-starts-in-a-loaded-locus)
+bind the FASTA source, checksum, exact primary chromosome and oriented bases.
+The motif count includes its header. Missing motif-table IDs remain unassessed.
+With `required: false`, missing proof leaves local evidence available without
+EPD-derived starts. A changed file that contradicts its pins fails inspection.
+Review the new report before adding markers; materialization rechecks the files
+and reference. For reference lookup without a project use **EPD promoters**.
 
 The optional published-file parser check uses those same local downloads:
 
 ```sh
-GENTLE_TEST_EPD_BED=data/resources/epd/Hs_EPDnew_006_hg38.bed GENTLE_TEST_EPD_MOTIFS=data/resources/epd/promoter_motifs.txt cargo test --locked --lib tata_epd_published_files_opt_in
+GENTLE_TEST_EPD_BED=data/resources/epd/Hs_EPDnew_006_hg38.bed \
+GENTLE_TEST_EPD_MOTIFS=data/resources/epd/promoter_motifs.txt \
+cargo test --locked --offline --lib tata_epd_published_files_opt_in -- --ignored
 ```
 
-Without these variables the test does not read external files. Synthetic tests
-cover strand conversion, classification joins, missing data, and hash rejection.
+Ordinary runs ignore this test. An explicit run needs both variables and
+checks the original bytes, row counts, classification IDs and starts on both
+strands. This parser check is not a real-locus projection test.
 
 ## Keep And Reuse Results
 

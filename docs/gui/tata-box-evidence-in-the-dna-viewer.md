@@ -15,8 +15,9 @@ changed sequence, annotation, matrix, or EPD file requires a fresh inspection.
 Source annotations, EPD promoter classifications and TBP model predictions have
 separate labels. EPD markers locate the TSS, not an invented exact TATA site.
 Source feature qualifiers and TSS associations are available in row hover
-details and the copied JSON. EPD source configuration is optional; a human
-GRCh38 template is provided but is never used automatically for mouse data.
+details and the copied JSON. EPD is optional. In the Human 006 template, set
+`prepared_manifest_path` to the preparation manifest of the loaded GRCh38
+locus and check both local file paths. A genome name alone is not evidence.
 The default model is the exact JASPAR TBP `MA0108.3` PFM. By default only
 transcript-oriented motif starts at -40..-15 bp from known TSS candidates are
 scanned. **Scan without TSS restriction** explicitly scans both strands.
