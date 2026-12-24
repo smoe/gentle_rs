@@ -66,9 +66,25 @@ The two runs covered six distinct tests: the original v1 round-trip ran
 twice. The protocol module on `main` matches `7685cae9`, but
 neither run compiled the engine re-export added in `7a857ac2` or exercised
 the enclosing `OpResult` JSON. The available `gentle_cli` (build
-`1798043146222`) reported source `e0cc4c19`, before the merge. Neither
-that binary nor an in-progress Nextest run establishes a pass on the
-reviewed SHA.
+`1798043146222`) reported source `e0cc4c19`, before the merge.
+
+### Recorded runs reviewed 2026-12-24 (macOS, arm64)
+
+**Partial, not a pass on `609db052`.** Offline replay of two saved Nextest
+logs showed which tests actually ran:
+
+- `4d7ad8df` started before the report merge `a49b0718`. Eight tests in
+  `engine::site_directed_mutagenesis::tests` and two in
+  `engine::tests::quikchange_*` passed. This does not verify the merged
+  disclosure code.
+- `f38ac75e` passed 26/26, including all 16 failures from the first run
+  matched by test binary and name. It did not repeat either group above
+  or the portable report tests. It finished before the `609db052` commit.
+
+At `609db052` the portable module still matches `7685cae9`. The legacy
+JSON check in `src/engine/tests.rs` reads a standalone report, not the
+enclosing `OpResult`. Neither recording establishes that list notices
+survive that outer JSON round-trip.
 
 Status against the 2026-12-20 review of `178dab84` (source inspection,
 not acceptance results):
@@ -76,7 +92,7 @@ not acceptance results):
 | Review items | Evidence or remaining gap |
 | --- | --- |
 | M1, M2 | Registry guard and parity entry present (`e7a0b490`); scope and limitations recorded in the changelog (`acb16603`). |
-| M3 | Open pending the D3 policy decision above. |
+| M3 | D3 confirms the evidence principle. The enzyme-specific rules and their representation remain open. |
 | M4, M5, M9 | The report states limits on interpretation. The requested classification, heuristic and score changes are not covered by the report work. |
 | M6, M7 | Strict v1 records live in `gentle-protocol`; the engine re-exports them. The public names follow D1. |
 | M8 | The tests above cover the M8.3 disclosure contract, not the remaining engine cases or end-to-end generation of the notice. |
