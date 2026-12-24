@@ -71585,6 +71585,83 @@ fn five_prime_resection_preview_is_reproducible_and_state_neutral() {
 }
 
 #[test]
+fn plasmid_report_op_result_json_round_trip() {
+    use serde_json::{Value, json};
+
+    fn round_trip(wire: &Value) -> OpResult {
+        let result: OpResult = serde_json::from_value(wire.clone()).unwrap();
+        let bytes = serde_json::to_vec(&result).unwrap();
+        assert_eq!(&serde_json::from_slice::<Value>(&bytes).unwrap(), wire);
+        let restored: OpResult = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(restored.site_directed_mutagenesis, result.site_directed_mutagenesis);
+        assert_eq!(&serde_json::to_value(&restored).unwrap(), wire);
+        restored
+    }
+
+    // Synthetic wire placeholders only. No sequence, planner or project is needed.
+    let envelope: OpResult = serde_json::from_value(json!({
+        "op_id": "op-test", "created_seq_ids": ["output"], "changed_seq_ids": [],
+        "warnings": ["operation warning"], "messages": ["operation message"]
+    }))
+    .unwrap();
+    let mut wire = serde_json::to_value(envelope).unwrap();
+    assert!(wire.get("site_directed_mutagenesis").is_none());
+    assert!(round_trip(&wire).site_directed_mutagenesis.is_none());
+
+    let row = json!({
+        "rank": 0, "forward_sequence_5_to_3": "", "reverse_sequence_5_to_3": "",
+        "length_bp": 0, "mutation_offset_0based": 0, "tm_c": 0.0,
+        "gc_fraction": 0.0, "score": 0.0, "warnings": ["row warning"]
+    });
+    wire["site_directed_mutagenesis"] = json!({
+        "schema": "gentle.quikchange_style_plasmid_mutagenesis_report.v1",
+        "workflow_style": "", "template_seq_id": "input", "output_seq_id": "output",
+        "position_0based": 0, "reference_base": "?", "desired_base": "?",
+        "topology": "", "predicted_pcr_product_form": "",
+        "expected_sequence_sha256": "", "primer_tm_model": "",
+        "candidates": [row], "cds_consequences": [], "unresolved_cds_features": [],
+        "dpni_parent_template_removal": {
+            "explicit_step": false, "methylation_applicability": "unknown",
+            "applicability_basis": "", "target": "", "limitation": ""
+        },
+        "diagnostic_restriction_changes": [],
+        "sequencing_verification": {"required": false, "statement": ""},
+        "warnings": ["report warning"], "nonclaims": ["report limit"]
+    });
+    let legacy = round_trip(&wire).site_directed_mutagenesis.unwrap();
+    assert_eq!(legacy.schema, SITE_DIRECTED_MUTAGENESIS_REPORT_SCHEMA);
+    assert!(legacy.synonymous_screening_marker_plan.is_none());
+    assert!(legacy.selected_synonymous_screening_marker.is_none());
+    assert!(legacy.candidates[0].mutation_offsets_0based.is_empty());
+
+    let report = &mut wire["site_directed_mutagenesis"];
+    report["warnings"] = json!(["report warning", "candidate_list_truncated: report"]);
+    report["candidates"][0]["mutation_offsets_0based"] = json!([0]);
+    report["selected_synonymous_screening_marker"] = json!({
+        "position_0based": 0, "desired_base": "?", "enzyme_name": ""
+    });
+    report["synonymous_screening_marker_plan"] = json!({
+        "schema": "gentle.quikchange_synonymous_screening_marker_plan.v1",
+        "status": "", "cds_context": "", "genetic_code": null,
+        "enzyme_names_scanned": [], "max_distance_from_snp_bp": 0,
+        "max_candidates": 1, "limitations": ["candidate_list_truncated: plan"],
+        "candidates": [{
+            "rank": 0, "position_0based": 0, "reference_base": "?", "desired_base": "?",
+            "distance_from_snp_bp": 0, "feature_label": "", "strand": "",
+            "codon_number_1based": 0, "snp_only_codon": "", "snp_plus_marker_codon": "",
+            "amino_acid": "", "synonymous_proof": "", "enzyme": "", "recognition_sequence": "",
+            "change": "", "parent_site_count": 0, "snp_only_site_count": 0,
+            "combined_site_count": 0, "parent_fragment_lengths_bp": [],
+            "snp_only_fragment_lengths_bp": [], "combined_fragment_lengths_bp": [],
+            "practically_distinguishable": false, "motif_contains_ambiguity": false,
+            "score": 0, "ranking_basis": [], "warnings": ["candidate_list_truncated: child"],
+            "combined_primer_candidates": [row], "expected_sequence_sha256": ""
+        }]
+    });
+    round_trip(&wire);
+}
+
+#[test]
 fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() {
     let mut plasmid = seq(&"AACCGGTT".repeat(10));
     plasmid.set_circular(true);
