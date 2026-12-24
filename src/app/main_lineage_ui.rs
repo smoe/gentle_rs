@@ -853,6 +853,93 @@ impl GENtleApp {
         ui.toggle_value(&mut self.lineage_groups_open, groups);
     }
 
+    fn render_project_name(&mut self, ui: &mut Ui) {
+        let name = self.current_project_display_name();
+        let title = egui::Button::new((egui::RichText::new(&name).heading(), "✏"))
+            .truncate()
+            .frame_when_inactive(false);
+        if ui
+            .add(title)
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_ui(|ui| {
+                ui.set_max_width(360.0);
+                ui.strong(format!("{}: {name}", self.tr("project.label")));
+                if let Some(path) = &self.current_project_path {
+                    ui.label(egui::RichText::new(path).weak());
+                }
+                ui.separator();
+                let rename = format!(
+                    "{} > {}",
+                    self.tr("menu.file"),
+                    self.tr("menu.file.rename_project")
+                );
+                let settings = format!(
+                    "{} > {}",
+                    self.tr("menu.settings"),
+                    self.tr("menu.file.configuration")
+                );
+                ui.label(self.trf(
+                    "project.rename.hover",
+                    &[("rename", &rename), ("settings", &settings)],
+                ));
+            })
+            .clicked()
+        {
+            self.begin_project_rename();
+        }
+    }
+
+    pub(super) fn project_name_input_id() -> egui::Id {
+        egui::Id::unique("project_name_input")
+    }
+
+    pub(super) fn render_project_rename_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut edit) = self.project_name_edit.take() else {
+            return;
+        };
+        let mut open = true;
+        let mut apply = false;
+        let mut cancel = false;
+        let spec = crate::egui_compat::ModalWindowSpec::new(
+            self.tr("project.name"),
+            egui::Id::unique("project_name_modal"),
+        )
+        .default_size(egui::vec2(380.0, 120.0));
+        crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            let mut field = egui::TextEdit::singleline(&mut edit.draft)
+                .id(Self::project_name_input_id())
+                .desired_width(f32::INFINITY)
+                .show(ui);
+            if std::mem::take(&mut edit.select_all) {
+                field.response.request_focus();
+                field.state.clear_undoer();
+                let selection = egui::text::CCursorRange::select_all_str(&edit.draft);
+                field.state.cursor.set_char_range(Some(selection));
+                field.state.store(ui.ctx(), field.response.id);
+            }
+            let enter =
+                field.response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let valid = Self::valid_project_name(&edit.draft).is_some();
+            if enter && !valid {
+                field.response.request_focus();
+            }
+            ui.label(self.tr("project.rename.hint"));
+            ui.horizontal(|ui| {
+                let confirm = ui.add_enabled(valid, egui::Button::new(self.tr("button.apply")));
+                apply = confirm.clicked() || (valid && enter);
+                cancel = ui.button(self.tr("button.cancel")).clicked()
+                    || ui.input(|i| i.key_pressed(egui::Key::Escape));
+            });
+        });
+        if open && !cancel {
+            if apply {
+                self.apply_project_name(&edit.draft);
+            } else {
+                self.project_name_edit = Some(edit);
+            }
+        }
+    }
+
     fn render_lineage_header(&mut self, ui: &mut Ui) -> bool {
         let metrics = Self::project_overview_metrics(
             &self.lineage_rows,
@@ -955,9 +1042,7 @@ impl GENtleApp {
                     changed = true;
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let name = self.current_project_display_name();
-                    ui.add(egui::Label::new(egui::RichText::new(&name).heading()).truncate().show_tooltip_when_elided(false))
-                        .on_hover_text(format!("{}: {name}", self.tr("project.label")));
+                    self.render_project_name(ui);
                 });
             });
         });
@@ -4921,6 +5006,103 @@ mod tests {
             }
             output.drop_without_applying_deltas();
         }
+    }
+
+    #[test]
+    fn lineage_home_project_name_shows_help_and_supports_keyboard_editing() {
+        let mut app = GENtleApp::default();
+        app.i18n = crate::i18n::I18n::for_test_language(crate::i18n::UiLanguage::DeDe);
+        let original = app.current_project_display_name();
+        let revision = app.current_state_change_stamp();
+        let ctx = egui::Context::default();
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            ctx.style_mut_of(theme, |style| {
+                style.interaction.tooltip_delay = 0.0;
+                style.interaction.show_tooltips_only_when_still = false;
+                style.animation_time = 0.0;
+            });
+        }
+        let frame = |app: &mut GENtleApp, events| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(420.0, 600.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                app.handle_root_keyboard_shortcuts(ui.ctx());
+                assert!(!app.render_lineage_header(ui));
+                app.render_project_rename_dialog(ui.ctx());
+            });
+            let texts = output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::epaint::Shape::Text(t) => {
+                        Some((t.galley.job.text.clone(), t.visual_bounding_rect().center()))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            output.drop_without_applying_deltas();
+            texts
+        };
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        frame(&mut app, vec![]);
+        let pos = frame(&mut app, vec![])
+            .into_iter()
+            .find(|(text, _)| text == &original)
+            .expect("visible project name")
+            .1;
+        frame(&mut app, vec![egui::Event::PointerMoved(pos)]);
+        let hover = frame(&mut app, vec![]);
+        assert!(hover.iter().any(|(text, _)| {
+            text.contains("Datei > Projekt umbenennen...")
+                && text.contains("Einstellungen > Konfiguration...")
+        }));
+        for pressed in [true, false] {
+            frame(
+                &mut app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+        assert_eq!(app.project_name_edit.as_ref().unwrap().draft, original);
+        frame(&mut app, vec![egui::Event::Text("Entwurf".into())]);
+        assert_eq!(app.project_name_edit.as_ref().unwrap().draft, "Entwurf");
+        let status = app.app_status.clone();
+        frame(&mut app, vec![key(egui::Key::Z, egui::Modifiers::COMMAND)]);
+        assert_eq!(app.app_status, status);
+        frame(
+            &mut app,
+            vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+        assert!(app.project_name_edit.is_none());
+        assert_eq!(app.current_state_change_stamp(), revision);
+        assert_eq!(app.current_project_display_name(), original);
+
+        app.begin_project_rename();
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![egui::Event::Text("Versuch".into())]);
+        frame(&mut app, vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+        assert!(app.project_name_edit.is_none());
+        assert_eq!(app.current_project_display_name(), "Versuch");
+        assert!(app.is_project_dirty());
     }
 
     #[test]

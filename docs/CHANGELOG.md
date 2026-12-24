@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-24 - Rename A Project From Its Header
+
+- Click the project name or pencil in Graph or Table, or use **File → Rename
+  Project...**. Hovering shows the full name, saved path and where to configure
+  language and graphics.
+- Save the display name with the project while keeping the existing file path.
+  Naming an empty project activates the unsaved-changes prompt.
+
 ## 2026-12-23 - Open Sequences From The Empty Project Graph
 
 - Add a localized **Open Sequence...** button for loading one or more files

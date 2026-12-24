@@ -644,6 +644,7 @@ impl GENtleApp {
             .hash(&mut hasher);
         engine_structural_revision.hash(&mut hasher);
         self.current_project_path.hash(&mut hasher);
+        Self::stored_project_name(self.engine.read().ok()?.state()).hash(&mut hasher);
         self.show_configuration_dialog.hash(&mut hasher);
         self.show_help_dialog.hash(&mut hasher);
         if self.show_help_dialog {
