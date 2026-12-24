@@ -105,6 +105,55 @@ pub(super) struct ManualPages {
     anchors: HashMap<String, usize>,
 }
 
+/// Keep generated navigation in the reader, without changing the source used
+/// for Find, Copy Manual and line offsets. Fenced examples are not HTML blocks.
+fn present_manual_navigation(source: &str, pages: &mut [ManualPage], html: Vec<Range<usize>>) {
+    let mut intro_page = None;
+    let mut catalog_end = None;
+    // Work backwards so offsets stay valid when a page contains several markers.
+    for span in html.into_iter().rev() {
+        let index = pages.partition_point(|page| page.source_range.end <= span.start);
+        match source[span.clone()].trim() {
+            "<!-- manual-catalog:start -->" => intro_page = Some(index),
+            "<!-- manual-catalog:end -->" => catalog_end = Some(span.start),
+            "<!-- manual-counterparts:start -->"
+            | "<!-- manual-counterparts:end -->"
+            | "<!-- manual-page-nav:start -->"
+            | "<!-- manual-page-nav:end -->" => {}
+            _ => continue,
+        }
+        let page = &mut pages[index];
+        let base = page.source_range.start;
+        page.markdown
+            .replace_range(span.start - base..span.end - base, "");
+    }
+
+    // Each heading starts a page. Show the chapter links under the invitation
+    // preceding Topics, and give Topics itself shortcuts to the group pages.
+    let (Some(intro), Some(end)) = (intro_page, catalog_end) else {
+        return;
+    };
+    let topics = intro + 1;
+    let Some(heading) = pages.get(topics) else {
+        return;
+    };
+    let start = heading.source_range.end;
+    if start >= end || heading.anchor.as_deref() != Some("topics") {
+        return;
+    }
+    let mut groups = String::new();
+    for page in &pages[topics + 1..] {
+        if page.source_range.start >= end {
+            break;
+        }
+        if let Some(anchor) = &page.anchor {
+            groups.push_str(&format!("- [{}](#{anchor})\n", page.title));
+        }
+    }
+    pages[topics].markdown.push_str(&groups);
+    pages[intro].markdown.push_str(&source[start..end]);
+}
+
 /// GitHub-style heading fragments; punctuation is removed, spaces become dashes.
 /// Duplicate headings are disambiguated document-wide by `ManualPages::new`.
 fn heading_slug(title: &str) -> String {
@@ -153,6 +202,7 @@ impl ManualPages {
             .collect();
         definitions.sort_by_key(|range| range.start);
         let mut boundaries = Vec::new();
+        let mut html_blocks = Vec::new();
         let mut heading_levels = HashMap::new();
         let mut depth = 0usize;
         let mut root_bullet_list = false;
@@ -174,6 +224,9 @@ impl ManualPages {
                         }
                     }
                     if depth == 0 {
+                        if matches!(tag, Tag::HtmlBlock) {
+                            html_blocks.push(range.clone());
+                        }
                         root_bullet_list = matches!(tag, Tag::List(None));
                         if let Tag::FootnoteDefinition(name) = &tag {
                             footnotes.push((name.to_string(), range.clone()));
@@ -244,7 +297,7 @@ impl ManualPages {
             }
         }
         ranges.push((start..source.len(), title, continuation, level, anchor));
-        let pages: Vec<_> = ranges
+        let mut pages: Vec<_> = ranges
             .into_iter()
             .map(|(range, title, continuation, level, anchor)| {
                 let body = &source[range.clone()];
@@ -300,6 +353,7 @@ impl ManualPages {
                 }
             })
             .collect();
+        present_manual_navigation(source, &mut pages, html_blocks);
         let anchors = pages
             .iter()
             .enumerate()
@@ -406,6 +460,72 @@ mod tests {
         }
         for alias in super::super::help_manual_sources::GUI_ALIASES {
             assert!(pages.page_for_document(alias.path, alias.fragment).is_some(), "{}", alias.anchor);
+        }
+    }
+
+    #[test]
+    fn manual_catalogs_list_every_chapter_and_link_to_the_group_pages() {
+        use super::super::help_manual_sources::{CLI_SOURCES, GUI_SOURCES};
+        for sources in [GUI_SOURCES, CLI_SOURCES] {
+            let book = ManualBook::embedded(sources);
+            let index = ManualPages::from_book(&book);
+            let root = sources[0].path;
+            let page = |anchor: &str| &index.pages[index.page_for_document(root, anchor).unwrap()];
+            let reference = page("detailed-reference");
+            let topics = page("topics");
+            let links: Vec<_> = Parser::new(&reference.markdown)
+                .filter_map(|event| match event {
+                    Event::Start(Tag::Link { dest_url, .. }) => Some(dest_url.to_string()),
+                    _ => None,
+                })
+                .collect();
+            let expected: Vec<_> = sources[1..]
+                .iter()
+                .map(|topic| topic.path.strip_prefix("docs/").unwrap())
+                .collect();
+            assert_eq!(links, expected, "{root}");
+            assert!(reference.markdown.len() < PAGE_TARGET_BYTES);
+            let groups: HashSet<_> = sources[1..].iter().map(|topic| topic.group).collect();
+            for group in groups {
+                let anchor = heading_slug(group);
+                assert!(topics.markdown.contains(&format!("[{group}](#{anchor})")));
+                assert_eq!(page(&anchor).title, group);
+            }
+            let raw = &book.markdown[reference.source_range.clone()];
+            assert!(raw.contains("<!-- manual-catalog:start -->"));
+            for section in &index.pages {
+                assert!(
+                    !section.markdown.contains("<!-- manual-"),
+                    "{}",
+                    section.title
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn manual_markers_preserve_examples_links_and_source_offsets() {
+        // Synthetic Markdown exercises the same boundaries on LF and CRLF checkouts.
+        let text = concat!(
+            "# Über\n\n<!-- manual-counterparts:start -->\n",
+            "[Related](../cli/example.md)\n<!-- manual-counterparts:end -->\n\n",
+            "```md\n<!-- manual-page-nav:start -->\n```\n\n",
+            "<!-- manual-page-nav:start -->\n[Next](next.md)\n<!-- manual-page-nav:end -->\n",
+            "\n## Next\n\n<!-- unrelated -->\n"
+        );
+        for source in [text.to_owned(), text.replace('\n', "\r\n")] {
+            let index = ManualPages::new(&source, 1);
+            let first = &index.pages[0].markdown;
+            assert!(first.contains("[Related](../cli/example.md)"));
+            assert!(first.contains("[Next](next.md)"));
+            assert_eq!(first.matches("<!-- manual-").count(), 1);
+            assert!(first.contains("<!-- manual-page-nav:start -->"));
+            assert!(index.pages[1].markdown.contains("<!-- unrelated -->"));
+            assert_eq!(
+                index.pages[1].source_range.start,
+                source.find("## Next").unwrap()
+            );
+            assert_eq!(index.page_for_line(index.pages[1].first_line), 1);
         }
     }
 

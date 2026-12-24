@@ -19,6 +19,10 @@ after going back replaces the forward path. **Reload** clears the history.
 These buttons follow your visits, not the suggested chapter order or Find
 matches. They do not undo or redo project operations.
 
+In either manual, **Detailed Reference** lists the chapters by subject.
+Click a chapter to open it directly. For a shorter list, choose **Topics**
+and select a subject to see just its chapters.
+
 The GUI manual is a book of [topic files](../gui.md#topics), also browsable on
 GitHub. Its index is not a replacement for the full reference. Installed
 resources are located relative to the application as well as the working

@@ -344,6 +344,7 @@ const BACKGROUND_JOBS_RETRY_SNAPSHOTS_SCROLL_ID: &str = "background_jobs_retry_s
 const BACKGROUND_JOBS_RETRY_CLEANUP_AUDIT_SCROLL_ID: &str =
     "background_jobs_retry_cleanup_audit_scroll";
 const OPERATION_HISTORY_SCROLL_ID: &str = "operation_history_scroll";
+const PROJECT_DISPLAY_NAME_METADATA_KEY: &str = "gui.project.display_name";
 const LINEAGE_GRAPH_WORKSPACE_METADATA_KEY: &str = "gui.lineage_graph.workspace";
 const RACK_WORKSPACE_METADATA_KEY: &str = "gui.rack.workspace";
 const AGENT_CONVERSATION_METADATA_KEY: &str = "gui.agent.conversation";
@@ -840,6 +841,7 @@ pub struct GENtleApp {
     configuration_status: String,
     window_backdrop_path_status_cache: HashMap<String, (egui::Color32, String)>,
     current_project_path: Option<String>,
+    project_name_edit: Option<ProjectNameEdit>,
     recent_project_paths: Vec<String>,
     lineage_graph_view: bool,
     lineage_panels_hidden: bool,
@@ -2311,6 +2313,11 @@ enum LineageNodeKind {
     Analysis,
 }
 
+struct ProjectNameEdit {
+    draft: String,
+    select_all: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ProjectOverviewTarget {
     Lineage,
@@ -2828,6 +2835,7 @@ impl Default for GENtleApp {
             configuration_status: String::new(),
             window_backdrop_path_status_cache: HashMap::new(),
             current_project_path: None,
+            project_name_edit: None,
             recent_project_paths: vec![],
             lineage_graph_view: true,
             lineage_panels_hidden: false,
@@ -7622,6 +7630,7 @@ Error: `{err}`"
         let engine = self.engine.read().unwrap();
         let state = engine.state();
         !state.sequences.is_empty()
+            || Self::stored_project_name(state).is_some()
             || !state.gel_images.is_empty()
             || !state.lineage.nodes.is_empty()
             || engine.has_stored_protein_evidence()
@@ -7653,6 +7662,7 @@ Error: `{err}`"
         self.cancel_agent_commands_for_project_change();
         self.app_status.clear();
         self.engine = Arc::new(RwLock::new(GentleEngine::new()));
+        self.project_name_edit = None;
         self.duplex_resection_preview = Default::default();
         self.molecular_navigation = Default::default();
         self.history_ui.focused_operation = None;
@@ -16579,6 +16589,7 @@ Error: `{err}`"
         self.cancel_agent_commands_for_project_change();
         self.app_status.clear();
         self.engine = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+        self.project_name_edit = None;
         self.duplex_resection_preview = Default::default();
         self.molecular_navigation = Default::default();
         self.history_ui.focused_operation = None;
@@ -16708,24 +16719,61 @@ Error: `{err}`"
         self.load_project_from_file_with_recent(path, true)
     }
 
-    fn current_project_name(&self) -> String {
-        match &self.current_project_path {
-            Some(path) => Path::new(path)
+    fn valid_project_name(text: &str) -> Option<&str> {
+        let name = text.trim();
+        (!name.is_empty() && !name.chars().any(char::is_control)).then_some(name)
+    }
+
+    fn stored_project_name(state: &ProjectState) -> Option<&str> {
+        state
+            .metadata
+            .get(PROJECT_DISPLAY_NAME_METADATA_KEY)
+            .and_then(serde_json::Value::as_str)
+            .and_then(Self::valid_project_name)
+    }
+
+    fn project_name_or_filename(&self) -> Option<String> {
+        if let Some(name) = Self::stored_project_name(self.engine.read().unwrap().state()) {
+            return Some(name.to_owned());
+        }
+        self.current_project_path.as_ref().map(|path| {
+            Path::new(path)
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.clone()),
-            None => "Untitled Project".to_string(),
-        }
+                .unwrap_or_else(|| path.clone())
+        })
+    }
+
+    fn current_project_name(&self) -> String {
+        self.project_name_or_filename()
+            .unwrap_or_else(|| "Untitled Project".to_string())
     }
 
     fn current_project_display_name(&self) -> String {
-        match &self.current_project_path {
-            Some(path) => Path::new(path)
-                .file_name()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.clone()),
-            None => self.tr("project.untitled"),
+        self.project_name_or_filename()
+            .unwrap_or_else(|| self.tr("project.untitled"))
+    }
+
+    fn begin_project_rename(&mut self) {
+        if self.project_name_edit.is_none() {
+            self.project_name_edit = Some(ProjectNameEdit {
+                draft: self.current_project_display_name(),
+                select_all: true,
+            });
         }
+    }
+
+    fn apply_project_name(&self, draft: &str) -> bool {
+        let Some(name) = Self::valid_project_name(draft) else {
+            return false;
+        };
+        if name == self.current_project_display_name() {
+            return false;
+        }
+        self.persist_project_metadata_values(&[(
+            PROJECT_DISPLAY_NAME_METADATA_KEY,
+            Some(serde_json::Value::String(name.to_owned())),
+        )])
     }
 
     fn current_project_file_stem(&self) -> String {
@@ -17264,6 +17312,14 @@ Error: `{err}`"
                         }
                     });
                 });
+                if ui
+                    .button(self.tr("menu.file.rename_project"))
+                    .on_hover_text(self.tr("project.rename.hint"))
+                    .clicked()
+                {
+                    self.begin_project_rename();
+                    ui.close();
+                }
                 let save_response = ui
                     .button(self.tr("menu.file.save_project"))
                     .on_hover_text(self.tr("menu.file.save_project.hover"));
@@ -26413,6 +26469,7 @@ impl GENtleApp {
                 self.bench_calculator.render(ctx);
                 self.render_jobs_panel(ctx);
                 self.render_history_panel(ctx);
+                self.render_project_rename_dialog(ctx);
                 self.render_unsaved_changes_dialog(ctx);
             }
             self.poll_project_open_dialog(ctx);

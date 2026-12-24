@@ -86,6 +86,12 @@ impl GENtleApp {
         {
             self.open_help_topic(HelpTopic::MainWindow);
         }
+        // Let the name field handle undo and redo without changing project history.
+        if self.project_name_edit.is_some()
+            && ctx.memory(|memory| memory.has_focus(Self::project_name_input_id()))
+        {
+            return;
+        }
         if ctx.input_mut(|i| i.consume_shortcut(&undo_shortcut)) {
             self.undo_last_operation();
         }

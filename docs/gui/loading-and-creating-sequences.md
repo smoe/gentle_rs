@@ -38,6 +38,8 @@ Use the top application menu:
   - this does not change Save/Save As or the separate sequence-import picker
 - `File -> Open Recent Project...`
 - `File -> Open Tutorial Project...`
+- `File -> Rename Project...` changes the display name. You can also click
+  the name in the project header. Save the project to keep the change.
 - `File -> Save Project...`
 - `File -> Close Project`
 - `File -> Import REBASE Data...`
@@ -48,8 +50,8 @@ Use the top application menu:
 
 Save/export filename defaults:
 
-- `Save Project...` suggests the current project filename when the project
-  already has a path.
+- `Save Project...` writes to the existing project file if it already has a
+  path, even after you change the display name.
 - For unsaved projects, `Save Project...` derives the suggested filename from
   the current project name instead of using a fixed generic placeholder.
 - `Export DALG SVG...` suggests the project name stem plus `.lineage.svg`.

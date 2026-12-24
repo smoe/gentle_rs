@@ -11241,6 +11241,72 @@ fn can_close_project_is_enabled_when_project_path_is_set() {
 }
 
 #[test]
+fn project_rename_marks_an_empty_project_dirty_and_updates_window_titles() {
+    let mut app = GENtleApp::default();
+    app.refresh_open_window_model_cache();
+    let revision = app.current_state_change_stamp();
+    let structure = app.current_lineage_change_stamp();
+    let original = app.current_project_display_name();
+    for rejected in ["  ", "two\nlines", &original] {
+        assert!(!app.apply_project_name(rejected));
+    }
+    assert_eq!(app.current_state_change_stamp(), revision);
+    assert!(!app.is_project_dirty());
+
+    assert!(app.apply_project_name("  Pilot 12  "));
+    assert_eq!(app.current_project_display_name(), "Pilot 12");
+    assert_eq!(app.current_lineage_change_stamp(), structure);
+    assert!(app.is_project_dirty());
+    assert!(app.can_close_project());
+    assert!(app.current_project_path.is_none());
+    assert_eq!(app.default_project_save_file_name(), "Pilot_12.gentle.json");
+    app.refresh_open_window_model_cache();
+    let entries = &app.open_window_model_cache.model.entries;
+    assert!(entries.iter().any(|entry| {
+        entry.viewport_id == egui::ViewportId::ROOT && entry.title == "Main Window — Pilot 12"
+    }));
+    app.request_project_action(ProjectAction::Close);
+    assert!(matches!(
+        app.pending_project_action,
+        Some(ProjectAction::Close)
+    ));
+    app.begin_project_rename();
+    app.new_project();
+    assert!(app.project_name_edit.is_none());
+    assert_eq!(app.current_project_display_name(), original);
+    assert!(!app.is_project_dirty());
+}
+
+#[test]
+fn project_rename_survives_save_and_reopen_without_moving_the_file() {
+    // The empty project and all file contents are synthetic and local to this test.
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("original.gentle.json");
+    let path = path.to_str().unwrap();
+    let mut app = GENtleApp::default();
+    app.save_project_to_file(path).unwrap();
+    app.load_project_from_file_with_recent(path, false).unwrap();
+    let binding = app.current_project_path.clone();
+    let before = fs::read(path).unwrap();
+    assert_eq!(app.current_project_display_name(), "original.gentle.json");
+    assert!(!app.apply_project_name("original.gentle.json"));
+    assert!(!app.is_project_dirty());
+
+    assert!(app.apply_project_name("Studie β"));
+    assert_eq!(app.current_project_path, binding);
+    assert_eq!(app.default_project_save_file_name(), "original.gentle.json");
+    assert_eq!(fs::read(path).unwrap(), before);
+    app.save_project_to_file(path).unwrap();
+    app.begin_project_rename();
+    app.load_project_from_file_with_recent(path, false).unwrap();
+    assert!(app.project_name_edit.is_none());
+    assert_eq!(app.current_project_display_name(), "Studie β");
+    assert_eq!(app.current_project_path, binding);
+    assert!(!app.apply_project_name(" Studie β "));
+    assert!(!app.is_project_dirty());
+}
+
+#[test]
 fn default_save_file_names_follow_current_project_name() {
     let mut app = GENtleApp::default();
     app.current_project_path = Some("/tmp/demo.gentle.json".to_string());

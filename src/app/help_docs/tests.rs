@@ -147,6 +147,36 @@ fn embedded_manual_child_and_legacy_links_work_without_source_files() {
 }
 
 #[test]
+fn manual_detailed_reference_links_open_chapters_and_back_returns_to_the_list() {
+    let mut app = GENtleApp::default();
+    for (doc, root, label, chapter) in [
+        (
+            HelpDoc::Gui,
+            "docs/gui.md",
+            "Start the GUI",
+            "docs/gui/start-the-gui.md",
+        ),
+        (
+            HelpDoc::Cli,
+            "docs/cli.md",
+            "Build and Run",
+            "docs/cli/build.md",
+        ),
+    ] {
+        app.open_manual_target(doc, root, "detailed-reference")
+            .unwrap();
+        let overview = app.manual_page(doc);
+        let rendered = app.rendered_help_markdown_for(doc);
+        assert!(rendered.contains(label));
+        assert!(!rendered.contains("<!-- manual-"));
+        click_help_link(&mut app, label);
+        assert_eq!(app.logical_help_document_path().as_deref(), Some(chapter));
+        app.navigate_help_history(false);
+        assert_eq!((app.help_doc, app.manual_page(doc)), (doc, overview));
+    }
+}
+
+#[test]
 fn manual_counterpart_clicks_and_history_cross_books_without_capture() {
     let mut app = GENtleApp::default();
     app.open_help_markdown_link("gui.md#primer-qpcr-and-sequence-specific-rt-design").unwrap();

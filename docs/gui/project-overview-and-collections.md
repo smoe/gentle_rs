@@ -9,11 +9,21 @@ The selector at the top left of the main window shows the current view.
 Choose **Graph** or **Table** there. You can also right-click the empty graph
 background and choose **Table**.
 
+Click the **project name** or the pencil beside it, or choose **File → Rename
+Project...**. Type over the selected name and press **Enter** or click **Apply**.
+**Esc** or **Cancel** discards the edit. Save the project to keep the new name.
+An existing project file keeps its filename and location.
+
+Hover over the name to see the full title, the path of a saved project and
+the menu shortcuts for renaming and [changing language or graphics
+settings](configuration-window.md).
+
 - `Table`: tabular lineage view with per-sequence actions
 - `Graph`: node/edge lineage visualization; this is the default for fresh
   projects and sessions without a saved lineage workspace preference.
-  An empty graph shows the File menu paths to an existing project and a
-  tutorial project. These are directions, not automatic imports.
+  In an empty graph, click **Open Sequence...** to load one or more sequence
+  files into this project for editing. Below the button, the File menu paths
+  show how to open a saved project or start a tutorial.
 - the project header shows counts for sequences, pools, analyses, containers
   and arrangements. On smaller windows, open **Overview** for those counts.
   Click a nonzero count to focus the corresponding area:
