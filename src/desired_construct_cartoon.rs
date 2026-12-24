@@ -49,6 +49,12 @@ pub fn desired_construct_cartoon_spec(
             // never guesses infrastructure from labels, colors or adjacency.
             let role = if component.feature_kind.eq_ignore_ascii_case("backbone") {
                 DesiredConstructCartoonSegmentRole::Infrastructure
+            } else if component.feature_kind.eq_ignore_ascii_case("unassigned")
+                || component
+                    .feature_kind
+                    .eq_ignore_ascii_case("unassigned_spacer")
+            {
+                DesiredConstructCartoonSegmentRole::Unassigned
             } else {
                 DesiredConstructCartoonSegmentRole::Functional
             };
@@ -139,6 +145,12 @@ mod tests {
                     },
                     ..Default::default()
                 },
+                DesiredComponent {
+                    id: "vector-flank".into(),
+                    label: "Unassigned flank".into(),
+                    feature_kind: "unassigned_spacer".into(),
+                    ..Default::default()
+                },
             ],
             junctions: vec![JunctionConstraint {
                 id: "junction:promoter:cds".into(),
@@ -175,6 +187,11 @@ mod tests {
             DesiredConstructCartoonSegmentRole::Infrastructure
         );
         assert_eq!(spec.segments[2].function_group_id, None);
+        assert_eq!(
+            spec.segments[3].role,
+            DesiredConstructCartoonSegmentRole::Unassigned
+        );
+        assert_eq!(spec.segments[3].function_group_id, None);
         assert!(
             spec.boundaries
                 .iter()

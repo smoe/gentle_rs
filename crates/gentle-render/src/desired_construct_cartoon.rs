@@ -42,9 +42,12 @@ pub enum DesiredConstructCartoonSegmentRole {
     /// A biological or user-defined functional region. Functional segments use
     /// the wide annular track and may carry a subtle reading-direction tip.
     Functional,
-    /// Vector/backbone infrastructure. Infrastructure is deliberately
-    /// compressed into a short, neutral line arc rather than a filled region.
+    /// Vector/backbone infrastructure with an explicit assigned role. It is a
+    /// feature on the same annular track as other assigned regions.
     Infrastructure,
+    /// Unassigned intervening DNA. This is compressed into a short neutral
+    /// line arc; it is not claimed to be random or function-free.
+    Unassigned,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,11 +131,11 @@ impl DesiredConstructCartoonSpec {
                     segment.id
                 ));
             }
-            if segment.role == DesiredConstructCartoonSegmentRole::Infrastructure
+            if segment.role != DesiredConstructCartoonSegmentRole::Functional
                 && segment.function_group_id.is_some()
             {
                 return Err(format!(
-                    "Infrastructure segment '{}' cannot belong to a functional group",
+                    "Non-functional segment '{}' cannot belong to a functional group",
                     segment.id
                 ));
             }
@@ -378,7 +381,7 @@ fn annular_segment_path(
     }
 }
 
-fn infrastructure_path(layout: Layout, start: f32, end: f32) -> String {
+fn unassigned_path(layout: Layout, start: f32, end: f32) -> String {
     let radius = (layout.outer_radius + layout.inner_radius) * 0.5;
     let (start_x, start_y) = polar(layout.center_x, layout.center_y, radius, start);
     let (end_x, end_y) = polar(layout.center_x, layout.center_y, radius, end);
@@ -397,19 +400,19 @@ struct SegmentGeometry {
 
 fn segment_geometries(spec: &DesiredConstructCartoonSpec) -> Vec<SegmentGeometry> {
     const GAP_DEGREES: f32 = 2.2;
-    const INFRASTRUCTURE_SWEEP_DEGREES: f32 = 28.0;
+    const UNASSIGNED_TOTAL_SWEEP_DEGREES: f32 = 30.0;
 
-    let infrastructure_count = spec
+    let unassigned_count = spec
         .segments
         .iter()
-        .filter(|segment| segment.role == DesiredConstructCartoonSegmentRole::Infrastructure)
+        .filter(|segment| segment.role == DesiredConstructCartoonSegmentRole::Unassigned)
         .count();
-    let functional: Vec<&DesiredConstructCartoonSegment> = spec
+    let assigned: Vec<&DesiredConstructCartoonSegment> = spec
         .segments
         .iter()
-        .filter(|segment| segment.role == DesiredConstructCartoonSegmentRole::Functional)
+        .filter(|segment| segment.role != DesiredConstructCartoonSegmentRole::Unassigned)
         .collect();
-    let mut known_lengths: Vec<f32> = functional
+    let mut known_lengths: Vec<f32> = assigned
         .iter()
         .filter_map(|segment| segment.length_hint_bp.filter(|length| *length > 0))
         .map(|length| length as f32)
@@ -425,7 +428,7 @@ fn segment_geometries(spec: &DesiredConstructCartoonSpec) -> Vec<SegmentGeometry
             known_lengths[middle]
         }
     };
-    let functional_weight: f32 = functional
+    let assigned_weight: f32 = assigned
         .iter()
         .map(|segment| {
             segment
@@ -436,30 +439,31 @@ fn segment_geometries(spec: &DesiredConstructCartoonSpec) -> Vec<SegmentGeometry
         })
         .sum();
     let total_gap = GAP_DEGREES * spec.segments.len() as f32;
-    let infrastructure_total = if infrastructure_count == 0 {
+    let unassigned_total = if unassigned_count == 0 {
         0.0
     } else {
-        INFRASTRUCTURE_SWEEP_DEGREES
+        UNASSIGNED_TOTAL_SWEEP_DEGREES
     };
-    let infrastructure_sweep = infrastructure_total / infrastructure_count.max(1) as f32;
-    let functional_total = (360.0 - total_gap - infrastructure_total).max(1.0);
+    let unassigned_sweep = unassigned_total / unassigned_count.max(1) as f32;
+    let assigned_total = (360.0 - total_gap - unassigned_total).max(1.0);
 
     let mut cursor = 0.0;
     spec.segments
         .iter()
         .map(|segment| {
             let sweep = match segment.role {
-                DesiredConstructCartoonSegmentRole::Infrastructure => infrastructure_sweep,
-                DesiredConstructCartoonSegmentRole::Functional => {
+                DesiredConstructCartoonSegmentRole::Unassigned => unassigned_sweep,
+                DesiredConstructCartoonSegmentRole::Functional
+                | DesiredConstructCartoonSegmentRole::Infrastructure => {
                     let weight = segment
                         .length_hint_bp
                         .filter(|length| *length > 0)
                         .map(|length| length as f32)
                         .unwrap_or(fallback_weight);
-                    if functional_weight > 0.0 {
-                        functional_total * weight / functional_weight
+                    if assigned_weight > 0.0 {
+                        assigned_total * weight / assigned_weight
                     } else {
-                        functional_total / functional.len().max(1) as f32
+                        assigned_total / assigned.len().max(1) as f32
                     }
                 }
             };
@@ -469,8 +473,7 @@ fn segment_geometries(spec: &DesiredConstructCartoonSpec) -> Vec<SegmentGeometry
             SegmentGeometry {
                 start,
                 end,
-                schematic_length: segment.role
-                    == DesiredConstructCartoonSegmentRole::Infrastructure
+                schematic_length: segment.role == DesiredConstructCartoonSegmentRole::Unassigned
                     || segment.length_hint_bp.is_none()
                     || segment.length_hint_bp == Some(0),
             }
@@ -646,7 +649,7 @@ pub fn render_desired_construct_cartoon_with_regions(
         style.profile.id()
     );
     svg.push_str(&format!(
-        "<title id=\"dc_title\">{}</title><desc id=\"dc_desc\">Schematic desired-construct constraint diagram; functional segments with known lengths are proportional, while missing lengths are schematic and backbone infrastructure is compressed.</desc>",
+        "<title id=\"dc_title\">{}</title><desc id=\"dc_desc\">Schematic desired-construct constraint diagram; assigned features with known lengths are proportional, while missing lengths are schematic and unassigned flanks are compressed.</desc>",
         escape_xml(&spec.title)
     ));
     svg.push_str(&format!(
@@ -670,25 +673,28 @@ pub fn render_desired_construct_cartoon_with_regions(
         let middle = (start + end) * 0.5;
         let direction_tip = direction_tip_for(spec, index);
         let path = match segment.role {
-            DesiredConstructCartoonSegmentRole::Functional => {
+            DesiredConstructCartoonSegmentRole::Functional
+            | DesiredConstructCartoonSegmentRole::Infrastructure => {
                 annular_segment_path(layout, start, end, direction_tip)
             }
-            DesiredConstructCartoonSegmentRole::Infrastructure => {
-                infrastructure_path(layout, start, end)
-            }
+            DesiredConstructCartoonSegmentRole::Unassigned => unassigned_path(layout, start, end),
         };
-        let dash = (segment.role == DesiredConstructCartoonSegmentRole::Functional
-            && matches!(
-                segment.authority,
-                DesiredConstructCartoonAuthority::PlannerFlexible
-            ))
-        .then_some(" stroke-dasharray=\"10 7\"")
-        .unwrap_or("");
+        let dash = if segment.role == DesiredConstructCartoonSegmentRole::Unassigned {
+            " stroke-dasharray=\"3 7\""
+        } else if matches!(
+            segment.authority,
+            DesiredConstructCartoonAuthority::PlannerFlexible
+        ) {
+            " stroke-dasharray=\"10 7\""
+        } else {
+            ""
+        };
         let role = match segment.role {
             DesiredConstructCartoonSegmentRole::Functional => "functional",
             DesiredConstructCartoonSegmentRole::Infrastructure => "infrastructure",
+            DesiredConstructCartoonSegmentRole::Unassigned => "unassigned",
         };
-        let length_basis = if segment.role == DesiredConstructCartoonSegmentRole::Infrastructure {
+        let length_basis = if segment.role == DesiredConstructCartoonSegmentRole::Unassigned {
             "compressed"
         } else if geometry.schematic_length {
             "schematic_fallback"
@@ -709,15 +715,18 @@ pub fn render_desired_construct_cartoon_with_regions(
                 format!(" data-direction-tip=\"{}\"", orientation_label(orientation))
             })
             .unwrap_or_default();
-        let (fill, stroke_width) = match segment.role {
-            DesiredConstructCartoonSegmentRole::Functional => {
-                (fill_for(segment.knowledge, palette), 3.0)
-            }
-            DesiredConstructCartoonSegmentRole::Infrastructure => ("none", 6.0),
+        let (fill, stroke, stroke_width) = match segment.role {
+            DesiredConstructCartoonSegmentRole::Functional
+            | DesiredConstructCartoonSegmentRole::Infrastructure => (
+                fill_for(segment.knowledge, palette),
+                palette.segment_outline,
+                3.0,
+            ),
+            DesiredConstructCartoonSegmentRole::Unassigned => ("none", palette.unknown_stroke, 5.0),
         };
         svg.push_str(&format!(
             "<path d=\"{path}\" fill=\"{fill}\" stroke=\"{}\" stroke-width=\"{stroke_width:.1}\" stroke-linecap=\"round\"{dash} data-segment-id=\"{}\" data-feature-kind=\"{}\" data-knowledge=\"{}\" data-authority=\"{}\" data-orientation=\"{}\" data-segment-role=\"{role}\" data-length-basis=\"{length_basis}\"{length_attribute}{group_attribute}{tip_attribute}/>",
-            palette.segment_outline,
+            stroke,
             escape_xml(&segment.id),
             escape_xml(&segment.feature_kind),
             knowledge_label(segment.knowledge).replace(' ', "_"),
@@ -725,8 +734,9 @@ pub fn render_desired_construct_cartoon_with_regions(
             orientation_label(segment.orientation),
         ));
         let anchor_radius = match segment.role {
-            DesiredConstructCartoonSegmentRole::Functional => layout.outer_radius + 4.0,
-            DesiredConstructCartoonSegmentRole::Infrastructure => {
+            DesiredConstructCartoonSegmentRole::Functional
+            | DesiredConstructCartoonSegmentRole::Infrastructure => layout.outer_radius + 4.0,
+            DesiredConstructCartoonSegmentRole::Unassigned => {
                 (layout.outer_radius + layout.inner_radius) * 0.5
             }
         };
@@ -794,6 +804,7 @@ pub fn render_desired_construct_cartoon_with_regions(
             layout.outer_radius + 10.0,
             angle + 7.0,
         );
+        let mut region_points = (x1, y1, x2, y2);
         match boundary.glyph {
             DesiredConstructBoundaryGlyph::Junction => {
                 if style.show_junction_markers {
@@ -806,14 +817,18 @@ pub fn render_desired_construct_cartoon_with_regions(
                 }
             }
             DesiredConstructBoundaryGlyph::TranscriptionStart => {
+                let radius = layout.outer_radius + 34.0;
+                let (arrow_start_x, arrow_start_y) =
+                    polar(layout.center_x, layout.center_y, radius, angle - 14.0);
+                let (arrow_end_x, arrow_end_y) =
+                    polar(layout.center_x, layout.center_y, radius, angle + 14.0);
+                let (label_x, label_y) =
+                    polar(layout.center_x, layout.center_y, radius + 30.0, angle);
+                region_points = (arrow_start_x, arrow_start_y, arrow_end_x, arrow_end_y);
                 svg.push_str(&format!(
-                    "<path d=\"M {x1:.1} {y1:.1} Q {:.1} {:.1} {x2:.1} {y2:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"{}\">{}</text>",
-                    (x1 + x2) * 0.5,
-                    (y1 + y2) * 0.5 - 16.0,
+                    "<path d=\"M {arrow_start_x:.1} {arrow_start_y:.1} A {radius:.1} {radius:.1} 0 0 1 {arrow_end_x:.1} {arrow_end_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\"/><text x=\"{label_x:.1}\" y=\"{label_y:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"700\" fill=\"{}\">{}</text>",
                     palette.semantic_glyph,
                     escape_xml(&boundary.id),
-                    x2 + 8.0,
-                    y2 - 8.0,
                     palette.semantic_glyph,
                     escape_xml(if boundary.label.trim().is_empty() { "TSS" } else { &boundary.label }),
                 ));
@@ -822,14 +837,15 @@ pub fn render_desired_construct_cartoon_with_regions(
         if boundary.glyph == DesiredConstructBoundaryGlyph::TranscriptionStart
             || style.show_junction_markers
         {
+            let (region_x1, region_y1, region_x2, region_y2) = region_points;
             regions.push(DesiredConstructCartoonRegion {
                 id: boundary.id.clone(),
                 kind: DesiredConstructCartoonRegionKind::Boundary,
                 bounds: [
-                    x1.min(x2) - 8.0,
-                    y1.min(y2) - 18.0,
-                    (x1 - x2).abs() + 30.0,
-                    (y1 - y2).abs() + 30.0,
+                    region_x1.min(region_x2) - 12.0,
+                    region_y1.min(region_y2) - 24.0,
+                    (region_x1 - region_x2).abs() + 36.0,
+                    (region_y1 - region_y2).abs() + 42.0,
                 ],
             });
         }
@@ -936,7 +952,7 @@ mod tests {
                     authority: DesiredConstructCartoonAuthority::UserFixed,
                     role: DesiredConstructCartoonSegmentRole::Functional,
                     function_group_id: Some("expression_unit".into()),
-                    length_hint_bp: None,
+                    length_hint_bp: Some(180),
                 },
                 DesiredConstructCartoonSegment {
                     id: "unresolved_5prime".into(),
@@ -947,7 +963,7 @@ mod tests {
                     authority: DesiredConstructCartoonAuthority::PlannerFlexible,
                     role: DesiredConstructCartoonSegmentRole::Functional,
                     function_group_id: Some("expression_unit".into()),
-                    length_hint_bp: Some(40),
+                    length_hint_bp: Some(24),
                 },
                 DesiredConstructCartoonSegment {
                     id: "cds".into(),
@@ -958,16 +974,38 @@ mod tests {
                     authority: DesiredConstructCartoonAuthority::UserFixed,
                     role: DesiredConstructCartoonSegmentRole::Functional,
                     function_group_id: Some("expression_unit".into()),
-                    length_hint_bp: Some(12),
+                    length_hint_bp: Some(720),
+                },
+                DesiredConstructCartoonSegment {
+                    id: "infrastructure_flank_left".into(),
+                    label: "Unassigned flank A".into(),
+                    feature_kind: "unassigned_spacer".into(),
+                    orientation: DesiredConstructCartoonOrientation::Forward,
+                    knowledge: DesiredConstructCartoonKnowledge::UnknownPlaceholder,
+                    authority: DesiredConstructCartoonAuthority::PlannerFlexible,
+                    role: DesiredConstructCartoonSegmentRole::Unassigned,
+                    function_group_id: None,
+                    length_hint_bp: None,
                 },
                 DesiredConstructCartoonSegment {
                     id: "backbone".into(),
-                    label: "Project backbone".into(),
+                    label: "Replication infrastructure".into(),
                     feature_kind: "backbone".into(),
                     orientation: DesiredConstructCartoonOrientation::Forward,
                     knowledge: DesiredConstructCartoonKnowledge::ProjectSequence,
-                    authority: DesiredConstructCartoonAuthority::PlannerFlexible,
+                    authority: DesiredConstructCartoonAuthority::UserFixed,
                     role: DesiredConstructCartoonSegmentRole::Infrastructure,
+                    function_group_id: None,
+                    length_hint_bp: Some(360),
+                },
+                DesiredConstructCartoonSegment {
+                    id: "infrastructure_flank_right".into(),
+                    label: "Unassigned flank B".into(),
+                    feature_kind: "unassigned_spacer".into(),
+                    orientation: DesiredConstructCartoonOrientation::Forward,
+                    knowledge: DesiredConstructCartoonKnowledge::UnknownPlaceholder,
+                    authority: DesiredConstructCartoonAuthority::PlannerFlexible,
+                    role: DesiredConstructCartoonSegmentRole::Unassigned,
                     function_group_id: None,
                     length_hint_bp: None,
                 },
@@ -1001,22 +1039,29 @@ mod tests {
     }
 
     #[test]
-    fn functional_lengths_are_proportional_and_infrastructure_is_compressed() {
+    fn assigned_lengths_are_proportional_and_unassigned_flanks_are_compressed() {
         let fixture = golden_spec();
         let geometries = segment_geometries(&fixture);
         let unresolved_sweep = geometries[1].end - geometries[1].start;
         let cds_sweep = geometries[2].end - geometries[2].start;
-        let backbone_sweep = geometries[3].end - geometries[3].start;
-        assert!((unresolved_sweep / cds_sweep - 40.0 / 12.0).abs() < 0.001);
-        assert!((backbone_sweep - 28.0).abs() < 0.001);
+        let left_flank_sweep = geometries[3].end - geometries[3].start;
+        let backbone_sweep = geometries[4].end - geometries[4].start;
+        let right_flank_sweep = geometries[5].end - geometries[5].start;
+        assert!((unresolved_sweep / cds_sweep - 24.0 / 720.0).abs() < 0.001);
+        assert!((backbone_sweep / cds_sweep - 360.0 / 720.0).abs() < 0.001);
+        assert!((left_flank_sweep - 15.0).abs() < 0.001);
+        assert!((right_flank_sweep - 15.0).abs() < 0.001);
 
         let svg = render_desired_construct_cartoon_svg(&fixture);
         assert!(svg.contains("data-segment-id=\"backbone\" data-feature-kind=\"backbone\""));
         assert!(svg.contains("data-segment-role=\"infrastructure\""));
-        assert!(svg.contains("data-length-basis=\"compressed\""));
-        assert!(svg.contains("fill=\"none\" stroke=\"#173f4a\" stroke-width=\"6.0\""));
-        assert!(svg.contains("data-length-bp=\"40\""));
+        assert!(svg.contains("data-length-bp=\"360\""));
+        assert!(svg.contains("fill=\"#56ccf2\" stroke=\"#173f4a\""));
+        assert_eq!(svg.matches("data-segment-role=\"unassigned\"").count(), 2);
+        assert!(svg.contains("fill=\"none\" stroke=\"#9aa7ad\" stroke-width=\"5.0\""));
+        assert!(svg.contains("data-length-bp=\"24\""));
         assert!(svg.contains("data-length-basis=\"proportional\""));
+        assert!(svg.contains("data-length-basis=\"compressed\""));
     }
 
     #[test]
@@ -1024,7 +1069,7 @@ mod tests {
         let forward = render_desired_construct_cartoon_svg(&golden_spec());
         assert_eq!(forward.matches("data-direction-tip=\"forward\"").count(), 1);
         assert!(forward.contains(
-            "data-segment-id=\"cds\" data-feature-kind=\"CDS\" data-knowledge=\"exact_sequence\" data-authority=\"user_fixed\" data-orientation=\"forward\" data-segment-role=\"functional\" data-length-basis=\"proportional\" data-length-bp=\"12\" data-function-group=\"expression_unit\" data-direction-tip=\"forward\""
+            "data-segment-id=\"cds\" data-feature-kind=\"CDS\" data-knowledge=\"exact_sequence\" data-authority=\"user_fixed\" data-orientation=\"forward\" data-segment-role=\"functional\" data-length-basis=\"proportional\" data-length-bp=\"720\" data-function-group=\"expression_unit\" data-direction-tip=\"forward\""
         ));
 
         let mut reverse = spec();
@@ -1068,6 +1113,7 @@ mod tests {
         );
         assert!(svg.contains("data-boundary-id=\"tss.primary\""));
         assert!(svg.contains("data-boundary-glyph=\"transcription_start\""));
+        assert!(svg.contains("A 224.0 224.0 0 0 1"));
         assert!(svg.contains(">TSS</text>"));
         assert!(regions.iter().any(|region| {
             region.id == "tss.primary" && region.kind == DesiredConstructCartoonRegionKind::Boundary

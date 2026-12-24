@@ -512,11 +512,13 @@ components; set orientation and knowledge state; bind existing project sequences
 and inspect live validation plus planning readiness. A collapsible target
 preview projects the same draft through a render-only cartoon specification.
 Labels remain horizontal, knowledge and choice authority remain distinct, and
-known functional lengths are proportional to one another. Missing lengths stay
-schematic, and explicit backbone infrastructure is compressed into a short line
-arc rather than pretending to share that scale. The terminal segment of an
+known assigned-feature lengths are proportional to one another. Missing lengths
+stay schematic. Explicit plasmid infrastructure remains a filled feature; only
+explicitly unassigned flanks are compressed into neutral dashed line arcs, with
+no claim that they are random or function-free. The terminal segment of an
 explicit function group tapers slightly in its reading direction; grouping is
-never inferred from adjacency. Ordinary junction markers are hidden unless a
+never inferred from adjacency. An explicit TSS uses a larger outside arrow so
+the boundary remains legible. Ordinary junction markers are hidden unless a
 presentation requests them; biological glyphs such as a TSS must be supplied
 explicitly and are never inferred from component names. The window scrolls
 within a compact desktop viewport. The initial named presentation profile is

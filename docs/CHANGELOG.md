@@ -1,9 +1,18 @@
 # GENtle Changelog
 
+## 2026-12-25 - Show Infrastructure As A Feature Between Unassigned Flanks
+
+- Render explicitly assigned plasmid replication/backbone infrastructure as a
+  normal filled feature with proportional length when known.
+- Compress only explicitly unassigned DNA into two neutral dashed flanks; do
+  not call either flank random or function-free.
+- Shorten the synthetic promoter-to-TSS unknown region and enlarge the explicit
+  TSS outside-arrow so its boundary meaning remains recognizable.
+
 ## 2026-12-24 - Separate Functional Intent From Backbone Infrastructure
 
-- Compress explicitly mapped backbone infrastructure into a short, neutral
-  line arc while keeping functional regions on the wide cartoon track.
+- Introduce distinct presentation roles for assigned functions, plasmid
+  infrastructure and unassigned DNA.
 - Draw functional segments with known base-pair lengths proportionally to one
   another; disclose schematic fallback geometry when a length is unavailable.
 - Give only the terminal segment of an explicit function group a slight taper
