@@ -1,5 +1,18 @@
 # GENtle Changelog
 
+## 2026-12-23 - Add Bound Negative-Design Preview
+
+- Add read-only `PreviewNegativeDesign` / `negative-design preview` for exact
+  inline or loaded candidate DNA. Scan caller-bound exact/IUPAC and restriction
+  motif catalogs on both strands and across circular origins, plus explicit
+  homopolymer, tandem-repeat and whole-candidate GC rules.
+- Return a versioned receipt binding candidate, policy and catalog content
+  hashes, complete finding counts and bounded displayed findings. A zero result
+  means only `no_hits_in_bound_screens`; it never means function-free DNA.
+- Project unresolved, unscreened and exact-receipt-screened cartoon states
+  without persisting a new biological knowledge class. Keep candidate generation
+  and TFBS/PWM, splice and poly(A) models deferred.
+
 ## 2026-12-23 - Disclose Shortened Plasmid Report Lists
 
 - Flag omitted rows separately for the main list, the marker plan and each

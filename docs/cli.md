@@ -153,6 +153,7 @@ or return to the [first-session guide](#start-here). Use
 | Generate and review PCR primer pairs | `primers design`; [04.02: worked offline primer-pair review](tutorial/generated/chapters/04-02_pcr_selection_batch_primer_pairs_offline.md) |
 | Assess primer specificity against prepared references | [04.09: reference-bound specificity](tutorial/04-09_reference_bound_primer_specificity.md); [command details](#standalone-reference-bound-primer-specificity) |
 | Inspect regulatory evidence in a genomic locus | [08.16: TSS evidence and its CLI companion](tutorial/08-16_tss_regulatory_view_gui.md) |
+| Screen exact candidate DNA against named, hash-bound negative-design policies | `negative-design preview REQUEST_JSON_OR_@FILE` (no generation; no function-free claim) |
 | Preview changes to an explicitly synthetic coding insert | `sequence-design plan`; [06.07: experimental synthetic redesign](tutorial/06-07_synthetic_sequence_design.md) |
 | Draft a protein-expression request without contacting a provider | [09.03: provider-neutral review draft](tutorial/09-03_protein_expression_handoff_cli.md) |
 | Project a gene set into a sample arrangement and rack | [03.10: explicit storage projection](tutorial/03-10_gene_set_storage_projection.md) |

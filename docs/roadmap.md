@@ -74,7 +74,7 @@ remains source-bound.
    2D aptamer/protein demonstrator before any enzyme-channeling claim.
 9. Verify [UniProt feature windows](protein_domain_codon_profiles_plan.md)
    against saved synthetic and authentic entries before family comparisons.
-10. Review [unassigned-DNA safeguards](decisions.md#unassigned-dna-is-not-function-free-dna) before sequence generation.
+10. Reuse [negative-design preview](protocol.md#negative-design-preview) before any generator.
 
 ## .13 Priorities
 

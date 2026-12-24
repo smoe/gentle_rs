@@ -14266,6 +14266,7 @@ impl ShellCommand {
             }
             let inspection = match operation {
                 Operation::EvaluateGenomeEditIntent { .. }
+                | Operation::PreviewNegativeDesign { .. }
                 | Operation::GetPrimerPairMultiReferenceSpecificitySummary { .. }
                 | Operation::ListPrimerPairMultiReferenceSpecificitySummaries { .. }
                 | Operation::GetTranscriptAssayPanelMultiReferenceSpecificitySummary { .. }
@@ -22244,6 +22245,27 @@ fn codon_usage_capability_descriptor(id: &str) -> Value {
     })
 }
 
+fn negative_design_capability_descriptor(id: &str) -> Value {
+    json!({
+        "id": id,
+        "kind": if id.contains(' ') { "command" } else { "operation" },
+        "mutating": "false",
+        "requires_confirmation": false,
+        "args": [{
+            "name": "REQUEST_JSON_OR_@FILE",
+            "required": true,
+            "subject_kind": "other",
+            "detail": "gentle.negative_design_preview_request.v1: exact inline or loaded candidate DNA, topology, caller-bound catalog ids/versions/content SHA-256 values, explicit IUPAC motifs/strands, optional homopolymer/tandem-repeat/GC rules, and a finite report cap."
+        }],
+        "reads": [],
+        "effects": [],
+        "precondition_expr": {"all": []},
+        "description": "Read-only, deterministic screening of exact candidate DNA on both strands and, for circular targets, across the origin. A zero-finding receipt means only no hits in the named hash-bound screens and thresholds; it never claims function-free DNA, absence of TFBSs, expression safety, or experimental validation. No candidate generation, file/network action, or project-content mutation.",
+        "annotation_status": "fact_annotated",
+        "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn sequence_design_capability_descriptor(id: &str, apply: bool) -> Value {
     let mut args = vec![
         json!({"name":"REQUEST", "required":true, "subject_kind":"other", "detail": if apply {
@@ -22941,6 +22963,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             vec![json!({"name":"REQUEST","required":true,"subject_kind":"other",
                 "detail":"Unit-bearing request.kind: mass_to_amount, amount_to_mass, mass_from_molarity, nucleic_acid_conversion, protein_conversion, dilution, dilution_from_volumes, or a260_concentration."})],
         ),
+        negative_design_capability_descriptor("negative-design preview"),
+        negative_design_capability_descriptor("PreviewNegativeDesign"),
         sequence_design_capability_descriptor("sequence-design plan", false),
         sequence_design_capability_descriptor("ApplyDnaSequenceDesign", true),
         sequence_design_capability_descriptor("sequence-design apply", true),
@@ -44887,6 +44911,20 @@ fn tss_workspace_capability_descriptor(id: &str, mutating: bool, collection: boo
     })
 }
 
+fn parse_negative_design_command(tokens: &[String]) -> Result<ShellCommand, String> {
+    let usage = "negative-design preview REQUEST_JSON_OR_@FILE";
+    if tokens.len() != 3 || tokens[1] != "preview" {
+        return Err(usage.to_string());
+    }
+    let request = parse_required_json_payload(&tokens[2], "negative-design preview request")?;
+    let operation = Operation::PreviewNegativeDesign {
+        request: Box::new(request),
+    };
+    Ok(ShellCommand::Op {
+        payload: serde_json::to_string(&operation).map_err(|error| error.to_string())?,
+    })
+}
+
 fn parse_terminators_command(tokens: &[String]) -> Result<ShellCommand, String> {
     let usage = "terminators screen REQUEST_JSON_OR_@FILE [--output REPORT.json] | terminators materialize REQUEST_JSON_OR_@FILE";
     let subcommand = tokens.get(1).ok_or_else(|| usage.to_string())?;
@@ -51606,6 +51644,7 @@ pub fn parse_shell_tokens(tokens: &[String]) -> Result<ShellCommand, String> {
         "features" => parse_features_command(tokens),
         "primers" => parse_primers_command(tokens),
         "sequence-design" => parse_sequence_design_command(tokens),
+        "negative-design" => parse_negative_design_command(tokens),
         "display" => parse_display_command(tokens),
         "set-param" => {
             if tokens.len() < 3 {
@@ -68172,6 +68211,7 @@ fn execute_op_command(
             | Operation::PreviewFivePrimeResection { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }
+            | Operation::PreviewNegativeDesign { .. }
             | Operation::PlanDnaSequenceDesign { .. }
             | Operation::SaveGelImageDraft { .. }
             | Operation::AnalyzeGelImage { .. }

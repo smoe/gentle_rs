@@ -2736,6 +2736,14 @@
       },
       {
          "aliases": [],
+         "engine_operations": ["PreviewNegativeDesign"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "negative-design preview",
+         "summary": "Screen exact candidate DNA against caller-bound motif catalogs and explicit sequence-composition rules. A zero result means only no hits in those bound screens; no candidate generation or function-free claim.",
+         "usage": "negative-design preview REQUEST_JSON_OR_@FILE"
+      },
+      {
+         "aliases": [],
          "engine_operations": ["PlanDnaSequenceDesign"],
          "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "sequence-design plan",

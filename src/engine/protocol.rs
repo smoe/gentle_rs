@@ -5671,6 +5671,9 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dna_sequence_design: Option<Box<gentle_protocol::sequence_design::DnaSequenceDesignReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub negative_design_preview:
+        Option<Box<gentle_protocol::negative_design::NegativeDesignPreviewReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub synonymous_restriction: Option<Box<gentle_protocol::synonymous_restriction::SynonymousRestrictionReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ncbi_taxonomy: Option<Box<gentle_protocol::taxonomy::TaxonomyReport>>,

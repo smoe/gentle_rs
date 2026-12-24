@@ -19,11 +19,11 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 
 | Adapter | prominent | shell-only | gap |
 |---|---:|---:|---:|
-| GUI | 72 | 889 | 0 |
-| gentle_cli | 537 | 436 | 0 |
-| MCP | 248 | 602 | 41 |
-| JS | 41 | 736 | 59 |
-| Lua | 40 | 737 | 59 |
+| GUI | 72 | 891 | 0 |
+| gentle_cli | 538 | 437 | 0 |
+| MCP | 249 | 603 | 41 |
+| JS | 41 | 738 | 59 |
+| Lua | 40 | 739 | 59 |
 | ClawBio | 0 | 0 | 0 |
 
 ## Glossary Commands
@@ -255,6 +255,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | promoters fragment-candidates | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | promoters regulatory-panel-render | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | promoters regulatory-products-plan | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
+| negative-design preview | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | sequence-design plan | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | sequence-design apply | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
 | promoters regulatory-products-materialize | glossary-command | absent | shell-only | prominent | prominent | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw glossary command rows. |
@@ -680,6 +681,7 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | AssessCodonUsage | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | BuildGenomicCodonProfile | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ComputeBenchCalculation | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
+| PreviewNegativeDesign | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | PlanDnaSequenceDesign | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ApplyDnaSequenceDesign | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | LoadFile | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |

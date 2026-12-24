@@ -1488,6 +1488,45 @@ conservatively, even if it is unclear whether there were further combinations.
 An empty candidate list with any such entry is not an exhaustive no-result
 finding. The limits and candidate search have not been expanded.
 
+## Negative-Design Preview
+
+`PreviewNegativeDesign { request }` and the named shell route
+`negative-design preview REQUEST_JSON_OR_@FILE` screen exact candidate DNA
+without generating or changing sequence. The v1 request accepts inline DNA or a
+loaded sequence/span, explicit linear/circular topology, caller-bound catalog
+IDs, versions and canonical content SHA-256 values, and optional homopolymer,
+tandem-repeat and whole-candidate GC rules. At least one motif or rule is
+required. Admission bounds sequence length, catalogs, motifs, report size and
+scan work. Candidate DNA is unambiguous A/C/G/T; motifs may use IUPAC symbols.
+
+Motifs are evaluated on their declared strand or both strands. Circular targets
+include origin-crossing windows. Palindromic both-strand motifs are reported
+once. Restriction-site catalogs use the same exact motif contract; DpnI or any
+other enzyme is not inferred from a name and methylation is not modeled. Rule
+findings cover maximal homopolymer runs, bounded tandem repeats and inclusive
+integer GC basis-point limits. Vectors may be capped for display, while complete
+finding counts and `reported_findings_truncated` preserve disclosure.
+
+The report binds the normalized candidate SHA-256, canonical policy SHA-256 and
+every catalog content SHA-256. `no_hits_in_bound_screens` is emitted only after
+a complete zero-finding scan. It means exactly that no hit was found under those
+bound catalogs, rules and thresholds. It is not a claim of function-free DNA,
+absence of TF binding sites, splice/polyadenylation signals, expression safety,
+fitness, synthesis success or experimental validation. Missing, changed or
+malformed bindings fail closed.
+
+The engine operation is read-only: project content, mutation/structure
+revisions and undo/redo stay unchanged. Like ordinary managed inspections, the
+generic operation path appends one journal record. Shell output reports
+`state_changed=false`. No file/network action or sequence generator exists in
+this v1 slice.
+
+`project_negative_design_cartoon_status` is a transient presentation helper,
+not persisted target biology. Missing candidate bytes project `unresolved`; a
+fixed candidate without an exact matching receipt projects
+`candidate_not_screened`; only an exact candidate-hash match projects a
+screened no-hit or findings state. Stale receipts never upgrade the cartoon.
+
 ## Synthetic Sequence Design
 
 `PlanDnaSequenceDesign { request, path? }` is a read-only bounded synonymous

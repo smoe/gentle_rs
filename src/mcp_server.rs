@@ -1457,6 +1457,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "duplex resection-preview",
             "render-plasmid-comparison",
             "sequence-design plan",
+            "negative-design preview",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -6586,7 +6587,11 @@ mod tests {
             state.sequences["synthetic_without_ecori"].get_forward_string(),
             if gc { "ATGGAGTTTTAA" } else { "ATGGAATTTTAA" }
         );
-        for path in ["sequence-design plan", "sequence-design apply"] {
+        for path in [
+            "sequence-design plan",
+            "sequence-design apply",
+            "negative-design preview",
+        ] {
             assert!(tool_command_paths("op").contains(&path));
         }
     }

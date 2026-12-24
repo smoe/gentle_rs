@@ -66,22 +66,26 @@ the algorithm, version and seed. Neither state excludes a promoter, TF binding
 site, splice/polyadenylation signal, restriction site, repeat, extreme GC tract
 or another unmodelled activity.
 
-A future negative-design policy may request a candidate with no detected hits
-against exact, versioned catalogs and thresholds. Report that result only as
-`no_hits_in_bound_screens`, never as biological neutrality. Its receipt must
-bind the exact candidate bytes, both strands and circular-boundary treatment,
-catalog/model IDs and content digests, thresholds/background assumptions,
-software version, deterministic seed and bounded attempt count. Missing or
-unreadable catalogs make the result unassessed. Exhausting attempts is a failed
-design search, not permission to accept the last candidate.
+The read-only v1 negative-design preview may report a candidate with no detected
+hits against exact, versioned catalogs and thresholds. Report that result only
+as `no_hits_in_bound_screens`, never as biological neutrality. Its receipt binds
+the exact normalized candidate bytes, both strands and circular-boundary
+treatment, catalog IDs/versions/content digests, explicit thresholds and the
+canonical policy digest. Missing, unreadable or changed catalogs fail closed.
+The preview does not generate candidates, so seeds and bounded attempt counts
+remain requirements for a future generator rather than invented receipt fields.
+Exhausting future attempts must be a failed design search, not permission to
+accept the last candidate.
 
-Exact/IUPAC motifs and unwanted restriction sites can become the first bounded
-screen class. PWM-based TFBS, cryptic splice/polyadenylation models and
-organism-/cell-state-dependent regulation need their own reviewed model and
+Exact/IUPAC motifs, unwanted restriction sites, homopolymers, bounded tandem
+repeats and whole-candidate GC limits form the first executable screen class.
+PWM-based TFBS, cryptic splice/polyadenylation models and organism-/cell-state-
+dependent regulation still need separate reviewed model, background and
 threshold contracts; absence of a modeled hit is especially not evidence of
-absence in vivo. The current v1 target contract has no executable sequence
-generator or screening receipt. Until those contracts exist, keep this policy
-conceptual and do not upgrade planning readiness or cartoon knowledge state.
+absence in vivo. The current target contract does not persist screening receipts
+or add a new biological knowledge class. A read-only presentation helper may
+project unresolved, candidate-not-screened or exact-receipt-screened status;
+stale receipts never upgrade planning readiness.
 
 ## Cartoon Projection Maturity Is Explicit Evidence, Not Inference
 
