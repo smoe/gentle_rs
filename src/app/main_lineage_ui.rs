@@ -1067,6 +1067,32 @@ impl GENtleApp {
         fit
     }
 
+    fn render_empty_lineage_graph(&self, ui: &mut Ui, viewport: egui::Rect) -> egui::Response {
+        let mut home = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("lineage_home_empty")
+                .max_rect(viewport)
+                .layout(egui::Layout::top_down(egui::Align::Center)),
+        );
+        home.add_space(((viewport.height() - 150.0) * 0.5).max(0.0));
+        home.heading(self.tr("lineage.home.edit_sequences"));
+        home.add_space(4.0);
+        let open_sequence = home
+            .add(
+                egui::Button::new(self.tr("menu.file.open_sequence"))
+                    .min_size(egui::vec2(160.0, 32.0)),
+            )
+            .on_hover_text(self.tr("menu.file.open_sequence.hover"));
+
+        home.add_space(16.0);
+        home.strong(self.tr("lineage.home.empty"));
+        let file = self.tr("menu.file");
+        for key in ["menu.file.open_project", "menu.file.open_tutorial_project"] {
+            home.label(format!("{file} > {}", self.tr(key)));
+        }
+        open_sequence
+    }
+
     pub(super) fn render_main_lineage(&mut self, ui: &mut Ui) {
         self.refresh_lineage_cache_if_needed();
         let mut workflow_click = None;
@@ -1076,6 +1102,7 @@ impl GENtleApp {
             self.persist_lineage_graph_workspace_to_state();
         }
 
+        let mut request_open_sequence = false;
         let mut open_seq: Option<String> = None;
         let mut open_pool: Option<(String, Vec<String>)> = None;
         let mut open_lineage_analysis: Option<(LineageAnalysisKind, String, String)> = None;
@@ -1517,22 +1544,11 @@ impl GENtleApp {
                                 1
                             };
                             let rect = resp.rect;
-                            if rows.is_empty() && !panels.visible() {
-                                let center = rect.intersect(painter.clip_rect()).center();
-                                let file = self.tr("menu.file");
-                                for (i, line) in [
-                                    self.tr("lineage.home.empty"),
-                                    format!("{file} > {}", self.tr("menu.file.open_project")),
-                                    format!("{file} > {}", self.tr("menu.file.open_tutorial_project")),
-                                ].into_iter().enumerate() {
-                                    painter.text(
-                                        center + Vec2::new(0.0, (i as f32 - 1.0) * 24.0),
-                                        egui::Align2::CENTER_CENTER,
-                                        line,
-                                        egui::FontId::proportional(if i == 0 { 15.0 } else { 13.0 }),
-                                        ui.visuals().text_color(),
-                                    );
-                                }
+                            if rows.is_empty() && !panels.visible() && ui.is_rect_visible(rect) {
+                                let viewport = rect.intersect(painter.clip_rect());
+                                request_open_sequence = self
+                                    .render_empty_lineage_graph(ui, viewport)
+                                    .clicked();
                             }
                             let edge_stroke_width = (1.0 * graph_zoom).clamp(1.0, 2.5);
                             let node_id_font_size = (10.0 * graph_zoom).clamp(8.0, 15.0);
@@ -4675,6 +4691,9 @@ impl GENtleApp {
                 reference_seq_id.as_deref(),
             );
         }
+        if request_open_sequence {
+            self.prompt_open_sequence();
+        }
         if request_export_lineage_svg {
             self.prompt_export_lineage_svg();
         }
@@ -4917,14 +4936,59 @@ mod tests {
                 )),
                 ..Default::default()
             }, |ui| app.render_main_lineage(ui));
-            for key in ["menu.file.open_project", "menu.file.open_tutorial_project"] {
-                let path = format!("{} > {}", app.tr("menu.file"), app.tr(key));
-                assert!(output.shapes.iter().any(|s| matches!(&s.shape,
-                    egui::epaint::Shape::Text(t) if t.galley.job.text == path
-                        && s.clip_rect.contains_rect(t.visual_bounding_rect())
-                )), "{path}");
+            let file = app.tr("menu.file");
+            for label in [
+                app.tr("lineage.home.edit_sequences"),
+                app.tr("menu.file.open_sequence"),
+                app.tr("lineage.home.empty"),
+                format!("{file} > {}", app.tr("menu.file.open_project")),
+                format!("{file} > {}", app.tr("menu.file.open_tutorial_project")),
+            ] {
+                assert!(
+                    output.shapes.iter().any(|s| matches!(&s.shape,
+                        egui::epaint::Shape::Text(t) if t.galley.job.text == label
+                            && s.clip_rect.contains_rect(t.visual_bounding_rect())
+                    )),
+                    "{label}"
+                );
             }
             output.drop_without_applying_deltas();
+        }
+    }
+
+    #[test]
+    fn lineage_home_open_sequence_receives_the_click_over_the_graph_canvas() {
+        let app = GENtleApp::default();
+        let ctx = egui::Context::default();
+        let frame = |events| {
+            let mut action = None;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                let (canvas, _) =
+                    ui.allocate_painter(egui::vec2(420.0, 300.0), egui::Sense::click_and_drag());
+                let button = app.render_empty_lineage_graph(ui, canvas.rect);
+                assert!(!canvas.clicked());
+                action = Some((button.rect.center(), button.clicked()));
+            })
+            .drop_without_applying_deltas();
+            action.unwrap()
+        };
+        let (pos, clicked) = frame(vec![]);
+        assert!(!clicked);
+        for pressed in [true, false] {
+            let (_, clicked) = frame(vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ]);
+            assert_eq!(clicked, !pressed);
         }
     }
 

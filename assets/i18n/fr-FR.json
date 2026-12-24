@@ -469,6 +469,7 @@
   "lineage.home.fit_hint": "Adapter le graphe à l’espace disponible",
   "lineage.home.compact_hint": "Abréger les libellés. Survoler un nœud pour les détails.",
   "lineage.home.reset_hint": "Rétablir les positions des nœuds déplacés",
+  "lineage.home.edit_sequences": "Modifier des séquences dans ce projet",
   "lineage.home.empty": "Ouvrir un projet ou commencer par un tutoriel",
   "lineage.home.declared": "Exhaustif",
   "lineage.home.subset": "Sous-ensemble",

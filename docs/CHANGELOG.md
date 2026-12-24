@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-23 - Open Sequences From The Empty Project Graph
+
+- Add a localized **Open Sequence...** button for loading one or more files
+  into the current project for editing. Keep the saved project and tutorial
+  menu paths visible below it.
+
 ## 2026-12-23 - Disclose Shortened Plasmid Report Lists
 
 - Flag omitted rows separately for the main list, the marker plan and each

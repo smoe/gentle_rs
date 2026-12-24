@@ -425,6 +425,7 @@
   "lineage.home.fit_hint": "Graph an die verfügbare Fläche anpassen",
   "lineage.home.compact_hint": "Beschriftungen kürzen. Details erscheinen am Mauszeiger.",
   "lineage.home.reset_hint": "Manuell verschobene Knoten zurücksetzen",
+  "lineage.home.edit_sequences": "Sequenzen in diesem Projekt bearbeiten",
   "lineage.home.empty": "Projekt öffnen oder mit einem Tutorial beginnen",
   "lineage.home.declared": "Vollständig",
   "lineage.home.subset": "Teilmenge",

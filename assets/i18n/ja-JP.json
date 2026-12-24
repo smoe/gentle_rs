@@ -469,6 +469,7 @@
   "lineage.home.fit_hint": "グラフを表示領域に合わせる",
   "lineage.home.compact_hint": "ラベルを短縮。ノードにカーソルを合わせると詳細を表示します。",
   "lineage.home.reset_hint": "移動したノードの位置を元に戻す",
+  "lineage.home.edit_sequences": "このプロジェクトで配列を編集",
   "lineage.home.empty": "プロジェクトを開くかチュートリアルから始めます",
   "lineage.home.declared": "全内容",
   "lineage.home.subset": "既知の一部",

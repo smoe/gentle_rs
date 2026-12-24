@@ -425,6 +425,7 @@
   "lineage.home.fit_hint": "Fit graph to the available space",
   "lineage.home.compact_hint": "Shorten labels. Hover over a node for details.",
   "lineage.home.reset_hint": "Reset manually moved node positions",
+  "lineage.home.edit_sequences": "Edit your sequences in this project",
   "lineage.home.empty": "Open a project or start with a tutorial",
   "lineage.home.declared": "Declared only",
   "lineage.home.subset": "Known subset",

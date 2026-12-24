@@ -17,10 +17,11 @@ project. You can start with a guided example; no shell commands are required.
 2. **Try a guided project first.** Choose `File -> Open Tutorial Project...`
    and start with [Load FASTA, branch, and reverse-complement](tutorial/generated/chapters/02-01_load_branch_reverse_complement_pgex_fasta.md).
    The walkthrough explains original inputs, derived sequences and lineage.
-3. **Bring your own data when ready.** `File -> Open Sequence...` imports
-   sequence files such as FASTA or GenBank into the current project and opens
-   their sequence windows. `File -> Open Project...` instead opens a saved
-   GENtle project. These are different starting points.
+3. **Bring your own data.** Click **Open Sequence...** in the empty project
+   graph or choose `File -> Open Sequence...` at any time. Select one or more
+   files such as FASTA or GenBank to add their sequences to the current project
+   and open them for editing. Use `File -> Open Project...` for a saved GENtle
+   project.
 4. **Choose a task.** Focus the sequence you want to work on, then use its
    controls or open the command palette with `Cmd/Ctrl+K`. If an action is
    dimmed, check its details for missing prerequisites.

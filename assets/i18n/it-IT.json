@@ -469,6 +469,7 @@
   "lineage.home.fit_hint": "Adatta il grafo allo spazio disponibile",
   "lineage.home.compact_hint": "Abbrevia le etichette. Passa sul nodo per i dettagli.",
   "lineage.home.reset_hint": "Ripristina i nodi spostati manualmente",
+  "lineage.home.edit_sequences": "Modifica le sequenze in questo progetto",
   "lineage.home.empty": "Apri un progetto o inizia con un tutorial",
   "lineage.home.declared": "Completo",
   "lineage.home.subset": "Sottoinsieme",

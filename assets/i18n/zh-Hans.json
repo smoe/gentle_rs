@@ -469,6 +469,7 @@
   "lineage.home.fit_hint": "将图形适配可用空间",
   "lineage.home.compact_hint": "缩短标签。悬停在节点上查看详情。",
   "lineage.home.reset_hint": "重置手动移动的节点位置",
+  "lineage.home.edit_sequences": "在此项目中编辑序列",
   "lineage.home.empty": "打开项目或从教程开始",
   "lineage.home.declared": "完整列表",
   "lineage.home.subset": "已知子集",
