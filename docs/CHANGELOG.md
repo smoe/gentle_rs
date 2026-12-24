@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-24 - Show Chapter Links In Detailed Reference
+
+- List the GUI and CLI chapters under **Detailed Reference** and link to
+  subject groups from **Topics**. Keep internal navigation comments out of
+  the displayed pages while preserving the source for Find and Copy Manual.
+
 ## 2026-12-24 - Rename A Project From Its Header
 
 - Click the project name or pencil in Graph or Table, or use **File → Rename
