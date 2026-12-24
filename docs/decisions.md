@@ -95,6 +95,16 @@ route changes the persisted target contract. Exact cross-platform bytes are
 kept separate from renderer semantics so platform line-ending conversion cannot
 masquerade as a visual change.
 
+The owner-reviewed 2026-12-24 baseline update separates explicit presentation
+roles rather than inferring them from labels or colors. Functional segments
+with factual length hints are proportional to one another. Missing lengths use
+a marked schematic fallback; infrastructure is always compressed into a short
+unfilled line arc and therefore is not on the same scale. An optional render-
+spec function-group ID, not component adjacency, controls reading direction:
+only the terminal segment receives a slight taper, clockwise for forward and
+counter-clockwise for reverse. This grouping remains presentation input and
+does not add a biological relationship to the persisted target schema.
+
 ## Unassigned DNA Is Not Function-Free DNA
 
 Status: active, 2026-12-23.

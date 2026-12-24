@@ -49,6 +49,13 @@ Set orientation explicitly. Reorder components until the cartoon matches the
 desired target rather than the order of whatever source records happen to be
 available.
 
+In the preview, functional regions with known base-pair lengths are proportional
+to one another. A missing length remains schematic. An explicitly mapped
+backbone is compressed into a short line arc, so it must not be compared on the
+same scale. A slight terminal taper indicates reading direction; it is a visual
+cue, not evidence that GENtle inferred a transcription unit or biological
+function.
+
 ### Cartoon checkpoint: desired target
 
 Check the component IDs, order, orientation and knowledge states against your

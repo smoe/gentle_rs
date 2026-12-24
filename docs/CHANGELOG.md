@@ -1,5 +1,15 @@
 # GENtle Changelog
 
+## 2026-12-24 - Separate Functional Intent From Backbone Infrastructure
+
+- Compress explicitly mapped backbone infrastructure into a short, neutral
+  line arc while keeping functional regions on the wide cartoon track.
+- Draw functional segments with known base-pair lengths proportionally to one
+  another; disclose schematic fallback geometry when a length is unavailable.
+- Give only the terminal segment of an explicit function group a slight taper
+  in its reading direction, preserving reverse-orientation direction without a
+  prominent arrowhead.
+
 ## 2026-12-24 - Verify The Reference Before Projecting TATA Evidence
 
 - Require pinned Human 006 files and the [same verified locus](tata_box_evidence.md#optional-epdnew-inputs)
