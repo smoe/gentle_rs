@@ -33,9 +33,11 @@ view. The later GUI work is separate from the portable record changes below.
   `main` gained a preview API in `5ed98da3` and the specialist view in
   `77138842`. The portable record changes add no GUI. Verification of
   `77138842` alone does not cover the separate record changes.
-- **D3: Diagnostic evidence.** The policy for warnings versus refusals remains
-  open. [Methylation markers are not cleavage evidence](decisions.md#methylation-markers-are-not-cleavage-evidence);
-  the record move does not change diagnostic behavior.
+- **D3: Diagnostic evidence (principle confirmed).** [Preserve supported
+  evidence and withhold unsupported conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions).
+  Warn only for limitations of a supported statement. The [enzyme-specific
+  rules and data representation](decisions.md#methylation-markers-are-not-cleavage-evidence)
+  still need separate review. This decision does not change runtime behavior.
 
 ## Report compatibility
 
