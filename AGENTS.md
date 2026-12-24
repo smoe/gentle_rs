@@ -87,6 +87,12 @@ Reference: [`docs/architecture.md`](docs/architecture.md)
 
 ## Testing Expectations
 
+- Before editing, merging or starting Cargo, check for active test runners
+  using this checkout or its build directories, including `cargo-nextest`
+  after compilation. A free Cargo lock does not mean the run has finished.
+  Wait for the runner to exit or use a [separate checkout and private build
+  directories](docs/testing.md#isolating-a-long-nextest-run). Never replace
+  another run's inputs or executables.
 - Run targeted tests for changed code paths first.
 - Run `cargo check -q` before handoff.
 - If tests are missing for the changed behavior, add them or document the gap in

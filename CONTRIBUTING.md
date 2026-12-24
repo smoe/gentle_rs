@@ -30,12 +30,10 @@ cargo run --bin gentle_examples_docs -- tutorial-check
 
 Disk-usage note:
 
-- This repository configures a shared Cargo target directory in
-  `.cargo/config.toml` (`../../.gentle_target_shared`) so sibling worktrees
-  reuse compiled dependencies instead of each creating a large private
-  `target/`.
-- You can override this locally with `CARGO_TARGET_DIR` if your environment
-  needs a different path.
+- [Cargo configuration](.cargo/config.toml) defaults to a separate `target/`
+  per checkout. Allow disk space for each concurrent build. Do not share
+  output directories or change a running test's checkout. See
+  [isolating a long nextest run](docs/testing.md#isolating-a-long-nextest-run).
 
 ## Contribution Notes
 

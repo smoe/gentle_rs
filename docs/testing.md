@@ -85,6 +85,44 @@ cargo test --locked -j1 --lib app::tests::TEST_NAME -- --exact --nocapture
 This setup does not authorize Codex to run local GENtle Rust builds/tests under
 the standing restriction, replace native/GUI/scientific acceptance or dispatch CI.
 
+### Isolating A Long Nextest Run
+
+Keep the checkout and its Cargo outputs exclusive until **nextest exits**,
+not just until compilation finishes. Nextest starts a new process for each
+test. Another build can replace the executable between launches. A merge can
+also change tutorial sources, generated chapters or the parity matrix while
+the compiled generator still describes the old revision. Neither a free
+Cargo lock nor a single test thread prevents these races.
+
+The cheapest option is to wait. If work must continue in parallel, start the
+long run from a detached checkout of the intended commit with private build
+and target directories. This example tests committed files only, needs space
+for a fresh build and stops if the worktree cannot be created:
+
+```bash
+(
+  set -eu
+  rev=$(git rev-parse --verify HEAD)
+  tree="$(git rev-parse --show-toplevel)-nextest-$rev"
+  git worktree add --detach "$tree" "$rev"
+  cd "$tree"
+  export CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_BUILD_DIR="$PWD/target"
+  export GENTLE_SKIP_REMOTE_TESTS=1
+  printf 'Testing %s in %s\n' "$rev" "$PWD"
+  cargo nextest run --locked --offline --build-jobs 1 --no-fail-fast
+)
+```
+
+Keep the printed path for inspecting recordings in that workspace. After the
+run and any review, remove only that worktree with `git worktree remove PATH`.
+If refused, inspect its contents rather than forcing removal.
+
+For an interrupted or mixed-revision run, inspect `cargo nextest replay -R RUN_ID`
+without executing tests. A `[double-spawn] failed to exec` error naming a
+missing test binary means the test body did not run. Check the build revision
+against the checkout before regenerating files. A mixed run cannot certify
+either revision, even if a subsequent filtered run passes.
+
 ## 2. Engine tests (required)
 
 Scope:
