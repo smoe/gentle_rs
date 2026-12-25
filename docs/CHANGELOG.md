@@ -5,6 +5,8 @@
 - Leave compressed unassigned flanks unlabelled in the default desired-construct
   cartoon; callers may explicitly request their callouts through the visual
   style without changing the underlying segment contract.
+- Leave the conventional kinked transcription-start arrow unlabelled by
+  default; callers may explicitly request its retained boundary label.
 - Draw an explicit radial TSS stem from the following feature's outer boundary
   into the tangential transcription arrow, making the 90-degree start kink and
   the represented transcription start unambiguous.

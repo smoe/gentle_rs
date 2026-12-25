@@ -243,6 +243,9 @@ pub struct DesiredConstructCartoonStyle {
     /// Label compressed unassigned arcs. They remain present in the SVG as
     /// semantic segments, but the default diagram leaves them unannotated.
     pub show_unassigned_labels: bool,
+    /// Label explicit transcription-start glyphs. The boundary identity and
+    /// arrow remain present when this presentation-only label is hidden.
+    pub show_transcription_start_labels: bool,
     pub show_legend: bool,
     pub show_disclosures: bool,
 }
@@ -254,6 +257,7 @@ impl Default for DesiredConstructCartoonStyle {
             label_layout: DesiredConstructLabelLayout::HorizontalCallouts,
             show_junction_markers: false,
             show_unassigned_labels: false,
+            show_transcription_start_labels: false,
             show_legend: true,
             show_disclosures: true,
         }
@@ -851,13 +855,22 @@ pub fn render_desired_construct_cartoon_with_regions(
                 );
                 region_points = (touch_x, touch_y, arrow_end_x, arrow_end_y);
                 svg.push_str(&format!(
-                    "<path d=\"M {touch_x:.1} {touch_y:.1} L {kink_x:.1} {kink_y:.1} A {radius:.1} {radius:.1} 0 0 1 {arrow_end_x:.1} {arrow_end_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" stroke-linejoin=\"round\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\" data-starts-at-segment=\"{}\"/><text x=\"{label_x:.1}\" y=\"{label_y:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"700\" fill=\"{}\">{}</text>",
+                    "<path d=\"M {touch_x:.1} {touch_y:.1} L {kink_x:.1} {kink_y:.1} A {radius:.1} {radius:.1} 0 0 1 {arrow_end_x:.1} {arrow_end_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" stroke-linejoin=\"round\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\" data-starts-at-segment=\"{}\"/>",
                     palette.semantic_glyph,
                     escape_xml(&boundary.id),
                     escape_xml(&spec.segments[next_index].id),
-                    palette.semantic_glyph,
-                    escape_xml(if boundary.label.trim().is_empty() { "TSS" } else { &boundary.label }),
                 ));
+                if style.show_transcription_start_labels {
+                    svg.push_str(&format!(
+                        "<text x=\"{label_x:.1}\" y=\"{label_y:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"700\" fill=\"{}\">{}</text>",
+                        palette.semantic_glyph,
+                        escape_xml(if boundary.label.trim().is_empty() {
+                            "TSS"
+                        } else {
+                            &boundary.label
+                        }),
+                    ));
+                }
             }
         }
         if boundary.glyph == DesiredConstructBoundaryGlyph::TranscriptionStart
@@ -1154,7 +1167,15 @@ mod tests {
         assert!(svg.contains("data-starts-at-segment=\"cds\""));
         assert!(svg.contains(" L "));
         assert!(svg.contains("A 224.0 224.0 0 0 1"));
-        assert!(svg.contains(">TSS</text>"));
+        assert!(!svg.contains(">TSS</text>"));
+        let labelled = render_desired_construct_cartoon_svg_with_style(
+            &with,
+            DesiredConstructCartoonStyle {
+                show_transcription_start_labels: true,
+                ..DesiredConstructCartoonStyle::default()
+            },
+        );
+        assert!(labelled.contains(">TSS</text>"));
         assert!(regions.iter().any(|region| {
             region.id == "tss.primary" && region.kind == DesiredConstructCartoonRegionKind::Boundary
         }));
