@@ -510,6 +510,24 @@ impl GENtleApp {
             .map_err(|error| error.message)
     }
 
+    fn molecular_operation_navigation_bundle(
+        &self,
+        op_id: &str,
+    ) -> Option<(MolecularOperationProductGraph, MolecularNavigationMap)> {
+        self.engine.read().ok()?.operation_log_since(0).find_map(|record| {
+            (record.result.op_id == op_id).then(|| {
+                Some((
+                    record
+                        .result
+                        .molecular_operation_product_graph
+                        .as_deref()?
+                        .clone(),
+                    record.result.molecular_navigation_map.as_deref()?.clone(),
+                ))
+            })?
+        })
+    }
+
     fn navigate_project_target(&mut self, kind: ProjectNavigationKind, record_id: &str) {
         match kind {
             ProjectNavigationKind::OwningHandoff => {
@@ -540,7 +558,11 @@ impl GENtleApp {
             ProjectNavigationKind::LineageOperation => {
                 let owner = self
                     .molecular_navigation_report()
-                    .is_ok_and(|report| report.op_id.as_deref() == Some(record_id));
+                    .is_ok_and(|report| report.op_id.as_deref() == Some(record_id))
+                    || (self.molecular_navigation.current.handoff == record_id
+                        && self
+                            .molecular_operation_navigation_bundle(record_id)
+                            .is_some());
                 self.molecular_navigation.status = if owner
                     && self.focus_history_operation(record_id)
                 {
@@ -740,6 +762,11 @@ impl GENtleApp {
                     self.open_molecular_navigation_for_handoff(&handoff_id, Some(node_id));
                 }
             }
+            return;
+        }
+        let current_id = self.molecular_navigation.current.handoff.clone();
+        if let Some((graph, map)) = self.molecular_operation_navigation_bundle(&current_id) {
+            self.render_operation_navigation_contents(ui, page_height, &graph, &map);
             return;
         }
         let report = match self.molecular_navigation_report() {
@@ -987,6 +1014,120 @@ impl GENtleApp {
         }
     }
 
+    fn render_operation_navigation_contents(
+        &mut self,
+        ui: &mut Ui,
+        page_height: f32,
+        graph: &MolecularOperationProductGraph,
+        map: &MolecularNavigationMap,
+    ) {
+        if map.handoff_id != self.molecular_navigation.current.handoff {
+            ui.label("The navigation map belongs to a different operation. Links unavailable.");
+            return;
+        }
+        if let Err(message) = map.validate(graph) {
+            ui.colored_label(
+                egui::Color32::RED,
+                format!("Invalid navigation map: {message}"),
+            );
+            return;
+        }
+        if self.molecular_navigation.current.picks.iter().any(|pick| {
+            map.binding_for_workflow_node(&pick.node).is_none()
+                || pick.target.as_ref().is_some_and(|id| {
+                    map.binding_for_workflow_node(&pick.node).is_none_or(|binding| {
+                        !binding.cartoon_targets.iter().any(|target| {
+                            target.target_id == *id
+                                && target.availability == NavigationAvailability::Available
+                        })
+                    })
+                })
+        }) {
+            self.molecular_navigation.current.picks.clear();
+            self.molecular_navigation.reset_links();
+            self.molecular_navigation.status = "The saved selection is no longer available.".into();
+        }
+
+        ui.horizontal_wrapped(|ui| {
+            ui.heading(&graph.title);
+            ui.small("Stored operation DAG · sequence records, not physical material");
+        });
+        ui.small(&graph.summary);
+        let nav = &mut self.molecular_navigation;
+        let mut hovered = Vec::new();
+        ui.small(format!("Operation {} · graph {}", map.handoff_id, map.graph_id));
+        ui.horizontal_wrapped(|ui| {
+            for node in &graph.nodes {
+                let selected = nav.current.picks.iter().any(|pick| pick.node == node.id);
+                let response = ui
+                    .selectable_label(selected, &node.label)
+                    .on_hover_text(&node.id);
+                if response.hovered() {
+                    hovered.push(Pick::node(&node.id));
+                }
+                if response.clicked() {
+                    nav.select(
+                        Pick::node(&node.id),
+                        ui.input(|input| input.modifiers.shift),
+                    );
+                }
+            }
+        });
+        let selected_ids = nav.current.picks.iter().map(|pick| pick.node.clone()).collect();
+        let (workflow, boxes) =
+            gentle_render::molecular_workflow::render_workflow_with_regions(graph, &selected_ids);
+        let nodes: Vec<_> = graph
+            .nodes
+            .iter()
+            .map(|node| Hit {
+                bounds: boxes[&node.id],
+                feature: false,
+                label: node.label.clone(),
+                links: vec![Pick::node(&node.id)],
+                linked_parent: None,
+            })
+            .collect();
+        Diagram::Workflow.show(
+            ui,
+            nav,
+            &workflow,
+            &nodes,
+            (page_height * 0.58).clamp(240.0, 620.0),
+            &mut hovered,
+        );
+        ui.small("No persisted node-to-mechanism-region binding is available for this executed Gibson operation; links are unavailable rather than inferred.");
+        if !nav.alternatives.is_empty() {
+            ui.strong("Choose a workflow link");
+            for link in nav.alternatives.clone() {
+                if ui.button(&link.node).clicked() {
+                    nav.select(link, false);
+                }
+            }
+        }
+        let picks = nav.current.picks.clone();
+        self.sync_molecular_selection(map, hovered, ui.ctx());
+        if !picks.is_empty() {
+            ui.separator();
+            ui.heading("Selection inspector");
+        }
+        for pick in picks {
+            if let Some(binding) = map.binding_for_workflow_node(&pick.node) {
+                ui.push_id(&pick.node, |ui| {
+                    if let Some(node) = graph.nodes.iter().find(|node| node.id == pick.node) {
+                        ui.strong(format!("{} · {}", node.label, node.claim_status.label()));
+                        ui.small(&node.description);
+                        if let Some(product) = &node.product {
+                            ui.small(product.binding_status.label());
+                        }
+                    }
+                    self.molecular_navigation
+                        .show_adjacent_steps(ui, graph, map, &pick.node);
+                    self.render_navigation_binding(ui, binding, &pick);
+                });
+            }
+        }
+    }
+
     pub(super) fn render_molecular_navigation_dialog(&mut self, ctx: &Context) {
         let requested = self.consume_molecular_navigation_request(ctx);
         if !self.molecular_navigation.show {
@@ -1053,6 +1194,23 @@ impl GENtleApp {
             picks: node_id.as_deref().map(Pick::node).into_iter().collect(),
             focus: None,
         });
+    }
+
+    pub(crate) fn open_molecular_navigation_for_operation(
+        &mut self,
+        op_id: &str,
+        node_id: Option<String>,
+    ) -> bool {
+        if self.molecular_operation_navigation_bundle(op_id).is_none() {
+            return false;
+        }
+        self.molecular_navigation.show = true;
+        self.molecular_navigation.visit(Visit {
+            handoff: op_id.to_owned(),
+            picks: node_id.as_deref().map(Pick::node).into_iter().collect(),
+            focus: None,
+        });
+        true
     }
 
     pub(crate) fn open_molecular_navigation_for_project_record(

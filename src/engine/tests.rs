@@ -71607,7 +71607,12 @@ fn plasmid_report_op_result_json_round_trip() {
     .unwrap();
     let mut wire = serde_json::to_value(envelope).unwrap();
     assert!(wire.get("site_directed_mutagenesis").is_none());
-    assert!(round_trip(&wire).site_directed_mutagenesis.is_none());
+    assert!(wire.get("molecular_operation_product_graph").is_none());
+    assert!(wire.get("molecular_navigation_map").is_none());
+    let legacy_envelope = round_trip(&wire);
+    assert!(legacy_envelope.site_directed_mutagenesis.is_none());
+    assert!(legacy_envelope.molecular_operation_product_graph.is_none());
+    assert!(legacy_envelope.molecular_navigation_map.is_none());
 
     let row = json!({
         "rank": 0, "forward_sequence_5_to_3": "", "reverse_sequence_5_to_3": "",

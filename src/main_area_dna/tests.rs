@@ -2158,6 +2158,8 @@ fn handle_imported_sequencing_trace_result_selects_trace_and_appends_to_run() {
         transcript_capture_pool: None,
         primer_variant_screen: None,
         construct_reasoning_graph: None,
+        molecular_operation_product_graph: None,
+        molecular_navigation_map: None,
         sequencing_confirmation_report: None,
         sequencing_trace_import_report: Some(SequencingTraceImportReport {
             schema: "gentle.sequencing_trace_import_report.v2".to_string(),
@@ -7050,6 +7052,8 @@ fn handle_operation_success_captures_protocol_cartoon_preview_payload() {
             transcript_capture_pool: None,
             primer_variant_screen: None,
             construct_reasoning_graph: None,
+            molecular_operation_product_graph: None,
+            molecular_navigation_map: None,
             sequencing_confirmation_report: None,
             sequencing_primer_overlay_report: None,
             sequencing_trace_import_report: None,

@@ -6069,6 +6069,12 @@ fn reopen_gibson_specialist_from_operation_loads_plan_and_preview() {
         })
         .expect("apply Gibson operation");
 
+    assert!(app.open_molecular_navigation_for_operation(
+        &result.op_id,
+        Some("operation.gibson_assembly".to_string()),
+    ));
+    assert!(app.molecular_navigation.show);
+
     let reopened = app
         .reopen_gibson_specialist_from_operation(&result.op_id)
         .expect("reopen Gibson specialist");
@@ -15917,6 +15923,8 @@ fn poll_prepare_success_after_cancel_request_reports_completion_prefix() {
             transcript_capture_pool: None,
             primer_variant_screen: None,
             construct_reasoning_graph: None,
+            molecular_operation_product_graph: None,
+            molecular_navigation_map: None,
             sequencing_confirmation_report: None,
             sequencing_primer_overlay_report: None,
             sequencing_trace_import_report: None,
@@ -16268,6 +16276,8 @@ fn poll_track_import_refreshes_only_changed_sequence_windows() {
             transcript_capture_pool: None,
             primer_variant_screen: None,
             construct_reasoning_graph: None,
+            molecular_operation_product_graph: None,
+            molecular_navigation_map: None,
             sequencing_confirmation_report: None,
             sequencing_primer_overlay_report: None,
             sequencing_trace_import_report: None,
@@ -16503,6 +16513,8 @@ fn poll_track_import_refreshes_all_open_windows_when_changed_ids_missing() {
             transcript_capture_pool: None,
             primer_variant_screen: None,
             construct_reasoning_graph: None,
+            molecular_operation_product_graph: None,
+            molecular_navigation_map: None,
             sequencing_confirmation_report: None,
             sequencing_primer_overlay_report: None,
             sequencing_trace_import_report: None,
@@ -16975,6 +16987,8 @@ fn format_extract_region_status_includes_annotation_fallback_reason() {
         transcript_capture_pool: None,
         primer_variant_screen: None,
         construct_reasoning_graph: None,
+        molecular_operation_product_graph: None,
+        molecular_navigation_map: None,
         sequencing_confirmation_report: None,
         sequencing_primer_overlay_report: None,
         sequencing_trace_import_report: None,

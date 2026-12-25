@@ -5796,6 +5796,13 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub construct_reasoning_graph: Option<Box<ConstructReasoningGraph>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub molecular_operation_product_graph: Option<
+        Box<gentle_protocol::molecular_workflow::MolecularOperationProductGraph>,
+    >,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub molecular_navigation_map:
+        Option<Box<gentle_protocol::molecular_navigation::MolecularNavigationMap>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequencing_confirmation_report: Option<SequencingConfirmationReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequencing_trace_import_report: Option<SequencingTraceImportReport>,

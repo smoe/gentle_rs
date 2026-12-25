@@ -1200,6 +1200,7 @@ impl GENtleApp {
         let mut open_arrangement_gel_preview: Option<String> = None;
         let mut export_lineage_dotplot_svg: Option<(String, String, Option<String>)> = None;
         let mut request_export_lineage_svg = false;
+        let mut inspect_gibson_operation: Option<String> = None;
         let mut reopen_gibson_from_operation: Option<String> = None;
         let mut reopen_pcr_from_operation: Option<String> = None;
         let mut select_candidate_from: Option<String> = None;
@@ -2065,7 +2066,7 @@ impl GENtleApp {
                                     Self::lineage_edge_accessible_name(&op_labels);
                                 op_response = if is_reopenable_gibson_op {
                                     op_response.on_hover_text(format!(
-                                        "{}\nClick to reopen the Gibson specialist for this cloning operation.",
+                                        "{}\nClick to inspect the Gibson operation DAG.",
                                         op_accessible_name
                                     ))
                                 } else if is_reopenable_pcr_op {
@@ -2077,7 +2078,7 @@ impl GENtleApp {
                                     op_response.on_hover_text(op_accessible_name)
                                 };
                                 if is_reopenable_gibson_op && op_response.clicked() {
-                                    reopen_gibson_from_operation = Some(op_ids[0].clone());
+                                    inspect_gibson_operation = Some(op_ids[0].clone());
                                 } else if is_reopenable_pcr_op && op_response.clicked() {
                                     reopen_pcr_from_operation = Some(op_ids[0].clone());
                                 }
@@ -3241,7 +3242,7 @@ impl GENtleApp {
                                                     .lineage_reopenable_gibson_op_ids
                                                     .contains(&row.created_by_op)
                                             {
-                                                reopen_gibson_from_operation =
+                                                inspect_gibson_operation =
                                                     Some(row.created_by_op.clone());
                                             }
                                     }
@@ -3522,7 +3523,7 @@ impl GENtleApp {
                                     );
                                     let response = if is_reopenable_gibson_op {
                                         response.on_hover_text(format!(
-                                            "{}\nClick to reopen the Gibson specialist for this cloning operation.",
+                                            "{}\nClick to inspect the Gibson operation DAG; double-click its graph node to reopen the specialist.",
                                             row.created_by_op
                                         ))
                                     } else {
@@ -3533,7 +3534,7 @@ impl GENtleApp {
                                     };
                                     if response.clicked() {
                                         if is_reopenable_gibson_op {
-                                            reopen_gibson_from_operation =
+                                            inspect_gibson_operation =
                                                 Some(row.created_by_op.clone());
                                         } else {
                                             reopen_pcr_from_operation =
@@ -4858,6 +4859,14 @@ impl GENtleApp {
         }
         if let Some((kind, seq_id, artifact_id)) = open_lineage_analysis {
             self.open_lineage_analysis_artifact(kind, &seq_id, &artifact_id);
+        }
+        if let Some(op_id) = inspect_gibson_operation
+            && !self.open_molecular_navigation_for_operation(&op_id, None)
+        {
+            self.app_status = format!(
+                "Operation '{}' has no inspectable molecular operation graph",
+                op_id
+            );
         }
         if let Some(op_id) = reopen_gibson_from_operation {
             match self.reopen_gibson_specialist_from_operation(&op_id) {

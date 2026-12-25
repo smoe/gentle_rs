@@ -260,10 +260,7 @@ Existing implementations retain their own verification ledgers.
 - Opt-in Mistral conformance without implicit model calls.
 - Restriction cut-offset/usage audit, detail popovers and linear-SVG clipping.
 - Portable report/finding inspection and exhaustive operation-effect metadata.
-- Gibson operation/product graph projection: `ApplyGibsonAssemblyPlan` does not
-  emit a `MolecularOperationProductGraph` or `MolecularNavigationMap`, unlike
-  restriction cloning. This blocks the architecture-doc requirement that every
-  mutating operation be inspectable in the lineage graph view. Owner: Glen.
+- Graph-inspectability and operation-effect metadata for non-sequence mutations.
 - Larger cohort/locus navigation without collapsing reads or hard-coded genes.
 - Explicit observed-junction `relative_to`; separate spliced-view conflicts.
 - Vendor protocols, scheduling, quantities and dated offers beyond synthetic

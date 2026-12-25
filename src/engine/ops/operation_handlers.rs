@@ -525,6 +525,276 @@ impl GentleEngine {
         Ok(Some(arrangement_id))
     }
 
+    fn build_gibson_operation_product_graph(
+        &self,
+        op_id: &str,
+        plan: &GibsonAssemblyPlan,
+        input_seq_ids: &[String],
+        created_outputs: &[(String, String)],
+    ) -> Result<gentle_protocol::molecular_workflow::MolecularOperationProductGraph, EngineError>
+    {
+        use gentle_protocol::molecular_workflow::{
+            MOLECULAR_OPERATION_PRODUCT_GRAPH_SCHEMA, MolecularGraphClaimStatus,
+            MolecularGraphNodeKind, MolecularOperationProductEdge,
+            MolecularOperationProductGraph, MolecularOperationProductNode,
+            MolecularProductBindingStatus, MolecularProductDescriptor,
+        };
+
+        let project_product = |id: String,
+                               label: String,
+                               record_id: &str,
+                               description: String| {
+            let dna = self.state.sequences.get(record_id);
+            MolecularOperationProductNode {
+                id,
+                kind: MolecularGraphNodeKind::Product,
+                label,
+                claim_status: MolecularGraphClaimStatus::ProjectRecord,
+                description,
+                operation_payload: None,
+                product: Some(MolecularProductDescriptor {
+                    record_id: Some(record_id.to_string()),
+                    binding_status: MolecularProductBindingStatus::DirectProjectRecord,
+                    topology: dna.map(|dna| {
+                        if dna.is_circular() {
+                            "circular".to_string()
+                        } else {
+                            "linear".to_string()
+                        }
+                    }),
+                    length_bp: dna.map(DNAsequence::len),
+                    ..Default::default()
+                }),
+            }
+        };
+
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+        for (index, record_id) in input_seq_ids.iter().enumerate() {
+            let (node_id, label, edge_label, description) = if index == 0 {
+                (
+                    "product.destination".to_string(),
+                    "Destination vector".to_string(),
+                    "destination".to_string(),
+                    "Stored destination sequence used by the executed Gibson assembly."
+                        .to_string(),
+                )
+            } else {
+                (
+                    format!("product.insert.{index}"),
+                    format!("Insert {index}"),
+                    format!("ordered insert {index}"),
+                    format!(
+                        "Stored insert sequence at assembly-order position {index}."
+                    ),
+                )
+            };
+            nodes.push(project_product(
+                node_id.clone(),
+                label,
+                record_id,
+                description,
+            ));
+            edges.push(MolecularOperationProductEdge {
+                from: node_id,
+                to: "operation.gibson_assembly".to_string(),
+                label: edge_label,
+            });
+        }
+
+        nodes.push(MolecularOperationProductNode {
+            id: "operation.gibson_assembly".to_string(),
+            kind: MolecularGraphNodeKind::Operation,
+            label: "Gibson assembly".to_string(),
+            claim_status: MolecularGraphClaimStatus::ExecutedOperation,
+            description: "Executed GENtle operation that materialized the recorded primer designs and assembled-product sequence; physical assembly is not inferred."
+                .to_string(),
+            operation_payload: Some(
+                serde_json::to_value(Operation::ApplyGibsonAssemblyPlan {
+                    plan_json: serde_json::to_string(plan).map_err(|error| {
+                        EngineError::internal("Could not serialize Gibson plan for workflow graph")
+                            .with_cause(error)
+                    })?,
+                })
+                .map_err(|error| {
+                    EngineError::internal("Could not serialize Gibson operation for workflow graph")
+                        .with_cause(error)
+                })?,
+            ),
+            product: None,
+        });
+
+        let mut primer_index = 0usize;
+        for (kind, record_id) in created_outputs {
+            let (node_id, label, edge_label, description) = if kind == "assembled_product" {
+                (
+                    "product.assembled".to_string(),
+                    "Assembled product".to_string(),
+                    "assembled sequence".to_string(),
+                    "Stored sequence-level result of the executed Gibson operation; no physical material or experimental success is asserted."
+                        .to_string(),
+                )
+            } else {
+                primer_index += 1;
+                (
+                    format!("product.primer.{primer_index}"),
+                    format!("Primer design {primer_index}"),
+                    kind.replace('_', " "),
+                    format!(
+                        "Stored Gibson primer design derived during execution ({kind})."
+                    ),
+                )
+            };
+            nodes.push(project_product(
+                node_id.clone(),
+                label,
+                record_id,
+                description,
+            ));
+            edges.push(MolecularOperationProductEdge {
+                from: "operation.gibson_assembly".to_string(),
+                to: node_id,
+                label: edge_label,
+            });
+        }
+
+        let graph = MolecularOperationProductGraph {
+            schema: MOLECULAR_OPERATION_PRODUCT_GRAPH_SCHEMA.to_string(),
+            graph_id: format!("{op_id}.operation_product"),
+            recipe_id: Some("gibson_assembly".to_string()),
+            title: "Gibson assembly operation/product graph".to_string(),
+            summary: "Stored destination and ordered inserts converge in one executed sequence-design operation that creates Gibson primer designs and an assembled-product sequence."
+                .to_string(),
+            nodes,
+            edges,
+            non_claims: vec![
+                "The graph records a sequence-level GENtle transformation, not evidence that Gibson assembly was performed physically."
+                    .to_string(),
+                "Created primer and product records do not imply synthesis, stock, clone recovery or experimental validation."
+                    .to_string(),
+            ],
+        };
+        graph.validate().map_err(|message| {
+            EngineError::internal("Could not build Gibson operation/product graph")
+                .with_cause(message)
+        })?;
+        Ok(graph)
+    }
+
+    fn build_gibson_navigation_map(
+        op_id: &str,
+        graph: &gentle_protocol::molecular_workflow::MolecularOperationProductGraph,
+    ) -> Result<gentle_protocol::molecular_navigation::MolecularNavigationMap, EngineError> {
+        use gentle_protocol::molecular_navigation::{
+            CartoonNavigationTarget, MolecularNavigationBinding, MolecularNavigationMap,
+            NavigationAvailability, ProjectNavigationKind, ProjectNavigationTarget,
+            MOLECULAR_NAVIGATION_MAP_SCHEMA,
+        };
+
+        let bindings = graph
+            .nodes
+            .iter()
+            .map(|node| {
+                let mut project_targets = vec![ProjectNavigationTarget {
+                    target_id: format!("{op_id}:project:operation"),
+                    kind: ProjectNavigationKind::LineageOperation,
+                    record_id: Some(op_id.to_string()),
+                    availability: NavigationAvailability::Available,
+                    reason: None,
+                }];
+                if let Some(record_id) = node
+                    .product
+                    .as_ref()
+                    .and_then(|product| product.record_id.as_ref())
+                {
+                    project_targets.push(ProjectNavigationTarget {
+                        target_id: format!("{op_id}:project:sequence:{record_id}"),
+                        kind: ProjectNavigationKind::SequenceRecord,
+                        record_id: Some(record_id.clone()),
+                        availability: NavigationAvailability::Available,
+                        reason: None,
+                    });
+                }
+                MolecularNavigationBinding {
+                    binding_id: format!("{op_id}:workflow:{}", node.id),
+                    workflow_node_id: node.id.clone(),
+                    project_targets,
+                    cartoon_targets: vec![CartoonNavigationTarget {
+                        target_id: format!("{op_id}:cartoon:unavailable:{}", node.id),
+                        cartoon_id: "gibson_assembly_mechanism".to_string(),
+                        event_id: "unavailable".to_string(),
+                        availability: NavigationAvailability::Unavailable,
+                        reason: Some("The executed Gibson operation has no persisted identity binding from this workflow node to a rendered mechanism region; navigation does not infer one from labels or sequence similarity.".to_string()),
+                        ..Default::default()
+                    }],
+                }
+            })
+            .collect();
+        let map = MolecularNavigationMap {
+            schema: MOLECULAR_NAVIGATION_MAP_SCHEMA.to_string(),
+            handoff_id: op_id.to_string(),
+            graph_id: graph.graph_id.clone(),
+            bindings,
+        };
+        map.validate(graph).map_err(|message| {
+            EngineError::internal("Could not build Gibson molecular navigation map")
+                .with_cause(message)
+        })?;
+        Ok(map)
+    }
+
+    fn validate_sequence_operation_graph_inspectability(
+        &self,
+        parent_seq_ids: &[String],
+        created_seq_ids: &[String],
+        op_id: &str,
+    ) -> Result<(), EngineError> {
+        for created_seq_id in created_seq_ids {
+            let node_id = self
+                .state
+                .lineage
+                .seq_to_node
+                .get(created_seq_id)
+                .ok_or_else(|| {
+                    EngineError::internal(format!(
+                        "Successful mutating operation '{op_id}' created sequence '{created_seq_id}' without a lineage node"
+                    ))
+                })?;
+            let node = self.state.lineage.nodes.get(node_id).ok_or_else(|| {
+                EngineError::internal(format!(
+                    "Successful mutating operation '{op_id}' created sequence '{created_seq_id}' with missing lineage node '{node_id}'"
+                ))
+            })?;
+            if node.created_by_op.as_deref() != Some(op_id) {
+                return Err(EngineError::internal(format!(
+                    "Successful mutating operation '{op_id}' created sequence '{created_seq_id}' without operation-bound lineage provenance"
+                )));
+            }
+            for parent_seq_id in parent_seq_ids {
+                let parent_node_id = self
+                    .state
+                    .lineage
+                    .seq_to_node
+                    .get(parent_seq_id)
+                    .ok_or_else(|| {
+                        EngineError::internal(format!(
+                            "Successful mutating operation '{op_id}' used parent sequence '{parent_seq_id}' without a lineage node"
+                        ))
+                    })?;
+                if !self.state.lineage.edges.iter().any(|edge| {
+                    edge.from_node_id == *parent_node_id
+                        && edge.to_node_id == *node_id
+                        && edge.op_id == op_id
+                }) {
+                    return Err(EngineError::internal(format!(
+                        "Successful mutating operation '{op_id}' has no inspectable lineage edge from '{parent_seq_id}' to '{created_seq_id}'"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::engine) fn dotplot_svg_xml_escape(raw: &str) -> String {
         raw.replace('&', "&amp;")
             .replace('<', "&lt;")
@@ -41356,6 +41626,8 @@ impl GentleEngine {
             transcript_assay_panel_multi_summaries: vec![],
             primer_specificity_report: None,
             construct_reasoning_graph: None,
+            molecular_operation_product_graph: None,
+            molecular_navigation_map: None,
             sequencing_confirmation_report: None,
             sequencing_primer_overlay_report: None,
             sequencing_trace_import_report: None,
@@ -43361,7 +43633,9 @@ impl GentleEngine {
                     parent_seq_ids = execution.parent_seq_ids.clone();
                     result.warnings.extend(execution.preview.warnings.clone());
                     let mut assembled_product_seq_id: Option<String> = None;
+                    let mut created_outputs: Vec<(String, String)> = Vec::new();
                     for output in execution.outputs {
+                        let output_kind = output.kind.clone();
                         let seq_id = self.unique_seq_id(&output.base_seq_id);
                         let mut dna = output.dna;
                         Self::prepare_sequence(&mut dna);
@@ -43391,12 +43665,13 @@ impl GentleEngine {
                             Some(container_name),
                             Some(&result.op_id),
                         );
-                        if output.kind == "assembled_product" {
+                        if output_kind == "assembled_product" {
                             assembled_product_seq_id = Some(seq_id.clone());
                         }
+                        created_outputs.push((output_kind.clone(), seq_id.clone()));
                         result.messages.push(format!(
                             "Created Gibson {} '{}' ({} bp, {})",
-                            output.kind.replace('_', " "),
+                            output_kind.replace('_', " "),
                             seq_id,
                             length_bp,
                             topology_label
@@ -43498,6 +43773,19 @@ impl GentleEngine {
                             }
                         }
                     }
+                    let operation_product_graph = self.build_gibson_operation_product_graph(
+                        &result.op_id,
+                        &plan,
+                        &parent_seq_ids,
+                        &created_outputs,
+                    )?;
+                    let navigation_map = Self::build_gibson_navigation_map(
+                        &result.op_id,
+                        &operation_product_graph,
+                    )?;
+                    result.molecular_navigation_map = Some(Box::new(navigation_map));
+                    result.molecular_operation_product_graph =
+                        Some(Box::new(operation_product_graph));
                 }
                 op @ Operation::ExportRackLabelsSvg { .. }
                 | op @ Operation::ExportRackFabricationSvg { .. }
@@ -56575,6 +56863,11 @@ impl GentleEngine {
             &result.op_id,
             run_id,
         );
+        self.validate_sequence_operation_graph_inspectability(
+            &parent_seq_ids,
+            &result.created_seq_ids,
+            &result.op_id,
+        )?;
         self.add_container_from_result(&op_for_containers, &result);
 
         Ok(result)
@@ -56584,6 +56877,37 @@ impl GentleEngine {
 #[cfg(test)]
 mod molecular_weight_tests {
     use super::*;
+
+    #[test]
+    fn sequence_mutation_graph_postcondition_rejects_a_missing_parent_edge() {
+        let mut state = ProjectState::default();
+        state
+            .sequences
+            .insert("parent".into(), DNAsequence::from_sequence("ATGC").unwrap());
+        let mut engine = GentleEngine::from_state(state);
+        let result = engine
+            .apply(Operation::Reverse {
+                input: "parent".into(),
+                output_id: Some("child".into()),
+            })
+            .expect("reverse is graph-inspectable");
+        engine
+            .validate_sequence_operation_graph_inspectability(
+                &["parent".into()],
+                &["child".into()],
+                &result.op_id,
+            )
+            .expect("complete lineage graph");
+        engine.state.lineage.edges.retain(|edge| edge.op_id != result.op_id);
+        let error = engine
+            .validate_sequence_operation_graph_inspectability(
+                &["parent".into()],
+                &["child".into()],
+                &result.op_id,
+            )
+            .expect_err("missing parent edge must violate the architecture contract");
+        assert!(error.message.contains("no inspectable lineage edge"));
+    }
 
     #[test]
     fn protein_gel_mass_uses_shared_residue_model_and_rejects_ambiguity() {

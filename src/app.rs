@@ -12858,6 +12858,8 @@ Error: `{err}`"
                 gene_isoform_assay_study_plan: None,
                 experimental_assay_handoff: None,
                 construct_reasoning_graph: None,
+                molecular_operation_product_graph: None,
+                molecular_navigation_map: None,
                 sequencing_confirmation_report: None,
                 sequencing_primer_overlay_report: None,
                 sequencing_trace_import_report: None,

@@ -5850,6 +5850,75 @@ mod tests {
     }
 
     #[test]
+    fn every_gibson_mutation_produces_a_deterministic_inspectable_operation_graph() {
+        use crate::engine::{Engine, Operation};
+
+        let plan = multi_insert_plan();
+        let run = || {
+            let mut engine = test_engine_with_sequences();
+            let result = engine
+                .apply(Operation::ApplyGibsonAssemblyPlan {
+                    plan_json: serde_json::to_string(&plan).unwrap(),
+                })
+                .expect("apply Gibson operation");
+            let graph = result
+                .molecular_operation_product_graph
+                .as_deref()
+                .expect("Gibson operation/product graph");
+            let map = result
+                .molecular_navigation_map
+                .as_deref()
+                .expect("Gibson molecular navigation map");
+            graph.validate().expect("valid Gibson graph");
+            map.validate(graph).expect("valid Gibson navigation map");
+            assert_eq!(map.handoff_id, result.op_id);
+            assert_eq!(map.bindings.len(), graph.nodes.len());
+            assert_eq!(
+                graph
+                    .nodes
+                    .iter()
+                    .filter(|node| node.kind
+                        == gentle_protocol::molecular_workflow::MolecularGraphNodeKind::Operation)
+                    .count(),
+                1
+            );
+            assert_eq!(
+                graph
+                    .nodes
+                    .iter()
+                    .filter_map(|node| node.product.as_ref())
+                    .filter_map(|product| product.record_id.as_ref())
+                    .count(),
+                plan.fragments.len() + 1 + result.created_seq_ids.len()
+            );
+            assert_eq!(
+                graph.edges.len(),
+                plan.fragments.len() + 1 + result.created_seq_ids.len()
+            );
+            for created_seq_id in &result.created_seq_ids {
+                let node_id = engine.state().lineage.seq_to_node[created_seq_id].clone();
+                let node = &engine.state().lineage.nodes[&node_id];
+                assert_eq!(node.created_by_op.as_deref(), Some(result.op_id.as_str()));
+                assert!(graph.nodes.iter().any(|graph_node| {
+                    graph_node
+                        .product
+                        .as_ref()
+                        .and_then(|product| product.record_id.as_deref())
+                        == Some(created_seq_id.as_str())
+                }));
+            }
+            (
+                serde_json::to_string(graph).unwrap(),
+                serde_json::to_string(map).unwrap(),
+            )
+        };
+
+        let first = run();
+        let second = run();
+        assert_eq!(first, second);
+    }
+
+    #[test]
     fn gibson_product_origins_are_bound_to_product_and_survive_reopen_and_undo() {
         use crate::engine::{Engine, Operation};
         use product_origins::{GibsonOriginUnavailable, GibsonSourceStatus, GibsonSpanKind};

@@ -1,5 +1,17 @@
 # GENtle Changelog
 
+## 2026-12-26 - Make Executed Gibson Assembly Graph-Inspectable
+
+- Attach a validated molecular operation/product DAG and identity-bound
+  navigation map to every successful `ApplyGibsonAssemblyPlan` result.
+- Project the stored destination, ordered inserts, generated primer designs and
+  assembled-product record through one executed-operation node without
+  implying physical assembly or experimental success.
+- Open that DAG from the Gibson operation hub in the lineage view while
+  retaining specialist reopening as a separate interaction.
+- Enforce the shared sequence-mutation graph postcondition: every created
+  sequence has an operation-bound lineage node and all known parent edges.
+
 ## 2026-12-25 - Preserve Marker Warnings In Plasmid Reports
 
 - Under [Preserve Evidence And Withhold Unsupported Conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions),
