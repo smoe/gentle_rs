@@ -1,5 +1,37 @@
 # GENtle Changelog
 
+## 2026-12-25 - Quieter Flanks And Explicit TSS Start Geometry
+
+- Leave compressed unassigned flanks unlabelled in the default desired-construct
+  cartoon; callers may explicitly request their callouts through the visual
+  style without changing the underlying segment contract.
+- Leave the conventional kinked transcription-start arrow unlabelled by
+  default; callers may explicitly request its retained boundary label.
+- Draw an explicit radial TSS stem from the following feature's outer boundary
+  into the tangential transcription arrow, making the 90-degree start kink and
+  the represented transcription start unambiguous.
+- Slightly sharpen the terminal reading-direction tip while retaining the
+  restrained cartoon style.
+
+## 2026-12-25 - Show Infrastructure As A Feature Between Unassigned Flanks
+
+- Render explicitly assigned plasmid replication/backbone infrastructure as a
+  normal filled feature with proportional length when known.
+- Compress only explicitly unassigned DNA into two neutral dashed flanks; do
+  not call either flank random or function-free.
+- Shorten the synthetic promoter-to-TSS unknown region and enlarge the explicit
+  TSS outside-arrow so its boundary meaning remains recognizable.
+
+## 2026-12-24 - Separate Functional Intent From Backbone Infrastructure
+
+- Introduce distinct presentation roles for assigned functions, plasmid
+  infrastructure and unassigned DNA.
+- Draw functional segments with known base-pair lengths proportionally to one
+  another; disclose schematic fallback geometry when a length is unavailable.
+- Give only the terminal segment of an explicit function group a slight taper
+  in its reading direction, preserving reverse-orientation direction without a
+  prominent arrowhead.
+
 ## 2026-12-24 - Verify The Reference Before Projecting TATA Evidence
 
 - Require pinned Human 006 files and the [same verified locus](tata_box_evidence.md#optional-epdnew-inputs)

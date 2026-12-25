@@ -49,6 +49,14 @@ Set orientation explicitly. Reorder components until the cartoon matches the
 desired target rather than the order of whatever source records happen to be
 available.
 
+In the preview, assigned functional and infrastructure regions with known
+base-pair lengths are proportional to one another. A missing length remains
+schematic. Only explicitly unassigned flanks are compressed into neutral dashed
+line arcs; that display does not claim randomness or absence of function. A
+slight terminal taper indicates reading direction, while an explicit TSS uses a
+larger outside arrow. These are visual cues, not evidence that GENtle inferred a
+transcription unit or biological function.
+
 ### Cartoon checkpoint: desired target
 
 Check the component IDs, order, orientation and knowledge states against your

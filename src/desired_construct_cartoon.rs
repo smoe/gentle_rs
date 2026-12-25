@@ -12,7 +12,8 @@ use gentle_render::desired_construct_cartoon::{
     DESIRED_CONSTRUCT_CARTOON_SPEC_SCHEMA, DesiredConstructBoundaryGlyph,
     DesiredConstructCartoonAuthority, DesiredConstructCartoonBoundary,
     DesiredConstructCartoonKnowledge, DesiredConstructCartoonOrientation,
-    DesiredConstructCartoonSegment, DesiredConstructCartoonSpec, DesiredConstructCartoonTopology,
+    DesiredConstructCartoonSegment, DesiredConstructCartoonSegmentRole,
+    DesiredConstructCartoonSpec, DesiredConstructCartoonTopology,
 };
 
 /// Project a persisted or draft intent contract into a render-only descriptor.
@@ -44,6 +45,19 @@ pub fn desired_construct_cartoon_spec(
                     *length_bp,
                 ),
             };
+            // Exact adapter mapping from a user-authored kind; the renderer
+            // never guesses infrastructure from labels, colors or adjacency.
+            let role = if component.feature_kind.eq_ignore_ascii_case("backbone") {
+                DesiredConstructCartoonSegmentRole::Infrastructure
+            } else if component.feature_kind.eq_ignore_ascii_case("unassigned")
+                || component
+                    .feature_kind
+                    .eq_ignore_ascii_case("unassigned_spacer")
+            {
+                DesiredConstructCartoonSegmentRole::Unassigned
+            } else {
+                DesiredConstructCartoonSegmentRole::Functional
+            };
             DesiredConstructCartoonSegment {
                 id: component.id.clone(),
                 label: component.label.clone(),
@@ -59,6 +73,9 @@ pub fn desired_construct_cartoon_spec(
                         DesiredConstructCartoonAuthority::PlannerFlexible
                     }
                 },
+                role,
+                function_group_id: (role == DesiredConstructCartoonSegmentRole::Functional)
+                    .then(|| component.id.clone()),
                 length_hint_bp,
             }
         })
@@ -119,6 +136,21 @@ mod tests {
                     authority: ChoiceAuthority::PlannerFlexible,
                     ..Default::default()
                 },
+                DesiredComponent {
+                    id: "vector".into(),
+                    label: "Vector backbone".into(),
+                    feature_kind: "backbone".into(),
+                    knowledge: ComponentKnowledge::ProjectSequence {
+                        seq_id: "vector.seq".into(),
+                    },
+                    ..Default::default()
+                },
+                DesiredComponent {
+                    id: "vector-flank".into(),
+                    label: "Unassigned flank".into(),
+                    feature_kind: "unassigned_spacer".into(),
+                    ..Default::default()
+                },
             ],
             junctions: vec![JunctionConstraint {
                 id: "junction:promoter:cds".into(),
@@ -132,6 +164,14 @@ mod tests {
         assert_eq!(spec.id, target.id);
         assert_eq!(spec.segments[0].id, "promoter");
         assert_eq!(spec.segments[0].length_hint_bp, Some(40));
+        assert_eq!(
+            spec.segments[0].role,
+            DesiredConstructCartoonSegmentRole::Functional
+        );
+        assert_eq!(
+            spec.segments[0].function_group_id.as_deref(),
+            Some("promoter")
+        );
         assert_eq!(spec.segments[1].id, "cds");
         assert_eq!(spec.segments[1].length_hint_bp, Some(9));
         assert_eq!(
@@ -142,6 +182,16 @@ mod tests {
             spec.segments[1].authority,
             DesiredConstructCartoonAuthority::PlannerFlexible
         );
+        assert_eq!(
+            spec.segments[2].role,
+            DesiredConstructCartoonSegmentRole::Infrastructure
+        );
+        assert_eq!(spec.segments[2].function_group_id, None);
+        assert_eq!(
+            spec.segments[3].role,
+            DesiredConstructCartoonSegmentRole::Unassigned
+        );
+        assert_eq!(spec.segments[3].function_group_id, None);
         assert!(
             spec.boundaries
                 .iter()
