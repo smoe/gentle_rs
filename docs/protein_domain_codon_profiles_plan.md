@@ -4,8 +4,16 @@ Status: read-only [feature-window pilot](cli/protein-evidence.md#compare-a-saved
 in `BuildGenomicCodonProfile`, not a release gate. Run the new
 [saved-project regressions](../src/engine/analysis/genomic_codon_profile_tests.rs)
 before accepting the pilot. The synthetic versioned example covers a domain,
-two helices and a reverse-strand topology feature. Confirmation against an
-authentic frozen entry and feature-specific GUI tracks remain open.
+two helices and a reverse-strand topology feature.
+
+The [frozen human panel](../test_files/fixtures/uniprot_feature_windows/README.md)
+adds TP53, TP73, E2F1 and PATZ1. Source extraction matched all four displayed
+peptides to the versioned Ensembl 116 MANE translations, despite different
+gene versions. The [saved-project replay](../src/engine/analysis/genomic_codon_profile_reference_tests.rs)
+for 39 regions and two domains is pending execution. No usage profile is
+supplied; missing evidence must remain distinct from zero. The first
+acceptance below still needs an authentic membrane example. Feature-specific
+GUI tracks are also open.
 
 ## First: Bind Features To The Native CDS
 

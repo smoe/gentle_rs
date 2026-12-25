@@ -13,6 +13,9 @@ mod figures;
 #[cfg(test)]
 #[path = "genomic_codon_profile_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "genomic_codon_profile_reference_tests.rs"]
+mod reference_tests;
 
 const MAX_LOCUS_BP: usize = 2_000_000;
 const MAX_SPLICED_BASES: usize = 5_000_000;

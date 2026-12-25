@@ -982,6 +982,38 @@ class TutorialCheckoutTests(unittest.TestCase):
         self.assertNotEqual((target / relative / "two-helix.sc").read_bytes(),
                             (origin / "two-helix.sc").read_bytes())
 
+    def test_uniprot_feature_window_records_survive_lf_crlf_checkouts(self):
+        relative = Path("test_files/fixtures/uniprot_feature_windows/data")
+        origin = checker.ROOT / relative
+        destination = self.root / relative
+        destination.mkdir(parents=True)
+        request = json.loads((origin / "request.json").read_bytes())
+        pins = {row["entry_id"] + ".txt": row["uniprot_sha256"]
+                for row in request["feature_profiles"]}
+        self.assertEqual(set(pins), {"P04637.txt", "O15350.txt", "Q01094.txt", "Q9HBE1.txt"})
+        for name, digest in pins.items():
+            raw = (origin / name).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
+            (destination / name).write_bytes(raw)
+        attributes = (checker.ROOT / ".gitattributes").read_bytes()
+        (self.root / ".gitattributes").write_bytes(attributes)
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "frozen UniProt feature windows")
+        for mode in checker.MODES:
+            target = Path(self.tmp.name) / f"uniprot-{mode[0]}"
+            checker.prepare_checkout(self.root, target, mode)
+            for name, digest in pins.items():
+                raw = (target / relative / name).read_bytes()
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), digest, name)
+        unprotected = b"\n".join(line for line in attributes.splitlines()
+                                 if not line.startswith(relative.as_posix().encode() + b"/"))
+        broken = Path(self.tmp.name) / "uniprot-unprotected"
+        prepare_unprotected_checkout(self.root, broken, unprotected)
+        for name, digest in pins.items():
+            raw = (broken / relative / name).read_bytes()
+            self.assertNotEqual(hashlib.sha256(raw).hexdigest(), digest, name)
+
     def test_primer_specificity_frozen_identities_survive_lf_crlf_checkouts(self):
         relative = Path("test_files/fixtures/primer_specificity_identity")
         origin = checker.ROOT / relative

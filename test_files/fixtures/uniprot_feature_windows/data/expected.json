@@ -1,0 +1,239 @@
+{
+  "TP53": {
+    "uniprot_gene_xref": "ENSG00000141510.20",
+    "ensembl_gene": "ENSG00000141510.21",
+    "peptide_sha256": "e3ca60f18e3b6e98986ad6749215ee3b7a3abc09c191675213d1f243c035c9a3",
+    "positions_sha256": "fb1bd45cdbc177db2e14d7abe91b34b76716d74b5464afabb8f550593ce31973",
+    "features": [
+      [
+        3,
+        "REGION",
+        "1..320"
+      ],
+      [
+        4,
+        "REGION",
+        "1..83"
+      ],
+      [
+        5,
+        "REGION",
+        "1..44"
+      ],
+      [
+        6,
+        "REGION",
+        "50..96"
+      ],
+      [
+        7,
+        "REGION",
+        "66..110"
+      ],
+      [
+        8,
+        "REGION",
+        "100..370"
+      ],
+      [
+        9,
+        "REGION",
+        "100..300"
+      ],
+      [
+        10,
+        "REGION",
+        "113..236"
+      ],
+      [
+        11,
+        "REGION",
+        "116..292"
+      ],
+      [
+        12,
+        "REGION",
+        "241..248"
+      ],
+      [
+        13,
+        "REGION",
+        "256..294"
+      ],
+      [
+        14,
+        "REGION",
+        "273..280"
+      ],
+      [
+        15,
+        "REGION",
+        "282..325"
+      ],
+      [
+        16,
+        "REGION",
+        "300..393"
+      ],
+      [
+        17,
+        "REGION",
+        "319..360"
+      ],
+      [
+        18,
+        "REGION",
+        "325..356"
+      ],
+      [
+        19,
+        "REGION",
+        "351..393"
+      ],
+      [
+        20,
+        "REGION",
+        "359..363"
+      ],
+      [
+        21,
+        "REGION",
+        "368..387"
+      ],
+      [
+        22,
+        "REGION",
+        "374..393"
+      ]
+    ]
+  },
+  "TP73": {
+    "uniprot_gene_xref": "ENSG00000078900.17",
+    "ensembl_gene": "ENSG00000078900.18",
+    "peptide_sha256": "e43ef0aa3535a302013d2a254bc8731ba64448e41d95037375726b8111dc10de",
+    "positions_sha256": "327b9a098ef4cbc41a5f4059984a4917d8bddd3ef616d613e8d64f1d7399ed09",
+    "features": [
+      [
+        2,
+        "DOMAIN",
+        "485..551"
+      ],
+      [
+        3,
+        "REGION",
+        "1..46"
+      ],
+      [
+        4,
+        "REGION",
+        "78..104"
+      ],
+      [
+        5,
+        "REGION",
+        "131..310"
+      ],
+      [
+        6,
+        "REGION",
+        "314..345"
+      ],
+      [
+        7,
+        "REGION",
+        "345..386"
+      ],
+      [
+        8,
+        "REGION",
+        "345..380"
+      ]
+    ]
+  },
+  "E2F1": {
+    "uniprot_gene_xref": "ENSG00000101412.14",
+    "ensembl_gene": "ENSG00000101412.15",
+    "peptide_sha256": "5eae297f66a780cb4ce2ee162d3b2babc60f784e8a07ca26fb1f86d7455d5cba",
+    "positions_sha256": "9dd857c8f93d46a6021905010be9b61f0008e10a4b2b79e6ac9e906a3201d80a",
+    "features": [
+      [
+        3,
+        "REGION",
+        "42..87"
+      ],
+      [
+        4,
+        "REGION",
+        "67..108"
+      ],
+      [
+        5,
+        "REGION",
+        "89..191"
+      ],
+      [
+        6,
+        "REGION",
+        "101..128"
+      ],
+      [
+        7,
+        "REGION",
+        "153..174"
+      ],
+      [
+        8,
+        "REGION",
+        "192..382"
+      ],
+      [
+        9,
+        "REGION",
+        "195..284"
+      ],
+      [
+        10,
+        "REGION",
+        "300..349"
+      ],
+      [
+        11,
+        "REGION",
+        "368..437"
+      ],
+      [
+        12,
+        "REGION",
+        "409..426"
+      ]
+    ]
+  },
+  "PATZ1": {
+    "uniprot_gene_xref": "ENSG00000100105.19",
+    "ensembl_gene": "ENSG00000100105.20",
+    "peptide_sha256": "72a9a18a311dc8f01374cb8b80f453a03f3a1fe888cf8746dade037a560bf69e",
+    "positions_sha256": "50c20a4ff6e1faef70245ec703509fac0fd4e5376328f3d745d891a382df82c9",
+    "features": [
+      [
+        2,
+        "DOMAIN",
+        "41..130"
+      ],
+      [
+        11,
+        "REGION",
+        "250..278"
+      ],
+      [
+        12,
+        "REGION",
+        "332..351"
+      ],
+      [
+        13,
+        "REGION",
+        "549..603"
+      ]
+    ]
+  }
+}

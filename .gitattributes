@@ -3,6 +3,8 @@
 * text=auto eol=lf
 # Taxonomy/codon preparation binds the actual bundled translation-table bytes.
 assets/codon_tables.json text eol=lf
+# UniProt feature selections pin each complete Swiss-Prot text by SHA-256.
+test_files/fixtures/uniprot_feature_windows/data/*.txt text eol=lf
 # Frozen pre-profile primer records and their raw-byte checksum remain LF.
 test_files/fixtures/primer_specificity_identity/*.json text eol=lf
 test_files/fixtures/primer_specificity_identity/SHA256SUMS text eol=lf
