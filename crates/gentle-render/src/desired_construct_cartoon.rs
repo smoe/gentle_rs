@@ -404,6 +404,22 @@ fn polar(cx: f32, cy: f32, radius: f32, angle_degrees: f32) -> (f32, f32) {
     (cx + radius * radians.cos(), cy + radius * radians.sin())
 }
 
+fn point_to_segment_distance(point: (f32, f32), start: (f32, f32), end: (f32, f32)) -> f32 {
+    let delta = (end.0 - start.0, end.1 - start.1);
+    let length_squared = delta.0 * delta.0 + delta.1 * delta.1;
+    if length_squared == 0.0 {
+        return ((point.0 - start.0).powi(2) + (point.1 - start.1).powi(2)).sqrt();
+    }
+    let projection = (((point.0 - start.0) * delta.0 + (point.1 - start.1) * delta.1)
+        / length_squared)
+        .clamp(0.0, 1.0);
+    let nearest = (
+        start.0 + projection * delta.0,
+        start.1 + projection * delta.1,
+    );
+    ((point.0 - nearest.0).powi(2) + (point.1 - nearest.1).powi(2)).sqrt()
+}
+
 fn annular_segment_path(
     layout: Layout,
     start: f32,
@@ -984,14 +1000,45 @@ fn render_desired_construct_cartoon_with_regions_impl(
         } else {
             box_x + layout.label_width
         };
-        let elbow_x = if right_side {
-            anchor_x + 34.0
-        } else {
-            anchor_x - 34.0
-        };
         let target_y = box_y + layout.label_height * 0.5;
+        let leader_path = if feature_track.is_some() {
+            let (outside_x, outside_y) = polar(
+                layout.center_x,
+                layout.center_y,
+                aggregate_layout.outer_radius + 22.0,
+                middle,
+            );
+            let rail_x = if right_side {
+                layout.right_label_x - 18.0
+            } else {
+                layout.left_label_x + layout.label_width + 18.0
+            };
+            if point_to_segment_distance(
+                (layout.center_x, layout.center_y),
+                (outside_x, outside_y),
+                (edge_x, target_y),
+            ) >= aggregate_layout.outer_radius + 4.0
+            {
+                format!(
+                    "M {anchor_x:.1} {anchor_y:.1} L {outside_x:.1} {outside_y:.1} L {edge_x:.1} {target_y:.1}"
+                )
+            } else {
+                format!(
+                    "M {anchor_x:.1} {anchor_y:.1} L {outside_x:.1} {outside_y:.1} L {rail_x:.1} {outside_y:.1} L {rail_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}"
+                )
+            }
+        } else {
+            let elbow_x = if right_side {
+                anchor_x + 34.0
+            } else {
+                anchor_x - 34.0
+            };
+            format!(
+                "M {anchor_x:.1} {anchor_y:.1} L {elbow_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}"
+            )
+        };
         svg.push_str(&format!(
-            "<path d=\"M {anchor_x:.1} {anchor_y:.1} L {elbow_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/><rect x=\"{box_x:.1}\" y=\"{box_y:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" data-label-for=\"{}\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"17\" font-weight=\"700\" fill=\"{}\">{}</text><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">{} · {} · {}</text>",
+            "<path d=\"{leader_path}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/><rect x=\"{box_x:.1}\" y=\"{box_y:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" data-label-for=\"{}\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"17\" font-weight=\"700\" fill=\"{}\">{}</text><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">{} · {} · {}</text>",
             palette.leader,
             layout.label_width,
             layout.label_height,
