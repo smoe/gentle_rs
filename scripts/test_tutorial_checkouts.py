@@ -2261,39 +2261,48 @@ class TutorialCheckoutTests(unittest.TestCase):
                 )
 
     def test_desired_construct_cartoon_golden_survives_both_checkout_modes(self):
-        relative = Path(
+        synthetic = Path(
             "crates/gentle-render/tests/snapshots/desired_construct_cartoon/"
             "schematic_default_v1.svg"
         )
-        payload = (checker.ROOT / relative).read_bytes()
-        self.assertIn(b"\n", payload)
-        self.assertNotIn(b"\r", payload)
+        m13 = Path("test_files/fixtures/m13")
+        reference = m13 / "NC_003287.2.gb"
+        manifest = m13 / "NC_003287.2.module_model.json"
+        golden = m13 / "NC_003287.2.module_model.schematic_default_v1.svg"
+        payloads = {path: (checker.ROOT / path).read_bytes()
+                    for path in (synthetic, reference, manifest, golden)}
+        model = json.loads(payloads[manifest])
+        self.assertEqual(model["reference_path"], reference.as_posix())
+        self.assertEqual(hashlib.sha256(payloads[reference]).hexdigest(), model["genbank_sha256"])
         attributes = (checker.ROOT / ".gitattributes").read_bytes()
-        rule = relative.as_posix().encode() + b" text eol=lf"
-        self.assertIn(rule, attributes)
         (self.root / ".gitattributes").write_bytes(attributes)
-        destination = self.root / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(payload)
+        rules = tuple(path.as_posix().encode() + b" text eol=lf" for path in payloads)
+        for rule in rules:
+            self.assertIn(rule, attributes)
+        for relative, payload in payloads.items():
+            self.assertIn(b"\n", payload, relative)
+            self.assertNotIn(b"\r", payload, relative)
+            destination = self.root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
         checker.git(self.root, "add", "--all")
         checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
                     "-m", "desired construct cartoon golden")
 
         unprotected = b"\n".join(
-            line for line in attributes.split(b"\n") if rule not in line
+            line for line in attributes.split(b"\n") if not line.startswith(rules)
         )
         broken = Path(self.tmp.name) / "desired-cartoon-golden-unprotected"
         prepare_unprotected_checkout(self.root, broken, unprotected)
-        self.assertEqual(
-            (broken / relative).read_bytes(),
-            payload.replace(b"\n", b"\r\n"),
-            "The missing-rule control must reproduce CRLF drift of the Golden SVG",
-        )
+        for relative, payload in payloads.items():
+            with self.subTest(mode="unprotected", path=relative):
+                self.assertEqual((broken / relative).read_bytes(), payload.replace(b"\n", b"\r\n"))
         for mode in checker.MODES:
-            with self.subTest(mode=mode[0]):
-                target = Path(self.tmp.name) / f"desired-cartoon-golden-{mode[0]}"
-                checker.prepare_checkout(self.root, target, mode)
-                self.assertEqual((target / relative).read_bytes(), payload)
+            target = Path(self.tmp.name) / f"desired-cartoon-golden-{mode[0]}"
+            checker.prepare_checkout(self.root, target, mode)
+            for relative, payload in payloads.items():
+                with self.subTest(mode=mode[0], path=relative):
+                    self.assertEqual((target / relative).read_bytes(), payload)
 
     def test_replay_uses_existing_binary_and_forces_offline(self):
         with patch.dict(os.environ, {"GENTLE_TEST_ONLINE": "1"}), \

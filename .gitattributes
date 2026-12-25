@@ -26,6 +26,10 @@ docs/figures/gibson_single_insert_lineage.svg text eol=lf
 docs/figures/gibson_single_insert_lineage.png binary
 # The named desired-construct style is an exact cross-platform SVG contract.
 crates/gentle-render/tests/snapshots/desired_construct_cartoon/schematic_default_v1.svg text eol=lf
+# M13 cartoon: the reference digest includes the original GenBank padding.
+test_files/fixtures/m13/NC_003287.2.gb text eol=lf whitespace=-blank-at-eol,-blank-at-eof
+test_files/fixtures/m13/NC_003287.2.module_model.json text eol=lf
+test_files/fixtures/m13/NC_003287.2.module_model.schematic_default_v1.svg text eol=lf
 
 # Keep committed tutorial outputs visible in GitHub browsing, but exclude them
 # from source tarballs produced by `git archive`.
