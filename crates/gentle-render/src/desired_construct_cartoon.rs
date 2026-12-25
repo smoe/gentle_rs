@@ -240,6 +240,9 @@ pub struct DesiredConstructCartoonStyle {
     /// Show plain segment junctions. Semantic glyphs such as an explicitly
     /// supplied TSS remain visible independently of this presentation choice.
     pub show_junction_markers: bool,
+    /// Label compressed unassigned arcs. They remain present in the SVG as
+    /// semantic segments, but the default diagram leaves them unannotated.
+    pub show_unassigned_labels: bool,
     pub show_legend: bool,
     pub show_disclosures: bool,
 }
@@ -250,6 +253,7 @@ impl Default for DesiredConstructCartoonStyle {
             profile: DesiredConstructCartoonStyleProfile::SchematicDefaultV1,
             label_layout: DesiredConstructLabelLayout::HorizontalCallouts,
             show_junction_markers: false,
+            show_unassigned_labels: false,
             show_legend: true,
             show_disclosures: true,
         }
@@ -315,7 +319,7 @@ fn annular_segment_path(
     tip: Option<DesiredConstructCartoonOrientation>,
 ) -> String {
     let sweep = end - start;
-    let tip_sweep = (sweep * 0.05).clamp(1.5, 3.5);
+    let tip_sweep = (sweep * 0.065).clamp(2.0, 4.5);
     let (body_start, body_end, tip_angle) = match tip {
         Some(DesiredConstructCartoonOrientation::Forward) => (start, end - tip_sweep, Some(end)),
         Some(DesiredConstructCartoonOrientation::Reverse) => (start + tip_sweep, end, Some(start)),
@@ -613,6 +617,11 @@ pub fn render_desired_construct_cartoon_with_regions(
     let mut left = vec![];
     let mut right = vec![];
     for index in 0..count {
+        if spec.segments[index].role == DesiredConstructCartoonSegmentRole::Unassigned
+            && !style.show_unassigned_labels
+        {
+            continue;
+        }
         let middle = (geometries[index].start + geometries[index].end) * 0.5;
         let (x, y) = polar(
             layout.center_x,
@@ -733,6 +742,11 @@ pub fn render_desired_construct_cartoon_with_regions(
             authority_label(segment.authority).replace('-', "_"),
             orientation_label(segment.orientation),
         ));
+        if segment.role == DesiredConstructCartoonSegmentRole::Unassigned
+            && !style.show_unassigned_labels
+        {
+            continue;
+        }
         let anchor_radius = match segment.role {
             DesiredConstructCartoonSegmentRole::Functional
             | DesiredConstructCartoonSegmentRole::Infrastructure => layout.outer_radius + 4.0,
@@ -818,17 +832,29 @@ pub fn render_desired_construct_cartoon_with_regions(
             }
             DesiredConstructBoundaryGlyph::TranscriptionStart => {
                 let radius = layout.outer_radius + 34.0;
-                let (arrow_start_x, arrow_start_y) =
-                    polar(layout.center_x, layout.center_y, radius, angle - 14.0);
+                let next_index = (index + 1) % geometries.len();
+                let start_angle = geometries[next_index].start;
+                let (touch_x, touch_y) = polar(
+                    layout.center_x,
+                    layout.center_y,
+                    layout.outer_radius,
+                    start_angle,
+                );
+                let (kink_x, kink_y) = polar(layout.center_x, layout.center_y, radius, start_angle);
                 let (arrow_end_x, arrow_end_y) =
-                    polar(layout.center_x, layout.center_y, radius, angle + 14.0);
-                let (label_x, label_y) =
-                    polar(layout.center_x, layout.center_y, radius + 30.0, angle);
-                region_points = (arrow_start_x, arrow_start_y, arrow_end_x, arrow_end_y);
+                    polar(layout.center_x, layout.center_y, radius, start_angle + 18.0);
+                let (label_x, label_y) = polar(
+                    layout.center_x,
+                    layout.center_y,
+                    radius + 30.0,
+                    start_angle + 8.0,
+                );
+                region_points = (touch_x, touch_y, arrow_end_x, arrow_end_y);
                 svg.push_str(&format!(
-                    "<path d=\"M {arrow_start_x:.1} {arrow_start_y:.1} A {radius:.1} {radius:.1} 0 0 1 {arrow_end_x:.1} {arrow_end_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\"/><text x=\"{label_x:.1}\" y=\"{label_y:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"700\" fill=\"{}\">{}</text>",
+                    "<path d=\"M {touch_x:.1} {touch_y:.1} L {kink_x:.1} {kink_y:.1} A {radius:.1} {radius:.1} 0 0 1 {arrow_end_x:.1} {arrow_end_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" stroke-linejoin=\"round\" marker-end=\"url(#dc_tss_arrow)\" data-boundary-id=\"{}\" data-boundary-glyph=\"transcription_start\" data-starts-at-segment=\"{}\"/><text x=\"{label_x:.1}\" y=\"{label_y:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"700\" fill=\"{}\">{}</text>",
                     palette.semantic_glyph,
                     escape_xml(&boundary.id),
+                    escape_xml(&spec.segments[next_index].id),
                     palette.semantic_glyph,
                     escape_xml(if boundary.label.trim().is_empty() { "TSS" } else { &boundary.label }),
                 ));
@@ -1062,6 +1088,18 @@ mod tests {
         assert!(svg.contains("data-length-bp=\"24\""));
         assert!(svg.contains("data-length-basis=\"proportional\""));
         assert!(svg.contains("data-length-basis=\"compressed\""));
+        assert!(!svg.contains("Unassigned flank A"));
+        assert!(!svg.contains("Unassigned flank B"));
+
+        let annotated = render_desired_construct_cartoon_svg_with_style(
+            &fixture,
+            DesiredConstructCartoonStyle {
+                show_unassigned_labels: true,
+                ..DesiredConstructCartoonStyle::default()
+            },
+        );
+        assert!(annotated.contains("Unassigned flank A"));
+        assert!(annotated.contains("Unassigned flank B"));
     }
 
     #[test]
@@ -1113,6 +1151,8 @@ mod tests {
         );
         assert!(svg.contains("data-boundary-id=\"tss.primary\""));
         assert!(svg.contains("data-boundary-glyph=\"transcription_start\""));
+        assert!(svg.contains("data-starts-at-segment=\"cds\""));
+        assert!(svg.contains(" L "));
         assert!(svg.contains("A 224.0 224.0 0 0 1"));
         assert!(svg.contains(">TSS</text>"));
         assert!(regions.iter().any(|region| {

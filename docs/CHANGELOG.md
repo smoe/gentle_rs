@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-25 - Quieter Flanks And Explicit TSS Start Geometry
+
+- Leave compressed unassigned flanks unlabelled in the default desired-construct
+  cartoon; callers may explicitly request their callouts through the visual
+  style without changing the underlying segment contract.
+- Draw an explicit radial TSS stem from the following feature's outer boundary
+  into the tangential transcription arrow, making the 90-degree start kink and
+  the represented transcription start unambiguous.
+- Slightly sharpen the terminal reading-direction tip while retaining the
+  restrained cartoon style.
+
 ## 2026-12-25 - Show Infrastructure As A Feature Between Unassigned Flanks
 
 - Render explicitly assigned plasmid replication/backbone infrastructure as a
