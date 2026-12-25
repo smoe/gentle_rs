@@ -1,5 +1,18 @@
 # GENtle Changelog
 
+## 2026-12-25 - Exercise The Cartoon With The M13 Reference Genome
+
+- Add a checksum-bound `NC_003287.2` M13 reference fixture and a deterministic
+  desired-construct cartoon snapshot covering all 6,407 bases exactly once.
+- Project overlapping annotated genes into four disjoint, proportional modules
+  for the single-track cartoon, while retaining the complete feature grouping
+  and coordinate ranges in a machine-readable fixture manifest.
+- State the projection limits explicitly: it is not a gene-level feature map,
+  it does not infer a TSS absent from the reference annotation, and it makes no
+  claim about physical material, infectivity or host range.
+- Exercise the production native SVG-to-texture path at compact and large
+  viewport sizes without changing the persisted desired-construct schema.
+
 ## 2026-12-25 - Quieter Flanks And Explicit TSS Start Geometry
 
 - Leave compressed unassigned flanks unlabelled in the default desired-construct
