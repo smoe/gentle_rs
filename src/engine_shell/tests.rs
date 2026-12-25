@@ -2073,6 +2073,13 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         );
     }
     match path {
+        // Parser-only fixture: retain the required request schema and complete
+        // target/policy envelope rather than substituting an empty JSON object.
+        "negative-design preview" => Some(concat!(
+            "negative-design preview '",
+            r#"{"schema":"gentle.negative_design_preview_request.v1","target":{"kind":"inline_sequence","sequence_text":"ACGT"},"policy":{"policy_id":"glossary-smoke","rules":{"max_homopolymer_bp":10},"max_reported_findings":16}}"#,
+            "'",
+        )),
         "dotplot preview" => Some("dotplot preview --sequence-text ACGTACGTACGT"),
         "flex preview" => Some("flex preview --sequence-text ACGTACGTACGT"),
         "sequence-file preview" => Some("sequence-file preview demo.fa"),
