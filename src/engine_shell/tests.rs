@@ -2075,6 +2075,13 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
     match path {
         "dotplot preview" => Some("dotplot preview --sequence-text ACGTACGTACGT"),
         "flex preview" => Some("flex preview --sequence-text ACGTACGTACGT"),
+        // Parser only: the synthetic sequence ID is never resolved.
+        "negative-design preview" => Some(concat!(
+            "negative-design preview '",
+            r#"{"schema":"gentle.negative_design_preview_request.v1","#,
+            r#""target":{"kind":"loaded_sequence","seq_id":"synthetic"},"#,
+            r#""policy":{"policy_id":"shell-policy","rules":{"max_homopolymer_bp":10},"max_reported_findings":16}}'"#,
+        )),
         "sequence-file preview" => Some("sequence-file preview demo.fa"),
         "enzyme-sets create" => Some("enzyme-sets create Lab --enzymes EcoRI,BamHI"),
         "enzyme-sets edit" => Some("enzyme-sets edit Lab --rename Example --enzymes BamHI"),
