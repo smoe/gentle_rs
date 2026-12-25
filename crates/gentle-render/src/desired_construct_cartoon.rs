@@ -64,9 +64,9 @@ pub struct DesiredConstructCartoonSegment {
     /// Stable group identity for segments that form one directional function.
     /// Only the terminal segment in reading direction receives a subtle tip.
     pub function_group_id: Option<String>,
-    /// Optional factual length hint. Functional segments with lengths are
-    /// drawn proportionally to one another; missing lengths use a disclosed
-    /// schematic fallback and infrastructure is always compressed.
+    /// Functional and infrastructure segments share a proportional scale for
+    /// positive lengths. Missing or zero lengths use a schematic fallback.
+    /// Only explicitly unassigned segments are compressed.
     pub length_hint_bp: Option<usize>,
 }
 
