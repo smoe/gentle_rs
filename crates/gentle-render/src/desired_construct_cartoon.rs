@@ -876,18 +876,32 @@ fn render_desired_construct_cartoon_with_regions_impl(
         palette.text_secondary
     ));
 
+    let aggregate_layout = if feature_track.is_some() {
+        Layout {
+            outer_radius: 216.0,
+            inner_radius: 206.0,
+            ..layout
+        }
+    } else {
+        layout
+    };
     for (index, segment) in spec.segments.iter().enumerate() {
         let geometry = geometries[index];
         let start = geometry.start;
         let end = geometry.end;
         let middle = (start + end) * 0.5;
-        let direction_tip = direction_tip_for(spec, index);
+        let direction_tip = feature_track
+            .is_none()
+            .then(|| direction_tip_for(spec, index))
+            .flatten();
         let path = match segment.role {
             DesiredConstructCartoonSegmentRole::Functional
             | DesiredConstructCartoonSegmentRole::Infrastructure => {
-                annular_segment_path(layout, start, end, direction_tip)
+                annular_segment_path(aggregate_layout, start, end, direction_tip)
             }
-            DesiredConstructCartoonSegmentRole::Unassigned => unassigned_path(layout, start, end),
+            DesiredConstructCartoonSegmentRole::Unassigned => {
+                unassigned_path(aggregate_layout, start, end)
+            }
         };
         let dash = if segment.role == DesiredConstructCartoonSegmentRole::Unassigned {
             " stroke-dasharray=\"3 7\""
@@ -950,9 +964,11 @@ fn render_desired_construct_cartoon_with_regions_impl(
         }
         let anchor_radius = match segment.role {
             DesiredConstructCartoonSegmentRole::Functional
-            | DesiredConstructCartoonSegmentRole::Infrastructure => layout.outer_radius + 4.0,
+            | DesiredConstructCartoonSegmentRole::Infrastructure => {
+                aggregate_layout.outer_radius + 4.0
+            }
             DesiredConstructCartoonSegmentRole::Unassigned => {
-                (layout.outer_radius + layout.inner_radius) * 0.5
+                (aggregate_layout.outer_radius + aggregate_layout.inner_radius) * 0.5
             }
         };
         let (anchor_x, anchor_y) = polar(layout.center_x, layout.center_y, anchor_radius, middle);
@@ -1003,11 +1019,18 @@ fn render_desired_construct_cartoon_with_regions_impl(
     if let Some(track) = feature_track {
         let lanes = feature_track_lanes(track);
         let max_lane = lanes.iter().copied().max().unwrap_or(0);
+        let dna_radius = (layout.outer_radius + layout.inner_radius) * 0.5;
         svg.push_str(&format!(
             "<g data-cartoon-feature-track=\"{}\" data-track-label=\"{}\" data-track-lanes=\"{}\">",
             escape_xml(&track.id),
             escape_xml(&track.label),
             max_lane + 1,
+        ));
+        svg.push_str(&format!(
+            "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"{dna_radius:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"3\" data-dna-backbone=\"true\" data-dna-radius=\"{dna_radius:.1}\"/>",
+            layout.center_x,
+            layout.center_y,
+            palette.leader,
         ));
         for (feature_index, feature) in track.features.iter().enumerate() {
             let parent_index = spec
@@ -1025,8 +1048,20 @@ fn render_desired_construct_cartoon_with_regions_impl(
                 + parent_sweep * (feature.start_offset_bp + feature.length_bp) as f32
                     / parent_length;
             let lane = lanes[feature_index];
-            let outer_radius = layout.inner_radius - 9.0 - lane as f32 * 17.0;
-            let inner_radius = outer_radius - 12.0;
+            let (outer_radius, inner_radius) = if lane == 0 {
+                (dna_radius + 13.0, dna_radius - 13.0)
+            } else {
+                match feature.orientation {
+                    DesiredConstructCartoonOrientation::Forward => {
+                        let inner = dna_radius + 17.0 + (lane - 1) as f32 * 18.0;
+                        (inner + 14.0, inner)
+                    }
+                    DesiredConstructCartoonOrientation::Reverse => {
+                        let outer = dna_radius - 17.0 - (lane - 1) as f32 * 18.0;
+                        (outer, outer - 14.0)
+                    }
+                }
+            };
             let path = annular_band_path(
                 layout,
                 start,
@@ -1041,7 +1076,7 @@ fn render_desired_construct_cartoon_with_regions_impl(
                 palette.feature_track_secondary
             };
             svg.push_str(&format!(
-                "<path d=\"{path}\" fill=\"{fill}\" stroke=\"{}\" stroke-width=\"1.5\" data-feature-track=\"{}\" data-feature-id=\"{}\" data-feature-kind=\"{}\" data-parent-segment=\"{}\" data-start-offset-bp=\"{}\" data-length-bp=\"{}\" data-lane=\"{}\" data-orientation=\"{}\"><title>{}: {}</title></path>",
+                "<path d=\"{path}\" fill=\"{fill}\" stroke=\"{}\" stroke-width=\"1.5\" data-feature-track=\"{}\" data-feature-id=\"{}\" data-feature-kind=\"{}\" data-parent-segment=\"{}\" data-start-offset-bp=\"{}\" data-length-bp=\"{}\" data-lane=\"{}\" data-orientation=\"{}\" data-direction-tip=\"{}\"><title>{}: {}</title></path>",
                 palette.segment_outline,
                 escape_xml(&track.id),
                 escape_xml(&feature.id),
@@ -1050,6 +1085,7 @@ fn render_desired_construct_cartoon_with_regions_impl(
                 feature.start_offset_bp,
                 feature.length_bp,
                 lane,
+                orientation_label(feature.orientation),
                 orientation_label(feature.orientation),
                 escape_xml(&feature.label),
                 escape_xml(&feature.feature_kind),
@@ -1163,7 +1199,7 @@ fn render_desired_construct_cartoon_with_regions_impl(
 
     if feature_track.is_some() {
         svg.push_str(&format!(
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"16\" font-weight=\"700\" fill=\"{}\">Desired</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"16\" font-weight=\"700\" fill=\"{}\">Construct</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" fill=\"{}\">outer modules · inner features</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"18\" font-weight=\"700\" fill=\"{}\">Desired</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"18\" font-weight=\"700\" fill=\"{}\">Construct</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" fill=\"{}\">DNA-centred genes · outer modules</text>",
             layout.center_x,
             layout.center_y - 8.0,
             palette.text_primary,
@@ -1209,7 +1245,7 @@ fn render_desired_construct_cartoon_with_regions_impl(
                 .collect::<Vec<_>>()
                 .join(" · ");
             svg.push_str(&format!(
-                "<g data-cartoon-legend=\"feature-track\"><rect x=\"570\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"{}\" stroke=\"{}\"/><text x=\"594\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"11\" fill=\"{}\">Inner track: {}</text></g>",
+                "<g data-cartoon-legend=\"feature-track\"><rect x=\"570\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"{}\" stroke=\"{}\"/><text x=\"594\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"11\" fill=\"{}\">DNA / genes: {}</text></g>",
                 legend_y - 11.0,
                 palette.feature_track_primary,
                 palette.segment_outline,
@@ -1410,6 +1446,7 @@ mod tests {
         let svg = render_desired_construct_cartoon_svg_with_feature_track(&fixture, &track);
         assert!(svg.contains("data-cartoon-feature-track=\"genes\""));
         assert!(svg.contains("data-track-lanes=\"2\""));
+        assert!(svg.contains("data-dna-backbone=\"true\""));
         assert!(svg.contains("data-feature-id=\"gene.a\""));
         assert!(svg.contains("data-feature-id=\"gene.b\""));
         assert_eq!(svg.matches("data-lane=\"0\"").count(), 1);

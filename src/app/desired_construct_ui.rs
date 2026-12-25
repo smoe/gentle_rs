@@ -663,7 +663,7 @@ mod tests {
             .collect();
         DesiredConstructTarget {
             id: "reference.m13.nc_003287_2.modules".into(),
-            title: "M13 reference module projection".into(),
+            title: "M13 reference module and gene projection".into(),
             components,
             junctions,
             provenance: vec![
@@ -784,9 +784,10 @@ mod tests {
         let track = m13_reference_gene_track();
         assert_eq!(track.features.len(), 10);
         let svg = render_desired_construct_cartoon_svg_with_feature_track(&spec, &track);
-        assert_eq!(svg.matches("data-direction-tip=\"forward\"").count(), 3);
+        assert_eq!(svg.matches("data-direction-tip=\"forward\"").count(), 10);
         assert_eq!(svg.matches("data-feature-id=").count(), 10);
         assert_eq!(svg.matches("data-lane=\"1\"").count(), 3);
+        assert!(svg.contains("data-dna-backbone=\"true\""));
         assert!(svg.contains("data-feature-id=\"m13.gene_X\""));
         assert!(svg.contains("data-feature-id=\"m13.gene_IX\""));
         assert!(svg.contains("data-feature-id=\"m13.gene_IV\""));

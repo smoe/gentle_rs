@@ -70,9 +70,11 @@ disjoint modules:
 - coat/host-entry proteins VII, IX, VIII, III and VI;
 - assembly/extrusion proteins I and IV.
 
-A separate inner track shows the ten annotated genes at their exact parent-
-module offsets. Overlaps II/X, VII/IX and I/IV receive deterministic radial
-lanes instead of being flattened or silently truncated. The exact coordinate
+A thin circle marks the DNA centreline. The ten annotated gene arrows sit on
+that line at their exact parent-module offsets, leaving bare DNA visible where
+no gene is annotated. Overlaps II/X, VII/IX and I/IV alone move to adjacent
+radial lanes instead of being flattened or silently truncated. The four
+aggregated modules remain proportional but use narrow outer bands. The exact coordinate
 ranges, complete reference digests and grouping rationale are stored in
 `test_files/fixtures/m13/NC_003287.2.module_model.json`. The result is a
 reference-derived module-and-gene projection, not a complete regulatory or

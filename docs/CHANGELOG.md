@@ -5,8 +5,9 @@
 - Add a checksum-bound `NC_003287.2` M13 reference fixture and a deterministic
   desired-construct cartoon snapshot covering all 6,407 bases exactly once.
 - Project all bases into four disjoint, proportional outer modules and show
-  the ten annotated genes on a separate inner track. Assign II/X, VII/IX and
-  I/IV to deterministic overlap lanes instead of flattening their spans.
+  the ten annotated genes centred on an explicit DNA circle. Assign II/X, VII/IX and
+  I/IV to adjacent overlap lanes instead of flattening their spans; render the
+  outer module aggregation as narrow proportional bands.
 - Bind every inner feature explicitly to a parent module and a checked
   zero-based offset; retain the complete GenBank ranges and grouping rationale
   in the machine-readable fixture manifest.

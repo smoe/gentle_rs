@@ -64,7 +64,7 @@
   ],
   "nonclaims": [
     "Reference-derived module and annotated-gene projection; not a complete regulatory or feature map.",
-    "The outer ring summarizes overlapping CDS features into disjoint modules; the inner track preserves the exact annotated gene spans in separate overlap lanes.",
+    "The thin outer bands summarize overlapping CDS features into disjoint modules; the DNA-centred gene track preserves exact annotated spans and uses adjacent lanes only for genuine overlaps.",
     "NC_003287.2 does not provide explicit promoter or transcription-start annotations; no TSS glyph is inferred.",
     "Module and gene labels describe annotated reference functions and do not claim experimental material, infectivity or host-range verification."
   ],
