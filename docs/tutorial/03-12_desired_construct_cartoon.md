@@ -57,6 +57,30 @@ slight terminal taper indicates reading direction, while an explicit TSS uses a
 larger outside arrow. These are visual cues, not evidence that GENtle inferred a
 transcription unit or biological function.
 
+### Reference stress fixture: M13
+
+The repository includes a checksum-bound `NC_003287.2` M13 reference fixture as
+a stress test for proportional circular geometry. M13 cannot honestly be
+flattened into a simple series of non-overlapping genes: several annotated CDS
+features overlap. The outer track therefore partitions all 6,407 bases exactly once into four
+disjoint modules:
+
+- intergenic origin/packaging infrastructure;
+- replication proteins II, X and V;
+- coat/host-entry proteins VII, IX, VIII, III and VI;
+- assembly/extrusion proteins I and IV.
+
+A thin circle marks the DNA centreline. The ten annotated gene arrows sit on
+that line at their exact parent-module offsets, leaving bare DNA visible where
+no gene is annotated. Overlaps II/X, VII/IX and I/IV alone move to adjacent
+radial lanes instead of being flattened or silently truncated. The four
+aggregated modules remain proportional but use narrow outer bands. The exact coordinate
+ranges, complete reference digests and grouping rationale are stored in
+`test_files/fixtures/m13/NC_003287.2.module_model.json`. The result is a
+reference-derived module-and-gene projection, not a complete regulatory or
+feature map. It does not infer a promoter or TSS absent from the reference
+annotation and does not assert that physical or infectious material exists.
+
 ### Cartoon checkpoint: desired target
 
 Check the component IDs, order, orientation and knowledge states against your

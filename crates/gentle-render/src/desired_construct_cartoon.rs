@@ -10,6 +10,8 @@ use std::f32::consts::PI;
 
 /// Presentation schema for one desired-construct diagram.
 pub const DESIRED_CONSTRUCT_CARTOON_SPEC_SCHEMA: &str = "gentle.desired_construct_cartoon_spec.v1";
+pub const DESIRED_CONSTRUCT_CARTOON_FEATURE_TRACK_SCHEMA: &str =
+    "gentle.desired_construct_cartoon_feature_track.v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DesiredConstructCartoonTopology {
@@ -94,6 +96,87 @@ pub struct DesiredConstructCartoonSpec {
     pub segments: Vec<DesiredConstructCartoonSegment>,
     pub boundaries: Vec<DesiredConstructCartoonBoundary>,
     pub disclosures: Vec<String>,
+}
+
+/// One factual annotation shown on a separate, non-persisted inner track.
+/// Coordinates are zero-based offsets within an explicitly named parent
+/// segment; the renderer never infers parentage from labels or overlap.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DesiredConstructCartoonTrackFeature {
+    pub id: String,
+    pub label: String,
+    pub feature_kind: String,
+    pub parent_segment_id: String,
+    pub start_offset_bp: usize,
+    pub length_bp: usize,
+    pub orientation: DesiredConstructCartoonOrientation,
+}
+
+/// Optional presentation-only feature track. This deliberately does not alter
+/// the persisted desired-construct target or its v1 presentation spec.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DesiredConstructCartoonFeatureTrack {
+    pub schema: String,
+    pub id: String,
+    pub label: String,
+    pub features: Vec<DesiredConstructCartoonTrackFeature>,
+}
+
+impl DesiredConstructCartoonFeatureTrack {
+    fn validate(&self, spec: &DesiredConstructCartoonSpec) -> Result<(), String> {
+        if self.schema != DESIRED_CONSTRUCT_CARTOON_FEATURE_TRACK_SCHEMA {
+            return Err(format!(
+                "Unsupported cartoon feature-track schema '{}'",
+                self.schema
+            ));
+        }
+        if self.id.trim().is_empty() || self.label.trim().is_empty() || self.features.is_empty() {
+            return Err("Feature-track id, label and at least one feature are required".into());
+        }
+        let mut ids = BTreeSet::new();
+        for feature in &self.features {
+            if feature.id.trim().is_empty()
+                || feature.label.trim().is_empty()
+                || !ids.insert(feature.id.as_str())
+                || feature.length_bp == 0
+            {
+                return Err(format!(
+                    "Invalid or duplicate track feature '{}'",
+                    feature.id
+                ));
+            }
+            let parent = spec
+                .segments
+                .iter()
+                .find(|segment| segment.id == feature.parent_segment_id)
+                .ok_or_else(|| {
+                    format!(
+                        "Track feature '{}' names unknown parent segment '{}'",
+                        feature.id, feature.parent_segment_id
+                    )
+                })?;
+            let parent_length = parent
+                .length_hint_bp
+                .filter(|length| *length > 0)
+                .ok_or_else(|| {
+                    format!(
+                        "Track feature '{}' requires a factual parent length",
+                        feature.id
+                    )
+                })?;
+            let end = feature
+                .start_offset_bp
+                .checked_add(feature.length_bp)
+                .ok_or_else(|| format!("Track feature '{}' coordinate overflow", feature.id))?;
+            if end > parent_length {
+                return Err(format!(
+                    "Track feature '{}' exceeds parent '{}' ({} > {})",
+                    feature.id, feature.parent_segment_id, end, parent_length
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl DesiredConstructCartoonSpec {
@@ -204,6 +287,8 @@ impl DesiredConstructCartoonStyleProfile {
                 semantic_requirement: "#6fcf97",
                 unknown_background: "#e7ebee",
                 unknown_stroke: "#9aa7ad",
+                feature_track_primary: "#9fd6df",
+                feature_track_secondary: "#d2ebef",
                 error_background: "#fff8f6",
                 error_primary: "#7d2c20",
                 error_secondary: "#593b36",
@@ -228,6 +313,8 @@ pub struct DesiredConstructCartoonPalette {
     pub semantic_requirement: &'static str,
     pub unknown_background: &'static str,
     pub unknown_stroke: &'static str,
+    pub feature_track_primary: &'static str,
+    pub feature_track_secondary: &'static str,
     pub error_background: &'static str,
     pub error_primary: &'static str,
     pub error_secondary: &'static str,
@@ -268,6 +355,7 @@ impl Default for DesiredConstructCartoonStyle {
 pub enum DesiredConstructCartoonRegionKind {
     Segment,
     Boundary,
+    TrackFeature,
 }
 
 /// Stable hit region in SVG viewBox coordinates.
@@ -314,6 +402,22 @@ fn layout_for(spec: &DesiredConstructCartoonSpec) -> Layout {
 fn polar(cx: f32, cy: f32, radius: f32, angle_degrees: f32) -> (f32, f32) {
     let radians = (angle_degrees - 90.0) * PI / 180.0;
     (cx + radius * radians.cos(), cy + radius * radians.sin())
+}
+
+fn point_to_segment_distance(point: (f32, f32), start: (f32, f32), end: (f32, f32)) -> f32 {
+    let delta = (end.0 - start.0, end.1 - start.1);
+    let length_squared = delta.0 * delta.0 + delta.1 * delta.1;
+    if length_squared == 0.0 {
+        return ((point.0 - start.0).powi(2) + (point.1 - start.1).powi(2)).sqrt();
+    }
+    let projection = (((point.0 - start.0) * delta.0 + (point.1 - start.1) * delta.1)
+        / length_squared)
+        .clamp(0.0, 1.0);
+    let nearest = (
+        start.0 + projection * delta.0,
+        start.1 + projection * delta.1,
+    );
+    ((point.0 - nearest.0).powi(2) + (point.1 - nearest.1).powi(2)).sqrt()
 }
 
 fn annular_segment_path(
@@ -385,6 +489,45 @@ fn annular_segment_path(
             "M {outer_start_x:.1} {outer_start_y:.1} A {outer:.1} {outer:.1} 0 {large_arc} 1 {outer_end_x:.1} {outer_end_y:.1} L {inner_end_x:.1} {inner_end_y:.1} A {inner:.1} {inner:.1} 0 {large_arc} 0 {inner_start_x:.1} {inner_start_y:.1} Z",
             outer = layout.outer_radius,
             inner = layout.inner_radius,
+        ),
+    }
+}
+
+fn annular_band_path(
+    layout: Layout,
+    start: f32,
+    end: f32,
+    outer_radius: f32,
+    inner_radius: f32,
+    tip: DesiredConstructCartoonOrientation,
+) -> String {
+    let sweep = end - start;
+    let tip_sweep = (sweep * 0.11).clamp(0.7, 2.8).min(sweep * 0.4);
+    let (body_start, body_end, tip_angle) = match tip {
+        DesiredConstructCartoonOrientation::Forward => (start, end - tip_sweep, end),
+        DesiredConstructCartoonOrientation::Reverse => (start + tip_sweep, end, start),
+    };
+    let (outer_start_x, outer_start_y) =
+        polar(layout.center_x, layout.center_y, outer_radius, body_start);
+    let (outer_end_x, outer_end_y) =
+        polar(layout.center_x, layout.center_y, outer_radius, body_end);
+    let (inner_end_x, inner_end_y) =
+        polar(layout.center_x, layout.center_y, inner_radius, body_end);
+    let (inner_start_x, inner_start_y) =
+        polar(layout.center_x, layout.center_y, inner_radius, body_start);
+    let (tip_x, tip_y) = polar(
+        layout.center_x,
+        layout.center_y,
+        (outer_radius + inner_radius) * 0.5,
+        tip_angle,
+    );
+    let large_arc = i32::from(body_end - body_start > 180.0);
+    match tip {
+        DesiredConstructCartoonOrientation::Forward => format!(
+            "M {outer_start_x:.1} {outer_start_y:.1} A {outer_radius:.1} {outer_radius:.1} 0 {large_arc} 1 {outer_end_x:.1} {outer_end_y:.1} L {tip_x:.1} {tip_y:.1} L {inner_end_x:.1} {inner_end_y:.1} A {inner_radius:.1} {inner_radius:.1} 0 {large_arc} 0 {inner_start_x:.1} {inner_start_y:.1} Z"
+        ),
+        DesiredConstructCartoonOrientation::Reverse => format!(
+            "M {tip_x:.1} {tip_y:.1} L {outer_start_x:.1} {outer_start_y:.1} A {outer_radius:.1} {outer_radius:.1} 0 {large_arc} 1 {outer_end_x:.1} {outer_end_y:.1} L {inner_end_x:.1} {inner_end_y:.1} A {inner_radius:.1} {inner_radius:.1} 0 {large_arc} 0 {inner_start_x:.1} {inner_start_y:.1} Z"
         ),
     }
 }
@@ -513,6 +656,49 @@ fn direction_tip_for(
     is_terminal.then_some(segment.orientation)
 }
 
+fn feature_track_lanes(track: &DesiredConstructCartoonFeatureTrack) -> Vec<usize> {
+    let mut lanes = vec![0; track.features.len()];
+    let mut parents = BTreeSet::new();
+    parents.extend(
+        track
+            .features
+            .iter()
+            .map(|feature| feature.parent_segment_id.as_str()),
+    );
+    for parent in parents {
+        let mut indices = track
+            .features
+            .iter()
+            .enumerate()
+            .filter_map(|(index, feature)| (feature.parent_segment_id == parent).then_some(index))
+            .collect::<Vec<_>>();
+        indices.sort_by(|left, right| {
+            let left = &track.features[*left];
+            let right = &track.features[*right];
+            left.start_offset_bp
+                .cmp(&right.start_offset_bp)
+                .then_with(|| left.length_bp.cmp(&right.length_bp))
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        let mut lane_ends = Vec::<usize>::new();
+        for index in indices {
+            let feature = &track.features[index];
+            let lane = lane_ends
+                .iter()
+                .position(|end| *end <= feature.start_offset_bp)
+                .unwrap_or(lane_ends.len());
+            let end = feature.start_offset_bp + feature.length_bp;
+            if lane == lane_ends.len() {
+                lane_ends.push(end);
+            } else {
+                lane_ends[lane] = end;
+            }
+            lanes[index] = lane;
+        }
+    }
+    lanes
+}
+
 fn boundary_angle(geometries: &[SegmentGeometry], index: usize) -> f32 {
     let next_start = if index + 1 < geometries.len() {
         geometries[index + 1].start
@@ -605,12 +791,39 @@ pub fn render_desired_construct_cartoon_svg_with_style(
     render_desired_construct_cartoon_with_regions(spec, style).0
 }
 
+/// Render a second, presentation-only inner feature track while leaving the
+/// persisted desired-construct target and outer module geometry unchanged.
+pub fn render_desired_construct_cartoon_svg_with_feature_track(
+    spec: &DesiredConstructCartoonSpec,
+    track: &DesiredConstructCartoonFeatureTrack,
+) -> String {
+    render_desired_construct_cartoon_with_regions_impl(
+        spec,
+        DesiredConstructCartoonStyle::default(),
+        Some(track),
+    )
+    .0
+}
+
 /// Render SVG and stable hit regions from the same geometry.
 pub fn render_desired_construct_cartoon_with_regions(
     spec: &DesiredConstructCartoonSpec,
     style: DesiredConstructCartoonStyle,
 ) -> (String, Vec<DesiredConstructCartoonRegion>) {
+    render_desired_construct_cartoon_with_regions_impl(spec, style, None)
+}
+
+fn render_desired_construct_cartoon_with_regions_impl(
+    spec: &DesiredConstructCartoonSpec,
+    style: DesiredConstructCartoonStyle,
+    feature_track: Option<&DesiredConstructCartoonFeatureTrack>,
+) -> (String, Vec<DesiredConstructCartoonRegion>) {
     if let Err(message) = spec.validate() {
+        return (render_invalid(spec, &message, style), vec![]);
+    }
+    if let Some(track) = feature_track
+        && let Err(message) = track.validate(spec)
+    {
         return (render_invalid(spec, &message, style), vec![]);
     }
     let palette = style.profile.palette();
@@ -679,18 +892,32 @@ pub fn render_desired_construct_cartoon_with_regions(
         palette.text_secondary
     ));
 
+    let aggregate_layout = if feature_track.is_some() {
+        Layout {
+            outer_radius: 216.0,
+            inner_radius: 206.0,
+            ..layout
+        }
+    } else {
+        layout
+    };
     for (index, segment) in spec.segments.iter().enumerate() {
         let geometry = geometries[index];
         let start = geometry.start;
         let end = geometry.end;
         let middle = (start + end) * 0.5;
-        let direction_tip = direction_tip_for(spec, index);
+        let direction_tip = feature_track
+            .is_none()
+            .then(|| direction_tip_for(spec, index))
+            .flatten();
         let path = match segment.role {
             DesiredConstructCartoonSegmentRole::Functional
             | DesiredConstructCartoonSegmentRole::Infrastructure => {
-                annular_segment_path(layout, start, end, direction_tip)
+                annular_segment_path(aggregate_layout, start, end, direction_tip)
             }
-            DesiredConstructCartoonSegmentRole::Unassigned => unassigned_path(layout, start, end),
+            DesiredConstructCartoonSegmentRole::Unassigned => {
+                unassigned_path(aggregate_layout, start, end)
+            }
         };
         let dash = if segment.role == DesiredConstructCartoonSegmentRole::Unassigned {
             " stroke-dasharray=\"3 7\""
@@ -753,9 +980,11 @@ pub fn render_desired_construct_cartoon_with_regions(
         }
         let anchor_radius = match segment.role {
             DesiredConstructCartoonSegmentRole::Functional
-            | DesiredConstructCartoonSegmentRole::Infrastructure => layout.outer_radius + 4.0,
+            | DesiredConstructCartoonSegmentRole::Infrastructure => {
+                aggregate_layout.outer_radius + 4.0
+            }
             DesiredConstructCartoonSegmentRole::Unassigned => {
-                (layout.outer_radius + layout.inner_radius) * 0.5
+                (aggregate_layout.outer_radius + aggregate_layout.inner_radius) * 0.5
             }
         };
         let (anchor_x, anchor_y) = polar(layout.center_x, layout.center_y, anchor_radius, middle);
@@ -771,14 +1000,45 @@ pub fn render_desired_construct_cartoon_with_regions(
         } else {
             box_x + layout.label_width
         };
-        let elbow_x = if right_side {
-            anchor_x + 34.0
-        } else {
-            anchor_x - 34.0
-        };
         let target_y = box_y + layout.label_height * 0.5;
+        let leader_path = if feature_track.is_some() {
+            let (outside_x, outside_y) = polar(
+                layout.center_x,
+                layout.center_y,
+                aggregate_layout.outer_radius + 22.0,
+                middle,
+            );
+            let rail_x = if right_side {
+                layout.right_label_x - 18.0
+            } else {
+                layout.left_label_x + layout.label_width + 18.0
+            };
+            if point_to_segment_distance(
+                (layout.center_x, layout.center_y),
+                (outside_x, outside_y),
+                (edge_x, target_y),
+            ) >= aggregate_layout.outer_radius + 4.0
+            {
+                format!(
+                    "M {anchor_x:.1} {anchor_y:.1} L {outside_x:.1} {outside_y:.1} L {edge_x:.1} {target_y:.1}"
+                )
+            } else {
+                format!(
+                    "M {anchor_x:.1} {anchor_y:.1} L {outside_x:.1} {outside_y:.1} L {rail_x:.1} {outside_y:.1} L {rail_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}"
+                )
+            }
+        } else {
+            let elbow_x = if right_side {
+                anchor_x + 34.0
+            } else {
+                anchor_x - 34.0
+            };
+            format!(
+                "M {anchor_x:.1} {anchor_y:.1} L {elbow_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}"
+            )
+        };
         svg.push_str(&format!(
-            "<path d=\"M {anchor_x:.1} {anchor_y:.1} L {elbow_x:.1} {target_y:.1} L {edge_x:.1} {target_y:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/><rect x=\"{box_x:.1}\" y=\"{box_y:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" data-label-for=\"{}\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"17\" font-weight=\"700\" fill=\"{}\">{}</text><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">{} · {} · {}</text>",
+            "<path d=\"{leader_path}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\"/><rect x=\"{box_x:.1}\" y=\"{box_y:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" data-label-for=\"{}\"/><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"17\" font-weight=\"700\" fill=\"{}\">{}</text><text x=\"{:.1}\" y=\"{:.1}\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">{} · {} · {}</text>",
             palette.leader,
             layout.label_width,
             layout.label_height,
@@ -801,6 +1061,100 @@ pub fn render_desired_construct_cartoon_with_regions(
             kind: DesiredConstructCartoonRegionKind::Segment,
             bounds: [box_x, box_y, layout.label_width, layout.label_height],
         });
+    }
+
+    if let Some(track) = feature_track {
+        let lanes = feature_track_lanes(track);
+        let max_lane = lanes.iter().copied().max().unwrap_or(0);
+        let dna_radius = (layout.outer_radius + layout.inner_radius) * 0.5;
+        svg.push_str(&format!(
+            "<g data-cartoon-feature-track=\"{}\" data-track-label=\"{}\" data-track-lanes=\"{}\">",
+            escape_xml(&track.id),
+            escape_xml(&track.label),
+            max_lane + 1,
+        ));
+        svg.push_str(&format!(
+            "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"{dna_radius:.1}\" fill=\"none\" stroke=\"{}\" stroke-width=\"3\" data-dna-backbone=\"true\" data-dna-radius=\"{dna_radius:.1}\"/>",
+            layout.center_x,
+            layout.center_y,
+            palette.leader,
+        ));
+        for (feature_index, feature) in track.features.iter().enumerate() {
+            let parent_index = spec
+                .segments
+                .iter()
+                .position(|segment| segment.id == feature.parent_segment_id)
+                .expect("validated feature parent");
+            let parent = &spec.segments[parent_index];
+            let parent_length = parent.length_hint_bp.expect("validated parent length") as f32;
+            let parent_geometry = geometries[parent_index];
+            let parent_sweep = parent_geometry.end - parent_geometry.start;
+            let start = parent_geometry.start
+                + parent_sweep * feature.start_offset_bp as f32 / parent_length;
+            let end = parent_geometry.start
+                + parent_sweep * (feature.start_offset_bp + feature.length_bp) as f32
+                    / parent_length;
+            let lane = lanes[feature_index];
+            let (outer_radius, inner_radius) = if lane == 0 {
+                (dna_radius + 13.0, dna_radius - 13.0)
+            } else {
+                match feature.orientation {
+                    DesiredConstructCartoonOrientation::Forward => {
+                        let inner = dna_radius + 17.0 + (lane - 1) as f32 * 18.0;
+                        (inner + 14.0, inner)
+                    }
+                    DesiredConstructCartoonOrientation::Reverse => {
+                        let outer = dna_radius - 17.0 - (lane - 1) as f32 * 18.0;
+                        (outer, outer - 14.0)
+                    }
+                }
+            };
+            let path = annular_band_path(
+                layout,
+                start,
+                end,
+                outer_radius,
+                inner_radius,
+                feature.orientation,
+            );
+            let fill = if lane % 2 == 0 {
+                palette.feature_track_primary
+            } else {
+                palette.feature_track_secondary
+            };
+            svg.push_str(&format!(
+                "<path d=\"{path}\" fill=\"{fill}\" stroke=\"{}\" stroke-width=\"1.5\" data-feature-track=\"{}\" data-feature-id=\"{}\" data-feature-kind=\"{}\" data-parent-segment=\"{}\" data-start-offset-bp=\"{}\" data-length-bp=\"{}\" data-lane=\"{}\" data-orientation=\"{}\" data-direction-tip=\"{}\"><title>{}: {}</title></path>",
+                palette.segment_outline,
+                escape_xml(&track.id),
+                escape_xml(&feature.id),
+                escape_xml(&feature.feature_kind),
+                escape_xml(&feature.parent_segment_id),
+                feature.start_offset_bp,
+                feature.length_bp,
+                lane,
+                orientation_label(feature.orientation),
+                orientation_label(feature.orientation),
+                escape_xml(&feature.label),
+                escape_xml(&feature.feature_kind),
+            ));
+            let middle = (start + end) * 0.5;
+            let label_radius = (outer_radius + inner_radius) * 0.5;
+            let (label_x, label_y) = polar(layout.center_x, layout.center_y, label_radius, middle);
+            if end - start >= 8.0 {
+                svg.push_str(&format!(
+                    "<text x=\"{label_x:.1}\" y=\"{label_y:.1}\" text-anchor=\"middle\" dominant-baseline=\"central\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"700\" fill=\"{}\" data-feature-label-for=\"{}\">{}</text>",
+                    palette.text_primary,
+                    escape_xml(&feature.id),
+                    escape_xml(&feature.label),
+                ));
+            }
+            regions.push(DesiredConstructCartoonRegion {
+                id: feature.id.clone(),
+                kind: DesiredConstructCartoonRegionKind::TrackFeature,
+                bounds: [label_x - 12.0, label_y - 9.0, 24.0, 18.0],
+            });
+        }
+        svg.push_str("</g>");
     }
 
     for boundary in &spec.boundaries {
@@ -890,18 +1244,33 @@ pub fn render_desired_construct_cartoon_with_regions(
         }
     }
 
-    svg.push_str(&format!(
-        "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"{}\">Desired</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"{}\">Construct</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">known lengths proportional</text>",
-        layout.center_x,
-        layout.center_y - 10.0,
-        palette.text_primary,
-        layout.center_x,
-        layout.center_y + 18.0,
-        palette.text_primary,
-        layout.center_x,
-        layout.center_y + 42.0,
-        palette.text_muted,
-    ));
+    if feature_track.is_some() {
+        svg.push_str(&format!(
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"18\" font-weight=\"700\" fill=\"{}\">Desired</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"18\" font-weight=\"700\" fill=\"{}\">Construct</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" fill=\"{}\">DNA-centred genes · outer modules</text>",
+            layout.center_x,
+            layout.center_y - 8.0,
+            palette.text_primary,
+            layout.center_x,
+            layout.center_y + 12.0,
+            palette.text_primary,
+            layout.center_x,
+            layout.center_y + 30.0,
+            palette.text_muted,
+        ));
+    } else {
+        svg.push_str(&format!(
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"{}\">Desired</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"{}\">Construct</text><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" fill=\"{}\">known lengths proportional</text>",
+            layout.center_x,
+            layout.center_y - 10.0,
+            palette.text_primary,
+            layout.center_x,
+            layout.center_y + 18.0,
+            palette.text_primary,
+            layout.center_x,
+            layout.center_y + 42.0,
+            palette.text_muted,
+        ));
+    }
     if style.show_legend {
         let legend_y = layout.height - 76.0;
         svg.push_str(&format!(
@@ -915,6 +1284,22 @@ pub fn render_desired_construct_cartoon_with_regions(
             palette.semantic_requirement,
             legend_y - 11.0,
         ));
+        if let Some(track) = feature_track {
+            let labels = track
+                .features
+                .iter()
+                .map(|feature| feature.label.as_str())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            svg.push_str(&format!(
+                "<g data-cartoon-legend=\"feature-track\"><rect x=\"570\" y=\"{:.1}\" width=\"18\" height=\"12\" fill=\"{}\" stroke=\"{}\"/><text x=\"594\" y=\"{legend_y:.1}\" font-family=\"sans-serif\" font-size=\"11\" fill=\"{}\">DNA / genes: {}</text></g>",
+                legend_y - 11.0,
+                palette.feature_track_primary,
+                palette.segment_outline,
+                palette.text_secondary,
+                escape_xml(&labels),
+            ));
+        }
     }
     if style.show_disclosures {
         let disclosure = spec
@@ -1075,6 +1460,50 @@ mod tests {
         assert!(!svg.contains("data-direction-arrow"));
         assert_eq!(regions.len(), 2);
         assert_eq!(regions[0].id, "promoter");
+    }
+
+    #[test]
+    fn feature_track_assigns_overlaps_to_inner_lanes_and_rejects_parent_overflow() {
+        let fixture = spec();
+        let mut track = DesiredConstructCartoonFeatureTrack {
+            schema: DESIRED_CONSTRUCT_CARTOON_FEATURE_TRACK_SCHEMA.into(),
+            id: "genes".into(),
+            label: "Annotated genes".into(),
+            features: vec![
+                DesiredConstructCartoonTrackFeature {
+                    id: "gene.a".into(),
+                    label: "A".into(),
+                    feature_kind: "gene".into(),
+                    parent_segment_id: "cds".into(),
+                    start_offset_bp: 0,
+                    length_bp: 8,
+                    orientation: DesiredConstructCartoonOrientation::Forward,
+                },
+                DesiredConstructCartoonTrackFeature {
+                    id: "gene.b".into(),
+                    label: "B".into(),
+                    feature_kind: "gene".into(),
+                    parent_segment_id: "cds".into(),
+                    start_offset_bp: 4,
+                    length_bp: 4,
+                    orientation: DesiredConstructCartoonOrientation::Reverse,
+                },
+            ],
+        };
+        let svg = render_desired_construct_cartoon_svg_with_feature_track(&fixture, &track);
+        assert!(svg.contains("data-cartoon-feature-track=\"genes\""));
+        assert!(svg.contains("data-track-lanes=\"2\""));
+        assert!(svg.contains("data-dna-backbone=\"true\""));
+        assert!(svg.contains("data-feature-id=\"gene.a\""));
+        assert!(svg.contains("data-feature-id=\"gene.b\""));
+        assert_eq!(svg.matches("data-lane=\"0\"").count(), 1);
+        assert_eq!(svg.matches("data-lane=\"1\"").count(), 1);
+        assert!(svg.contains("data-orientation=\"reverse\""));
+
+        track.features[1].start_offset_bp = 10;
+        let invalid = render_desired_construct_cartoon_svg_with_feature_track(&fixture, &track);
+        assert!(invalid.contains("Invalid desired-construct cartoon"));
+        assert!(invalid.contains("exceeds parent"));
     }
 
     #[test]

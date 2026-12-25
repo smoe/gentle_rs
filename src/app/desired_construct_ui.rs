@@ -540,6 +540,331 @@ impl GENtleApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gentle_render::desired_construct_cartoon::{
+        DESIRED_CONSTRUCT_CARTOON_FEATURE_TRACK_SCHEMA, DesiredConstructCartoonFeatureTrack,
+        DesiredConstructCartoonOrientation, DesiredConstructCartoonSegmentRole,
+        DesiredConstructCartoonTrackFeature,
+        render_desired_construct_cartoon_svg_with_feature_track,
+    };
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct M13ModuleFixture {
+        schema: String,
+        reference_accession: String,
+        reference_path: String,
+        genbank_sha256: String,
+        sequence_sha256: String,
+        normalized_sequence_sha256: String,
+        topology: String,
+        sequence_length_bp: usize,
+        rotation_start_1based: usize,
+        modules: Vec<M13Module>,
+        features: Vec<M13Feature>,
+        nonclaims: Vec<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct M13Module {
+        id: String,
+        label: String,
+        feature_kind: String,
+        ranges_1based_inclusive: Vec<[usize; 2]>,
+        summary: String,
+    }
+
+    #[derive(Deserialize)]
+    struct M13Feature {
+        id: String,
+        label: String,
+        feature_kind: String,
+        parent_module_id: String,
+        start_offset_bp: usize,
+        length_bp: usize,
+        orientation: String,
+        ranges_1based_inclusive: Vec<[usize; 2]>,
+    }
+
+    fn m13_fixture() -> M13ModuleFixture {
+        serde_json::from_str(include_str!(
+            "../../test_files/fixtures/m13/NC_003287.2.module_model.json"
+        ))
+        .unwrap()
+    }
+
+    fn m13_reference_module_target() -> DesiredConstructTarget {
+        let fixture = m13_fixture();
+        assert_eq!(
+            fixture.schema,
+            "gentle.desired_construct_reference_module_fixture.v1"
+        );
+        assert_eq!(fixture.reference_accession, "NC_003287.2");
+        assert_eq!(fixture.topology, "circular");
+        assert_eq!(fixture.rotation_start_1based, 5501);
+        assert_eq!(
+            crate::digest_utils::sha256_file_hex(std::path::Path::new(&fixture.reference_path))
+                .unwrap(),
+            fixture.genbank_sha256
+        );
+        let reference = crate::dna_sequence::load_from_file(&fixture.reference_path).unwrap();
+        assert_eq!(reference.accession(), Some("NC_003287"));
+        assert_eq!(reference.version(), Some("NC_003287.2"));
+        assert!(reference.is_circular());
+        assert_eq!(reference.len(), fixture.sequence_length_bp);
+        let sequence = reference.get_forward_string();
+        assert_eq!(
+            crate::digest_utils::sha256_hex_str(&sequence),
+            fixture.sequence_sha256
+        );
+        assert_eq!(
+            crate::digest_utils::sha256_hex_str(&sequence.to_ascii_uppercase()),
+            fixture.normalized_sequence_sha256
+        );
+
+        let components = fixture
+            .modules
+            .into_iter()
+            .map(|module| {
+                let mut exact = String::new();
+                for [start, end] in &module.ranges_1based_inclusive {
+                    assert!(*start > 0 && start <= end && *end <= sequence.len());
+                    exact.push_str(&sequence[start - 1..*end]);
+                }
+                DesiredComponent {
+                    id: module.id,
+                    label: module.label,
+                    feature_kind: module.feature_kind,
+                    orientation: ComponentOrientation::Forward,
+                    knowledge: ComponentKnowledge::ExactSequence { sequence: exact },
+                    authority: ChoiceAuthority::ExactUserChoice,
+                    provenance: vec![
+                        format!("GenBank:{}", fixture.reference_accession),
+                        module.summary,
+                    ],
+                    nonclaims: vec![
+                        "Module boundaries summarize overlapping reference annotations.".into(),
+                    ],
+                }
+            })
+            .collect::<Vec<_>>();
+        let junctions = components
+            .iter()
+            .enumerate()
+            .map(|(index, component)| {
+                let right = &components[(index + 1) % components.len()];
+                JunctionConstraint {
+                    id: format!("junction:{}:{}", component.id, right.id),
+                    left_component_id: component.id.clone(),
+                    right_component_id: right.id.clone(),
+                    authority: ChoiceAuthority::ExactUserChoice,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        DesiredConstructTarget {
+            id: "reference.m13.nc_003287_2.modules".into(),
+            title: "M13 reference module and gene projection".into(),
+            components,
+            junctions,
+            provenance: vec![
+                format!("GenBank:{}", fixture.reference_accession),
+                format!("sequence_sha256:{}", fixture.sequence_sha256),
+            ],
+            nonclaims: fixture.nonclaims,
+            ..Default::default()
+        }
+    }
+
+    fn m13_reference_gene_track() -> DesiredConstructCartoonFeatureTrack {
+        let fixture = m13_fixture();
+        let reference = crate::dna_sequence::load_from_file(&fixture.reference_path).unwrap();
+        let annotated_genes = reference
+            .features()
+            .iter()
+            .filter(|feature| feature.kind == "gene")
+            .map(|feature| {
+                (
+                    feature
+                        .qualifier_values("gene")
+                        .next()
+                        .expect("M13 gene qualifier")
+                        .to_string(),
+                    feature.location.to_gb_format(),
+                )
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let features = fixture
+            .features
+            .into_iter()
+            .map(|feature| {
+                let expected_location = if feature.ranges_1based_inclusive.len() == 1 {
+                    let [start, end] = feature.ranges_1based_inclusive[0];
+                    format!("{start}..{end}")
+                } else {
+                    format!(
+                        "join({})",
+                        feature
+                            .ranges_1based_inclusive
+                            .iter()
+                            .map(|[start, end]| format!("{start}..{end}"))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
+                };
+                assert_eq!(
+                    annotated_genes.get(&feature.label),
+                    Some(&expected_location),
+                    "manifest coordinates for gene {}",
+                    feature.label
+                );
+                assert_eq!(
+                    feature
+                        .ranges_1based_inclusive
+                        .iter()
+                        .map(|[start, end]| end - start + 1)
+                        .sum::<usize>(),
+                    feature.length_bp
+                );
+                DesiredConstructCartoonTrackFeature {
+                    id: feature.id,
+                    label: feature.label,
+                    feature_kind: feature.feature_kind,
+                    parent_segment_id: feature.parent_module_id,
+                    start_offset_bp: feature.start_offset_bp,
+                    length_bp: feature.length_bp,
+                    orientation: match feature.orientation.as_str() {
+                        "forward" => DesiredConstructCartoonOrientation::Forward,
+                        "reverse" => DesiredConstructCartoonOrientation::Reverse,
+                        value => panic!("unsupported M13 feature orientation {value}"),
+                    },
+                }
+            })
+            .collect();
+        DesiredConstructCartoonFeatureTrack {
+            schema: DESIRED_CONSTRUCT_CARTOON_FEATURE_TRACK_SCHEMA.into(),
+            id: "m13.annotated_genes".into(),
+            label: "Annotated M13 genes".into(),
+            features,
+        }
+    }
+
+    fn m13_reference_module_svg() -> String {
+        let target = m13_reference_module_target();
+        let validation = target.validate(&ProjectState::default());
+        assert!(validation.satisfiable);
+        assert!(validation.exact_sequence_available);
+        let spec = crate::desired_construct_cartoon::desired_construct_cartoon_spec(&target);
+        assert_eq!(
+            spec.segments
+                .iter()
+                .map(|segment| segment.length_hint_bp.unwrap())
+                .collect::<Vec<_>>(),
+            [505, 1508, 2089, 2305]
+        );
+        assert_eq!(
+            spec.segments
+                .iter()
+                .map(|segment| segment.length_hint_bp.unwrap())
+                .sum::<usize>(),
+            6407
+        );
+        assert_eq!(
+            spec.segments[0].role,
+            DesiredConstructCartoonSegmentRole::Infrastructure
+        );
+        assert!(
+            spec.segments[1..]
+                .iter()
+                .all(|segment| segment.role == DesiredConstructCartoonSegmentRole::Functional)
+        );
+        assert!(spec.boundaries.iter().all(|boundary| {
+            boundary.glyph
+                == gentle_render::desired_construct_cartoon::DesiredConstructBoundaryGlyph::Junction
+        }));
+        let track = m13_reference_gene_track();
+        assert_eq!(track.features.len(), 10);
+        let svg = render_desired_construct_cartoon_svg_with_feature_track(&spec, &track);
+        assert_eq!(svg.matches("data-direction-tip=\"forward\"").count(), 10);
+        assert_eq!(svg.matches("data-feature-id=").count(), 10);
+        assert_eq!(svg.matches("data-lane=\"1\"").count(), 3);
+        assert!(svg.contains("data-dna-backbone=\"true\""));
+        assert!(svg.contains("data-feature-id=\"m13.gene_X\""));
+        assert!(svg.contains("data-feature-id=\"m13.gene_IX\""));
+        assert!(svg.contains("data-feature-id=\"m13.gene_IV\""));
+        assert!(!svg.contains("data-boundary-glyph=\"transcription_start\""));
+        assert!(!svg.contains(">TSS</text>"));
+        svg
+    }
+
+    fn shape_contains_texture(shape: &egui::epaint::Shape) -> bool {
+        match shape {
+            egui::epaint::Shape::Mesh(_) => true,
+            egui::epaint::Shape::Rect(rect) => rect.brush.is_some(),
+            egui::epaint::Shape::Vec(children) => children.iter().any(shape_contains_texture),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn m13_reference_modules_render_deterministically_in_compact_and_large_native_views() {
+        let svg = m13_reference_module_svg();
+        assert_eq!(
+            format!("{svg}\n"),
+            include_str!(
+                "../../test_files/fixtures/m13/NC_003287.2.module_model.schematic_default_v1.svg"
+            )
+        );
+        for size in [[520.0, 360.0], [1280.0, 900.0]] {
+            let context = egui::Context::default();
+            let frame = || {
+                context.begin_pass(egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(size[0], size[1]),
+                    )),
+                    ..Default::default()
+                });
+                crate::egui_compat::show_central_panel_for_test_context(
+                    &context,
+                    egui::CentralPanel::default(),
+                    |ui| {
+                        super::super::molecular_navigation_ui::show_molecular_diagram(
+                            ui,
+                            "m13_reference_module_cartoon_test",
+                            &svg,
+                            size[1] - 24.0,
+                        );
+                    },
+                );
+                crate::egui_compat::end_test_pass(&context)
+            };
+            frame().drop_without_applying_deltas();
+            let output = frame();
+            assert!(
+                output
+                    .shapes
+                    .iter()
+                    .any(|shape| shape_contains_texture(&shape.shape))
+            );
+            assert!(output.shapes.iter().all(|shape| {
+                shape.clip_rect.left() >= 0.0
+                    && shape.clip_rect.top() >= 0.0
+                    && shape.clip_rect.right() <= size[0]
+                    && shape.clip_rect.bottom() <= size[1]
+            }));
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "snapshot-tests")]
+    #[ignore = "regenerates the accession-bound M13 module cartoon snapshot"]
+    fn write_m13_reference_module_snapshot() {
+        std::fs::write(
+            "test_files/fixtures/m13/NC_003287.2.module_model.schematic_default_v1.svg",
+            format!("{}\n", m13_reference_module_svg()),
+        )
+        .unwrap();
+    }
 
     #[test]
     fn draft_edit_and_native_render_are_project_read_only_at_compact_and_large_sizes() {

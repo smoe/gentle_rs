@@ -1,0 +1,227 @@
+{
+  "schema": "gentle.desired_construct_reference_module_fixture.v1",
+  "reference_accession": "NC_003287.2",
+  "reference_path": "test_files/fixtures/m13/NC_003287.2.gb",
+  "genbank_sha256": "36e6e75241e20ad187ccf92564c5815bc28492e8915be3ae535905934c75945a",
+  "sequence_sha256": "12704aeed210528e5739be171458c3d300634f930a3ce4211931b3682d3fc462",
+  "normalized_sequence_sha256": "7fe8c9cdbed37f6879eb521a57eaae9ec726c8f0e0df28e2846e832b2376379b",
+  "topology": "circular",
+  "sequence_length_bp": 6407,
+  "rotation_start_1based": 5501,
+  "modules": [
+    {
+      "id": "m13.intergenic_control",
+      "label": "Origin / packaging",
+      "feature_kind": "backbone",
+      "ranges_1based_inclusive": [
+        [
+          5501,
+          6005
+        ]
+      ],
+      "summary": "Non-coding intergenic control region represented as replication/packaging infrastructure."
+    },
+    {
+      "id": "m13.replication",
+      "label": "Replication (II / X / V)",
+      "feature_kind": "replication_module",
+      "ranges_1based_inclusive": [
+        [
+          6006,
+          6407
+        ],
+        [
+          1,
+          1106
+        ]
+      ],
+      "summary": "Circular module containing genes II, X and V; gene X overlaps gene II."
+    },
+    {
+      "id": "m13.coat_entry",
+      "label": "Coat / entry (VII–IX–VIII–III–VI)",
+      "feature_kind": "virion_module",
+      "ranges_1based_inclusive": [
+        [
+          1107,
+          3195
+        ]
+      ],
+      "summary": "Module containing the coat, attachment and minor coat genes; small annotated overlaps are summarized."
+    },
+    {
+      "id": "m13.assembly_extrusion",
+      "label": "Assembly / extrusion (I / IV)",
+      "feature_kind": "assembly_module",
+      "ranges_1based_inclusive": [
+        [
+          3196,
+          5500
+        ]
+      ],
+      "summary": "Module containing genes I and IV; their annotated overlap is summarized."
+    }
+  ],
+  "nonclaims": [
+    "Reference-derived module and annotated-gene projection; not a complete regulatory or feature map.",
+    "The thin outer bands summarize overlapping CDS features into disjoint modules; the DNA-centred gene track preserves exact annotated spans and uses adjacent lanes only for genuine overlaps.",
+    "NC_003287.2 does not provide explicit promoter or transcription-start annotations; no TSS glyph is inferred.",
+    "Module and gene labels describe annotated reference functions and do not claim experimental material, infectivity or host-range verification."
+  ],
+  "features": [
+    {
+      "id": "m13.gene_II",
+      "label": "II",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.replication",
+      "start_offset_bp": 0,
+      "length_bp": 1233,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          6006,
+          6407
+        ],
+        [
+          1,
+          831
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_X",
+      "label": "X",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.replication",
+      "start_offset_bp": 897,
+      "length_bp": 336,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          496,
+          831
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_V",
+      "label": "V",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.replication",
+      "start_offset_bp": 1244,
+      "length_bp": 264,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          843,
+          1106
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_VII",
+      "label": "VII",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 1,
+      "length_bp": 102,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1108,
+          1209
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_IX",
+      "label": "IX",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 99,
+      "length_bp": 99,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1206,
+          1304
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_VIII",
+      "label": "VIII",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 194,
+      "length_bp": 222,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1301,
+          1522
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_III",
+      "label": "III",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 472,
+      "length_bp": 1275,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1579,
+          2853
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_VI",
+      "label": "VI",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 1749,
+      "length_bp": 339,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          2856,
+          3194
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_I",
+      "label": "I",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.assembly_extrusion",
+      "start_offset_bp": 0,
+      "length_bp": 1047,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          3196,
+          4242
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_IV",
+      "label": "IV",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.assembly_extrusion",
+      "start_offset_bp": 1024,
+      "length_bp": 1281,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          4220,
+          5500
+        ]
+      ]
+    }
+  ]
+}
