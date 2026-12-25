@@ -63,9 +63,165 @@
     }
   ],
   "nonclaims": [
-    "Reference-derived module projection; not a complete gene-level annotation map.",
-    "Overlapping CDS features are summarized into disjoint modules so the complete circular sequence is represented exactly once.",
+    "Reference-derived module and annotated-gene projection; not a complete regulatory or feature map.",
+    "The outer ring summarizes overlapping CDS features into disjoint modules; the inner track preserves the exact annotated gene spans in separate overlap lanes.",
     "NC_003287.2 does not provide explicit promoter or transcription-start annotations; no TSS glyph is inferred.",
-    "Module labels describe annotated reference functions and do not claim experimental material, infectivity or host-range verification."
+    "Module and gene labels describe annotated reference functions and do not claim experimental material, infectivity or host-range verification."
+  ],
+  "features": [
+    {
+      "id": "m13.gene_II",
+      "label": "II",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.replication",
+      "start_offset_bp": 0,
+      "length_bp": 1233,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          6006,
+          6407
+        ],
+        [
+          1,
+          831
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_X",
+      "label": "X",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.replication",
+      "start_offset_bp": 897,
+      "length_bp": 336,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          496,
+          831
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_V",
+      "label": "V",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.replication",
+      "start_offset_bp": 1244,
+      "length_bp": 264,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          843,
+          1106
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_VII",
+      "label": "VII",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 1,
+      "length_bp": 102,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1108,
+          1209
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_IX",
+      "label": "IX",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 99,
+      "length_bp": 99,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1206,
+          1304
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_VIII",
+      "label": "VIII",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 194,
+      "length_bp": 222,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1301,
+          1522
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_III",
+      "label": "III",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 472,
+      "length_bp": 1275,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          1579,
+          2853
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_VI",
+      "label": "VI",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.coat_entry",
+      "start_offset_bp": 1749,
+      "length_bp": 339,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          2856,
+          3194
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_I",
+      "label": "I",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.assembly_extrusion",
+      "start_offset_bp": 0,
+      "length_bp": 1047,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          3196,
+          4242
+        ]
+      ]
+    },
+    {
+      "id": "m13.gene_IV",
+      "label": "IV",
+      "feature_kind": "gene",
+      "parent_module_id": "m13.assembly_extrusion",
+      "start_offset_bp": 1024,
+      "length_bp": 1281,
+      "orientation": "forward",
+      "ranges_1based_inclusive": [
+        [
+          4220,
+          5500
+        ]
+      ]
+    }
   ]
 }
