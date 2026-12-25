@@ -1,8 +1,7 @@
 # GENtle Roadmap
 
-Last session: 2026-12-25. Routine CI requires macOS/Windows. Glen validates
-Linux only for selected candidates; native Windows GUI acceptance is non-blocking.
-See the [Glen handoff](glen_next_verification_handoff.md).
+Last session: 2026-12-25. Routine CI requires macOS/Windows.
+[Glen handoff](glen_next_verification_handoff.md).
 
 Advisory budget: 2,000 words. Completed work belongs
 in [CHANGELOG.md](CHANGELOG.md), durable rules in [decisions.md](decisions.md),
@@ -16,11 +15,10 @@ Current candidate: `v0.1.0-internal.14` (development only). Verify
 [remaining native checks](glen_next_verification_handoff.md#macos-worker-and-navigation-at-ca10e5e8).
 No release freeze or publication.
 
-At actual release preparation, complete the
+For release, complete the
 [acceptance ledger](release_notes/release_notes_v0.1.0-internal.14.md#acceptance-ledger):
 
-1. Select one clean, pushed candidate SHA, lockfile and profile; never combine
-   different revisions' passes.
+1. Use one clean, pushed SHA, lockfile and profile for all checks.
 2. Obtain green Windows/macOS CI and Glen's full Linux validation at that SHA,
    including locked checks, tests and canonical tutorial/parity freshness.
 3. Build all three native packages with receipts and extracted smokes; retain
@@ -35,9 +33,8 @@ Use the [release procedure](release.md#build-only-candidate-verification):
 opt1 fallback only after a retained hosted failure, on a new candidate.
 These instructions authorize no push, dispatch, tag, build or publication.
 
-Only manual Windows GUI acceptance is non-blocking. Linux validation is
-external at release; all three native packages remain required. See the
-[owner clarification](decisions.md#windows-gui-acceptance-is-not-a-release-gate).
+Only manual Windows GUI acceptance is non-blocking
+([owner clarification](decisions.md#windows-gui-acceptance-is-not-a-release-gate)).
 
 Historical `.10`/`.11` ledgers and results carry forward without becoming
 `.13` blockers. Older passes never certify new source; headless checks do not
@@ -47,8 +44,8 @@ remains source-bound.
 
 ## Next Session Priorities
 
-1. Track both desktop suites continuously per pushed SHA, alongside development.
-   Reserve [Linux validation](glen_next_verification_handoff.md#linux-release-validation)
+1. Track both desktop suites per pushed SHA. Reserve external
+   [Linux validation](glen_next_verification_handoff.md#linux-release-validation)
    for the selected release candidate.
 2. Prepare A/B/C release evidence only when a candidate is selected; retain
    historical package and scientific receipts without reissuing completed work.
@@ -263,6 +260,10 @@ Existing implementations retain their own verification ledgers.
 - Opt-in Mistral conformance without implicit model calls.
 - Restriction cut-offset/usage audit, detail popovers and linear-SVG clipping.
 - Portable report/finding inspection and exhaustive operation-effect metadata.
+- Gibson operation/product graph projection: `ApplyGibsonAssemblyPlan` does not
+  emit a `MolecularOperationProductGraph` or `MolecularNavigationMap`, unlike
+  restriction cloning. This blocks the architecture-doc requirement that every
+  mutating operation be inspectable in the lineage graph view. Owner: Glen.
 - Larger cohort/locus navigation without collapsing reads or hard-coded genes.
 - Explicit observed-junction `relative_to`; separate spliced-view conflicts.
 - Vendor protocols, scheduling, quantities and dated offers beyond synthetic
