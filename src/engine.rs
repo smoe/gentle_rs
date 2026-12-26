@@ -1044,6 +1044,8 @@ pub const GENOMIC_REGION_SETS_METADATA_KEY: &str = "genomic_region_sets";
 pub const ROUTINE_DECISION_TRACE_SCHEMA: &str = "gentle.routine_decision_trace.v1";
 pub const ROUTINE_DECISION_TRACE_STORE_SCHEMA: &str = "gentle.routine_decision_trace_store.v1";
 pub const DOTPLOT_ANALYSIS_METADATA_KEY: &str = "dotplot_analysis";
+pub const NANOSTRUCTURE_SCAFFOLD_ASSOCIATIONS_METADATA_KEY: &str =
+    "nanostructure_scaffold_associations";
 const DOTPLOT_ANALYSIS_SCHEMA: &str = "gentle.dotplot_analysis_store.v1";
 const DOTPLOT_VIEW_SCHEMA: &str = "gentle.dotplot_view.v3";
 const FLEXIBILITY_TRACK_SCHEMA: &str = "gentle.flexibility_track.v1";
@@ -3619,6 +3621,17 @@ pub enum Operation {
     /// Inspect a local scadnano or cadnano-v2 design without changing project state.
     InspectNanostructureDesign {
         request: Box<gentle_protocol::nanostructure::NanostructureInspectionRequest>,
+    },
+    /// Persist one explicitly approved design/scaffold association after
+    /// revalidating its exact preview against current inputs.
+    PersistNanostructureScaffoldAssociation {
+        request:
+            Box<gentle_protocol::nanostructure::PersistNanostructureScaffoldAssociationRequest>,
+    },
+    /// Inspect persisted design/scaffold associations without changing state.
+    InspectNanostructureScaffoldAssociations {
+        request:
+            Box<gentle_protocol::nanostructure::InspectNanostructureScaffoldAssociationsRequest>,
     },
     /// Preview exact, idealised 5′-end resection without changing project state.
     PreviewFivePrimeResection {
@@ -11121,6 +11134,7 @@ impl GentleEngine {
                 | Operation::PreviewSequenceFileRecords { .. }
                 | Operation::ExportSequenceFileRecord { .. }
                 | Operation::InspectNanostructureDesign { .. }
+                | Operation::InspectNanostructureScaffoldAssociations { .. }
                 | Operation::PreviewFivePrimeResection { .. }
                 | Operation::SearchProject { .. }
                 | Operation::SuggestVendorPlasmidAnnotations { .. }
@@ -31815,6 +31829,132 @@ impl GentleEngine {
     }
 }
 
+impl GentleEngine {
+    fn inspect_nanostructure_design_request(
+        &self,
+        request: &gentle_protocol::nanostructure::NanostructureInspectionRequest,
+    ) -> Result<gentle_protocol::nanostructure::NanostructureDesignReport, EngineError> {
+        let scaffold = request
+            .scaffold_binding
+            .as_ref()
+            .map(|binding| {
+                let dna = self
+                    .state
+                    .sequences
+                    .get(&binding.project_sequence_id)
+                    .ok_or_else(|| {
+                        EngineError::invalid_input(format!(
+                            "Project scaffold sequence '{}' was not found",
+                            binding.project_sequence_id
+                        ))
+                    })?;
+                Ok::<_, EngineError>(crate::nanostructure::ProjectScaffoldSequence {
+                    project_sequence_id: binding.project_sequence_id.as_str(),
+                    name: dna.name().as_deref(),
+                    accession: dna.accession(),
+                    version: dna.version(),
+                    circular: dna.is_circular(),
+                    sequence: dna.forward_bytes(),
+                })
+            })
+            .transpose()?;
+        crate::nanostructure::inspect_with_project_scaffold(request, scaffold)
+            .map_err(EngineError::invalid_input)
+    }
+
+    fn read_nanostructure_scaffold_association_store(
+        &self,
+    ) -> Result<gentle_protocol::nanostructure::NanostructureScaffoldAssociationStore, EngineError>
+    {
+        use gentle_protocol::nanostructure::{
+            NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_STORE_SCHEMA, NanostructureScaffoldAssociationStore,
+        };
+        let Some(value) = self
+            .state
+            .metadata
+            .get(NANOSTRUCTURE_SCAFFOLD_ASSOCIATIONS_METADATA_KEY)
+        else {
+            return Ok(NanostructureScaffoldAssociationStore::default());
+        };
+        let store: NanostructureScaffoldAssociationStore = serde_json::from_value(value.clone())
+            .map_err(|error| {
+                EngineError::invalid_input(format!(
+                    "Invalid persisted nanostructure scaffold association store: {error}"
+                ))
+            })?;
+        if store.schema != NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_STORE_SCHEMA {
+            return Err(EngineError::invalid_input(format!(
+                "Unsupported nanostructure scaffold association store schema '{}'",
+                store.schema
+            )));
+        }
+        Ok(store)
+    }
+
+    fn write_nanostructure_scaffold_association_store(
+        &mut self,
+        store: &gentle_protocol::nanostructure::NanostructureScaffoldAssociationStore,
+    ) -> Result<(), EngineError> {
+        let value = serde_json::to_value(store).map_err(|error| EngineError {
+            code: ErrorCode::Internal,
+            message: format!(
+                "Could not serialize nanostructure scaffold association store: {error}"
+            ),
+            cause_chain: vec![],
+        })?;
+        self.state.metadata.insert(
+            NANOSTRUCTURE_SCAFFOLD_ASSOCIATIONS_METADATA_KEY.into(),
+            value,
+        );
+        Ok(())
+    }
+
+    fn nanostructure_scaffold_association_report(
+        &self,
+        association_id: Option<&str>,
+    ) -> Result<gentle_protocol::nanostructure::NanostructureScaffoldAssociationReport, EngineError>
+    {
+        use gentle_protocol::nanostructure::{
+            NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_REPORT_SCHEMA,
+            NanostructureScaffoldAssociationReport,
+        };
+        let store = self.read_nanostructure_scaffold_association_store()?;
+        let associations = if let Some(raw_id) = association_id {
+            let id = raw_id.trim();
+            if id.is_empty() {
+                return Err(EngineError::invalid_input(
+                    "Nanostructure scaffold association_id cannot be empty",
+                ));
+            }
+            vec![store.associations.get(id).cloned().ok_or_else(|| {
+                EngineError::invalid_input(format!(
+                    "Nanostructure scaffold association '{id}' was not found"
+                ))
+            })?]
+        } else {
+            store.associations.into_values().collect()
+        };
+        Ok(NanostructureScaffoldAssociationReport {
+            schema: NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_REPORT_SCHEMA.into(),
+            associations,
+            interpretation_limit: "Stored associations record approved design/scaffold identity only; they do not prove physical assembly, folding, yield, stability, function, safety or experimental performance.".into(),
+        })
+    }
+
+    fn finalize_nanostructure_scaffold_association_hash(
+        association: &mut gentle_protocol::nanostructure::NanostructureScaffoldAssociation,
+    ) -> Result<(), EngineError> {
+        association.association_sha256.clear();
+        let canonical = canonical_json_string(association).map_err(|error| EngineError {
+            code: ErrorCode::Internal,
+            message: format!("Could not canonicalize nanostructure association: {error}"),
+            cause_chain: vec![],
+        })?;
+        association.association_sha256 = sha256_prefixed_str(&canonical);
+        Ok(())
+    }
+}
+
 impl Engine for GentleEngine {
     fn apply(&mut self, op: Operation) -> Result<OpResult, EngineError> {
         let run_id = "interactive".to_string();
@@ -31863,5 +32003,8 @@ impl Engine for GentleEngine {
 #[cfg(test)]
 #[path = "engine/lifecycle_slice3_tests.rs"]
 pub(crate) mod lifecycle_slice3_tests;
+#[cfg(test)]
+#[path = "engine/nanostructure_association_tests.rs"]
+mod nanostructure_association_tests;
 #[cfg(test)]
 mod tests;

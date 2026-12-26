@@ -6104,6 +6104,8 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "ExportSequenceFileRecord",
     "RestrictionDisplaySets",
     "InspectNanostructureDesign",
+    "PersistNanostructureScaffoldAssociation",
+    "InspectNanostructureScaffoldAssociations",
     "ImportSequenceFileRecords",
     "SaveFile",
     "RenderSequenceSvg",

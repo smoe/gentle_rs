@@ -27,6 +27,14 @@ operation then reports exact project identity and checksums, domain-level
 matches, ambiguity, contradictions and missing design information. The project
 remains unchanged.
 
+After reviewing that exact preview, enter an explicit association ID and tick
+the approval control to store it. GENtle repeats the inspection and accepts the
+approval only when the current preview checksum is identical. A changed or
+missing design/scaffold reference is rejected without project changes. Stored
+associations can be refreshed and inspected in stable ID order; persistence is
+undoable and survives save/reopen. The inspector never chooses M13 or another
+sequence implicitly, and it does not silently replace an existing ID.
+
 The drawing is a topology view. It is not a molecular rendering or a prediction
 of folding, stability, yield, kinetics or safety. A bridge says that a strand
 crosses from one designed helix to another; it does not show a relaxed 3D path.
@@ -66,11 +74,13 @@ every helix. If positions are unavailable, GENtle reports topology only.
 
 ## Current boundary
 
-The inspector is read-only. The optional scaffold-binding preview does not save
-a binding or derive staple sequences. GENtle does not yet provide point-and-
-click routing, staple-order sheets, or an oxView/oxDNA export. Those are
-separate future slices because each adds design decisions rather than mere
-presentation.
+Design inspection and scaffold-binding preview remain read-only. A separate
+explicitly approved operation can persist the reviewed association, including
+incomplete evidence and format losses; this is not evidence of physical
+assembly or folding. It does not derive staple sequences. GENtle does not yet
+provide point-and-click routing, staple-order sheets, or an oxView/oxDNA
+export. Those are separate future slices because each adds design decisions
+rather than mere presentation.
 
 <!-- manual-page-nav:start -->
 

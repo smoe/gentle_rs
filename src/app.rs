@@ -12959,6 +12959,7 @@ Error: `{err}`"
                 sequence_file_record_export: None,
                 restriction_display_sets: None,
             nanostructure_design: None,
+                nanostructure_scaffold_associations: None,
                 five_prime_resection_preview: None,
                 vendor_annotation_review: None,
                 local_annotation_review: None,

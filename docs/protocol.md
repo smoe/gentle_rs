@@ -16791,6 +16791,34 @@ incomplete scaffold routes and unavailable cadnano sequence data remain
 distinct outcomes. The preview does not persist a binding, derive staples,
 order materials, simulate mechanics or claim folding.
 
+### Approved scaffold associations
+
+`PersistNanostructureScaffoldAssociation { request }` is the distinct mutating
+step after preview. Its request carries a nonempty `association_id`, the exact
+inspection request and `approved_preview_sha256`. The engine repeats the
+inspection against the current design bytes and selected project sequence. It
+rejects a missing reference, a changed sequence, design, orientation or
+circular start, and any preview checksum mismatch before changing project
+state. An existing association ID is never overwritten implicitly.
+
+On success, the optional project metadata store
+`gentle.nanostructure_scaffold_association_store.v1` retains the full reviewed
+design report, source and project checksums, conversion losses, unsupported
+features, uncertainty, persisting operation ID and an association checksum.
+The mutation has the normal project checkpoint, so Undo/Redo and save/reopen
+preserve it. Projects without this optional metadata key remain valid and mean
+only that no association is stored; there is no migration or implicit M13
+selection.
+
+`InspectNanostructureScaffoldAssociations { request: { association_id? } }`
+returns `gentle.nanostructure_scaffold_association_report.v1` in stable ID
+order without reading the original file or changing project state. Both
+operations are public engine operations and are available through generic
+`op` interfaces. A stored incomplete or unverifiable report remains incomplete
+or unverifiable. Storage is not evidence of physical assembly, folding,
+stability, yield, function, safety or experimental performance, and does not
+derive or order staples.
+
 ## Read-only exact 5′-end resection preview
 
 `PreviewFivePrimeResection { request }` returns

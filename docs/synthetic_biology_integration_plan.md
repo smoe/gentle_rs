@@ -90,7 +90,10 @@ which claim an assay addresses and what alternative explanation remains.
 The preview records an explicitly selected project sequence, orientation,
 circular start and checksums; it distinguishes matching regions,
 contradictions, ambiguity, incomplete routes and information discarded by
-cadnano-v2. It creates no project binding. M13 is not a default.
+cadnano-v2. It creates no project binding. M13 is not a default. The separate
+approval-bound association operation now stores that exact reviewed evidence
+with stale-input rejection, Undo/Redo and save/reopen; it does not derive
+staples or establish experimental success.
 
 Keep the [read-only import](decisions.md#dna-nanostructure-import-is-read-only-and-loss-aware)
 unchanged. For review, identify the exact source revision and preview
@@ -98,15 +101,15 @@ checksum, distinguish an explicit approval from a preview, and show how
 changed inputs invalidate that approval. Report persistence, derivation and
 measured evidence separately; none follows from a successful inspection.
 
-Only a later approval-bound slice may persist the binding and deterministically
-derive staple sequences while preserving orientation, circular rotation,
+Only a later slice may deterministically derive staple sequences from an
+approved association while preserving orientation, circular rotation,
 insertions/deletions, loopouts, extensions and unsupported format features.
 Never reconstruct information that cadnano-v2 discarded.
 
 Outputs:
 
 - read-only scaffold/design preview with source, checksums and unresolved rows;
-- later persisted scaffold/design binding;
+- approval-bound persisted scaffold/design association;
 - physical 5′→3′ staple inventory;
 - unresolved/unsupported-domain report;
 - deterministic re-open, Undo/Redo and cross-interface tests;

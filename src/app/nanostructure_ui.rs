@@ -1,11 +1,13 @@
-//! Read-only DNA nanostructure inspector and teaching view.
+//! DNA nanostructure inspection and approval-bound scaffold association view.
 
 use super::*;
 use gentle_protocol::nanostructure::{
     NanostructureCompleteness, NanostructureDesignReport, NanostructureDomain,
     NanostructureFormatHint, NanostructureInspectionRequest, NanostructureScaffoldBindingRequest,
-    NanostructureScaffoldBindingStatus, NanostructureScaffoldOrientation,
-    NanostructureScaffoldSegmentStatus, NanostructureStrandRole,
+    NanostructureScaffoldAssociationReport, NanostructureScaffoldBindingStatus,
+    NanostructureScaffoldOrientation, NanostructureScaffoldSegmentStatus,
+    NanostructureStrandRole, PersistNanostructureScaffoldAssociationRequest,
+    InspectNanostructureScaffoldAssociationsRequest,
 };
 
 #[derive(Clone)]
@@ -21,6 +23,9 @@ pub(super) struct NanostructureInspectorState {
     scaffold_sequence_id: String,
     scaffold_orientation: NanostructureScaffoldOrientation,
     scaffold_start_offset_0based: String,
+    association_id: String,
+    approve_current_preview: bool,
+    association_report: Option<NanostructureScaffoldAssociationReport>,
 }
 
 impl Default for NanostructureInspectorState {
@@ -37,6 +42,9 @@ impl Default for NanostructureInspectorState {
             scaffold_sequence_id: String::new(),
             scaffold_orientation: NanostructureScaffoldOrientation::Forward,
             scaffold_start_offset_0based: String::new(),
+            association_id: String::new(),
+            approve_current_preview: false,
+            association_report: None,
         }
     }
 }
@@ -90,7 +98,11 @@ impl GENtleApp {
         }
         ui.horizontal_wrapped(|ui| {
             ui.heading("DNA Nanostructure Inspector");
-            ui.label(egui::RichText::new("read-only").small().strong());
+            ui.label(
+                egui::RichText::new("read-only preview · explicit persistence")
+                    .small()
+                    .strong(),
+            );
             if ui.button("Open primer").clicked() {
                 let _ = self.open_help_tutorial_path(
                     "docs/tutorial/11-01_dna_origami_primer.md",
@@ -121,6 +133,8 @@ impl GENtleApp {
                 if let Some(preview) = &report.scaffold_binding_preview {
                     ui.add_space(6.0);
                     render_nanostructure_scaffold_binding(ui, preview);
+                    ui.add_space(6.0);
+                    self.render_nanostructure_association_controls(ui, &report);
                 }
                 ui.add_space(6.0);
                 render_nanostructure_diagram(ui, &report);
@@ -286,10 +300,52 @@ impl GENtleApp {
     }
 
     fn inspect_nanostructure_from_panel(&mut self) {
+        let Some(request) = self.nanostructure_inspection_request_from_panel() else {
+            return;
+        };
+        let result = self
+            .engine
+            .write()
+            .map_err(|_| "Nanostructure engine unavailable".to_string())
+            .and_then(|mut engine| {
+                engine
+                    .apply(Operation::InspectNanostructureDesign {
+                        request: Box::new(request),
+                    })
+                    .map_err(|error| error.message)
+            });
+        match result {
+            Ok(result) => {
+                if let Some(report) = result.nanostructure_design.map(|report| *report) {
+                    self.nanostructure_inspector.status = format!(
+                        "Inspected {} helices, {} strands and {} crossovers; project state unchanged.",
+                        report.summary.helix_count,
+                        report.summary.strand_count,
+                        report.summary.crossover_count
+                    );
+                    self.nanostructure_inspector.report = Some(report);
+                    self.nanostructure_inspector.approve_current_preview = false;
+                    self.nanostructure_inspector.error = None;
+                } else {
+                    self.nanostructure_inspector.error =
+                        Some("Inspection returned no nanostructure report.".into());
+                }
+            }
+            Err(error) => {
+                self.nanostructure_inspector.report = None;
+                self.nanostructure_inspector.approve_current_preview = false;
+                self.nanostructure_inspector.error = Some(error);
+            }
+        }
+    }
+
+    fn nanostructure_inspection_request_from_panel(
+        &mut self,
+    ) -> Option<NanostructureInspectionRequest> {
         let path = self.nanostructure_inspector.path.trim().to_string();
         if path.is_empty() {
             self.nanostructure_inspector.error = Some("Choose a design file first.".into());
-            return;
+            return None;
         }
         let scaffold_binding = if self.nanostructure_inspector.preview_scaffold_binding {
             let project_sequence_id = self
@@ -300,7 +356,7 @@ impl GENtleApp {
             if project_sequence_id.is_empty() {
                 self.nanostructure_inspector.error =
                     Some("Choose the project scaffold sequence explicitly.".into());
-                return;
+                return None;
             }
             let circular = self
                 .engine
@@ -326,7 +382,7 @@ impl GENtleApp {
                             "A circular scaffold requires an explicit non-negative 0-based start."
                                 .into(),
                         );
-                        return;
+                        return None;
                     }
                 }
             } else {
@@ -340,10 +396,72 @@ impl GENtleApp {
         } else {
             None
         };
-        let request = NanostructureInspectionRequest {
+        Some(NanostructureInspectionRequest {
             path,
             format: self.nanostructure_inspector.format,
             scaffold_binding,
+        })
+    }
+
+    fn render_nanostructure_association_controls(
+        &mut self,
+        ui: &mut Ui,
+        report: &NanostructureDesignReport,
+    ) {
+        let Some(preview) = report.scaffold_binding_preview.as_ref() else {
+            return;
+        };
+        ui.group(|ui| {
+            ui.strong("Store reviewed scaffold association");
+            ui.label("This records the exact design report and selected project scaffold. It does not claim physical assembly, folding or performance.");
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Association id");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.nanostructure_inspector.association_id)
+                        .desired_width(240.0)
+                        .hint_text("e.g. two-helix-scaffold-v1"),
+                );
+            });
+            ui.checkbox(
+                &mut self.nanostructure_inspector.approve_current_preview,
+                "I approve this exact reviewed preview for project persistence",
+            );
+            ui.monospace(format!("preview SHA-256 {}", preview.report_sha256));
+            let can_store = self.nanostructure_inspector.approve_current_preview
+                && !self.nanostructure_inspector.association_id.trim().is_empty();
+            if ui
+                .add_enabled(can_store, egui::Button::new("Approve and store association"))
+                .clicked()
+            {
+                self.persist_nanostructure_scaffold_association(preview.report_sha256.clone());
+            }
+            if ui.button("Refresh stored associations").clicked() {
+                self.inspect_stored_nanostructure_scaffold_associations();
+            }
+            if let Some(stored) = &self.nanostructure_inspector.association_report {
+                if stored.associations.is_empty() {
+                    ui.small("No scaffold associations are stored in this project.");
+                } else {
+                    ui.small(format!("Stored associations: {}", stored.associations.len()));
+                    for association in &stored.associations {
+                        ui.monospace(format!(
+                            "{} · {}",
+                            association.association_id, association.association_sha256
+                        ));
+                    }
+                }
+            }
+        });
+    }
+
+    fn persist_nanostructure_scaffold_association(&mut self, approved_preview_sha256: String) {
+        let Some(inspection) = self.nanostructure_inspection_request_from_panel() else {
+            return;
+        };
+        let request = PersistNanostructureScaffoldAssociationRequest {
+            association_id: self.nanostructure_inspector.association_id.trim().into(),
+            inspection,
+            approved_preview_sha256,
         };
         let result = self
             .engine
@@ -351,31 +469,50 @@ impl GENtleApp {
             .map_err(|_| "Nanostructure engine unavailable".to_string())
             .and_then(|mut engine| {
                 engine
-                    .apply(Operation::InspectNanostructureDesign {
+                    .apply(Operation::PersistNanostructureScaffoldAssociation {
                         request: Box::new(request),
                     })
                     .map_err(|error| error.message)
             });
         match result {
             Ok(result) => {
-                if let Some(report) = result.nanostructure_design.map(|report| *report) {
-                    self.nanostructure_inspector.status = format!(
-                        "Inspected {} helices, {} strands and {} crossovers; project state unchanged.",
-                        report.summary.helix_count,
-                        report.summary.strand_count,
-                        report.summary.crossover_count
-                    );
-                    self.nanostructure_inspector.report = Some(report);
+                self.nanostructure_inspector.status = result
+                    .messages
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "Stored reviewed scaffold association.".into());
+                self.nanostructure_inspector.association_report = result
+                    .nanostructure_scaffold_associations
+                    .map(|report| *report);
+                self.nanostructure_inspector.approve_current_preview = false;
                     self.nanostructure_inspector.error = None;
-                } else {
-                    self.nanostructure_inspector.error =
-                        Some("Inspection returned no nanostructure report.".into());
-                }
             }
             Err(error) => {
-                self.nanostructure_inspector.report = None;
                 self.nanostructure_inspector.error = Some(error);
             }
+        }
+    }
+
+    fn inspect_stored_nanostructure_scaffold_associations(&mut self) {
+        let result = self
+            .engine
+            .write()
+            .map_err(|_| "Nanostructure engine unavailable".to_string())
+            .and_then(|mut engine| {
+                engine
+                    .apply(Operation::InspectNanostructureScaffoldAssociations {
+                        request: Box::new(InspectNanostructureScaffoldAssociationsRequest::default()),
+                    })
+                    .map_err(|error| error.message)
+            });
+        match result {
+            Ok(result) => {
+                self.nanostructure_inspector.association_report = result
+                    .nanostructure_scaffold_associations
+                    .map(|report| *report);
+                self.nanostructure_inspector.error = None;
+            }
+            Err(error) => self.nanostructure_inspector.error = Some(error),
         }
     }
 

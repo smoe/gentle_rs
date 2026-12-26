@@ -52140,6 +52140,35 @@ fn nanostructure_inspection_routes_require_confirmation_without_project_effects(
 }
 
 #[test]
+fn nanostructure_scaffold_association_operations_are_shared_and_classified() {
+    let rows = introspection_capability_descriptors(Some("operation"));
+    for (id, mutation, confirmation) in [
+        (
+            "PersistNanostructureScaffoldAssociation",
+            gentle_protocol::CapabilityMutation::Mutating,
+            true,
+        ),
+        (
+            "InspectNanostructureScaffoldAssociations",
+            gentle_protocol::CapabilityMutation::ReadOnly,
+            false,
+        ),
+    ] {
+        let row = rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(row["registry"]["source"], "engine_operation", "{id}");
+        assert_eq!(row["annotation_status"], "fact_annotated", "{id}");
+        assert_eq!(row["args"][0]["name"], "REQUEST", "{id}");
+        assert_eq!(row["requires_confirmation"], confirmation, "{id}");
+        assert_eq!(capability_precondition_atoms(id), Some(vec![]), "{id}");
+        let descriptor = gentle_protocol::capability_registry()
+            .iter()
+            .find(|descriptor| descriptor.name == id)
+            .unwrap();
+        assert_eq!(descriptor.mutating, mutation, "{id}");
+    }
+}
+
+#[test]
 fn nanostructure_inspection_rejects_bad_format_and_extra_arguments() {
     assert!(parse_shell_line("nanostructures inspect design.sc --format unknown").is_err());
     assert!(parse_shell_line("nanostructures inspect design.sc trailing").is_err());
