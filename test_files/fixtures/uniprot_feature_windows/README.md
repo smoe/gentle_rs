@@ -92,6 +92,9 @@ second exon start each move one base left. Codon 30 then starts at
 55142285, not 55019365. Its bases and peptide are identical, but the
 position digest must change. The two projections use different calculations
 on the same GTF, not independent sources of biological evidence.
+The [source comparison at 91684dc2](../../../docs/protein_domain_codon_profiles_plan.md#egfr-source-comparison-2026-12-26)
+records both position digests and how to reproduce them from the request
+alone. It is not a saved-project replay.
 
 ## Reproduce offline
 

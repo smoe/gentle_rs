@@ -68,8 +68,8 @@ feature, codon and score tracks without recalculating them.
 **Question:** Can we reopen a project and trace each selected protein
 interval and both flanks back to the right genomic bases, even at splice
 junctions? Verify the existing [operation](protocol.md#uniprot-feature-windows),
-not a new analysis. This checklist describes the prepared tests, not an
-acceptance receipt.
+not a new analysis. The [EGFR source comparison](#egfr-source-comparison-2026-12-26)
+is recorded separately from the pending GENtle replay.
 
 ### 1. Establish the baseline
 
@@ -142,15 +142,19 @@ ones. The [reference test helper](../src/engine/analysis/genomic_codon_profile_r
 must assert the explicit SIGNAL control separately, without relaxing the
 mapped-only requirement for the original panel. With five-residue flanks:
 
-| Source feature | Expected result | First and last residue, chr7 triplet starts |
-|---|---|---|
-| SIGNAL 1..24 | `unsupported_feature`, no windows; never a helix | Not projected |
-| TOPO_DOM 25..645 | Extracellular note; N-flank 20..24 is not a topology assignment | L 55019350, S 55172996 |
-| TRANSMEM 646..668 | N-flank 641..645, 23-residue core, C-flank 669..673 | I 55172999, M 55173065 |
-| TOPO_DOM 669..1210 | Cytoplasmic note; empty C-flank | R 55173068, A 55205612 |
-| DOMAIN 712..979 | Kinase core, 268 residues | F 55173993, L 55200402 |
-| REGION 688..704 | Distinct from mature-chain position 688 (precursor 712) | L 55173921, L 55173969 |
-| REGION 1097..1137 | Separate region, not a second domain | V 55205273, E 55205393 |
+| FT row | Source feature | Source note or control | Expected N / C flanks | First and last core residue, chr7 triplet starts |
+|---:|---|---|---|---|
+| 1 | SIGNAL 1..24 | Negative control: `unsupported_feature`, never a helix | No windows | Not projected |
+| 3 | TOPO_DOM 25..645 | Extracellular | 20..24 / 646..650 | L 55019350, S 55172996 |
+| 4 | TRANSMEM 646..668 | Helical (23 residues) | 641..645 / 669..673 | I 55172999, M 55173065 |
+| 5 | TOPO_DOM 669..1210 | Cytoplasmic | 664..668 / empty | R 55173068, A 55205612 |
+| 8 | DOMAIN 712..979 | Protein kinase (268 residues) | 707..711 / 980..984 | F 55173993, L 55200402 |
+| 9 | REGION 688..704 | Important for dimerization, phosphorylation and activation | 683..687 / 705..709 | L 55173921, L 55173969 |
+| 10 | REGION 1097..1137 | Disordered | 1092..1096 / 1138..1142 | V 55205273, E 55205393 |
+
+Residues 20..24 belong to the flank of row 3, not to an extracellular
+topology assignment or a window of row 1. Mature-chain residue 688 is
+precursor residue 712, not the start of row 9.
 
 Expect 18 windows, exactly one empty. Check every occurrence of each
 residue against fixed inclusive `shared` ranges, not another visit counter:
@@ -179,6 +183,83 @@ must catch this; do not require a new runtime refusal for a valid inline
 model. Never regenerate the expected positions from the altered request.
 
 ### 6. Record the verdict
+
+#### EGFR source comparison (2026-12-26)
+
+**Source data only**, `91684dc223459543ecc025e470110e0968632b2a`,
+macOS 27.3 arm64, Python 3.15.2 and jq. No GENtle execution. The separate
+[EGFR request](../test_files/fixtures/uniprot_feature_windows/data/egfr_request.json)
+and [expected values](../test_files/fixtures/uniprot_feature_windows/data/egfr_expected.json)
+were compared with the frozen Swiss-Prot text and local Ensembl 116 files,
+without running the fixture extractor. The original four-protein panel was
+not part of this comparison.
+
+**Selection.** All seven index/key/interval triples above match the
+314-row feature table. SIGNAL is an annotated signal peptide with
+ECO:0000269 evidence. The negative control concerns its treatment by
+GENtle, not its existence. Rows 3, 4 and 5 carry ECO:0000255. Row 8 cites
+PRU00159, row 9 has no evidence qualifier and row 10 cites MobiDB-lite.
+
+**Windows.** All 12 core endpoint triplets agree with the table. The six
+supported intervals yield 18 windows, 17 nonempty. Pairwise intersections
+of the expanded intervals reproduce the four shared ranges above (373
+distinct residues); omitting rows 3 and 5 leaves only 707..709.
+
+**Protein.** Translating the 28 GTF CDS blocks and separate stop from the
+FASTA with code 1 reproduces all 1,210 Swiss-Prot residues followed by
+exactly one stop (TGA at 55205615..55205617). The peptide SHA-256 matches
+section 5.
+
+**Positions.** The inline chr7:55019017..55211628 sequence matches all
+192,612 uppercased FASTA bases. The 28 saved exons match the GTF. Comparing
+the spliced request against the concatenated GTF CDS and stop blocks gave
+**0 differences in 3,633 positions**, including 16 split codons. Both
+projections yield the section 5 position digest.
+
+**Shifted junction.** Only coding base 88 changes address: codon 30 goes
+from (55019365, 55142286, 55142287) to (55142285, 55142286, 55142287).
+Both encode Val (GTT). All coding bases including the stop remain
+identical, but the position SHA-256 becomes
+`80701cd8b7e8c3a8e586e8d022d7aa91a8f7bb211b42a5945e39ca62fcb3cd96`.
+
+The local FASTA and GTF SHA-1 values matched the [source pins](../test_files/fixtures/uniprot_feature_windows/extract.py).
+The following SHA-256 values bind the three fixture files in order:
+
+```text
+b720252ce46a4c89b16b2038f7ccbf20c14654dc9711b94f756bcfcb8c7b27b9  P00533.txt
+bf52711cb715454b53c095d5b92285fa0cf3fc96aa61832336913b4db2fc3051  egfr_request.json
+60133b5e9dd92f01014a86c710a234b33e4a53dd23f295ff59beffd8963f72a8  egfr_expected.json
+```
+
+For the [source-side reconstruction](../test_files/fixtures/uniprot_feature_windows/README.md#reproduce-offline),
+use the local FASTA index and the exact GTF transcript ID on chr7 (+).
+To reproduce just the original and shifted position hashes **without a genome
+cache**, run from the repository root. This shortcut is specific to EGFR:
+the three stop bases immediately follow the last coding base in the same exon.
+The offset changes only the in-memory projection, not the saved request.
+
+```bash
+data=test_files/fixtures/uniprot_feature_windows/data
+for offset in 0 1; do
+  jq -jr --argjson offset "$offset" '
+    .loci[0].reference.transcripts[0] |
+    .orfs[0].geometry as $g |
+    .exons[0].end_1based -= $offset |
+    .exons[1].start_1based -= $offset |
+    [.exons[] | range(.start_1based; .end_1based + 1) |
+      select(. >= $g.start_1based and . <= ($g.end_1based + 3))] |
+    join(",")
+  ' "$data/egfr_request.json" | shasum -a 256
+done
+```
+
+#### GENtle execution (pending, Main thread)
+
+In the [engine source](../src/engine/analysis/genomic_codon_profile_features.rs),
+`windows` rejects SIGNAL as unsupported and `compare` retains that row
+with empty windows on an exact peptide match. This reading does **not**
+establish the saved-project result. The replay, regression suites and
+native Windows checks were not run in this review.
 
 Record SHA, platform, exact commands, matched test counts and failures
 separately for synthetic controls, four human cases, EGFR and checkout
