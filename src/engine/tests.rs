@@ -71667,6 +71667,55 @@ fn plasmid_report_op_result_json_round_trip() {
     round_trip(&wire);
 }
 
+fn assert_quikchange_refused(circular: bool, input: serde_json::Value) -> String {
+    // Synthetic, deliberately too short for planning. Each case must fail
+    // for the stated reason, not because of the length constraints.
+    let mut parent = seq("AN");
+    parent.set_circular(circular);
+    let mut state = ProjectState::default();
+    state.sequences.insert("parent".into(), parent);
+    let mut engine = GentleEngine::from_state(state);
+    let snapshot = |engine: &GentleEngine| {
+        (
+            serde_json::to_value(engine.state()).unwrap(),
+            serde_json::to_value(engine.history_summary()).unwrap(),
+            engine.execution_revision(),
+            engine.mutation_revision(),
+            engine.structural_revision(),
+        )
+    };
+    let before = snapshot(&engine);
+    let operation = serde_json::from_value(serde_json::json!({
+        "QuikChangeStylePlasmidMutagenesis": input
+    }))
+    .expect("valid operation envelope");
+    let error = engine.apply(operation).expect_err("invalid request must fail");
+    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert_eq!(snapshot(&engine), before, "refusal: {}", error.message);
+    error.message
+}
+
+#[test]
+fn quikchange_mutagenesis_refuses_invalid_inputs_without_state_changes() {
+    for (circular, position, desired, reason) in [
+        (true, 0, 'A', "no-op"),
+        (true, 0, 'N', "Desired base must be"),
+        (true, 1, 'A', "must be an unambiguous"),
+        (false, 0, 'T', "requires a circular"),
+        (true, 2, 'T', "outside template length"),
+    ] {
+        let message = assert_quikchange_refused(
+            circular,
+            serde_json::json!({
+                "template": "parent",
+                "position_0based": position,
+                "desired_base": desired
+            }),
+        );
+        assert!(message.contains(reason), "expected {reason:?}, got {message:?}");
+    }
+}
+
 #[test]
 fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() {
     let mut plasmid = seq(&"AACCGGTT".repeat(10));

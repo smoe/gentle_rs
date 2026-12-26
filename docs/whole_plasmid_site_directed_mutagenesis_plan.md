@@ -95,7 +95,7 @@ not acceptance results):
 | M3 | D3 confirms the evidence principle. The enzyme-specific rules and their representation remain open. |
 | M4, M5, M9 | The report states limits on interpretation. The requested classification, heuristic and score changes are not covered by the report work. |
 | M6, M7 | Strict v1 records live in `gentle-protocol`; the engine re-exports them. The public names follow D1. |
-| M8 | The tests above cover the M8.3 disclosure contract, not the remaining engine cases or end-to-end generation of the notice. |
+| M8 | E0 (`26add375`) adds engine disclosure tests and strengthens the `OpResult` round-trip from `510d205a`. M8.6 covers five invalid inputs through the operation envelope, including state and history checks. These are source changes, not new execution receipts. Other M8 cases remain open. |
 | M10 | The estimate's reference is disclosed (`4913c1de`, M10b). No range was measured for M10a. |
 | M11 | The output digest is not an input guard (M11a remains open). The container label (`f4fe0ac7`) and evidence boundary (`d960714c`) are recorded. |
 
