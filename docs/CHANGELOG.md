@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-25 - Preserve Marker Warnings In Plasmid Reports
+
+- Under [Preserve Evidence And Withhold Unsupported Conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions),
+  reject a zero candidate limit for enabled marker searches before planning.
+  Copy the selected marker's caveats into the report with its enzyme and
+  one-based position, retaining the originals in the plan and keeping the
+  replacement list's truncation notice separate.
+
 ## 2026-12-25 - Frozen UniProt Feature Windows
 
 - Add an [offline reference panel](../test_files/fixtures/uniprot_feature_windows/README.md)

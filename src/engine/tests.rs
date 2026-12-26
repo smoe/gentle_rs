@@ -71595,6 +71595,7 @@ fn plasmid_report_op_result_json_round_trip() {
         let restored: OpResult = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(restored.site_directed_mutagenesis, result.site_directed_mutagenesis);
         assert_eq!(&serde_json::to_value(&restored).unwrap(), wire);
+        assert_eq!(serde_json::to_vec(&restored).unwrap(), bytes);
         restored
     }
 
@@ -71810,6 +71811,167 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
     assert!(!engine.state().sequences.contains_key("must_not_exist"));
 }
 
+
+fn quikchange_warning_fixture() -> GentleEngine {
+    // Reuse the synthetic CANDIDATE_SEQUENCE from the regulatory fragment panel tests.
+    let sequence = "ACGTTGCAAGTCCTGATCGATGCTAGCATCGTACGATTCGGAATCCGTCAGTACCG";
+    let mut plasmid = seq(sequence);
+    plasmid.set_circular(true);
+    plasmid.features_mut().push(gb_io::seq::Feature {
+        kind: "CDS".into(),
+        location: gb_io::seq::Location::simple_range(0, sequence.len() as i64),
+        qualifiers: vec![],
+    });
+    let mut state = ProjectState::default();
+    state.sequences.insert("parent".into(), plasmid);
+    GentleEngine::from_state(state)
+}
+
+fn quikchange_warning_preview(
+    engine: &GentleEngine,
+    max_candidates: usize,
+    selection: Option<&SynonymousScreeningMarkerSelection>,
+) -> Result<SiteDirectedMutagenesisReport, EngineError> {
+    let constraints = SiteDirectedMutagenesisConstraints {
+        max_primer_length_bp: 26,
+        candidate_limit: 1,
+        ..Default::default()
+    };
+    let policy = SynonymousScreeningMarkerPolicy {
+        enabled: true,
+        enzyme_names: vec!["HinfI".into(), "EcoRI".into()],
+        max_distance_from_snp_bp: 8,
+        max_candidates,
+    };
+    engine
+        .preview_quikchange_style_plasmid_mutagenesis_with_marker(
+            "parent",
+            6,
+            'G',
+            &constraints,
+            &["BamHI".into()],
+            &policy,
+            selection,
+        )
+        .map(|(report, _)| report)
+}
+
+#[test]
+fn quikchange_marker_zero_limit_is_invalid_before_planning() {
+    for engine in [GentleEngine::new(), quikchange_warning_fixture()] {
+        let error = quikchange_warning_preview(&engine, 0, None)
+            .expect_err("reject zero even before looking up the template");
+        assert_eq!(error.code, ErrorCode::InvalidInput);
+        assert!(error.message.contains("max_candidates >= 1"));
+    }
+}
+
+#[test]
+fn quikchange_marker_limit_discloses_only_actual_omissions() {
+    use CandidateListDisclosure::{NotReported, Truncated};
+    let engine = quikchange_warning_fixture();
+    let plan_for = |limit| {
+        quikchange_warning_preview(&engine, limit, None)
+            .unwrap()
+            .synonymous_screening_marker_plan
+            .unwrap()
+    };
+    let full = plan_for(usize::MAX);
+    let count = full.candidates.len();
+    assert!(count > 1);
+    for (limit, expected) in [(1, Truncated), (count, NotReported), (count + 1, NotReported)] {
+        let plan = plan_for(limit);
+        assert_eq!(plan.status, "candidates_available");
+        assert_eq!(plan.candidates.as_slice(), &full.candidates[..limit.min(count)]);
+        assert_eq!(
+            CandidateListDisclosure::from_notices(&plan.limitations),
+            expected
+        );
+    }
+}
+
+#[test]
+fn quikchange_marker_reselection_copies_only_current_caveats_and_one_disclosure() {
+    let engine = quikchange_warning_fixture();
+    let preview = quikchange_warning_preview(&engine, usize::MAX, None).unwrap();
+    let plan = preview.synonymous_screening_marker_plan.as_ref().unwrap();
+    let first = plan
+        .candidates
+        .iter()
+        .find(|row| {
+            row.motif_contains_ambiguity
+                && row.snp_only_site_count > 1
+                && !row.practically_distinguishable
+        })
+        .expect("ambiguous multi-cut marker with unchanged fragment lengths");
+    for text in [
+        "fragment lengths are unchanged",
+        "cuts multiple times",
+        "IUPAC ambiguity",
+    ] {
+        assert!(first.warnings.iter().any(|warning| warning.contains(text)));
+    }
+    let second = plan
+        .candidates
+        .iter()
+        .find(|row| row.enzyme != first.enzyme && row.position_0based != first.position_0based)
+        .expect("a different marker");
+    let diagnostic = preview
+        .warnings
+        .iter()
+        .find(|warning| warning.starts_with("No diagnostic restriction-site gain/loss"))
+        .expect("independent report warning");
+    let is_notice = |warning: &&String| {
+        CandidateListDisclosure::from_notices(std::slice::from_ref(*warning))
+            == CandidateListDisclosure::Truncated
+    };
+    for row in [first, second, first] {
+        let selection = SynonymousScreeningMarkerSelection {
+            position_0based: row.position_0based,
+            desired_base: row.desired_base,
+            enzyme_name: row.enzyme.clone(),
+        };
+        let report = quikchange_warning_preview(&engine, usize::MAX, Some(&selection)).unwrap();
+        assert_eq!(
+            report.selected_synonymous_screening_marker.as_ref(),
+            Some(&selection)
+        );
+        assert_eq!(report.synonymous_screening_marker_plan.as_ref(), Some(plan));
+        assert_eq!(report.candidates, row.combined_primer_candidates);
+        assert_eq!(row.warnings.iter().filter(is_notice).count(), 1);
+        assert_eq!(report.warnings.iter().filter(is_notice).count(), 1);
+        assert!(report.warnings.contains(diagnostic));
+        assert_eq!(report.warnings.len(), row.warnings.len() + 1);
+        for warning in row.warnings.iter().filter(|w| !is_notice(w)) {
+            let attributed = format!(
+                "Selected marker {} at position {}: {warning}",
+                row.enzyme,
+                row.position_0based + 1,
+            );
+            assert!(report.warnings.contains(&attributed), "{attributed}");
+        }
+    }
+}
+
+#[test]
+fn quikchange_marker_without_warnings_preserves_unrelated_report_warnings() {
+    let engine = quikchange_warning_fixture();
+    let mut report = quikchange_warning_preview(&engine, usize::MAX, None).unwrap();
+    // Current rows always carry a pattern or multi-cut caveat. Exercise a
+    // warning-free v1 row directly at the same replacement boundary.
+    let mut row = report
+        .synonymous_screening_marker_plan
+        .take()
+        .unwrap()
+        .candidates
+        .remove(0);
+    row.warnings.clear();
+    report.warnings = vec!["independent warning".into()];
+    CandidateListDisclosure::Truncated.write_to(&mut report.warnings);
+    GentleEngine::replace_quikchange_candidates(&mut report, &row);
+    assert_eq!(report.warnings, ["independent warning"]);
+    assert_eq!(report.candidates, row.combined_primer_candidates);
+}
 
 #[test]
 fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_edits_once() {

@@ -39,6 +39,14 @@ can describe a role; it cannot establish a result or authorize an action.
 
 ## Implementation order
 
+### E0. Repair the engine report before presentation
+
+Subject to owner review. Before E1, reject `max_candidates: 0` for enabled
+marker searches and copy the selected marker's caveats to the report with
+its enzyme and one-based position. Keep the originals in the plan and the
+disclosure local to the replacement list. No v1 fields or statuses change.
+The separate zero-distance policy (`max_distance_from_snp_bp`) remains open.
+
 ### E1. Visible limits without a format change
 
 Start with read-only presentation of existing evidence. Trace a result from

@@ -13197,6 +13197,12 @@ Simple PCR constraint handoff:
   Other readers should match the prefix, not the prose. Absence means
   **not reported**, not proof of completeness: older v1 writers silently
   shortened lists.
+- An enabled `synonymous_screening_marker_policy` requires `max_candidates >= 1`.
+  Zero returns `InvalidInput` before planning, without a report.
+- Selecting a marker copies its material warnings into report `warnings`,
+  identifying the enzyme and one-based marker position. The original warnings
+  remain on the candidate in the plan. The list notice is replaced as above,
+  not copied as marker prose.
 - Purpose:
   - plan one nucleotide substitution on a circular plasmid/construct with
     QuikChange-style complementary overlapping primers, then materialize a

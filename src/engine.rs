@@ -7642,6 +7642,11 @@ impl GentleEngine {
                 "A synonymous screening marker selection requires an enabled marker policy",
             ));
         }
+        if marker_policy.enabled && marker_policy.max_candidates == 0 {
+            return Err(EngineError::invalid_input(
+                "An enabled synonymous screening marker policy requires max_candidates >= 1",
+            ));
+        }
         let source = self.state.sequences.get(template).ok_or_else(|| {
             EngineError::new(
                 ErrorCode::NotFound,
@@ -7726,9 +7731,7 @@ impl GentleEngine {
                 corrected_sequence = String::from_utf8(combined).map_err(|_| {
                     EngineError::internal("Combined marker sequence was not ASCII DNA")
                 })?;
-                report.candidates = candidate.combined_primer_candidates.clone();
-                CandidateListDisclosure::from_notices(&candidate.warnings)
-                    .write_to(&mut report.warnings);
+                Self::replace_quikchange_candidates(&mut report, candidate);
                 report.expected_sequence_sha256 = candidate.expected_sequence_sha256.clone();
                 report.selected_synonymous_screening_marker = Some(selection.clone());
             }
@@ -7769,6 +7772,25 @@ impl GentleEngine {
             }
         }
         Ok((report, corrected_sequence))
+    }
+
+    fn replace_quikchange_candidates(
+        report: &mut SiteDirectedMutagenesisReport,
+        candidate: &SynonymousScreeningMarkerCandidate,
+    ) {
+        report.candidates = candidate.combined_primer_candidates.clone();
+        for warning in &candidate.warnings {
+            if CandidateListDisclosure::from_notices(std::slice::from_ref(warning))
+                == CandidateListDisclosure::NotReported
+            {
+                report.warnings.push(format!(
+                    "Selected marker {} at position {}: {warning}",
+                    candidate.enzyme,
+                    candidate.position_0based + 1,
+                ));
+            }
+        }
+        CandidateListDisclosure::from_notices(&candidate.warnings).write_to(&mut report.warnings);
     }
 
     fn default_history_limit() -> usize {
