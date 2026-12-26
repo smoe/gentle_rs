@@ -71,6 +71,9 @@ transitions is a separate **situation cartoon**.
 This retained documentation figure uses the illustrative VKORC1-luciferase
 reporter and previews C>T without applying it. It is not evidence of therapy,
 cellular correction, a physical clone or experimental performance.
+Its green duplex is stable across panels; the two single-strand gaps mark the
+predicted nicks. A dotted parental circle motivates conditional DpnI use only
+when methylation makes the parent a plausible target.
 
 **Cartoon targets** use stable semantic identities. Parent and applied-output targets open their real sequence objects. Primer, edit, DpnI, diagnostic, sequencing, warning and nonclaim targets resolve to exact report fields and explicitly say that they are report-scoped rather than persisted sequences. Opening, rendering, scrolling and clicking these targets are read-only.
 

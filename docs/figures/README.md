@@ -110,6 +110,13 @@ intermediate states plus a linear overlapping-primer state. The asset does not
 claim therapy, correction in cells, physical assembly, clone identity or
 experimental performance.
 
+Green consistently denotes duplex DNA, orange the requested edit and red/blue
+the complementary primers. The predicted intermediate has one visible gap on
+each strand. The dotted parent in the final panel explains why DpnI appears:
+it can preferentially remove methylated or hemimethylated parental plasmid,
+subject to the report's explicit methylation-applicability boundary. The grey
+verification bar is labelled as report checks rather than DNA.
+
 Regenerate the canonical SVG and PNG from the repository root with:
 
 ```sh

@@ -1275,7 +1275,7 @@ fn render_molecule(
             render_linear_molecule(svg, regions, &body, molecule, x, y + 18.0, width);
         }
         DnaTopologyCartoon::Circular => {
-            render_circular_molecule(svg, molecule, x, y + 18.0, width);
+            render_circular_molecule(svg, regions, &body, molecule, x, y + 18.0, width);
         }
     }
 
@@ -1726,6 +1726,8 @@ fn render_primer_glyph(
 
 fn render_circular_molecule(
     svg: &mut String,
+    regions: &mut Vec<CartoonRegion>,
+    body: &CartoonRegion,
     molecule: &DnaMoleculeCartoon,
     x: f32,
     y: f32,
@@ -1759,6 +1761,7 @@ fn render_circular_molecule(
 
     let mut start_top = -std::f32::consts::FRAC_PI_2;
     let mut start_bottom = -std::f32::consts::FRAC_PI_2;
+    let mut strand_nicks = Vec::new();
     for feature in &molecule.features {
         let top_color = normalize_hex_color(&feature.color_hex);
         let bottom_color = normalize_hex_color(&feature.bottom_color_hex);
@@ -1767,7 +1770,29 @@ fn render_circular_molecule(
                 std::f32::consts::TAU * (feature.top_length_bp as f32 / total_top_bp as f32);
             let end_top = start_top + top_span;
             let top_path = arc_path(cx, cy, top_r, start_top, end_top);
-            render_circular_feature_arc(svg, &top_path, &top_color, feature.top_fill_pattern);
+            render_circular_feature_arc(
+                svg,
+                &top_path,
+                &top_color,
+                feature.top_fill_pattern,
+                &feature.id,
+                "top",
+            );
+            regions.push(CartoonRegion {
+                feature_id: Some(feature.id.clone()),
+                strand: Some(CartoonStrand::Top),
+                label: feature.label.clone(),
+                bounds: [
+                    cx - bottom_r - 5.0,
+                    cy - bottom_r - 5.0,
+                    2.0 * (bottom_r + 5.0),
+                    2.0 * (bottom_r + 5.0),
+                ],
+                ..body.clone()
+            });
+            if feature.top_nick_after {
+                strand_nicks.push((top_r, end_top, "top"));
+            }
             start_top = end_top;
         }
         if feature.bottom_length_bp > 0 {
@@ -1780,10 +1805,53 @@ fn render_circular_molecule(
                 &bottom_path,
                 &bottom_color,
                 feature.bottom_fill_pattern,
+                &feature.id,
+                "bottom",
             );
+            regions.push(CartoonRegion {
+                feature_id: Some(feature.id.clone()),
+                strand: Some(CartoonStrand::Bottom),
+                label: feature.label.clone(),
+                bounds: [
+                    cx - bottom_r - 5.0,
+                    cy - bottom_r - 5.0,
+                    2.0 * (bottom_r + 5.0),
+                    2.0 * (bottom_r + 5.0),
+                ],
+                ..body.clone()
+            });
+            if feature.bottom_nick_after {
+                strand_nicks.push((bottom_r, end_bottom, "bottom"));
+            }
             start_bottom = end_bottom;
         }
     }
+    for (radius, angle, strand) in strand_nicks {
+        render_circular_strand_nick(svg, cx, cy, radius, angle, strand);
+    }
+}
+
+fn render_circular_strand_nick(
+    svg: &mut String,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    angle: f32,
+    strand: &str,
+) {
+    let gap_half_angle = 0.075_f32;
+    let gap = arc_path(
+        cx,
+        cy,
+        radius,
+        angle - gap_half_angle,
+        angle + gap_half_angle,
+    );
+    svg.push_str(&format!(
+        "<path d=\"{}\" fill=\"none\" stroke=\"#f7fafb\" stroke-width=\"7\" stroke-linecap=\"butt\" data-strand-nick=\"{}\"/>",
+        gap,
+        escape_xml(strand)
+    ));
 }
 
 fn render_circular_feature_arc(
@@ -1791,12 +1859,16 @@ fn render_circular_feature_arc(
     path: &str,
     color: &str,
     pattern: ProtocolCartoonStrandFillPattern,
+    feature_id: &str,
+    strand: &str,
 ) {
     svg.push_str(&format!(
-        "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" stroke-linecap=\"butt\" data-fill-pattern=\"{}\"/>",
+        "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" stroke-linecap=\"butt\" data-fill-pattern=\"{}\" data-feature-id=\"{}\" data-strand=\"{}\"/>",
         path,
         color,
-        pattern.as_str()
+        pattern.as_str(),
+        escape_xml(feature_id),
+        escape_xml(strand)
     ));
     if pattern == ProtocolCartoonStrandFillPattern::Dots50 {
         svg.push_str(&format!(
@@ -5616,6 +5688,37 @@ mod tests {
                 .all(|feature| !feature.id.contains("template"))
         );
         assert_eq!(quantified.label, "Quantified probe-bearing amplicon");
+    }
+
+    #[test]
+    fn circular_duplex_renders_strand_specific_nicks_including_wrap_boundary() {
+        let mut first = duplex_feature_block("first", "first", 50, "#4b7f52");
+        first.top_nick_after = true;
+        let mut second = duplex_feature_block("second", "second", 50, "#4b7f52");
+        second.bottom_nick_after = true;
+        let spec = ProtocolCartoonSpec {
+            id: "circular-nicks".into(),
+            title: "Circular nicks".into(),
+            summary: "Two strand-specific nicks".into(),
+            events: vec![ProtocolCartoonEvent {
+                id: "intermediate".into(),
+                title: "Nicked intermediate".into(),
+                caption: "One discontinuity per strand".into(),
+                action: ProtocolCartoonAction::Extend,
+                molecules: vec![DnaMoleculeCartoon {
+                    id: "nicked-circle".into(),
+                    label: "Nicked circular duplex".into(),
+                    topology: DnaTopologyCartoon::Circular,
+                    features: vec![first, second],
+                    left_end: None,
+                    right_end: None,
+                }],
+            }],
+        };
+
+        let svg = render_protocol_cartoon_spec_svg(&spec);
+        assert_eq!(svg.matches("data-strand-nick=\"top\"").count(), 1);
+        assert_eq!(svg.matches("data-strand-nick=\"bottom\"").count(), 1);
     }
 
     #[test]

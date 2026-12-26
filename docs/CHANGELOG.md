@@ -10,6 +10,9 @@
 - Record the distinction between ordered process cartoons and single-state
   situation cartoons. Narrative role does not change molecule topology or
   broaden a circular-only operation to linear templates.
+- Keep the DNA duplex green across process panels, render the two predicted
+  strand-specific nicks as real circular gaps, and motivate conditional DpnI
+  use by showing the methylated parental plasmid as its potential target.
 
 ## 2026-12-26 - Put Plasmid Preview Assumptions Beside Results
 
