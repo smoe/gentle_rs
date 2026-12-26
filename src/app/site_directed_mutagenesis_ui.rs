@@ -1,6 +1,7 @@
 //! Native specialist for QuikChange-style single-base plasmid mutagenesis.
 
 use super::*;
+use crate::engine::protocol::{CandidateListDisclosure, MutagenicPrimerPair};
 use crate::engine::{
     MethylationApplicability, Operation, SiteDirectedMutagenesisConstraints,
     SiteDirectedMutagenesisReport, SynonymousScreeningMarkerPolicy,
@@ -23,6 +24,7 @@ pub(super) struct SiteDirectedMutagenesisUiState {
     selected_marker_rank: Option<usize>,
     output_id: String,
     preview: Option<SiteDirectedMutagenesisReport>,
+    preview_candidate_limit: Option<usize>,
     preview_signature: Option<String>,
     preview_mutation_revision: Option<u64>,
     status: String,
@@ -74,6 +76,7 @@ impl Default for SiteDirectedMutagenesisUiState {
             selected_marker_rank: None,
             output_id: String::new(),
             preview: None,
+            preview_candidate_limit: None,
             preview_signature: None,
             preview_mutation_revision: None,
             status: String::new(),
@@ -161,9 +164,14 @@ impl SiteDirectedMutagenesisUiState {
         )
     }
 
+    fn set_preview(&mut self, report: Option<SiteDirectedMutagenesisReport>) {
+        self.preview_candidate_limit = report.as_ref().map(|_| self.constraints.candidate_limit);
+        self.preview = report;
+    }
+
     fn invalidate_if_edited(&mut self, before: &str) {
         if self.signature() != before {
-            self.preview = None;
+            self.set_preview(None);
             self.preview_signature = None;
             self.preview_mutation_revision = None;
             self.applied_signature = None;
@@ -172,6 +180,50 @@ impl SiteDirectedMutagenesisUiState {
                 "Inputs changed; run Preview again before creating a derived sequence.".into();
         }
     }
+}
+
+fn narrative_notices(notices: &[String]) -> impl Iterator<Item = &String> {
+    notices.iter().filter(|&notice| {
+        CandidateListDisclosure::from_notices(std::slice::from_ref(notice))
+            == CandidateListDisclosure::NotReported
+    })
+}
+
+fn render_candidate_count(
+    ui: &mut Ui,
+    title: &str,
+    shown: usize,
+    returned: usize,
+    limit: Option<usize>,
+    notices: &[String],
+) {
+    let mut line = format!("{title}: {shown} shown");
+    if shown != returned {
+        line.push_str(&format!(" · {returned} returned"));
+    }
+    if let Some(limit) = limit {
+        line.push_str(&format!(" · reporting limit {limit}"));
+    }
+    ui.label(line);
+    if CandidateListDisclosure::from_notices(notices) == CandidateListDisclosure::Truncated {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            "Additional rows were omitted. The reporting limit is not evidence that no other solution exists.",
+        );
+    }
+}
+
+fn render_primer_metrics(ui: &mut Ui, details: String, primer: &MutagenicPrimerPair, model: &str) {
+    ui.label(format!(
+        "{details} · Estimated Tm {:.2} °C · GC {:.1}%",
+        primer.tm_c,
+        primer.gc_fraction * 100.0
+    ));
+    ui.small(if model.trim().is_empty() {
+        "Tm model not reported."
+    } else {
+        model
+    });
 }
 
 impl GENtleApp {
@@ -227,7 +279,7 @@ impl GENtleApp {
         ui_state.template_seq_id = seq_id.clone();
         ui_state.open = true;
         ui_state.return_viewport = Some(return_viewport);
-        ui_state.preview = None;
+        ui_state.set_preview(None);
         ui_state.preview_signature = None;
         ui_state.preview_mutation_revision = None;
         ui_state.applied_signature = None;
@@ -289,13 +341,13 @@ impl GENtleApp {
                 let state = &mut self.site_directed_mutagenesis_ui;
                 state.reference_base = Some(report.reference_base);
                 state.selected_marker_rank = None;
-                state.preview = Some(report);
+                state.set_preview(Some(report));
                 state.preview_signature = Some(signature);
                 state.preview_mutation_revision = Some(preview_mutation_revision);
                 state.status = "Read-only preview ready; project data, dirty state, journal and undo history were not changed.".into();
             }
             Err(error) => {
-                self.site_directed_mutagenesis_ui.preview = None;
+                self.site_directed_mutagenesis_ui.set_preview(None);
                 self.site_directed_mutagenesis_ui.preview_signature = None;
                 self.site_directed_mutagenesis_ui.preview_mutation_revision = None;
                 self.site_directed_mutagenesis_ui.status = error.message;
@@ -371,8 +423,8 @@ impl GENtleApp {
         match result {
             Some(result) => {
                 let output = result.created_seq_ids.first().cloned().unwrap_or_default();
-                self.site_directed_mutagenesis_ui.preview =
-                    result.site_directed_mutagenesis.map(|report| *report);
+                self.site_directed_mutagenesis_ui
+                    .set_preview(result.site_directed_mutagenesis.map(|report| *report));
                 self.site_directed_mutagenesis_ui.applied_signature = Some(signature);
                 self.site_directed_mutagenesis_ui.status = format!(
                     "Created derived sequence-equivalent design '{output}'. Parent data were preserved; normal From/To lineage and one undo checkpoint were added."
@@ -387,23 +439,29 @@ impl GENtleApp {
         }
     }
 
-    fn render_marker_comparison(&mut self, ui: &mut Ui, subject_scope: &str) {
-        let Some(plan) = self
-            .site_directed_mutagenesis_ui
-            .preview
-            .as_ref()
-            .and_then(|report| report.synonymous_screening_marker_plan.as_ref())
-            .cloned()
-        else {
+    fn render_marker_comparison(
+        &mut self,
+        ui: &mut Ui,
+        subject_scope: &str,
+        report: &SiteDirectedMutagenesisReport,
+    ) {
+        let Some(plan) = &report.synonymous_screening_marker_plan else {
             return;
         };
         ui.group(|ui| {
             ui.heading("Requested SNP only vs SNP + synonymous screening marker");
             ui.strong(format!("Marker planner status: {}", plan.status.replace('_', " ")));
             ui.label(&plan.cds_context);
-            ui.small(format!("Search bounds: ≤{} bp from the SNP; ≤{} returned candidates; enzymes: {}",
-                plan.max_distance_from_snp_bp, plan.max_candidates,
+            ui.small(format!("Search bounds: ≤{} bp from the SNP; enzymes: {}",
+                plan.max_distance_from_snp_bp,
                 if plan.enzyme_names_scanned.is_empty() { "none".into() } else { plan.enzyme_names_scanned.join(", ") }));
+            render_candidate_count(
+                ui, "Marker candidates", plan.candidates.len(), plan.candidates.len(),
+                Some(plan.max_candidates), &plan.limitations,
+            );
+            for limitation in narrative_notices(&plan.limitations) {
+                ui.small(format!("Limitation: {limitation}"));
+            }
             let snp_only = ui.radio_value(&mut self.site_directed_mutagenesis_ui.selected_marker_rank, None, "Requested SNP only");
             capture_mutagenesis(&snp_only, "mutagenesis.marker.snp_only", Some(subject_scope), "radio",
                 self.site_directed_mutagenesis_ui.selected_marker_rank.is_none(), None);
@@ -432,18 +490,29 @@ impl GENtleApp {
                         candidate.combined_fragment_lengths_bp));
                     ui.label(format!("Practical exact-pattern difference: {} · score {}",
                         candidate.practically_distinguishable, candidate.score));
-                    if let Some(primer) = candidate.combined_primer_candidates.first() {
-                        ui.label(format!("Best combined primer pair: {} bp · edit offsets {:?} · Tm {:.2} °C · GC {:.1}%",
-                            primer.length_bp, primer.mutation_offsets_0based, primer.tm_c, primer.gc_fraction * 100.0));
+                    let pairs = &candidate.combined_primer_candidates;
+                    render_candidate_count(
+                        ui, "Combined primer pairs", pairs.len().min(1), pairs.len(),
+                        self.site_directed_mutagenesis_ui.preview_candidate_limit, &candidate.warnings,
+                    );
+                    if let Some(primer) = pairs.first() {
+                        render_primer_metrics(
+                            ui,
+                            format!("Best combined primer pair: {} bp · edit offsets {:?}",
+                                primer.length_bp, primer.mutation_offsets_0based),
+                            primer,
+                            &report.primer_tm_model,
+                        );
                         ui.monospace(format!("Forward 5′-{}-3′", primer.forward_sequence_5_to_3));
                         ui.monospace(format!("Reverse 5′-{}-3′", primer.reverse_sequence_5_to_3));
                         for warning in &primer.warnings { ui.colored_label(egui::Color32::YELLOW, format!("Primer warning: {warning}")); }
                     }
                     for basis in &candidate.ranking_basis { ui.small(format!("Ranking: {basis}")); }
-                    for warning in &candidate.warnings { ui.colored_label(egui::Color32::YELLOW, format!("Warning: {warning}")); }
+                    for warning in narrative_notices(&candidate.warnings) {
+                        ui.colored_label(ui.visuals().warn_fg_color, format!("Warning: {warning}"));
+                    }
                 });
             }
-            for limitation in &plan.limitations { ui.small(format!("Limitation: {limitation}")); }
             ui.strong("Selection is read-only and reversible until Create derived sequence. No candidate is selected automatically.");
         });
     }
@@ -527,7 +596,7 @@ impl GENtleApp {
         });
     }
 
-    fn render_mutagenesis_report(ui: &mut Ui, report: &SiteDirectedMutagenesisReport) {
+    fn render_mutagenesis_summary(ui: &mut Ui, report: &SiteDirectedMutagenesisReport) {
         ui.heading("Read-only prediction");
         ui.label(format!(
             "Substitution: position {} (forward sequence; engine coordinate {}) {}>{}",
@@ -542,17 +611,62 @@ impl GENtleApp {
         ));
         ui.small("A materialized output is a sequence-equivalent design, not proof of an isolated or covalently closed plasmid.");
 
-        ui.collapsing("Candidate overlapping primer pairs (5′→3′)", |ui| {
-            for candidate in &report.candidates {
-                ui.group(|ui| {
-                    ui.strong(format!("Rank {} · score {:.2}", candidate.rank, candidate.score));
-                    ui.monospace(format!("Forward  5′-{}-3′", candidate.forward_sequence_5_to_3));
-                    ui.monospace(format!("Reverse  5′-{}-3′", candidate.reverse_sequence_5_to_3));
-                    ui.label(format!("Length {} bp · mutation offset {} (0-based within primer) · Tm {:.2} °C · GC {:.1}%", candidate.length_bp, candidate.mutation_offset_0based, candidate.tm_c, candidate.gc_fraction * 100.0));
-                    for warning in &candidate.warnings { ui.colored_label(egui::Color32::YELLOW, format!("Warning: {warning}")); }
-                });
+        for warning in narrative_notices(&report.warnings) {
+            ui.colored_label(ui.visuals().warn_fg_color, format!("Warning: {warning}"));
+        }
+        if !report.nonclaims.is_empty() {
+            ui.strong("Scientific nonclaims");
+            for item in &report.nonclaims {
+                ui.label(item);
             }
-        });
+        }
+    }
+
+    fn render_mutagenesis_report(
+        ui: &mut Ui,
+        report: &SiteDirectedMutagenesisReport,
+        candidate_limit: Option<usize>,
+    ) {
+        egui::CollapsingHeader::new("Candidate overlapping primer pairs (5′→3′)")
+            .default_open(true)
+            .show(ui, |ui| {
+                render_candidate_count(
+                    ui,
+                    "Primer pairs",
+                    report.candidates.len(),
+                    report.candidates.len(),
+                    candidate_limit,
+                    &report.warnings,
+                );
+                for candidate in &report.candidates {
+                    ui.group(|ui| {
+                        ui.strong(format!(
+                            "Rank {} · score {:.2}",
+                            candidate.rank, candidate.score
+                        ));
+                        ui.monospace(format!(
+                            "Forward  5′-{}-3′",
+                            candidate.forward_sequence_5_to_3
+                        ));
+                        ui.monospace(format!(
+                            "Reverse  5′-{}-3′",
+                            candidate.reverse_sequence_5_to_3
+                        ));
+                        render_primer_metrics(
+                            ui,
+                            format!(
+                                "Length {} bp · mutation offset {} (0-based within primer)",
+                                candidate.length_bp, candidate.mutation_offset_0based
+                            ),
+                            candidate,
+                            &report.primer_tm_model,
+                        );
+                        for warning in &candidate.warnings {
+                            ui.colored_label(egui::Color32::YELLOW, format!("Warning: {warning}"));
+                        }
+                    });
+                }
+            });
 
         ui.collapsing("CDS consequences", |ui| {
             if report.cds_consequences.is_empty() && report.unresolved_cds_features.is_empty() {
@@ -613,14 +727,6 @@ impl GENtleApp {
         ui.group(|ui| {
             ui.heading("Sequencing verification required");
             ui.strong(&report.sequencing_verification.statement);
-        });
-        for warning in &report.warnings {
-            ui.colored_label(egui::Color32::YELLOW, format!("Warning: {warning}"));
-        }
-        ui.collapsing("Scientific nonclaims", |ui| {
-            for item in &report.nonclaims {
-                ui.label(format!("• {item}"));
-            }
         });
     }
 
@@ -803,10 +909,15 @@ impl GENtleApp {
             false,
             None,
         );
-        self.render_marker_comparison(ui, &subject_scope);
         if let Some(report) = self.site_directed_mutagenesis_ui.preview.clone() {
+            Self::render_mutagenesis_summary(ui, &report);
+            self.render_marker_comparison(ui, &subject_scope, &report);
             self.render_mutagenesis_cartoon(ui, &report, &subject_scope);
-            Self::render_mutagenesis_report(ui, &report);
+            Self::render_mutagenesis_report(
+                ui,
+                &report,
+                self.site_directed_mutagenesis_ui.preview_candidate_limit,
+            );
         }
     }
 
@@ -921,16 +1032,242 @@ mod tests {
         )
     }
 
-    fn render_one_frame(app: &mut GENtleApp) {
+    fn render_one_frame(app: &mut GENtleApp) -> Vec<String> {
+        fn collect(shape: &egui::epaint::Shape, labels: &mut Vec<String>) {
+            match shape {
+                egui::epaint::Shape::Text(text) => labels.push(text.galley.job.text.clone()),
+                egui::epaint::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        collect(shape, labels);
+                    }
+                }
+                _ => {}
+            }
+        }
+
         let ctx = egui::Context::default();
-        ctx.begin_pass(egui::RawInput::default());
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 12000.0),
+            )),
+            ..Default::default()
+        });
         crate::egui_compat::show_central_panel_for_test_context(
             &ctx,
             egui::CentralPanel::default(),
             |ui| app.render_site_directed_mutagenesis_contents(ui),
         );
-        let mut output = ctx.end_pass();
-        output.textures_delta.clear();
+        let mut labels = Vec::new();
+        for clipped in crate::egui_compat::end_test_pass(&ctx).shapes {
+            collect(&clipped.shape, &mut labels);
+        }
+        labels
+    }
+
+    fn primer_preview(min: usize, max: usize, limit: usize) -> GENtleApp {
+        let (mut app, _) = plasmid_app(&"AACCGGTT".repeat(10));
+        app.open_site_directed_mutagenesis_dialog();
+        let constraints = &mut app.site_directed_mutagenesis_ui.constraints;
+        constraints.min_primer_length_bp = min;
+        constraints.max_primer_length_bp = max;
+        constraints.candidate_limit = limit;
+        app.mutagenesis_preview();
+        assert!(app.site_directed_mutagenesis_ui.preview.is_some());
+        app
+    }
+
+    #[test]
+    fn preview_shows_the_report_model_beside_every_main_and_combined_tm() {
+        // Previously the combined Tm was bare and the main Tm hidden in a closed section.
+        let mut app = marker_app();
+        app.mutagenesis_preview();
+        let report = app.site_directed_mutagenesis_ui.preview.as_mut().unwrap();
+        let model = "Model supplied by this report. Keep both sentences.";
+        report.primer_tm_model = model.into();
+        let expected = report.candidates.len()
+            + report
+                .synonymous_screening_marker_plan
+                .as_ref()
+                .unwrap()
+                .candidates
+                .len();
+        let labels = render_one_frame(&mut app);
+        let metrics: Vec<_> = labels
+            .windows(2)
+            .filter(|pair| pair[0].contains("Estimated Tm "))
+            .collect();
+        assert_eq!(metrics.len(), expected);
+        assert!(metrics.iter().any(|pair| pair[0].starts_with("Length ")));
+        assert!(
+            metrics
+                .iter()
+                .any(|pair| pair[0].starts_with("Best combined primer pair:"))
+        );
+        assert!(metrics.iter().all(|pair| pair[1] == model));
+    }
+
+    #[test]
+    fn short_primer_shows_the_generic_fallback_without_assigning_a_row_method() {
+        // Previously the short-primer temperature omitted the fallback explanation.
+        let mut app = primer_preview(7, 7, 1);
+        let report = app.site_directed_mutagenesis_ui.preview.as_ref().unwrap();
+        let primer = &report.candidates[0];
+        assert_eq!(primer.length_bp, 7);
+        let tm = format!("Estimated Tm {:.2} °C", primer.tm_c);
+        let model = report.primer_tm_model.clone();
+        assert!(
+            model.contains(
+                "Very short or ambiguous sequences fall back to the simple 2/4 estimate."
+            )
+        );
+        let labels = render_one_frame(&mut app);
+        assert!(
+            labels
+                .windows(2)
+                .any(|pair| pair[0].contains(&tm) && pair[1] == model)
+        );
+        for label in labels.iter().filter(|label| label.as_str() != model) {
+            assert!(
+                !label.contains("Wallace")
+                    && !label.contains("2/4")
+                    && !label.contains("nearest-neighbor")
+            );
+        }
+    }
+
+    #[test]
+    fn preview_keeps_warnings_and_nonclaims_visible_in_order_before_details() {
+        // Previously warnings followed sequencing and nonclaims required a click.
+        let mut app = marker_app();
+        app.mutagenesis_preview();
+        let report = app.site_directed_mutagenesis_ui.preview.as_mut().unwrap();
+        report.warnings = vec![
+            "Second alphabetically. Keep this too.".into(),
+            "Another warning.".into(),
+        ];
+        report.nonclaims = vec![
+            "Unverified. Preserve this sentence.".into(),
+            "Also unknown.".into(),
+        ];
+        let labels = render_one_frame(&mut app);
+        let position = |s: &str| labels.iter().position(|label| label == s).unwrap();
+        let order = [
+            "Read-only prediction",
+            "Warning: Second alphabetically. Keep this too.",
+            "Warning: Another warning.",
+            "Scientific nonclaims",
+            "Unverified. Preserve this sentence.",
+            "Also unknown.",
+            "Requested SNP only vs SNP + synonymous screening marker",
+            "Molecular cartoon — passive report projection",
+            "Candidate overlapping primer pairs (5′→3′)",
+        ]
+        .map(position);
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    const OMISSION: &str = "Additional rows were omitted. The reporting limit is not evidence that no other solution exists.";
+
+    #[test]
+    fn preview_discloses_only_actual_main_list_omissions_at_the_list() {
+        // Previously neither list had a count and the truncated one leaked a token at the end.
+        for (max, omitted) in [(25, false), (26, true)] {
+            let mut app = primer_preview(25, max, 1);
+            let labels = render_one_frame(&mut app);
+            let count = labels
+                .iter()
+                .position(|s| s == "Primer pairs: 1 shown · reporting limit 1")
+                .unwrap();
+            assert_eq!(
+                labels[count - 1],
+                "Candidate overlapping primer pairs (5′→3′)"
+            );
+            assert_eq!(labels[count + 1] == OMISSION, omitted);
+            assert_eq!(
+                labels.iter().filter(|s| s.as_str() == OMISSION).count(),
+                usize::from(omitted)
+            );
+            assert!(
+                !labels
+                    .iter()
+                    .any(|s| s.contains("candidate_list_truncated:"))
+            );
+        }
+    }
+
+    #[test]
+    fn marker_limitations_and_combined_omissions_stay_with_their_own_lists() {
+        // Previously both marker limitations and combined warnings printed the wire prefix.
+        let mut app = marker_app();
+        app.site_directed_mutagenesis_ui
+            .constraints
+            .min_primer_length_bp = 16;
+        app.site_directed_mutagenesis_ui.constraints.candidate_limit = 3;
+        app.mutagenesis_preview();
+        let report = app.site_directed_mutagenesis_ui.preview.as_mut().unwrap();
+        assert_eq!(
+            CandidateListDisclosure::from_notices(&report.warnings),
+            CandidateListDisclosure::NotReported
+        );
+        let plan = report.synonymous_screening_marker_plan.as_mut().unwrap();
+        plan.max_candidates = 2;
+        plan.limitations = vec!["One limitation. Preserve its punctuation!".into()];
+        CandidateListDisclosure::Truncated.write_to(&mut plan.limitations);
+        let mut first = plan.candidates[0].clone();
+        assert_eq!(first.combined_primer_candidates.len(), 3);
+        CandidateListDisclosure::Truncated.write_to(&mut first.warnings);
+        let mut second = first.clone();
+        second.rank = 2;
+        CandidateListDisclosure::NotReported.write_to(&mut second.warnings);
+        plan.candidates = vec![first, second];
+        let labels = render_one_frame(&mut app);
+        let joined = labels.join("\n");
+        assert!(!joined.contains("candidate_list_truncated:"));
+        assert!(joined.contains(&format!("Marker candidates: 2 shown · reporting limit 2\n{OMISSION}\nLimitation: One limitation. Preserve its punctuation!")));
+        let combined = "Combined primer pairs: 1 shown · 3 returned · reporting limit 3";
+        let mut rows = joined.split(combined).skip(1);
+        assert!(rows.next().unwrap().starts_with(&format!("\n{OMISSION}")));
+        assert!(
+            rows.next()
+                .unwrap()
+                .starts_with("\nBest combined primer pair:")
+        );
+        assert!(rows.next().is_none());
+        assert_eq!(joined.matches(OMISSION).count(), 2);
+    }
+
+    #[test]
+    fn retained_preview_uses_its_own_limit_until_invalidated() {
+        // Previously the list had no limit and the only available value was the live editor.
+        let mut app = primer_preview(25, 26, 3);
+        let before = app.site_directed_mutagenesis_ui.signature();
+        app.site_directed_mutagenesis_ui.constraints.candidate_limit = 8;
+        let text = render_one_frame(&mut app).join("\n");
+        assert!(text.contains("Primer pairs: 2 shown · reporting limit 3"));
+        assert!(!text.contains("reporting limit 8"));
+        // Normal in-frame edits still invalidate the preview and block apply.
+        let state = &mut app.site_directed_mutagenesis_ui;
+        state.invalidate_if_edited(&before);
+        assert!(state.preview.is_none() && state.preview_candidate_limit.is_none());
+        app.mutagenesis_preview();
+        assert!(
+            render_one_frame(&mut app)
+                .join("\n")
+                .contains("Primer pairs: 2 shown · reporting limit 8")
+        );
+    }
+
+    #[test]
+    fn quiet_preview_adds_no_warning_or_omission_line() {
+        // Previously a clean result stayed silent about omissions. Keep that silence.
+        let mut app = primer_preview(25, 25, 2);
+        let report = app.site_directed_mutagenesis_ui.preview.as_ref().unwrap();
+        assert!(report.warnings.is_empty() && report.candidates[0].warnings.is_empty());
+        let text = render_one_frame(&mut app).join("\n");
+        assert!(text.contains("Primer pairs: 1 shown · reporting limit 2"));
+        assert!(!text.contains("Warning:") && !text.contains("omitted"));
+        assert!(!text.contains("no other solution") && !text.contains("complete list"));
     }
 
     #[test]
@@ -1194,8 +1531,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn marker_selection_is_read_only_reversible_explicit_and_double_submit_safe() {
+    fn marker_app() -> GENtleApp {
         let sequence = "GAGTTCAAACCCGAATTC";
         let (mut app, _) = plasmid_app(sequence);
         app.engine
@@ -1224,6 +1560,12 @@ mod tests {
             .constraints
             .max_primer_length_bp = sequence.len();
         app.site_directed_mutagenesis_ui.output_id = "combined".into();
+        app
+    }
+
+    #[test]
+    fn marker_selection_is_read_only_reversible_explicit_and_double_submit_safe() {
+        let mut app = marker_app();
         let before = engine_snapshot(&app);
         let dirty_before = app.is_project_dirty();
         app.mutagenesis_preview();

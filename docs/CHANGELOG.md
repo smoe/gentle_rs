@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-26 - Put Plasmid Preview Assumptions Beside Results
+
+- Under [Preserve Evidence And Withhold Unsupported Conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions),
+  show report warnings and nonclaims before the details and the report's
+  model beside each Tm estimate. Show counts, preview limits and reported
+  omissions on the affected primer and marker lists. The engine, ranking
+  and v1 records are unchanged.
+
 ## 2026-12-26 - Keep Rejected Plasmid Requests State-Neutral
 
 - Check inputs before allocating an operation ID or filling missing lineage

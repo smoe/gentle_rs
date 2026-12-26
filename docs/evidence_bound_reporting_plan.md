@@ -1,7 +1,8 @@
 # Evidence-Bound Reporting
 
-Status: implementation proposal, 2026-12-24. The [four owner decisions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions)
-are settled. The order and implementation below are for [read-only review](evidence_bound_reporting_claude_review_prompt.md).
+Status as of 2026-12-26. The [four owner decisions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions)
+are settled. E0 and the E1 panel changes await execution checks. The remaining
+slices are proposals for [read-only review](evidence_bound_reporting_claude_review_prompt.md).
 This is not a test receipt, a release gate or an instruction to start a build.
 
 ## What users should see
@@ -11,7 +12,7 @@ This is not a test receipt, a release gate or an instruction to start a build.
 | A calculation is valid but a required observation is missing | Calculation, source, missing observation and affected conclusion | A measured outcome, a negative result, or an action requiring that observation |
 | A model applies under stated assumptions | Estimate, model, reference and relevant limitation alongside the value | A measurement or a claim outside that scope |
 | A saved input changed, disappeared or cannot be verified | Original report, original identity if known, reason it is historical | Substituting today's sequence or applying the old review |
-| A result list was shortened | For example, "Showing 5 of 12" or "5 shown; additional rows omitted" | An invented total, an exhaustive search, or truncation of unrelated lists |
+| A candidate list has a reporting limit | Number of rows shown, limit when echoed or known from the preview, and any reported omissions on that list | A total derived from the limit, completeness from silence, or truncation of unrelated lists |
 
 These conditions can coexist. For example, a historical estimate can still
 have a valid model description and an incomplete list. Preserve all three
@@ -41,31 +42,43 @@ can describe a role; it cannot establish a result or authorize an action.
 
 ### E0. Repair the engine report before presentation
 
-Subject to owner review. Before E1, reject `max_candidates: 0` for enabled
-marker searches and copy the selected marker's caveats to the report with
-its enzyme and one-based position. Keep the originals in the plan and the
-disclosure local to the replacement list. No v1 fields or statuses change.
+E0 (`26add375`) rejects `max_candidates: 0` for enabled marker searches
+and copies the selected marker's caveats to the report with its enzyme and
+one-based position. The originals stay in the plan and the disclosure stays
+local to the replacement list. Its four engine regressions remain unrun.
 The separate zero-distance policy (`max_distance_from_snp_bp`) remains open.
 
 ### E1. Visible limits without a format change
 
-Start with read-only presentation of existing evidence. Trace a result from
-the [producer](../src/engine/analysis/site_directed_mutagenesis.rs) through
-[selection](../src/engine.rs) and [OpResult](../src/engine/protocol.rs) to
-the specialist, cartoon and existing machine outputs. Use a shared, transient
-projection only where consumers would otherwise duplicate interpretation.
+The [producer](../src/engine/analysis/site_directed_mutagenesis.rs) does not
+report a total before truncation. The marker plan echoes `max_candidates`.
+The report does not echo the request's `candidate_limit`. The GUI retains
+that limit with its preview. A v1 notice reports omissions
+on its own list. A full last row alone says nothing about omissions.
 
-- Put the estimate's model, reference and key limitation at the point of use.
-  Keep the full explanation accessible. If missing, report that rather than
-  reconstructing historical assumptions from current defaults.
-- Use the v1 notice reader for each of the main, nested and replacement
-  lists. Preserve unrelated warnings. Replace the disclosure with the list,
-  not with its parent. Filtered or paged views state their own visible count
-  separately from producer omissions and search coverage.
-- Acceptance: below, exactly at and above the limit; legacy silence; one
-  truncated child among complete siblings; switching the displayed list in
-  both directions. Check the full result envelope and what users see, not
-  just the helper. No report rewrite, project mutation or change in ranking.
+The [specialist](../src/app/site_directed_mutagenesis_ui.rs) presents warnings
+and nonclaims in report order before the details, including the reference for
+the estimate. Each displayed Tm carries the report's model and generic fallback
+description when supplied. The panel makes no per-pair method inference.
+It reads `CandidateListDisclosure` independently for the current primer list,
+the marker plan and each marker's combined pairs. Showing only the best
+combined pair is distinct from the producer omitting rows.
+
+Seven GUI regressions cover the rendered text, including short primers,
+warning order, below-limit, exact-limit and truncated lists, sibling
+isolation and the retained preview limit. They and the four E0 regressions
+are unrun. No local Rust build, test or `cargo check` was performed.
+Full envelope checks, switching the replacement list in both directions
+and cartoon parity remain separate verification work.
+
+Open owner questions:
+
+- Should a versioned additive field identify the Tm method per primer pair,
+  following the `mutation_offsets_0based` precedent?
+- Should a future report echo `candidate_limit` for readers without the request?
+- For E3, should the generic restriction routes carry the methylation caveat?
+  The [current decision](decisions.md#methylation-markers-are-not-cleavage-evidence)
+  distinguishes the local refusal from those routes.
 
 ### E2. Verify saved inputs before reuse
 

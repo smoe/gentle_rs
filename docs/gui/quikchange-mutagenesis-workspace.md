@@ -20,8 +20,22 @@ for primer length, target melting temperature, GC range and candidate count.
 rendering and closing do not edit the project, create journal entries or change
 undo/redo availability.
 
-The report shows complementary primer pairs in 5′→3′ orientation, mutation
-offset, Tm, GC, score and warnings; overlapping CDS consequences; and any
+Read the report warnings and **Scientific nonclaims** under **Read-only
+prediction** before reviewing the candidates. These statements are visible
+without opening a section. Each estimated Tm, including the best combined
+pair for a marker, appears with the report's model and fallback assumptions.
+The estimate assumes an exact match to the predicted sequence. The report
+does not identify the calculation method for each pair.
+
+The primer list opens by default. Each list shows its row count and the
+reporting limit used for that preview. A notice beside a list means the
+engine omitted additional rows. The total is unknown. Reaching the limit
+alone does not trigger a notice, and silence does not establish completeness.
+For each marker you see the best combined pair. If the report returned more
+pairs, the panel distinguishes the number returned from the one shown.
+
+The report also shows complementary primers in 5′→3′ orientation, mutation
+offset, GC, score, primer warnings, overlapping CDS consequences and any
 optional diagnostic restriction-site count changes. DpnI is a separate,
 methylation-dependent parental-template-removal protocol card. Its
 applicability is unknown unless compatible methylation provenance is available;
