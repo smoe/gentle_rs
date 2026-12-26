@@ -41436,20 +41436,25 @@ impl GentleEngine {
         }
     }
 
-    pub(super) fn apply_internal(
-        &mut self,
-        op: Operation,
-        run_id: &str,
-        on_progress: &mut dyn FnMut(OperationProgress) -> bool,
-    ) -> Result<OpResult, EngineError> {
-        // A stale request must fail before even repairing legacy project indexes.
-        if let Operation::QuikChangeStylePlasmidMutagenesis {
+    fn preflight_plasmid_request(
+        &self,
+        op: &Operation,
+    ) -> Result<Option<(Box<SiteDirectedMutagenesisReport>, String)>, EngineError> {
+        let Operation::QuikChangeStylePlasmidMutagenesis {
             template,
-            expected_template_sha256: Some(expected),
+            expected_template_sha256,
             position_0based,
+            desired_base,
+            constraints,
+            diagnostic_enzyme_names,
+            synonymous_screening_marker_policy,
+            selected_synonymous_screening_marker,
             ..
-        } = &op
-        {
+        } = op
+        else {
+            return Ok(None);
+        };
+        if let Some(expected) = expected_template_sha256 {
             if !expected.strip_prefix("sha256:").is_some_and(|hex| {
                 hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
             }) {
@@ -41467,6 +41472,27 @@ impl GentleEngine {
                 )));
             }
         }
+        let (report, sequence) = self.preview_quikchange_style_plasmid_mutagenesis_with_marker(
+            template,
+            *position_0based,
+            *desired_base,
+            constraints,
+            diagnostic_enzyme_names,
+            synonymous_screening_marker_policy,
+            selected_synonymous_screening_marker.as_ref(),
+        )?;
+        Ok(Some((Box::new(report), sequence)))
+    }
+
+    pub(super) fn apply_internal(
+        &mut self,
+        op: Operation,
+        run_id: &str,
+        on_progress: &mut dyn FnMut(OperationProgress) -> bool,
+    ) -> Result<OpResult, EngineError> {
+        // A refused plasmid request must neither repair legacy indexes nor
+        // consume an operation ID. Reuse the read-only result at dispatch.
+        let plasmid_preview = self.preflight_plasmid_request(&op)?;
         // Inspection must not repair legacy/unreconciled project state, even
         // when the request is refused. Other operations keep their setup.
         if !LifecycleRequest::Operation(&op).preserves_project_content() {
@@ -48990,14 +49016,10 @@ impl GentleEngine {
                 }
                 Operation::QuikChangeStylePlasmidMutagenesis {
                     template,
-                    expected_template_sha256: _,
                     position_0based,
                     desired_base,
-                    constraints,
-                    diagnostic_enzyme_names,
-                    synonymous_screening_marker_policy,
-                    selected_synonymous_screening_marker,
                     output_id,
+                    ..
                 } => {
                     let source = self
                         .state
@@ -49010,16 +49032,9 @@ impl GentleEngine {
                                 format!("Sequence '{template}' not found"),
                             )
                         })?;
-                    let (mut report, corrected_sequence) = self
-                        .preview_quikchange_style_plasmid_mutagenesis_with_marker(
-                            &template,
-                            position_0based,
-                            desired_base,
-                            &constraints,
-                            &diagnostic_enzyme_names,
-                            &synonymous_screening_marker_policy,
-                            selected_synonymous_screening_marker.as_ref(),
-                        )?;
+                    let (mut report, corrected_sequence) = plasmid_preview.ok_or_else(|| {
+                        EngineError::internal("Missing plasmid request preflight")
+                    })?;
                     let mut corrected = source.clone_with_replaced_sequence(&corrected_sequence);
                     let base_id = output_id
                         .as_deref()
@@ -49044,7 +49059,7 @@ impl GentleEngine {
                         report.reference_base,
                         report.desired_base,
                     ));
-                    result.site_directed_mutagenesis = Some(Box::new(report));
+                    result.site_directed_mutagenesis = Some(report);
                 }
                 Operation::DesignQpcrAssays {
                     template,

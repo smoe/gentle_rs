@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-26 - Keep Rejected Plasmid Requests State-Neutral
+
+- Check inputs before allocating an operation ID or filling missing lineage
+  and container indexes. A refusal no longer changes those indexes in a live
+  project. Successful requests reuse the same preview.
+
 ## 2026-12-26 - Scope The Plasmid Report Placement Caveat
 
 - Limit the one-placement caveat to the single-edit search. Rankings do not

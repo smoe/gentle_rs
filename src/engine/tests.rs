@@ -71672,13 +71672,17 @@ fn assert_quikchange_refused(circular: bool, input: serde_json::Value) -> String
     // for the stated reason, not because of the length constraints.
     let mut parent = seq("AN");
     parent.set_circular(circular);
-    let mut state = ProjectState::default();
-    state.sequences.insert("parent".into(), parent);
-    let mut engine = GentleEngine::from_state(state);
+    // from_state would populate the indexes and hide reconciliation on error.
+    let mut engine = lifecycle_slice3_tests::live_with_redo();
+    engine.state.sequences.insert("parent".into(), parent);
+    assert!(engine.state.lineage.nodes.is_empty());
+    assert!(engine.state.container_state.containers.is_empty());
+    assert!(engine.redo_available() > 0);
     let snapshot = |engine: &GentleEngine| {
         (
             serde_json::to_value(engine.state()).unwrap(),
             serde_json::to_value(engine.history_summary()).unwrap(),
+            engine.op_counter,
             engine.execution_revision(),
             engine.mutation_revision(),
             engine.structural_revision(),

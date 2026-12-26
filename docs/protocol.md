@@ -13209,6 +13209,10 @@ Simple PCR constraint handoff:
   The pin does not bind topology, annotations or other settings and does
   not authorize reuse of a saved design. The v1 report's
   `expected_sequence_sha256` still describes only the output.
+- A rejected input or preview leaves the live engine's project, history and
+  revisions unchanged. Validation precedes both operation ID allocation and
+  reconciliation of missing lineage and container indexes. This does not
+  change how projects are loaded.
 - Selecting a marker copies its material warnings into report `warnings`,
   identifying the enzyme and one-based marker position. The original warnings
   remain on the candidate in the plan. The list notice is replaced as above,
