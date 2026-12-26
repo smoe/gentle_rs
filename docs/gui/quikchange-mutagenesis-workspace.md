@@ -58,6 +58,20 @@ and a materialized sequence is only a sequence-equivalent design.
 
 After **Preview**, a horizontally scrollable molecular cartoon projects the exact engine report. It separates the circular parent and SNP locus, complementary 5′→3′ primers, an optional visually distinct synonymous marker with its codon/amino-acid proof, the predicted nicked circular PCR intermediate, conditional DpnI guidance, diagnostic screening, and sequencing/warning/nonclaim cards. The intermediate is never presented as a verified covalently closed clone.
 
+This is a **process cartoon**: numbered panels and the arrows between them
+describe an ordered modeled workflow. The molecule renderer itself remains
+topology-aware—the parent and predicted intermediate are circular while the
+primer-pair state is linear. This does not make the QuikChange-style operation
+valid for a linear template; that operation still requires a circular
+whole-plasmid construct. A single locus or construct drawing without modeled
+transitions is a separate **situation cartoon**.
+
+![Reviewed VKORC1 rs9923231 QuikChange-style mechanism cartoon](../figures/vkorc1_rs9923231_quikchange_mechanism.png)
+
+This retained documentation figure uses the illustrative VKORC1-luciferase
+reporter and previews C>T without applying it. It is not evidence of therapy,
+cellular correction, a physical clone or experimental performance.
+
 **Cartoon targets** use stable semantic identities. Parent and applied-output targets open their real sequence objects. Primer, edit, DpnI, diagnostic, sequencing, warning and nonclaim targets resolve to exact report fields and explicitly say that they are report-scoped rather than persisted sequences. Opening, rendering, scrolling and clicking these targets are read-only.
 
 Only **Create derived sequence** executes

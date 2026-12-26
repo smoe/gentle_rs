@@ -220,17 +220,9 @@ pub fn project_quikchange_cartoon(
         MethylationApplicability::Unknown => "unknown (default)",
     };
     let warning_summary = format!(
-        "Warnings: {}. Nonclaims: {}.",
-        if report.warnings.is_empty() {
-            "none".into()
-        } else {
-            report.warnings.join(" | ")
-        },
-        if report.nonclaims.is_empty() {
-            "none".into()
-        } else {
-            report.nonclaims.join(" | ")
-        },
+        "Warnings: {} reported. Nonclaims: {} reported; inspect the exact report cards.",
+        report.warnings.len(),
+        report.nonclaims.len(),
     );
 
     let forward_primer_label = primer.map_or_else(
@@ -266,7 +258,7 @@ pub fn project_quikchange_cartoon(
     ));
 
     let output_label = report.output_seq_id.as_deref().map_or_else(
-        || "Derived sequence (available only after explicit apply)".into(),
+        || "Derived sequence (after explicit apply)".into(),
         |id| format!("Derived sequence '{id}' (sequence-equivalent design)"),
     );
     let spec = ProtocolCartoonSpec {
@@ -274,7 +266,7 @@ pub fn project_quikchange_cartoon(
             "quikchange:{}:{}:{}",
             report.template_seq_id, report.position_0based, report.expected_sequence_sha256
         ),
-        title: "QuikChange-style plasmid SNP mutagenesis — report projection".into(),
+        title: "QuikChange-style plasmid SNP mutagenesis".into(),
         summary: format!(
             "Engine report facts only. Parent {} · SNP locus {} {}>{}. Cartoon rendering, scrolling and hit-testing are read-only.",
             report.template_seq_id,
@@ -351,12 +343,8 @@ pub fn project_quikchange_cartoon(
                 id: "verification".into(),
                 title: "Conditional protocol and verification".into(),
                 caption: format!(
-                    "DpnI methylation applicability: {applicability}. {} {} {} {} Sequencing required: {}. {warning_summary}",
-                    dpni.applicability_basis,
-                    dpni.target,
-                    dpni.limitation,
+                    "DpnI methylation applicability: {applicability}; parent-template removal remains conditional. {} Sequencing required: inspect the exact report statement. {warning_summary}",
                     diagnostic_summary(report, marker),
-                    report.sequencing_verification.statement,
                 ),
                 action: ProtocolCartoonAction::Custom {
                     label: "Screen and verify".into(),
@@ -470,6 +458,39 @@ mod tests {
         GentleEngine::from_state(state)
     }
 
+    fn vkorc1_reporter_projection() -> QuikChangeCartoonProjection {
+        let mut records =
+            DNAsequence::from_genbank_file("docs/figures/vkorc1_rs9923231_luciferase_construct.gb")
+                .expect("load the retained illustrative VKORC1 reporter construct");
+        assert_eq!(records.len(), 1);
+        let dna = records.remove(0);
+        assert!(dna.is_circular());
+
+        let mut state = ProjectState::default();
+        state
+            .sequences
+            .insert("vkorc1_rs9923231_reporter".into(), dna);
+        let engine = GentleEngine::from_state(state);
+        let constraints = SiteDirectedMutagenesisConstraints {
+            min_primer_length_bp: 25,
+            max_primer_length_bp: 35,
+            candidate_limit: 3,
+            ..Default::default()
+        };
+        let (report, _) = engine
+            .preview_quikchange_style_plasmid_mutagenesis(
+                "vkorc1_rs9923231_reporter",
+                419,
+                'T',
+                &constraints,
+                &[],
+            )
+            .expect("preview the illustrative rs9923231 allele substitution");
+        assert_eq!(report.reference_base, 'C');
+        assert_eq!(report.desired_base, 'T');
+        project_quikchange_cartoon(&report)
+    }
+
     fn snapshot(engine: &GentleEngine) -> (serde_json::Value, u64, usize, usize) {
         (
             serde_json::to_value(engine.state()).unwrap(),
@@ -477,6 +498,55 @@ mod tests {
             engine.undo_available(),
             engine.redo_available(),
         )
+    }
+
+    #[test]
+    fn vkorc1_reporter_mechanism_snapshot_is_process_cartoon_with_explicit_topologies() {
+        let projection = vkorc1_reporter_projection();
+        let expected = include_str!(
+            "../tests/snapshots/quikchange_cartoon/vkorc1_rs9923231_reporter_mechanism.svg"
+        );
+        assert_eq!(format!("{}\n", projection.svg), expected);
+
+        assert_eq!(projection.spec.events.len(), 4);
+        assert!(projection.spec.events.iter().any(|event| {
+            event
+                .molecules
+                .iter()
+                .any(|molecule| molecule.topology == DnaTopologyCartoon::Linear)
+        }));
+        assert!(projection.spec.events.iter().any(|event| {
+            event
+                .molecules
+                .iter()
+                .any(|molecule| molecule.topology == DnaTopologyCartoon::Circular)
+        }));
+        assert_eq!(
+            projection.spec.events[0].action,
+            ProtocolCartoonAction::Context
+        );
+        assert_eq!(
+            projection.spec.events[1].action,
+            ProtocolCartoonAction::Anneal
+        );
+        assert_eq!(
+            projection.spec.events[2].action,
+            ProtocolCartoonAction::Extend
+        );
+        assert!(projection.svg.contains("data-topology=\"linear\""));
+        assert!(projection.svg.contains("data-topology=\"circular\""));
+    }
+
+    #[cfg(feature = "snapshot-tests")]
+    #[test]
+    #[ignore = "writes the reviewed VKORC1 QuikChange mechanism SVG snapshot"]
+    fn write_vkorc1_reporter_mechanism_snapshot() {
+        let projection = vkorc1_reporter_projection();
+        let path = std::path::Path::new(
+            "tests/snapshots/quikchange_cartoon/vkorc1_rs9923231_reporter_mechanism.svg",
+        );
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, format!("{}\n", projection.svg)).unwrap();
     }
 
     #[test]

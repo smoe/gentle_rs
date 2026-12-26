@@ -100,6 +100,32 @@ cargo run --quiet --bin gentle_cli -- \
   docs/figures/gibson_single_insert_protocol_cartoon.svg
 ```
 
+`vkorc1_rs9923231_quikchange_mechanism.svg` and its PNG rendering are the
+reviewed QuikChange-style mechanism strip for the illustrative
+VKORC1-luciferase reporter. The retained input is
+`vkorc1_rs9923231_luciferase_construct.gb`; its `variation` feature binds
+rs9923231 to GenBank position 420. The fixture previews C>T and never applies
+the operation. It is a process cartoon with circular parent and predicted
+intermediate states plus a linear overlapping-primer state. The asset does not
+claim therapy, correction in cells, physical assembly, clone identity or
+experimental performance.
+
+Regenerate the canonical SVG and PNG from the repository root with:
+
+```sh
+cargo test -q --locked --lib --features snapshot-tests \
+  write_vkorc1_reporter_mechanism_snapshot -- --ignored
+cp tests/snapshots/quikchange_cartoon/vkorc1_rs9923231_reporter_mechanism.svg \
+  docs/figures/vkorc1_rs9923231_quikchange_mechanism.svg
+rsvg-convert docs/figures/vkorc1_rs9923231_quikchange_mechanism.svg \
+  -o docs/figures/vkorc1_rs9923231_quikchange_mechanism.png
+```
+
+The homepage `vkorc1_rs9923231_luciferase_hero` has a different narrative
+role: its left linear locus selection and right circular construct map are
+situation panels connected by an explicit handoff arrow. It motivates an
+allele-matched reporter comparison, not the mutagenesis mechanism itself.
+
 `pcr_pair_protocol_cartoon.svg` is the deterministic success-path render of the
 built-in protocol cartoon `pcr.assay.pair`. It keeps the PCR story
 selection-first: context + highlighted ROI first, then explicit forward/reverse

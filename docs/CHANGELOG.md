@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-26 - Retain A Reviewed Mutagenesis Mechanism Cartoon
+
+- Add deterministic SVG and PNG documentation figures for a C>T preview at
+  rs9923231 in the retained illustrative VKORC1-luciferase reporter construct.
+  The process strip preserves circular parent/intermediate states and the
+  linear primer-pair state; it does not claim therapy, cellular correction,
+  physical material or a verified clone.
+- Record the distinction between ordered process cartoons and single-state
+  situation cartoons. Narrative role does not change molecule topology or
+  broaden a circular-only operation to linear templates.
+
 ## 2026-12-26 - Put Plasmid Preview Assumptions Beside Results
 
 - Under [Preserve Evidence And Withhold Unsupported Conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions),

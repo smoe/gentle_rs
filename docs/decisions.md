@@ -87,6 +87,24 @@ junctions are hidden by default. A TSS arrow is rendered only when an explicit
 Consequently, a revised visual grammar can follow user drawings without
 rewriting saved targets or experiment-planning semantics.
 
+### Process cartoons and situation cartoons have different arrows
+
+A process cartoon is an ordered sequence of event snapshots. Its inter-panel
+arrows mean that the modeled workflow advances from one event to the next;
+individual molecule snapshots retain their explicit linear or circular
+topology. A situation cartoon instead presents one locus, molecule, target or
+evidence state. Its arrows may identify feature direction, a TSS or a callout,
+but must not imply that an operation occurred. A maintained communication
+figure may combine situation panels around an explicit transition, but must be
+labelled as a hybrid rather than treated as an engine execution record.
+
+Topology and narrative role are orthogonal. Shared renderers must preserve
+linear and circular inputs instead of equating “cartoon” with “plasmid”. A
+particular operation may still impose a stricter biological precondition:
+QuikChange-style whole-plasmid mutagenesis remains circular-only even though
+its process strip also contains a linear primer-pair state. Showing a linear
+state never broadens that operation to linear templates.
+
 The initial named presentation profile is `schematic_default_v1`. Its Golden
 SVG is a synthetic visual-interface fixture, not a biological example or
 evidence record. Palette, horizontal callouts and glyph styling may evolve only

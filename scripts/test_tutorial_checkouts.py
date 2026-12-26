@@ -2355,6 +2355,45 @@ class TutorialCheckoutTests(unittest.TestCase):
                 with self.subTest(mode=mode[0], path=relative):
                     self.assertEqual((target / relative).read_bytes(), payload)
 
+    def test_quikchange_cartoon_golden_survives_both_checkout_modes(self):
+        relative = Path(
+            "tests/snapshots/quikchange_cartoon/"
+            "vkorc1_rs9923231_reporter_mechanism.svg"
+        )
+        payload = (checker.ROOT / relative).read_bytes()
+        self.assertIn(b"\n", payload)
+        self.assertNotIn(b"\r", payload)
+        attributes = (checker.ROOT / ".gitattributes").read_bytes()
+        rule = b"tests/snapshots/quikchange_cartoon/*.svg text eol=lf"
+        self.assertIn(rule, attributes)
+        (self.root / ".gitattributes").write_bytes(attributes)
+        destination = self.root / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+        checker.git(self.root, "add", "--all")
+        checker.git(
+            self.root,
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "QuikChange cartoon golden",
+        )
+
+        unprotected = b"\n".join(
+            line for line in attributes.split(b"\n") if line != rule
+        )
+        broken = Path(self.tmp.name) / "quikchange-cartoon-golden-unprotected"
+        prepare_unprotected_checkout(self.root, broken, unprotected)
+        self.assertEqual(
+            (broken / relative).read_bytes(), payload.replace(b"\n", b"\r\n")
+        )
+        for mode in checker.MODES:
+            target = Path(self.tmp.name) / f"quikchange-cartoon-golden-{mode[0]}"
+            checker.prepare_checkout(self.root, target, mode)
+            self.assertEqual((target / relative).read_bytes(), payload)
+
     def test_replay_uses_existing_binary_and_forces_offline(self):
         with patch.dict(os.environ, {"GENTLE_TEST_ONLINE": "1"}), \
                 patch.object(checker, "check_tutorial_visuals") as visuals, \
