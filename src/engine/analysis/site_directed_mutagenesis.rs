@@ -12,7 +12,7 @@ use crate::{
         SiteDirectedMutagenesisReport, SynonymousScreeningMarkerCandidate,
         SynonymousScreeningMarkerPlan, SynonymousScreeningMarkerPolicy,
     },
-    feature_location::exact_feature_location_snapshot,
+    feature_location::{exact_feature_location_snapshot, location_overlaps_usize},
     restriction_enzyme::RestrictionEnzyme,
 };
 use gentle_protocol::FeatureLocationEditStrand;
@@ -89,6 +89,14 @@ fn cds_consequences(
             unresolved.push(label);
             continue;
         };
+        // A join across the origin has no linear outer interval. Check its
+        // segments for relevance, but never infer a codon from the join.
+        if bound_start >= bound_end {
+            if location_overlaps_usize(&feature.location, position, position + 1) == Some(true) {
+                unresolved.push(label);
+            }
+            continue;
+        }
         if position < bound_start || position >= bound_end {
             continue;
         }
@@ -874,6 +882,40 @@ mod tests {
         assert_eq!(consequence.alternate_codon, "ACA");
         assert_eq!(consequence.reference_amino_acid, "K");
         assert_eq!(consequence.alternate_amino_acid, "T");
+    }
+
+    #[test]
+    fn origin_crossing_and_fuzzy_cds_are_unresolved_only_at_overlapping_positions() {
+        use gb_io::seq::{After, Before, Location};
+
+        let sequence = "NNNNNNNNNNNN";
+        let mut dna = DNAsequence::from_sequence(sequence).unwrap();
+        dna.set_circular(true);
+        let wrapped = Location::Join(vec![
+            Location::simple_range(9, 12),
+            Location::simple_range(0, 3),
+        ]);
+        for (label, location) in [
+            ("wrapped", wrapped.clone()),
+            ("reverse", Location::Complement(Box::new(wrapped))),
+            ("fuzzy", Location::Range((3, Before(true)), (9, After(true)))),
+        ] {
+            dna.features_mut().push(gb_io::seq::Feature {
+                kind: "CDS".into(),
+                location,
+                qualifiers: vec![("label".into(), Some(label.into()))],
+            });
+        }
+        let bytes = sequence.as_bytes();
+        for position in [0, 2, 3, 8, 9, 11] {
+            let (calls, unresolved) = cds_consequences(&dna, bytes, bytes, position);
+            assert!(calls.is_empty(), "unexpected call at {position}");
+            if (3..9).contains(&position) {
+                assert_eq!(unresolved, ["fuzzy"], "position {position}");
+            } else {
+                assert_eq!(unresolved, ["wrapped", "reverse"], "position {position}");
+            }
+        }
     }
 
     fn circular_scan(

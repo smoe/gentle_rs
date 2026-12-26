@@ -13257,7 +13257,9 @@ Simple PCR constraint handoff:
     estimate assumes an exact match to the predicted sequence. It does not
     measure binding to the original template or predict first-cycle binding
     or reaction yield;
-  - reports bounded strand-aware CDS codon/amino-acid consequences;
+  - reports bounded strand-aware CDS codon/amino-acid consequences. Overlapping
+    fuzzy spans and joins across the circular origin are listed in
+    `unresolved_cds_features` without a codon call;
   - models DpnI parental-template removal with methylation applicability
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
     parent/mutant susceptibility is inferred without methylation provenance;

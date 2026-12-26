@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-26 - Keep Unresolved Origin-Crossing Annotations Visible
+
+- In plasmid reports, retain a CDS joined across the origin as unresolved
+  when the requested position overlaps either segment. Do not assign a codon
+  or treat intervening positions as part of the join.
+
 ## 2026-12-26 - Reject Stale Plasmid Input When Pinned
 
 - Accept an optional `expected_template_sha256` on the QuikChange operation.
