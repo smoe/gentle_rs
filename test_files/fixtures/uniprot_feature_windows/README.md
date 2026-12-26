@@ -109,13 +109,21 @@ checks the five raw record hashes and the bytes of all four generated
 JSON files in both checkout modes, with an unprotected negative control.
 
 ```bash
-cargo test --locked --offline --no-default-features --lib genomic_codon_profile_
-python3 -m unittest -v scripts.test_tutorial_checkouts.TutorialCheckoutTests.test_uniprot_feature_window_records_survive_lf_crlf_checkouts
+(
+  set -eu
+  cargo test --locked --offline --no-default-features --lib genomic_codon_profile_
+  python3 -m unittest -v scripts.test_tutorial_checkouts.TutorialCheckoutTests.test_uniprot_feature_window_records_survive_lf_crlf_checkouts
+)
 ```
 
-For manual inspection, use an **empty temporary project** and the
+For each saved-project replay, use an **empty temporary project** and the
 [shared shell](../../../docs/cli/protein-evidence.md#genomic-codon-profiles)
-from the repository root. With `gentle_cli` on PATH, `jq` and `shasum`:
+from the repository root. Point PATH at the `gentle_cli` build for the
+recorded SHA. Save both reports and the before/after hash checks. The
+summary below requires all requested profiles, the frozen peptide digests
+and FT rows, and the correct window types, including no windows for SIGNAL.
+The Rust cases separately check the translated codons and genomic positions.
+With `jq` and `shasum`:
 
 ```bash
 replay_panel() (
@@ -124,21 +132,41 @@ replay_panel() (
   work=$(mktemp -d)
   state="$work/panel.gentle.json"
   request=$1
-  shift
+  expected=$2
+  shift 2
+  echo "Replay directory: $work"
   for id in "$@"; do
     gentle_cli --state "$state" shell "uniprot import-swissprot $panel/$id.txt"
   done
   jq '{BuildGenomicCodonProfile:{request:.}}' "$panel/$request" > "$work/profile.json"
   shasum -a 256 "$state" > "$work/before.sha256"
   gentle_cli --state "$state" shell "op @\"$work/profile.json\"" > "$work/result.json"
-  shasum -a 256 -c "$work/before.sha256"
-  jq -e '.result.genomic_codon_profile.feature_profiles[] |
-    {accession, status, rows: (.features | length),
-     features: [.features[] | {kind, raw_location, status, windows: (.windows | length)}]}' "$work/result.json"
-  echo "Full report: $work/result.json"
+  shasum -a 256 "$state" > "$work/after.sha256"
+  cmp "$work/before.sha256" "$work/after.sha256"
+  jq -e --slurpfile req "$panel/$request" --slurpfile ref "$panel/$expected" '
+    .result.genomic_codon_profile.feature_profiles |
+    if (map(.selection) != $req[0].feature_profiles or
+        (map(.selection.track.locus) | sort) != ($ref[0] | keys))
+    then error("Missing, reordered or unexpected profile")
+    else map(
+      $ref[0][.selection.track.locus] as $case |
+      if (.accession == .selection.entry_id and .status == "exact_peptide" and
+          .peptide_sha256 == $case.peptide_sha256 and
+          [.features[] | [.feature_index_1based, .kind, .raw_location]] == $case.features and
+          all(.features[];
+            if .kind == "SIGNAL" then .status == "unsupported_feature" and .windows == []
+            else .status == "mapped" and
+              [.windows[].region] == ["n_flank","core","c_flank"] end))
+      then {accession, status, rows: (.features | length),
+            features: [.features[] | {kind, raw_location, status, windows: (.windows | length)}]}
+      else error("Unexpected peptide or feature result for " + .selection.track.locus) end)
+    end' "$work/result.json"
 )
-replay_panel request.json P04637 O15350 Q01094 Q9HBE1
-replay_panel egfr_request.json P00533
+(
+  set -eu
+  replay_panel request.json expected.json P04637 O15350 Q01094 Q9HBE1
+  replay_panel egfr_request.json egfr_expected.json P00533
+)
 ```
 
 To re-extract from the original sources instead, use Python 3.11+ and the
