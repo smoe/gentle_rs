@@ -1,5 +1,10 @@
 # GENtle Changelog
 
+## 2026-12-26 - Scope The Plasmid Report Placement Caveat
+
+- Limit the one-placement caveat to the single-edit search. Rankings do not
+  establish optimal placement for either type of report. Scores are unchanged.
+
 ## 2026-12-26 - Keep Unresolved Origin-Crossing Annotations Visible
 
 - In plasmid reports, retain a CDS joined across the origin as unresolved

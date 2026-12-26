@@ -13253,7 +13253,9 @@ Simple PCR constraint handoff:
     and configurable length/Tm/GC constraints, retaining candidate warnings and
     the estimator's explicit assumptions;
   - discloses in `nonclaims` that uniqueness and off-target specificity are
-    unassessed and alternative geometries were not compared. The temperature
+    unassessed. The single-edit search considers just one centered placement
+    per length. This limit does not describe combined edits, and no ranking
+    establishes that a placement is optimal. The temperature
     estimate assumes an exact match to the predicted sequence. It does not
     measure binding to the original template or predict first-cycle binding
     or reaction yield;

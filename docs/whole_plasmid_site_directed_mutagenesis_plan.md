@@ -93,7 +93,7 @@ not acceptance results):
 | --- | --- |
 | M1, M2 | Registry guard and parity entry present (`e7a0b490`); scope and limitations recorded in the changelog (`acb16603`). |
 | M3 | The existing DpnI refusal uses normalized names across all three inputs. D3 confirms the evidence principle, not the proposed enzyme-specific rules or their representation. Both remain open. |
-| M4, M5, M9 | The report states limits on interpretation. The requested classification, heuristic and score changes are not covered by the report work. |
+| M4, M5, M9 | The M9 placement limitation is specific to the single-edit search, not combined edits. Classification, heuristics and score decomposition remain unchanged. |
 | M6, M7 | Strict v1 records live in `gentle-protocol`; the engine re-exports them. The public names follow D1. |
 | M8 | E0 (`26add375`) adds engine disclosure tests and strengthens the `OpResult` round-trip from `510d205a`. M8.5 checks unresolved origin-crossing and fuzzy locations. M8.6 covers five invalid inputs through the operation envelope, including state and history checks. These are source changes, not new execution receipts. Other M8 cases remain open. |
 | M10 | The estimate's reference is disclosed (`4913c1de`, M10b). No range was measured for M10a. |
