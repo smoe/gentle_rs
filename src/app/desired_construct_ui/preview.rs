@@ -232,7 +232,7 @@ pub(super) fn show(
     };
     let result = match &mut preview.content {
         Content::Screen(panel) => return panel.show(ui, component, &guard),
-        Content::Chart(_, result) => result.as_ref(),
+        Content::Chart(_, result) => &**result,
     };
     drop(guard);
     match result {
