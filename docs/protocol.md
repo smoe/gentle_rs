@@ -13257,7 +13257,9 @@ Simple PCR constraint handoff:
     and configurable length/Tm/GC constraints, retaining candidate warnings and
     the estimator's explicit assumptions;
   - discloses in `nonclaims` that uniqueness and off-target specificity are
-    unassessed. The single-edit search considers just one centered placement
+    unassessed. Primer complementarity is part of the model, not evidence
+    of dimer formation or a measure of reaction yield.
+    The single-edit search considers just one centered placement
     per length. This limit does not describe combined edits, and no ranking
     establishes that a placement is optimal. The temperature
     estimate assumes an exact match to the predicted sequence. It does not

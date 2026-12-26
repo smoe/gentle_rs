@@ -6,8 +6,10 @@
   and container indexes. A refusal no longer changes those indexes in a live
   project. Successful requests reuse the same preview.
 
-## 2026-12-26 - Scope The Plasmid Report Placement Caveat
+## 2026-12-26 - Clarify What Plasmid Reports Establish
 
+- Distinguish modeled primer complementarity from evidence of dimer formation
+  or a measurement of reaction yield.
 - Limit the one-placement caveat to the single-edit search. Rankings do not
   establish optimal placement for either type of report. Scores are unchanged.
 

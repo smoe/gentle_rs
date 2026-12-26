@@ -359,6 +359,7 @@ pub(crate) fn plan(
             "DpnI applicability and digestion outcome are unknown without methylation provenance".into(),
             "Diagnostic restriction-site differences support screening only; sequencing remains required".into(),
             "Primer uniqueness on the template and off-target specificity were not assessed".into(),
+            "Primer complementarity is part of the model, not evidence of dimer formation or a measure of reaction yield".into(),
             "The single-edit search considers only one centered placement per length, not alternative primer geometries. This limit does not describe combined edits. No ranking establishes optimal placement".into(),
             "The temperature estimate assumes an exact match to the predicted sequence. It is not a measurement of binding to the original template and does not predict first-cycle binding or reaction yield".into(),
         ],
@@ -967,6 +968,7 @@ mod tests {
         assert!(report.primer_tm_model.contains("nearest-neighbor"));
         for limitation in [
             "uniqueness",
+            "Primer complementarity is part of the model, not evidence of dimer formation",
             "single-edit search considers only one centered placement per length",
             "not alternative primer geometries",
             "This limit does not describe combined edits",
