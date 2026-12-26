@@ -13179,9 +13179,10 @@ Simple PCR constraint handoff:
   `REQUEST_SCHEMA` identifies the request contract; it does not add a
   required key to the operation. The report retains its existing schema ID.
 - Unknown keys in constraints, marker policies, selections, reports and
-  their nested records are rejected by name. Omitted constraint and policy
-  fields still use their defaults. This rule does not change the outer
-  operation envelope.
+  their nested records are rejected by name. The shared shell reports the
+  offending key for a direct `op`, a raw workflow and a workflow inside an
+  example's `workflow` field. Omitted constraint and policy fields still
+  use their defaults. This rule does not change the outer operation envelope.
 - Legacy v1 reports may omit `synonymous_screening_marker_plan`,
   `selected_synonymous_screening_marker` and the candidate list field
   `mutation_offsets_0based`. Reading and writing a legacy report does not

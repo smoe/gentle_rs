@@ -97,13 +97,13 @@ Source inspection against the 2026-12-20 review of `178dab84`. Base:
 | M3 | The existing DpnI refusal uses normalized names across all three inputs. D3 confirms the evidence principle, not the proposed enzyme-specific rules or their representation. Both remain open. |
 | M4 | Contrary to the review, `AminoAcids::is_start_codon` does not recognize alternative starts. Classification remains unchanged. |
 | M5, M9 | The report distinguishes modeled complementarity from observed dimer formation and limits the placement caveat to the single-edit search. No new heuristics or score decomposition. |
-| M6, M7 | Strict v1 records live in `gentle-protocol`; the engine re-exports them. The public names follow D1. |
+| M6, M7 | Strict v1 records live in `gentle-protocol`; the engine re-exports them. The public names follow D1. A follow-up on `95a87af5` adds regression coverage for named constraint errors through `op`, raw workflows and wrapped examples. |
 | M8 | E0 (`26add375`) adds disclosure tests and strengthens the `OpResult` round-trip from `510d205a`. M8.5 fixes a missed case: reversed outer bounds could silently exclude origin-crossing joins. M8.6 checks five invalid inputs on a live project with missing indexes and pending redo, including the operation counter, state, history and revisions. M8.1, M8.2 and M8.4 remain open. |
 | M10 | The estimate's reference is disclosed (`4913c1de`, M10b). No range was measured for M10a. |
 | M11 | Optional operation input `expected_template_sha256` checks current content before planning (M11a). This is not a [saved-design binding](evidence_bound_reporting_plan.md#e2-verify-saved-inputs-before-reuse). The container label (`f4fe0ac7`) and evidence boundary (`d960714c`) are recorded. |
 
 **Not run:** local Rust builds, the library `mutagenesis` filter, the
-portable JSON and `OpResult` tests, `capability_registry_parity`,
+`parse_workflow_json_payload` filter, the portable JSON and `OpResult` tests, `capability_registry_parity`,
 `parity_matrix_freshness` and `cargo check`. The added regression tests
 are source changes, not passes. Native GUI behavior, Windows/macOS CI and
 biological validity were not assessed here.
