@@ -3294,3 +3294,19 @@ miscompared with the shorter supported-helix span. A matching topology digest
 is not evidence of folding, stability, yield, safety, or successful assembly.
 Scaffold binding, staple ordering, simulation and GUI editing require separate
 reviewed contracts.
+
+An approved scaffold association is a separate, additive project-metadata
+contract. It may be created only from an explicit project sequence selection
+and the exact checksum of a reviewed binding preview; the engine re-reads the
+design and current project sequence before storing it. Changed bytes, sequence,
+orientation, circular start or a missing reference invalidate the approval.
+Store the complete inspection report, including source identity, losses,
+unsupported features and unresolved evidence, rather than manufacturing a
+cleaner design. Existing projects require no migration because absence of the
+optional versioned metadata store means that no association has been recorded.
+
+Associations are explicitly named and may coexist. This milestone does not
+choose one as an implicit active scaffold, silently replace an existing name,
+derive staples or claim physical assembly, folding or performance. If a later
+workflow needs a single active association, that selection policy is an owner
+decision and requires a separate reviewed contract.

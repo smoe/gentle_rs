@@ -41787,6 +41787,7 @@ impl GentleEngine {
             sequence_file_record_export: None,
             restriction_display_sets: None,
             nanostructure_design: None,
+            nanostructure_scaffold_associations: None,
             five_prime_resection_preview: None,
             vendor_annotation_review: None,
             local_annotation_review: None,
@@ -42088,41 +42089,79 @@ impl GentleEngine {
                 Operation::ExportSequenceFileRecord { request } => {
                     let receipt = self.export_sequence_file_record(*request)?;
                     result.messages.push(format!(
-                        "Exported record {} to '{}'", receipt.record.record_number, receipt.output
+                        "Exported record {} to '{}'",
+                        receipt.record.record_number, receipt.output
                     ));
                     result.sequence_file_record_export = Some(Box::new(receipt));
                 }
                 Operation::InspectNanostructureDesign { request } => {
-                    let scaffold = request
-                        .scaffold_binding
-                        .as_ref()
-                        .map(|binding| {
-                            let dna = self
-                                .state
-                                .sequences
-                                .get(&binding.project_sequence_id)
-                                .ok_or_else(|| {
-                                    EngineError::invalid_input(format!(
-                                        "Project scaffold sequence '{}' was not found",
-                                        binding.project_sequence_id
-                                    ))
-                                })?;
-                            Ok::<_, EngineError>(crate::nanostructure::ProjectScaffoldSequence {
-                                project_sequence_id: binding.project_sequence_id.as_str(),
-                                name: dna.name().as_deref(),
-                                accession: dna.accession(),
-                                version: dna.version(),
-                                circular: dna.is_circular(),
-                                sequence: dna.forward_bytes(),
-                            })
-                        })
-                        .transpose()?;
-                    let report = crate::nanostructure::inspect_with_project_scaffold(
-                        &request,
-                        scaffold,
-                    )
-                        .map_err(EngineError::invalid_input)?;
+                    let report = self.inspect_nanostructure_design_request(&request)?;
                     result.nanostructure_design = Some(Box::new(report));
+                }
+                Operation::PersistNanostructureScaffoldAssociation { request } => {
+                    use gentle_protocol::nanostructure::{
+                        NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_SCHEMA, NanostructureScaffoldAssociation,
+                    };
+                    let association_id = request.association_id.trim();
+                    if association_id.is_empty() {
+                        return Err(EngineError::invalid_input(
+                            "Nanostructure scaffold association_id cannot be empty",
+                        ));
+                    }
+                    if request.inspection.scaffold_binding.is_none() {
+                        return Err(EngineError::invalid_input(
+                            "Persisting a nanostructure scaffold association requires an explicit scaffold_binding",
+                        ));
+                    }
+                    let design_report =
+                        self.inspect_nanostructure_design_request(&request.inspection)?;
+                    let preview = design_report.scaffold_binding_preview.as_ref().ok_or_else(
+                        || {
+                            EngineError::invalid_input(
+                                "The reviewed nanostructure report has no scaffold-binding preview",
+                            )
+                        },
+                    )?;
+                    if request.approved_preview_sha256.trim().is_empty()
+                        || request.approved_preview_sha256 != preview.report_sha256
+                    {
+                        return Err(EngineError::invalid_input(format!(
+                            "Stale nanostructure scaffold approval: approved preview '{}' does not match current preview '{}'",
+                            request.approved_preview_sha256, preview.report_sha256
+                        )));
+                    }
+                    let mut store = self.read_nanostructure_scaffold_association_store()?;
+                    if store.associations.contains_key(association_id) {
+                        return Err(EngineError::invalid_input(format!(
+                            "Nanostructure scaffold association '{association_id}' already exists; choose a new explicit identifier"
+                        )));
+                    }
+                    let mut association = NanostructureScaffoldAssociation {
+                        schema: NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_SCHEMA.into(),
+                        association_id: association_id.into(),
+                        persisted_by_op_id: result.op_id.clone(),
+                        approved_preview_sha256: preview.report_sha256.clone(),
+                        design_report,
+                        association_sha256: String::new(),
+                        interpretation_limit: "This stored association records reviewed design and scaffold identity only. It is not evidence of physical assembly, folding, yield, stability, function, safety or experimental performance.".into(),
+                    };
+                    Self::finalize_nanostructure_scaffold_association_hash(&mut association)?;
+                    store
+                        .associations
+                        .insert(association_id.into(), association.clone());
+                    self.write_nanostructure_scaffold_association_store(&store)?;
+                    result.messages.push(format!(
+                        "Stored reviewed nanostructure scaffold association '{association_id}'"
+                    ));
+                    result.nanostructure_scaffold_associations = Some(Box::new(
+                        self.nanostructure_scaffold_association_report(Some(association_id))?,
+                    ));
+                }
+                Operation::InspectNanostructureScaffoldAssociations { request } => {
+                    result.nanostructure_scaffold_associations =
+                        Some(Box::new(self.nanostructure_scaffold_association_report(
+                            request.association_id.as_deref(),
+                        )?));
                 }
                 Operation::PreviewFivePrimeResection { request } => {
                     let seq_id = request.seq_id.clone();

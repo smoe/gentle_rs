@@ -24005,6 +24005,26 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             vec![json!({"name": "REQUEST", "subject_kind": "other", "required": true,
                 "detail": "Local scadnano .sc or cadnano-v2 JSON path plus an optional explicit format hint. Reads at most 16 MiB."})],
         ),
+        json!({
+            "id": "PersistNanostructureScaffoldAssociation", "kind": "operation",
+            "mutating": "true", "requires_confirmation": true,
+            "args": [{"name": "REQUEST", "subject_kind": "other", "required": true,
+                "detail": "Explicit association id, exact reviewed inspection request, and approved preview SHA-256."}],
+            "reads": [], "effects": [], "precondition_expr": {"all": []},
+            "description": "Re-inspect current design bytes and selected project scaffold, reject stale approval, then persist one portable association snapshot. Does not claim assembly or performance.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("PersistNanostructureScaffoldAssociation")
+        }),
+        json!({
+            "id": "InspectNanostructureScaffoldAssociations", "kind": "operation",
+            "mutating": "false", "requires_confirmation": false,
+            "args": [{"name": "REQUEST", "subject_kind": "other", "required": true,
+                "detail": "Optional stored association id; omission lists every record in stable id order."}],
+            "reads": [], "effects": [], "precondition_expr": {"all": []},
+            "description": "Inspect portable stored nanostructure design/scaffold associations without rereading design files.",
+            "annotation_status": "fact_annotated",
+            "registry": registry_metadata_for_introspection("InspectNanostructureScaffoldAssociations")
+        }),
         nanostructure_inspection_descriptor(
             "nanostructures inspect",
             vec![
@@ -33226,6 +33246,7 @@ fn capability_precondition_atoms(capability_id: &str) -> Option<Vec<Value>> {
         | "introspect all" => Some(vec![]),
         "InspectPrimerInventory" | "ApplyPrimerInventoryChange" | "PreviewPrimerLibrary"
         | "SearchProject" | "PreviewSequenceFileRecords" | "InspectNanostructureDesign"
+        | "PersistNanostructureScaffoldAssociation" | "InspectNanostructureScaffoldAssociations"
         | "sequence-file preview" | "sequence-file export" | "ExportSequenceFileRecord"
         | "RestrictionDisplaySets" | "enzyme-sets list" | "enzyme-sets create" | "enzyme-sets edit"
         | "enzyme-sets select" | "enzyme-sets delete" | "enzyme-sets custom" | "enzyme-sets reset"
@@ -68208,6 +68229,7 @@ fn execute_op_command(
             | Operation::ExportSequenceFileRecord { .. }
             | Operation::RestrictionDisplaySets { .. }
             | Operation::InspectNanostructureDesign { .. }
+            | Operation::InspectNanostructureScaffoldAssociations { .. }
             | Operation::PreviewFivePrimeResection { .. }
             | Operation::SearchProject { .. }
             | Operation::GelWorkbench { .. }

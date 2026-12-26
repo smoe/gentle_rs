@@ -8,6 +8,16 @@
   omissions on the affected primer and marker lists. The engine, ranking
   and v1 records are unchanged.
 
+## 2026-12-26 - Persist An Explicitly Approved Origami Scaffold Association
+
+- Keep nanostructure inspection and binding preview read-only, then revalidate
+  the exact design, selected project sequence, orientation, circular start and
+  approved preview checksum in a separate mutating operation.
+- Store the complete reviewed report with provenance, losses, uncertainty and
+  explicit interpretation limits in optional versioned project metadata.
+- Support stable inspection, save/reopen and Undo/Redo without migrating old
+  projects, choosing M13 implicitly, deriving staples or claiming assembly.
+
 ## 2026-12-26 - Keep Rejected Plasmid Requests State-Neutral
 
 - Check inputs before allocating an operation ID or filling missing lineage

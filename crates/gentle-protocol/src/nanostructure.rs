@@ -3,11 +3,19 @@
 //! Coordinates are 0-based and end-exclusive. Domain order is always 5′→3′.
 //! Reports preserve unavailable data as explicit losses rather than guessing it.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 pub const NANOSTRUCTURE_DESIGN_SCHEMA: &str = "gentle.nanostructure_design.v1";
 pub const NANOSTRUCTURE_SCAFFOLD_BINDING_SCHEMA: &str =
     "gentle.nanostructure_scaffold_binding_preview.v1";
+pub const NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_SCHEMA: &str =
+    "gentle.nanostructure_scaffold_association.v1";
+pub const NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_STORE_SCHEMA: &str =
+    "gentle.nanostructure_scaffold_association_store.v1";
+pub const NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_REPORT_SCHEMA: &str =
+    "gentle.nanostructure_scaffold_association_report.v1";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -268,5 +276,65 @@ pub struct NanostructureDesignReport {
     pub warnings: Vec<NanostructureIssue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scaffold_binding_preview: Option<NanostructureScaffoldBindingPreview>,
+    pub interpretation_limit: String,
+}
+
+/// Approval-bound request to persist one reviewed design/scaffold association.
+///
+/// The engine must recompute `inspection` against current file bytes and current
+/// project sequence state, then require the resulting preview checksum to equal
+/// `approved_preview_sha256`. The request never authorizes sequence generation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersistNanostructureScaffoldAssociationRequest {
+    pub association_id: String,
+    pub inspection: NanostructureInspectionRequest,
+    pub approved_preview_sha256: String,
+}
+
+/// Read-only query for stored associations. Omitting `association_id` lists all
+/// records in stable identifier order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InspectNanostructureScaffoldAssociationsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub association_id: Option<String>,
+}
+
+/// Portable snapshot of the exact reviewed design report and scaffold preview.
+///
+/// A record is an approved project association only. It is not evidence that a
+/// structure was assembled, folded, purified, stable, functional or performant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NanostructureScaffoldAssociation {
+    pub schema: String,
+    pub association_id: String,
+    pub persisted_by_op_id: String,
+    pub approved_preview_sha256: String,
+    pub design_report: NanostructureDesignReport,
+    pub association_sha256: String,
+    pub interpretation_limit: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NanostructureScaffoldAssociationStore {
+    pub schema: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub associations: BTreeMap<String, NanostructureScaffoldAssociation>,
+}
+
+impl Default for NanostructureScaffoldAssociationStore {
+    fn default() -> Self {
+        Self {
+            schema: NANOSTRUCTURE_SCAFFOLD_ASSOCIATION_STORE_SCHEMA.into(),
+            associations: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NanostructureScaffoldAssociationReport {
+    pub schema: String,
+    pub associations: Vec<NanostructureScaffoldAssociation>,
     pub interpretation_limit: String,
 }
