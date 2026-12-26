@@ -537,6 +537,23 @@ Click the active preview again to hide it. Changing the source or orientation
 clears the preview. Pasted DNA stays inline even if its label matches a project
 ID. Inspection creates no records, files, journal entries or undo steps.
 
+**Screen source** checks one fixed component, not the assembled circle or
+its junctions. Paste just the `policy` object from an existing
+[`negative-design preview` request](protocol.md#negative-design-preview),
+not the target or a previous result. Choose **Run screen**. GENtle takes
+the forward source from the component: pasted DNA is linear; a whole
+project DNA record keeps its own topology. The screen accepts at most
+100,000 unambiguous bases. There is no implicit policy or generated DNA.
+
+The check runs in the background. **Stop waiting** discards the result;
+it does not terminate the calculation. Editing the policy, changing the
+source or orientation, replacing the project or closing the preview
+discards the previous result. Totals include findings omitted by the
+report limit. **Copy screen report** copies the full JSON receipt, including
+the request and any pasted DNA, to the clipboard. No hits means only that
+the supplied checks found none. It neither establishes biological neutrality
+nor changes the plan's readiness.
+
 Opening, editing, validation and planning are draft-only and do not alter project
 bytes, dirty state, journal or undo history. **Save target contract** persists one
 versioned target artifact through the shared engine operation. **Apply executable

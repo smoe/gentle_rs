@@ -3,7 +3,7 @@
 use super::*;
 use crate::{dna_sequence::DNAsequence, engine::ProjectState};
 
-fn project() -> Arc<RwLock<GentleEngine>> {
+pub(super) fn project() -> Arc<RwLock<GentleEngine>> {
     let mut state = ProjectState::default();
     state.sequences.insert(
         "shared".into(),
@@ -12,7 +12,7 @@ fn project() -> Arc<RwLock<GentleEngine>> {
     Arc::new(RwLock::new(GentleEngine::from_state(state)))
 }
 
-fn inline(sequence: &str) -> DesiredComponent {
+pub(super) fn inline(sequence: &str) -> DesiredComponent {
     DesiredComponent {
         id: "shared".into(),
         knowledge: ComponentKnowledge::ExactSequence {
@@ -89,8 +89,15 @@ impl Panel {
         }
     }
 
+    fn chart(&self) -> &Result<(DotplotPreviewSource, Chart), String> {
+        let Content::Chart(_, result) = &self.active.as_ref().unwrap().content else {
+            panic!("expected a chart");
+        };
+        result
+    }
+
     fn result(&self) -> &(DotplotPreviewSource, Chart) {
-        self.active.as_ref().unwrap().result.as_ref().unwrap()
+        self.chart().as_ref().unwrap()
     }
 }
 
@@ -165,10 +172,7 @@ fn component_previews_drop_stale_sources_and_errors_before_painting() {
     panel.click(&component, &engine, "Dotplot");
     assert!(
         panel
-            .active
-            .as_ref()
-            .unwrap()
-            .result
+            .chart()
             .as_ref()
             .is_err_and(|e| e.contains("ungapped"))
     );
@@ -191,7 +195,35 @@ fn component_previews_drop_stale_sources_and_errors_before_painting() {
     panel.frame(&component, &engine, vec![]);
     assert!(panel.active.is_none());
     panel.click(&component, &engine, "Composition");
-    assert!(panel.active.as_ref().unwrap().result.is_err());
+    assert!(panel.chart().is_err());
+}
+
+#[test]
+fn component_previews_screen_invalidates_on_edit_or_in_place_project_replacement() {
+    let engine = project();
+    let mut panel = Panel::default();
+    let mut component = inline("ACGT");
+    panel.click(&component, &engine, "Screen source");
+    assert!(
+        panel
+            .frame(&component, &engine, vec![])
+            .iter()
+            .any(|(label, _)| label == "Source not screened.")
+    );
+    component.orientation = ComponentOrientation::Reverse;
+    panel.frame(&component, &engine, vec![]);
+    assert!(panel.active.is_none());
+    panel.click(&component, &engine, "Screen source");
+    component.knowledge = ComponentKnowledge::ProjectSequence {
+        seq_id: "shared".into(),
+    };
+    panel.frame(&component, &engine, vec![]);
+    assert!(panel.active.is_none());
+    panel.click(&component, &engine, "Screen source");
+    let state = engine.read().unwrap().state().clone();
+    *engine.write().unwrap() = GentleEngine::from_state(state);
+    panel.frame(&component, &engine, vec![]);
+    assert!(panel.active.is_none());
 }
 
 #[test]

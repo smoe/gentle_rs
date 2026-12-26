@@ -32,6 +32,23 @@ struct Candidate {
     topology: NegativeDesignTopology,
 }
 
+/// Own only the requested source and policy while a preview runs off the UI thread.
+pub(crate) struct PreparedNegativeDesign {
+    request: NegativeDesignPreviewRequest,
+    candidate: Candidate,
+}
+
+impl PreparedNegativeDesign {
+    #[cfg(feature = "desktop-gui")]
+    pub(crate) fn candidate_sha256(&self) -> String {
+        sha256_prefixed_str(&self.candidate.sequence)
+    }
+
+    pub(crate) fn run(self) -> Result<NegativeDesignPreviewReport, EngineError> {
+        scan_candidate(self.request, self.candidate)
+    }
+}
+
 fn mask(base: u8) -> Option<u8> {
     Some(match base {
         b'A' => 1,
@@ -549,12 +566,19 @@ impl GentleEngine {
         }
     }
 
+    pub(crate) fn prepare_negative_design_preview(
+        &self,
+        request: NegativeDesignPreviewRequest,
+    ) -> Result<PreparedNegativeDesign, EngineError> {
+        let candidate = self.resolve_negative_design_candidate(&request.target)?;
+        Ok(PreparedNegativeDesign { request, candidate })
+    }
+
     pub fn preview_negative_design(
         &self,
         request: NegativeDesignPreviewRequest,
     ) -> Result<NegativeDesignPreviewReport, EngineError> {
-        let candidate = self.resolve_negative_design_candidate(&request.target)?;
-        scan_candidate(request, candidate)
+        self.prepare_negative_design_preview(request)?.run()
     }
 }
 

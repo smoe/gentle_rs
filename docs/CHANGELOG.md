@@ -43,6 +43,13 @@
 - Enforce the shared sequence-mutation graph postcondition: every created
   sequence has an operation-bound lineage node and all known parent edges.
 
+## 2026-12-26 - Inspect A Construct Component Against An Explicit Policy
+
+- Add **Screen source** beside the [component previews](gui.md#desired-construct-cartoon).
+  Run the existing negative-design screen on a detached source, show scoped
+  findings and let the user copy the receipt. Discard stale results without
+  changing the target, its readiness or the journal. No generator is added.
+
 ## 2026-12-26 - Prepare A Matched Journal Snapshot Comparison
 
 - Prepare an [offline paired journal measurement](asynchronous_command_execution_plan.md#matched-journal-measurement-main-thread)

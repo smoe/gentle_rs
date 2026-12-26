@@ -8,6 +8,8 @@ use crate::engine::{
 use eframe::egui::{self, Color32, Ui};
 use std::sync::{Arc, RwLock, Weak};
 
+mod screen;
+
 #[cfg(test)]
 mod tests;
 
@@ -26,9 +28,14 @@ pub(super) struct ComponentPreview {
     orientation: ComponentOrientation,
     knowledge: ComponentKnowledge,
     project: Weak<RwLock<GentleEngine>>,
+    instance: u64,
     revision: u64,
-    kind: Kind,
-    result: Result<(DotplotPreviewSource, Chart), String>,
+    content: Content,
+}
+
+enum Content {
+    Chart(Kind, Box<Result<(DotplotPreviewSource, Chart), String>>),
+    Screen(screen::Panel),
 }
 
 enum Chart {
@@ -175,39 +182,60 @@ pub(super) fn show(
         && active.as_ref().is_some_and(|p| {
             p.knowledge != component.knowledge
                 || p.orientation != component.orientation
+                || p.instance != guard.instance_id()
                 || p.revision != guard.structural_revision()
                 || !p.project.ptr_eq(&Arc::downgrade(engine))
         })
     {
         *active = None;
     }
+    let open = |content| ComponentPreview {
+        id: component.id.clone(),
+        orientation: component.orientation,
+        knowledge: component.knowledge.clone(),
+        project: Arc::downgrade(engine),
+        instance: guard.instance_id(),
+        revision: guard.structural_revision(),
+        content,
+    };
     ui.horizontal_wrapped(|ui| {
         ui.label("Preview");
         for (kind, label) in [
             (Kind::Dotplot, "Dotplot"),
             (Kind::Composition, "Composition"),
         ] {
-            let current = active
-                .as_ref()
-                .is_some_and(|p| p.id == component.id && p.kind == kind);
+            let current = active.as_ref().is_some_and(|p| {
+                p.id == component.id && matches!(&p.content, Content::Chart(k, _) if *k == kind)
+            });
             if ui.selectable_label(current, label).clicked() {
-                *active = (!current).then(|| ComponentPreview {
-                    id: component.id.clone(),
-                    orientation: component.orientation,
-                    knowledge: component.knowledge.clone(),
-                    project: Arc::downgrade(engine),
-                    revision: guard.structural_revision(),
-                    kind,
-                    result: inspect(ui.ctx(), &guard, component, kind),
+                *active = (!current).then(|| {
+                    open(Content::Chart(
+                        kind,
+                        Box::new(inspect(ui.ctx(), &guard, component, kind)),
+                    ))
                 });
             }
         }
+        let current = active.as_ref().is_some_and(|p| {
+            p.id == component.id && matches!(&p.content, Content::Screen(_))
+        });
+        if ui
+            .selectable_label(current, "Screen source")
+            .on_hover_text("Check this source against your own negative-design policy. No changes to the draft.")
+            .clicked()
+        {
+            *active = (!current).then(|| open(Content::Screen(screen::Panel::default())));
+        }
     });
-    drop(guard);
-    let Some(preview) = active.as_ref().filter(|p| p.id == component.id) else {
+    let Some(preview) = active.as_mut().filter(|p| p.id == component.id) else {
         return;
     };
-    match &preview.result {
+    let result = match &mut preview.content {
+        Content::Screen(panel) => return panel.show(ui, component, &guard),
+        Content::Chart(_, result) => result.as_ref(),
+    };
+    drop(guard);
+    match result {
         Ok((source, chart)) => {
             let origin = source
                 .seq_id
