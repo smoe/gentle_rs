@@ -1,0 +1,45 @@
+{
+  "EGFR": {
+    "uniprot_gene_xref": "ENSG00000146648.22",
+    "ensembl_gene": "ENSG00000146648.23",
+    "peptide_sha256": "dbb4583267ad40a7dfd854ee3c44ce4be38e137d0570e3eb76cf1854a74e7246",
+    "positions_sha256": "81e3696fe13818e8d3b79cae7fcaf9558f6dcc83ea7c0a795ba1475ac9396d1d",
+    "features": [
+      [
+        1,
+        "SIGNAL",
+        "1..24"
+      ],
+      [
+        3,
+        "TOPO_DOM",
+        "25..645"
+      ],
+      [
+        4,
+        "TRANSMEM",
+        "646..668"
+      ],
+      [
+        5,
+        "TOPO_DOM",
+        "669..1210"
+      ],
+      [
+        8,
+        "DOMAIN",
+        "712..979"
+      ],
+      [
+        9,
+        "REGION",
+        "688..704"
+      ],
+      [
+        10,
+        "REGION",
+        "1097..1137"
+      ]
+    ]
+  }
+}

@@ -48,10 +48,10 @@ current-source sanity measurement, not the still-unperformed matched historical
 Follow routine macOS and Windows CI for each exact pushed SHA. Report the
 first failing step and distinguish skipped tests from failures. At or after
 `b3afc208`, check coverage of the four
-`main_area_dna::tests::synonymous_restriction_` preview regressions. Only
-after a push containing the new [feature windows](protein_domain_codon_profiles_plan.md)
-check the four additional `genomic_codon_profile_` regressions: saved-project
-round trip, shared flanks, refusal cases and opt-in compatibility. An inventory
+`main_area_dna::tests::synonymous_restriction_` preview regressions. For a
+push containing the [EGFR panel](../test_files/fixtures/uniprot_feature_windows/README.md#reproduce-offline),
+the Main thread records named `genomic_codon_profile_` results for synthetic,
+four-protein and EGFR cases, plus the separate LF/CRLF guard. An inventory
 alone is not proof of execution. Do not request duplicate runs, new Linux
 builds, provider calls, publication or a release freeze. Native checks remain
 separate.

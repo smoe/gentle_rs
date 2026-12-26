@@ -1,4 +1,4 @@
-"""Reproduce the four frozen reference cases offline, without calling GENtle."""
+"""Extract a frozen human reference panel offline, without calling GENtle."""
 
 import argparse
 import hashlib
@@ -14,7 +14,11 @@ RECORDS = {
     "TP73": ("O15350", "0ef58ca006e44ccf973f2c7fffa758332ba56ed734732aa4bad9b1cbcbb0e567"),
     "E2F1": ("Q01094", "32cff93731a7d60c6fdfd6a7b68dc6d5348cd5b353ba948e29db6ea3f846eeca"),
     "PATZ1": ("Q9HBE1", "5a69d204e7d7f31cded17086856e204ae843d80301b50d1a8ff586a545d52d87"),
+    "EGFR": ("P00533", "b720252ce46a4c89b16b2038f7ccbf20c14654dc9711b94f756bcfcb8c7b27b9"),
 }
+PANELS = {"four": ("TP53", "TP73", "E2F1", "PATZ1"), "egfr": ("EGFR",)}
+# Negative controls are selected by original FT row, not by supported type.
+CONTROLS = {"EGFR": {(1, "SIGNAL", "1..24")}}
 GENOME = "294c432b69a88521437ffe2a9080e08d3f84902c"
 ANNOTATION = "0dd678ad0b9ebe1b9a19a05aa13f94e0cecf57ca"
 
@@ -23,10 +27,10 @@ def sha256(text):
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
-def mane_rows(path):
+def mane_rows(path, genes):
     """Keep the original CDS blocks independently of the exon-based engine input."""
     digest = hashlib.sha1()
-    rows = {gene: [] for gene in RECORDS}
+    rows = {gene: [] for gene in genes}
     with path.open("rb") as source:
         for line in source:
             digest.update(line)
@@ -99,8 +103,12 @@ def extract(genome, gene, accession, record, rows):
     if translated != peptide + "|":
         raise ValueError(f"{gene}: CDS and annotated stop do not reproduce the displayed protein")
     ft = re.findall(r"^FT   (\w+) +(\S+)", record, re.M)
-    features = [(i, key, loc) for i, (key, loc) in enumerate(ft, 1)
-                if key in {"DOMAIN", "REGION", "TRANSMEM", "TOPO_DOM"}]
+    indexed = [(i, key, loc) for i, (key, loc) in enumerate(ft, 1)]
+    controls = CONTROLS.get(gene, set())
+    if not controls.issubset(indexed):
+        raise ValueError(f"{gene}: missing or changed control row")
+    features = [row for row in indexed
+                if row[1] in {"DOMAIN", "REGION", "TRANSMEM", "TOPO_DOM"} or row in controls]
     geometry = dict(kind="genomic_endpoints", start_1based=min(spans["CDS"])[0],
                     end_1based=max(spans["CDS"])[1])
     source = f"Ensembl 116 GRCh38 MANE_Select {gene_id} {enst}"
@@ -126,16 +134,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("genome", type=Path)
     parser.add_argument("output", type=Path, help="new directory")
+    parser.add_argument("--panel", choices=PANELS, default="four")
     parser.add_argument("--records", type=Path, default=HERE / "data")
     args = parser.parse_args()
     with (args.genome / "sequence.fa").open("rb") as source:
         if hashlib.file_digest(source, "sha1").hexdigest() != GENOME:
             raise ValueError("Expected the frozen Ensembl 116 sequence.fa")
-    rows = mane_rows(args.genome / "annotation.gtf")
+    genes = PANELS[args.panel]
+    rows = mane_rows(args.genome / "annotation.gtf", genes)
     request = dict(schema="gentle.genomic_codon_profile_request.v1", loci=[], feature_profiles=[])
     expected = {}
     files = {}
-    for gene, (accession, digest) in RECORDS.items():
+    for gene in genes:
+        accession, digest = RECORDS[gene]
         name = accession + ".txt"
         files[name] = (args.records / name).read_bytes()
         if hashlib.sha256(files[name]).hexdigest() != digest:
@@ -148,8 +159,9 @@ def main():
     args.output.mkdir()
     for name, data in files.items():
         (args.output / name).write_bytes(data)
+    prefix = "" if args.panel == "four" else args.panel + "_"
     for name, data in [("request.json", request), ("expected.json", expected)]:
-        (args.output / name).write_bytes((json.dumps(data, indent=2) + "\n").encode())
+        (args.output / (prefix + name)).write_bytes((json.dumps(data, indent=2) + "\n").encode())
 
 
 if __name__ == "__main__":

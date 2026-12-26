@@ -14,6 +14,11 @@
   for TP53, TP73, E2F1 and PATZ1. All four displayed peptides match the
   extracted Ensembl 116 MANE coding sequences. Saved-project and checkout
   regressions are prepared, not yet run. No runtime or scoring changes.
+- Add [EGFR as a separate membrane case](../test_files/fixtures/uniprot_feature_windows/README.md#egfr-membrane-case)
+  with a signal-peptide control, explicit shared intervals and a shifted
+  splice junction that preserves peptide identity but changes genomic
+  positions. Extend synthetic helix-neighbor and stale-record coverage.
+  Execution and acceptance remain pending.
 
 ## 2026-12-25 - Exercise The Cartoon With The M13 Reference Genome
 

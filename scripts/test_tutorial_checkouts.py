@@ -987,10 +987,23 @@ class TutorialCheckoutTests(unittest.TestCase):
         origin = checker.ROOT / relative
         destination = self.root / relative
         destination.mkdir(parents=True)
-        request = json.loads((origin / "request.json").read_bytes())
-        pins = {row["entry_id"] + ".txt": row["uniprot_sha256"]
-                for row in request["feature_profiles"]}
-        self.assertEqual(set(pins), {"P04637.txt", "O15350.txt", "Q01094.txt", "Q9HBE1.txt"})
+        panels = {
+            "request.json": {"P04637", "O15350", "Q01094", "Q9HBE1"},
+            "egfr_request.json": {"P00533"},
+        }
+        generated = set(panels) | {"expected.json", "egfr_expected.json"}
+        self.assertEqual(generated, {path.name for path in origin.glob("*.json")})
+        for name in generated:
+            (destination / name).write_bytes((origin / name).read_bytes())
+        pins = {}
+        for filename, accessions in panels.items():
+            profiles = json.loads((origin / filename).read_bytes())["feature_profiles"]
+            self.assertCountEqual([row["entry_id"] for row in profiles], accessions)
+            for row in profiles:
+                name = row["entry_id"] + ".txt"
+                self.assertNotIn(name, pins)
+                pins[name] = row["uniprot_sha256"]
+        self.assertEqual(set(pins), {path.name for path in origin.glob("*.txt")})
         for name, digest in pins.items():
             raw = (origin / name).read_bytes()
             self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
@@ -1006,6 +1019,9 @@ class TutorialCheckoutTests(unittest.TestCase):
             for name, digest in pins.items():
                 raw = (target / relative / name).read_bytes()
                 self.assertEqual(hashlib.sha256(raw).hexdigest(), digest, name)
+            for name in generated:
+                self.assertEqual((target / relative / name).read_bytes(),
+                                 (origin / name).read_bytes(), name)
         unprotected = b"\n".join(line for line in attributes.splitlines()
                                  if not line.startswith(relative.as_posix().encode() + b"/"))
         broken = Path(self.tmp.name) / "uniprot-unprotected"
@@ -1013,6 +1029,9 @@ class TutorialCheckoutTests(unittest.TestCase):
         for name, digest in pins.items():
             raw = (broken / relative / name).read_bytes()
             self.assertNotEqual(hashlib.sha256(raw).hexdigest(), digest, name)
+        for name in generated:
+            self.assertNotEqual((broken / relative / name).read_bytes(),
+                                (origin / name).read_bytes(), name)
 
     def test_primer_specificity_frozen_identities_survive_lf_crlf_checkouts(self):
         relative = Path("test_files/fixtures/primer_specificity_identity")

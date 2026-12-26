@@ -461,6 +461,82 @@ fn genomic_codon_profile_feature_flanks_stop_at_neighbor_and_flag_shared_residue
 }
 
 #[test]
+fn genomic_codon_profile_unselected_helix_clips_without_sharing() {
+    let (engine, mut request) = saved_feature_example(FORWARD_ENTRY);
+    request.feature_profiles[0].feature_indices_1based = vec![2];
+    let report = engine.build_genomic_codon_profile(request).unwrap();
+    let rows = &report.feature_profiles[0].features;
+    assert_eq!(rows.len(), 1);
+    let flank = &rows[0].windows[2];
+    assert_eq!(flank.region, "c_flank");
+    assert_eq!(flank.points.len(), 1);
+    assert_eq!(flank.points[0].residue_1based, 3);
+    assert!(!flank.points[0].shared);
+}
+
+#[test]
+fn genomic_codon_profile_uncertain_neighbor_only_blocks_flanked_comparison() {
+    let raw = FORWARD_ENTRY.replace("TRANSMEM 4", "TRANSMEM <4");
+    let (engine, mut request) = saved_feature_example(&raw);
+    request.feature_profiles[0].feature_indices_1based = vec![2];
+    let report = engine.build_genomic_codon_profile(request.clone()).unwrap();
+    let helix = &report.feature_profiles[0].features[0];
+    assert_eq!(helix.status, "unresolved_neighbor");
+    assert!(helix.windows.is_empty());
+
+    request.feature_profiles[0].flank_residues = 0;
+    request.feature_profiles[0].feature_indices_1based = vec![2, 3];
+    let report = engine.build_genomic_codon_profile(request).unwrap();
+    let rows = &report.feature_profiles[0].features;
+    assert_eq!(rows[0].status, "mapped");
+    let windows = &rows[0].windows;
+    assert_eq!(windows.len(), 3);
+    assert!(windows[0].points.is_empty() && windows[2].points.is_empty());
+    assert_eq!(windows[1].points.len(), 1);
+    assert_eq!(windows[1].points[0].residue_1based, 2);
+    assert_eq!(rows[1].status, "unresolved_bounds");
+    assert!(rows[1].windows.is_empty());
+}
+
+#[test]
+fn genomic_codon_profile_overlapping_and_adjacent_helices_are_distinct() {
+    let (engine, mut request) =
+        saved_feature_example(&FORWARD_ENTRY.replace("TRANSMEM 4", "TRANSMEM 2..4"));
+    request.feature_profiles[0].feature_indices_1based = vec![2];
+    let report = engine.build_genomic_codon_profile(request).unwrap();
+    let helix = &report.feature_profiles[0].features[0];
+    assert_eq!(helix.status, "overlapping_helices");
+    assert!(helix.windows.is_empty());
+
+    let (engine, mut request) =
+        saved_feature_example(&FORWARD_ENTRY.replace("TRANSMEM 4", "TRANSMEM 3..4"));
+    request.feature_profiles[0].feature_indices_1based = vec![2, 3];
+    let report = engine.build_genomic_codon_profile(request).unwrap();
+    let rows = &report.feature_profiles[0].features;
+    assert_eq!(rows.len(), 2);
+    for (row, facing) in [(&rows[0], 2), (&rows[1], 0)] {
+        assert_eq!(row.status, "mapped");
+        assert_eq!(row.windows[facing].covered_residues, 0);
+        assert!(row.windows[facing].points.is_empty());
+    }
+}
+
+#[test]
+fn genomic_codon_profile_changed_saved_qualifier_invalidates_old_request() {
+    let (_, original) = saved_feature_example(FORWARD_ENTRY);
+    let changed = FORWARD_ENTRY.replace("invented", "revised");
+    let (reopened, current) = saved_feature_example(&changed);
+    let report = reopened.build_genomic_codon_profile(current).unwrap();
+    assert_eq!(report.feature_profiles[0].status, "exact_peptide");
+    assert_eq!(
+        report.feature_profiles[0].features[0].qualifiers["evidence"],
+        "revised"
+    );
+    let err = reopened.build_genomic_codon_profile(original).unwrap_err();
+    assert!(err.to_string().contains("UniProt record SHA-256 mismatch"));
+}
+
+#[test]
 fn genomic_codon_profile_feature_binding_refuses_ambiguous_mismatched_or_stale_evidence() {
     for (from, to, status) in [
         ("VSP_000001", "Displayed", "ambiguous_isoform"),
