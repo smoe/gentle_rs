@@ -71717,6 +71717,33 @@ fn quikchange_mutagenesis_refuses_invalid_inputs_without_state_changes() {
 }
 
 #[test]
+fn quikchange_mutagenesis_rejects_normalized_dpni_in_all_name_inputs() {
+    use serde_json::json;
+
+    for mut input in [
+        json!({"diagnostic_enzyme_names": ["Dpn I"]}),
+        json!({"synonymous_screening_marker_policy": {
+            "enabled": true, "enzyme_names": ["dpn-i"]
+        }}),
+        json!({
+            "synonymous_screening_marker_policy": {"enabled": true},
+            "selected_synonymous_screening_marker": {
+                "position_0based": 1, "desired_base": "A", "enzyme_name": " DpN.I "
+            }
+        }),
+    ] {
+        input["template"] = json!("parent");
+        input["position_0based"] = json!(0);
+        input["desired_base"] = json!("A");
+        let message = assert_quikchange_refused(true, input);
+        assert!(
+            message.contains("DpnI") && message.contains("methylation context"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
 fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() {
     let mut plasmid = seq(&"AACCGGTT".repeat(10));
     plasmid.set_circular(true);

@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-26 - Apply The Same Diagnostic Name Refusal Across Inputs
+
+- Check normalized DpnI spellings in QuikChange diagnostics, marker policies
+  and explicit selections before planning. Catalog lookup, other operations
+  and the report format are unchanged.
+
 ## 2026-12-26 - Make Executed Gibson Assembly Graph-Inspectable
 
 - Attach a validated molecular operation/product DAG and identity-bound

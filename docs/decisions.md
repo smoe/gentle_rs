@@ -182,9 +182,11 @@ These are not just drawing concerns. In addition to map and SVG rendering,
 Construct Reasoning consumes marker counts (`src/engine.rs:25801-25816`).
 Neither those counts nor the catalogue row for DpnI
 (`assets/enzymes.json:147`, id 146, zero overlap, no dependence metadata)
-supplies a sample's methylation state. The QuikChange preview refuses DpnI
-as a diagnostic enzyme (`src/engine.rs:7664-7671`). Apply calls the same
-preview (`src/engine/ops/operation_handlers.rs:48699-48708`).
+supplies a sample's methylation state. The QuikChange preview
+(`GentleEngine::preview_quikchange_style_plasmid_mutagenesis_with_marker` in
+[`src/engine.rs`](../src/engine.rs)) refuses DpnI by normalized name, including
+marker inputs. The [apply handler](../src/engine/ops/operation_handlers.rs)
+calls the same preview.
 This local refusal is not a general check in
 `FindRestrictionSites`, `Digest` or `PreviewRestrictionDigestGel`. This
 limitation also applies to newly derived records.

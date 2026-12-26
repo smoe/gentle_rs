@@ -7661,8 +7661,11 @@ impl GentleEngine {
                 diagnostic_enzyme_names.to_vec()
             };
         }
-        if diagnostic_enzyme_names.iter().chain(marker_names.iter())
-            .any(|name| name.trim().eq_ignore_ascii_case("DpnI"))
+        if diagnostic_enzyme_names
+            .iter()
+            .chain(&marker_names)
+            .chain(selected_marker.map(|marker| &marker.enzyme_name))
+            .any(|name| crate::restriction_enzyme::normalize_restriction_enzyme_name(name) == "DPNI")
         {
             return Err(EngineError::new(
                 ErrorCode::InvalidInput,

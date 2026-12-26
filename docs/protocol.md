@@ -13252,7 +13252,9 @@ Simple PCR constraint handoff:
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
     parent/mutant susceptibility is inferred without methylation provenance;
   - obtains optional diagnostic site-count differences through shared inline
-    circular `FindRestrictionSites` scanning; DpnI is refused in that path;
+    circular `FindRestrictionSites` scanning. The local DpnI refusal checks
+    diagnostic names, marker policy names and the explicit marker selection,
+    ignoring case, spacing and punctuation. This does not add catalog aliases;
   - optionally returns a bounded `gentle.quikchange_synonymous_screening_marker_plan.v1`
     over one unambiguous single-span CDS and a known translation table. Candidate
     rows compare parent, SNP-only and SNP-plus-marker whole-plasmid site counts,
