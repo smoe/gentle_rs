@@ -922,6 +922,38 @@ These are shared-journal observations, not a speedup estimate. The isolated
 parent build was stopped for disk pressure before measurement. The matched
 `bffdce83` versus `d9baab83` comparison remains open.
 
+#### Matched journal measurement (Main thread)
+
+Use the [paired runner](../scripts/compare_snapshot_journal.py) from a
+checkout containing the script. It **builds twice**, serially, offline,
+with one job, the desktop feature (the probe is absent headlessly), test
+debug info disabled and a fresh temporary target per revision. Reserve space
+for two checkouts and one build on the results volume. Use an installed
+toolchain and a populated Cargo cache, and stop other builds first. The
+runner never switches or cleans either checkout.
+
+```bash
+python3 -m unittest -v scripts.test_compare_snapshot_journal
+work=$(mktemp -d)
+git worktree add --detach "$work/before" bffdce833e864121f60734844da91916fef444fa
+git worktree add --detach "$work/after" d9baab833ca1a7d610dc2f5ce90edab6725df40f
+python3 scripts/compare_snapshot_journal.py "$work/before" "$work/after" "$work/results"
+```
+
+Keep `before.log`, `after.log` and `comparison.json` together. The runner
+checks the clean revisions, matching tool versions, probe source, Cargo
+manifests/config and lockfile, then requires the exact named pass and
+three distinct samples at each of 0, 100, 1,000 and 10,000 entries per
+revision. A partial log is not a result. Report both median series in ms
+and any concurrent load; the signed change is after minus before, not a
+speedup ratio or a CI threshold. This measures a synthetic fork and no-op
+commit, not end-to-end UI latency. Record the evidence here when available.
+
+After review, remove only the two disposable worktrees with
+`git worktree remove "$work/before"` and `git worktree remove "$work/after"`.
+Retain the results outside temporary storage. No historical comparison has
+been inferred from the current-source observations above.
+
 ### BLAST Admission And Cached Observation, 2026-09-16
 
 The shared BLAST scheduler now admits a bounded query/options snapshot without

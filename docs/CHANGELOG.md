@@ -43,6 +43,11 @@
 - Enforce the shared sequence-mutation graph postcondition: every created
   sequence has an operation-bound lineage node and all known parent edges.
 
+## 2026-12-26 - Prepare A Matched Journal Snapshot Comparison
+
+- Prepare an [offline paired journal measurement](asynchronous_command_execution_plan.md#matched-journal-measurement-main-thread)
+  for the two historical revisions. No performance verdict is recorded here.
+
 ## 2026-12-25 - Preserve Marker Warnings In Plasmid Reports
 
 - Under [Preserve Evidence And Withhold Unsupported Conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions),

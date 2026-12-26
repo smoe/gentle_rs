@@ -58,7 +58,7 @@ remains source-bound.
    Synthetic geometry is not proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
-5. Complete the [matched before/after journal probe](asynchronous_command_execution_plan.md#shared-operation-journal).
+5. Run the [matched before/after journal probe](asynchronous_command_execution_plan.md#matched-journal-measurement-main-thread).
    Preserve save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
 6. Review authentic-reference primer-PAIR studies and specificity imports,
