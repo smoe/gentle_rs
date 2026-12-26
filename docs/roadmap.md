@@ -66,7 +66,7 @@ remains source-bound.
    [Specialist scope](primer_design_specialist_plan.md).
 7. Check the exact IsoQuant SIRV annotation before approving bounded read
    acquisition and independent read truth. [Vendor audit](observed_transcript_structures.md#sirv-annotation-only-audit).
-8. Advance the [synthetic-biology plan](synthetic_biology_integration_plan.md):
+8. Glen: advance the [synthetic-biology plan](synthetic_biology_integration_plan.md):
    persist a reviewed scaffold binding and derive its staples, then measure a
    2D aptamer/protein demonstrator before any enzyme-channeling claim.
 9. Verify [synthetic, four-protein and EGFR UniProt replays](protein_domain_codon_profiles_plan.md#roadmap-item-9-acceptance-plan)

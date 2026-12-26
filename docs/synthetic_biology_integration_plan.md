@@ -83,11 +83,20 @@ which claim an assay addresses and what alternative explanation remains.
 
 ## Stage 1 — Sequence-Bound Origami
 
-First extend the existing read-only nanostructure report with a preview between
-one design and an explicitly selected project scaffold sequence. Record exact
-sequence identity, orientation, circular start and checksums; distinguish
-matching regions, contradictions, ambiguity, incomplete routes and information
-discarded by cadnano-v2. This first slice creates no project binding.
+**Handoff to Glen (roadmap item 8).** Start from the existing read-only
+`gentle.nanostructure_scaffold_binding_preview.v1`, available in the
+[shared CLI](cli.md#inspect-a-dna-nanostructure) and
+[inspector](gui/dna-nanostructure-inspector.md#current-boundary).
+The preview records an explicitly selected project sequence, orientation,
+circular start and checksums; it distinguishes matching regions,
+contradictions, ambiguity, incomplete routes and information discarded by
+cadnano-v2. It creates no project binding. M13 is not a default.
+
+Keep the [read-only import](decisions.md#dna-nanostructure-import-is-read-only-and-loss-aware)
+unchanged. For review, identify the exact source revision and preview
+checksum, distinguish an explicit approval from a preview, and show how
+changed inputs invalidate that approval. Report persistence, derivation and
+measured evidence separately; none follows from a successful inspection.
 
 Only a later approval-bound slice may persist the binding and deterministically
 derive staple sequences while preserving orientation, circular rotation,
