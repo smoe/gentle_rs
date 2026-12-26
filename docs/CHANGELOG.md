@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-26 - Reject Stale Plasmid Input When Pinned
+
+- Accept an optional `expected_template_sha256` on the QuikChange operation.
+  Reject malformed or mismatched pins before planning or changing project
+  state. Existing requests and v1 reports keep their original JSON shape.
+
 ## 2026-12-26 - Apply The Same Diagnostic Name Refusal Across Inputs
 
 - Check normalized DpnI spellings in QuikChange diagnostics, marker policies

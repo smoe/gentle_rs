@@ -41442,6 +41442,31 @@ impl GentleEngine {
         run_id: &str,
         on_progress: &mut dyn FnMut(OperationProgress) -> bool,
     ) -> Result<OpResult, EngineError> {
+        // A stale request must fail before even repairing legacy project indexes.
+        if let Operation::QuikChangeStylePlasmidMutagenesis {
+            template,
+            expected_template_sha256: Some(expected),
+            position_0based,
+            ..
+        } = &op
+        {
+            if !expected.strip_prefix("sha256:").is_some_and(|hex| {
+                hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }) {
+                return Err(EngineError::invalid_input(
+                    "expected_template_sha256 requires sha256: followed by 64 hexadecimal digits",
+                ));
+            }
+            let source = self.state.sequences.get(template).ok_or_else(|| {
+                EngineError::new(ErrorCode::NotFound, format!("Sequence '{template}' not found"))
+            })?;
+            let actual = sha256_prefixed_str(&source.get_forward_string().to_ascii_uppercase());
+            if !actual.eq_ignore_ascii_case(expected) {
+                return Err(EngineError::invalid_input(format!(
+                    "Template '{template}' digest mismatch (request position_0based={position_0based}): expected {expected}, found {actual}"
+                )));
+            }
+        }
         // Inspection must not repair legacy/unreconciled project state, even
         // when the request is refused. Other operations keep their setup.
         if !LifecycleRequest::Operation(&op).preserves_project_content() {
@@ -48965,6 +48990,7 @@ impl GentleEngine {
                 }
                 Operation::QuikChangeStylePlasmidMutagenesis {
                     template,
+                    expected_template_sha256: _,
                     position_0based,
                     desired_base,
                     constraints,

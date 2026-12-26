@@ -71744,6 +71744,47 @@ fn quikchange_mutagenesis_rejects_normalized_dpni_in_all_name_inputs() {
 }
 
 #[test]
+fn quikchange_mutagenesis_checks_optional_template_digest_before_planning() {
+    use serde_json::json;
+
+    let mut input = json!({"template": "parent", "position_0based": 0, "desired_base": "A"});
+    let actual = sha256_prefixed_str("AN");
+    let stale = sha256_prefixed_str("AA");
+    input["expected_template_sha256"] = json!(stale);
+    let message = assert_quikchange_refused(true, input.clone());
+    assert!(message.contains("position_0based=0"));
+    assert!(message.contains(&format!("expected {stale}")));
+    assert!(message.contains(&format!("found {actual}")));
+
+    for malformed in [String::new(), "sha256:ab".into(), format!("sha256:{}", "z".repeat(64))] {
+        input["expected_template_sha256"] = json!(malformed);
+        let message = assert_quikchange_refused(true, input.clone());
+        assert!(message.contains("expected_template_sha256"), "{message}");
+    }
+
+    // A matching pin must still reach the independent no-op refusal.
+    input["expected_template_sha256"] = json!(actual);
+    let message = assert_quikchange_refused(true, input);
+    assert!(message.contains("no-op"), "{message}");
+}
+
+#[test]
+fn quikchange_mutagenesis_template_digest_is_optional_on_the_wire() {
+    use serde_json::json;
+
+    let key = "QuikChangeStylePlasmidMutagenesis";
+    let legacy: Operation = serde_json::from_value(json!({
+        (key): {"template": "parent", "position_0based": 0, "desired_base": "A"}
+    }))
+    .unwrap();
+    let mut wire = serde_json::to_value(legacy).unwrap();
+    assert!(wire[key].get("expected_template_sha256").is_none());
+    wire[key]["expected_template_sha256"] = json!(sha256_prefixed_str("AN"));
+    let pinned: Operation = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(serde_json::to_value(pinned).unwrap(), wire);
+}
+
+#[test]
 fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() {
     let mut plasmid = seq(&"AACCGGTT".repeat(10));
     plasmid.set_circular(true);
@@ -71871,6 +71912,7 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
     let error = engine
         .apply(Operation::QuikChangeStylePlasmidMutagenesis {
             template: "parent".into(),
+            expected_template_sha256: None,
             position_0based: 1,
             desired_base: 'T',
             constraints: SiteDirectedMutagenesisConstraints {
@@ -72127,6 +72169,7 @@ fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_ed
     let result = engine
         .apply(Operation::QuikChangeStylePlasmidMutagenesis {
             template: "parent".into(),
+            expected_template_sha256: None,
             position_0based: 6,
             desired_base: 'G',
             constraints,

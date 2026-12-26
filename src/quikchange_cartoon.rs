@@ -746,6 +746,7 @@ mod tests {
         let result = engine
             .apply(Operation::QuikChangeStylePlasmidMutagenesis {
                 template: "parent".into(),
+                expected_template_sha256: None,
                 position_0based: 0,
                 desired_base: 'T',
                 constraints,

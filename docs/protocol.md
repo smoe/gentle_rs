@@ -13199,6 +13199,16 @@ Simple PCR constraint handoff:
   shortened lists.
 - An enabled `synonymous_screening_marker_policy` requires `max_candidates >= 1`.
   Zero returns `InvalidInput` before planning, without a report.
+- Optional operation input `expected_template_sha256` pins the **input**:
+  `sha256:` plus 64 hexadecimal digits over the uppercase forward sequence
+  without a header or line break. A malformed or mismatched pin returns
+  `InvalidInput` before planning. A mismatch reports both digests and the
+  requested zero-based position, not the location of the difference.
+  Omission retains ID-only lookup and adds no key on serialization. Older
+  engines may ignore the input, so callers must check engine support.
+  The pin does not bind topology, annotations or other settings and does
+  not authorize reuse of a saved design. The v1 report's
+  `expected_sequence_sha256` still describes only the output.
 - Selecting a marker copies its material warnings into report `warnings`,
   identifying the enzyme and one-based marker position. The original warnings
   remain on the candidate in the plan. The list notice is replaced as above,

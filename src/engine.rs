@@ -5261,6 +5261,9 @@ pub enum Operation {
     },
     QuikChangeStylePlasmidMutagenesis {
         template: SeqId,
+        /// Optional content precondition on the uppercase forward input, not the output.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_template_sha256: Option<String>,
         position_0based: usize,
         desired_base: char,
         #[serde(default)]

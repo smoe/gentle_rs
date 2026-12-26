@@ -354,6 +354,7 @@ impl GENtleApp {
         };
         let op = Operation::QuikChangeStylePlasmidMutagenesis {
             template: state.template_seq_id.clone(),
+            expected_template_sha256: None,
             position_0based,
             desired_base: state.desired_base,
             constraints: state.constraints.clone(),
@@ -1163,6 +1164,7 @@ mod tests {
             .unwrap()
             .apply(Operation::QuikChangeStylePlasmidMutagenesis {
                 template: "plasmid".into(),
+                expected_template_sha256: None,
                 position_0based: 6,
                 desired_base: 'G',
                 constraints,
