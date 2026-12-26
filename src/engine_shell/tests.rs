@@ -6753,6 +6753,44 @@ fn parse_workflow_json_payload_accepts_wrapped_example() {
 }
 
 #[test]
+fn parse_workflow_json_payload_preserves_the_relevant_missing_field() {
+    for (payload, field) in [
+        (r#"{"ops":[]}"#, "run_id"),
+        (r#"{"workflow":{"run_id":"example"}}"#, "ops"),
+    ] {
+        let error = parse_workflow_json_payload(payload).unwrap_err();
+        assert!(
+            error.contains("missing field") && error.contains(field),
+            "{error}"
+        );
+    }
+    let error = parse_workflow_json_payload(r#"{"workflow":null}"#).unwrap_err();
+    assert!(error.contains("null"), "{error}");
+}
+
+#[test]
+fn mutagenesis_unknown_constraint_is_named_in_op_and_both_workflow_shapes() {
+    // Synthetic parser-only input: no sequence or saved project is needed.
+    let op = json!({"QuikChangeStylePlasmidMutagenesis": {
+        "template": "missing", "position_0based": 0, "desired_base": "?",
+        "constraints": {"max_gc_fraciton": null}
+    }});
+    let raw = json!({"run_id": "invalid", "ops": [op]});
+    let wrapped = json!({"schema": "gentle.workflow_example.v1", "workflow": raw});
+    let mut engine = GentleEngine::default();
+    for (verb, payload) in [("op", op), ("workflow", raw), ("workflow", wrapped)] {
+        let line = format!("{verb} {}", quote_shell_arg(&payload.to_string()));
+        let command = parse_shell_line(&line).unwrap();
+        let error = execute_shell_command(&mut engine, &command).unwrap_err();
+        assert!(
+            error.contains("unknown field") && error.contains("max_gc_fraciton"),
+            "{verb}: {error}"
+        );
+        assert_eq!(engine.journal_len(), 0);
+    }
+}
+
+#[test]
 fn parse_json_payload_reads_existing_file_without_at_prefix() {
     let dir = tempdir().expect("temp dir");
     let path = write_demo_workflow_json(dir.path(), "workflow.json", "from_file");

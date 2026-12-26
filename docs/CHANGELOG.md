@@ -18,6 +18,12 @@
 - Support stable inspection, save/reopen and Undo/Redo without migrating old
   projects, choosing M13 implicitly, deriving staples or claiming assembly.
 
+## 2026-12-26 - Report The Invalid Field In Wrapped Workflows
+
+- When a workflow example contains an invalid operation, report the nested
+  error instead of a missing top-level `run_id`. Raw workflow errors retain
+  their original context. The accepted JSON formats are unchanged.
+
 ## 2026-12-26 - Keep Rejected Plasmid Requests State-Neutral
 
 - Check inputs before allocating an operation ID or filling missing lineage

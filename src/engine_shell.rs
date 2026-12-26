@@ -37229,7 +37229,10 @@ fn execute_planning_consult_cloning(
 
 #[derive(Debug, Clone, Deserialize)]
 struct WorkflowPayloadWrapper {
-    workflow: Workflow,
+    // Missing means this was a raw workflow. A present field, including
+    // explicit null, must be decoded as a Workflow and report its own errors.
+    #[serde(default, deserialize_with = "serde_with::rust::unwrap_or_skip::deserialize")]
+    workflow: Option<Workflow>,
 }
 
 /// Parse workflow payload JSON accepted by direct and shell adapters.
@@ -37238,14 +37241,16 @@ struct WorkflowPayloadWrapper {
 /// - Raw workflow object: `{ "run_id": "...", "ops": [...] }`
 /// - Wrapped example object: `{ ..., "workflow": { "run_id": "...", "ops": [...] } }`
 pub fn parse_workflow_json_payload(raw_json: &str) -> Result<Workflow, String> {
-    match serde_json::from_str::<Workflow>(raw_json) {
-        Ok(workflow) => Ok(workflow),
-        Err(primary_error) => {
-            let wrapped: WorkflowPayloadWrapper = serde_json::from_str(raw_json)
-                .map_err(|_| format!("Invalid workflow JSON: {primary_error}"))?;
-            Ok(wrapped.workflow)
-        }
-    }
+    let raw_error = match serde_json::from_str::<Workflow>(raw_json) {
+        Ok(workflow) => return Ok(workflow),
+        Err(error) => error,
+    };
+    let error = match serde_json::from_str::<WorkflowPayloadWrapper>(raw_json) {
+        Ok(WorkflowPayloadWrapper { workflow: Some(workflow) }) => return Ok(workflow),
+        Err(error) if error.is_data() && raw_json.trim_start().starts_with('{') => error,
+        _ => raw_error,
+    };
+    Err(format!("Invalid workflow JSON: {error}"))
 }
 
 #[derive(Debug, Clone, Serialize)]
