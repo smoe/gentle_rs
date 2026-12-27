@@ -19,11 +19,11 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 
 | Adapter | prominent | shell-only | gap |
 |---|---:|---:|---:|
-| GUI | 72 | 891 | 0 |
-| gentle_cli | 538 | 437 | 0 |
-| MCP | 249 | 603 | 41 |
-| JS | 41 | 738 | 59 |
-| Lua | 40 | 739 | 59 |
+| GUI | 72 | 893 | 0 |
+| gentle_cli | 538 | 439 | 0 |
+| MCP | 249 | 605 | 41 |
+| JS | 41 | 740 | 59 |
+| Lua | 40 | 741 | 59 |
 | ClawBio | 0 | 0 | 0 |
 
 ## Glossary Commands
@@ -689,6 +689,8 @@ Planning estimate v2 adds hands-on, unattended and elapsed ranges, explicit lega
 | ExportSequenceFileRecord | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | RestrictionDisplaySets | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | InspectNanostructureDesign | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
+| PersistNanostructureScaffoldAssociation | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
+| InspectNanostructureScaffoldAssociations | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | ImportSequenceFileRecords | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | SaveFile | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |
 | RenderSequenceSvg | engine-operation | absent | shell-only | shell-only | shell-only | shell-only | shell-only | n/a | ClawBio: ClawBio exposes curated skill intents rather than raw engine operation rows. |

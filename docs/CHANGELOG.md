@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-27 - Keep Panel Products In One History Entry
+
+- Bind each approved regulatory panel product and its lineage edges to the
+  same operation. The graph check no longer rejects the batch because of
+  nested creation IDs. One Undo or Redo covers the entire panel and receipt.
+
 ## 2026-12-26 - Put Plasmid Preview Assumptions Beside Results
 
 - Under [Preserve Evidence And Withhold Unsupported Conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions),

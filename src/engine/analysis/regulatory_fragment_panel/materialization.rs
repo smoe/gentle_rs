@@ -179,6 +179,29 @@ impl GentleEngine {
         proposal: RegulatoryFragmentMaterializationProposal,
         approval_digest: &str,
     ) -> Result<RegulatoryFragmentMaterializationReceipt, EngineError> {
+        // Keep dispatch-time reconciliation off the live project on rejection.
+        let mut detached = self.fork_detached_execution();
+        let result = detached
+            .engine_mut()
+            .apply(Operation::MaterializeRegulatoryFragmentPanel {
+                proposal: Box::new(proposal),
+                approval_digest: approval_digest.to_string(),
+            })?;
+        let receipt = result
+            .regulatory_fragment_materialization_receipt
+            .ok_or_else(|| {
+                EngineError::internal("Missing regulatory fragment materialization receipt")
+            })?;
+        self.commit_detached_execution(&mut detached)?;
+        Ok(*receipt)
+    }
+
+    pub(in crate::engine) fn materialize_regulatory_fragment_panel_for_op(
+        &mut self,
+        proposal: RegulatoryFragmentMaterializationProposal,
+        approval_digest: &str,
+        op_id: &str,
+    ) -> Result<RegulatoryFragmentMaterializationReceipt, EngineError> {
         if proposal.schema != PROPOSAL_SCHEMA
             || proposal.method != METHOD
             || approval_digest != proposal.proposal_digest
@@ -202,34 +225,23 @@ impl GentleEngine {
                 "Bound evidence, vector annotation or planned products changed. Re-plan and review.",
             ));
         }
-        let mut detached = self.fork_detached_execution();
-        let engine = detached.engine_mut();
-        let mut created = vec![];
+        // The fresh proposal has unique, unused IDs. Stage all records before
+        // registering them under the same operation as their parent edges.
+        let mut staged = Vec::with_capacity(proposal.products.len());
         for product in &proposal.products {
-            let result = engine.apply(Operation::CreateSequenceFromText {
-                sequence_text: product.sequence_5prime_to_3prime.clone(),
-                output_id: Some(product.output_seq_id.clone()),
-                name: Some(product.member_id.clone()),
-                circular: product.circular,
-            })?;
-            if result.created_seq_ids != [product.output_seq_id.clone()] {
+            let (seq_id, mut dna) = self.prepare_inline_sequence(
+                &product.sequence_5prime_to_3prime,
+                Some(&product.output_seq_id),
+                Some(&product.member_id),
+                product.circular,
+            )?;
+            if seq_id != product.output_seq_id {
                 return Err(Self::regulatory_fragment_error(
                     "unexpected_product_identity",
                     [&product.output_seq_id],
                     "Exact output identity was not preserved",
                 ));
             }
-            let dna = engine
-                .state
-                .sequences
-                .get_mut(&product.output_seq_id)
-                .ok_or_else(|| {
-                    Self::regulatory_fragment_error(
-                        "product_missing",
-                        [&product.output_seq_id],
-                        "Product was not created",
-                    )
-                })?;
             *dna.features_mut() = product.features.clone();
             if sha256_prefixed_str(&dna.get_forward_string()) != product.sequence_sha256 {
                 return Err(Self::regulatory_fragment_error(
@@ -238,13 +250,13 @@ impl GentleEngine {
                     "Product sequence differs from the approved bytes",
                 ));
             }
-            created.push(product.output_seq_id.clone());
+            staged.push((seq_id, dna));
         }
         let receipt = RegulatoryFragmentMaterializationReceipt {
             schema: RECEIPT_SCHEMA.into(),
             approved_proposal_digest: proposal.proposal_digest.clone(),
             plan_digest: proposal.plan.proposal_digest.clone(),
-            created_seq_ids: created,
+            created_seq_ids: staged.iter().map(|(id, _)| id.clone()).collect(),
             product_sequence_sha256: proposal
                 .products
                 .iter()
@@ -253,14 +265,16 @@ impl GentleEngine {
             final_product_audit_state: RegulatoryFragmentFinalProductAuditState::NotEvaluated,
             nonclaims: proposal.nonclaims.clone(),
         };
-        engine.state.metadata.insert(
+        for (seq_id, dna) in staged {
+            self.register_inline_sequence(seq_id, dna, op_id);
+        }
+        self.state.metadata.insert(
             format!(
                 "regulatory_fragment_materialization:{}",
                 proposal.output_prefix
             ),
             serde_json::json!({"proposal": proposal, "receipt": receipt}),
         );
-        self.commit_detached_execution(&mut detached)?;
         Ok(receipt)
     }
 }

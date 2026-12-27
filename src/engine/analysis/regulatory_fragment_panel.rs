@@ -3504,6 +3504,7 @@ mod tests {
             collision_state
         );
         fixture.engine.state.sequences.remove(&collision);
+        let history_before = fixture.engine.history_summary();
         let result = fixture
             .engine
             .apply(Operation::MaterializeRegulatoryFragmentPanel {
@@ -3514,12 +3515,31 @@ mod tests {
         let receipt = result
             .regulatory_fragment_materialization_receipt
             .expect("receipt");
+        let history = fixture.engine.history_summary();
+        assert_eq!(
+            history.operation_log_count,
+            history_before.operation_log_count + 1
+        );
+        assert_eq!(history.undo_count, history_before.undo_count + 1);
+        assert_eq!(history.next_undo.expect("panel undo").op_id, result.op_id);
         assert_eq!(receipt.created_seq_ids.len(), plan.members.len());
         assert_eq!(
             receipt.final_product_audit_state,
             RegulatoryFragmentFinalProductAuditState::NotEvaluated
         );
+        let lineage = &fixture.engine.state.lineage;
+        let parent = &lineage.seq_to_node[&vector_id];
         for product in &proposal.products {
+            let child = &lineage.seq_to_node[&product.output_seq_id];
+            assert_eq!(
+                lineage.nodes[child].created_by_op.as_ref(),
+                Some(&result.op_id)
+            );
+            assert!(lineage.edges.iter().any(|edge| {
+                &edge.from_node_id == parent
+                    && &edge.to_node_id == child
+                    && edge.op_id == result.op_id
+            }));
             let actual = &fixture.engine.state.sequences[&product.output_seq_id];
             assert_eq!(
                 actual.get_forward_string(),
@@ -3527,10 +3547,19 @@ mod tests {
             );
             assert_eq!(actual.features(), &product.features);
         }
+        let committed = serde_json::to_value(fixture.engine.snapshot()).expect("committed state");
         fixture.engine.undo_last_operation().expect("one undo");
+        let undone = fixture.engine.history_summary();
+        assert_eq!(undone.undo_count, history_before.undo_count);
+        assert_eq!(undone.operation_log_count, history_before.operation_log_count);
         assert_eq!(
             serde_json::to_value(fixture.engine.snapshot()).expect("state"),
             before
+        );
+        fixture.engine.redo_last_operation().expect("one redo");
+        assert_eq!(
+            serde_json::to_value(fixture.engine.snapshot()).expect("restored state"),
+            committed
         );
     }
 
@@ -3625,7 +3654,15 @@ mod tests {
         );
         let saved =
             ProjectState::load_from_path(&state_path.to_string_lossy()).expect("saved products");
+        let op_id = materialized["structuredContent"]["result"]["op_id"]
+            .as_str()
+            .expect("materialization operation ID");
         for product in proposal.products {
+            let node = &saved.lineage.seq_to_node[&product.output_seq_id];
+            assert_eq!(
+                saved.lineage.nodes[node].created_by_op.as_deref(),
+                Some(op_id)
+            );
             let dna = &saved.sequences[&product.output_seq_id];
             assert_eq!(dna.get_forward_string(), product.sequence_5prime_to_3prime);
             assert_eq!(dna.features(), &product.features);

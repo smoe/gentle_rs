@@ -41484,6 +41484,45 @@ impl GentleEngine {
         Ok(Some((Box::new(report), sequence)))
     }
 
+    // A batch can validate every record before publishing any of them. Preparation
+    // must not allocate operation IDs, journal entries or undo checkpoints.
+    pub(super) fn prepare_inline_sequence(
+        &self,
+        sequence_text: &str,
+        output_id: Option<&str>,
+        name: Option<&str>,
+        circular: bool,
+    ) -> Result<(SeqId, DNAsequence), EngineError> {
+        let normalized = sequence_text
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_uppercase();
+        if normalized.is_empty() {
+            return Err(EngineError::invalid_input(
+                "CreateSequenceFromText requires non-empty sequence_text",
+            ));
+        }
+        let base = output_id
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("inline_sequence");
+        let seq_id = self.unique_seq_id(base);
+        let display_name = name.map(str::trim).filter(|value| !value.is_empty());
+        let mut dna = DNAsequence::from_sequence(&normalized).map_err(|e| {
+            EngineError::invalid_input(format!("Could not create sequence from inline text: {e}"))
+        })?;
+        dna.set_circular(circular);
+        dna.set_name(display_name.unwrap_or(&seq_id).to_string());
+        Self::prepare_sequence(&mut dna);
+        Ok((seq_id, dna))
+    }
+
+    pub(super) fn register_inline_sequence(&mut self, seq_id: SeqId, dna: DNAsequence, op_id: &str) {
+        self.add_lineage_node(&seq_id, SequenceOrigin::ImportedSynthetic, Some(op_id));
+        self.state.sequences.insert(seq_id, dna);
+    }
+
     pub(super) fn apply_internal(
         &mut self,
         op: Operation,
@@ -42210,54 +42249,20 @@ impl GentleEngine {
                     name,
                     circular,
                 } => {
-                    let normalized = sequence_text
-                        .chars()
-                        .filter(|c| !c.is_whitespace())
-                        .collect::<String>()
-                        .to_ascii_uppercase();
-                    if normalized.is_empty() {
-                        return Err(EngineError {
-                            code: ErrorCode::InvalidInput,
-                            message: "CreateSequenceFromText requires non-empty sequence_text"
-                                .to_string(),
-
-                            cause_chain: vec![],
-                        });
-                    }
-                    let requested_output_id = output_id
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty());
-                    let display_name = name
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty());
-                    let base = requested_output_id.unwrap_or("inline_sequence");
-                    let seq_id = self.unique_seq_id(base);
-                    let mut dna = crate::dna_sequence::DNAsequence::from_sequence(&normalized)
-                        .map_err(|e| EngineError {
-                            code: ErrorCode::InvalidInput,
-                            message: format!("Could not create sequence from inline text: {e}"),
-
-                            cause_chain: vec![],
-                        })?;
-                    dna.set_circular(circular);
-                    dna.set_name(display_name.unwrap_or(&seq_id).to_string());
-                    Self::prepare_sequence(&mut dna);
-
-                    self.state.sequences.insert(seq_id.clone(), dna);
-                    self.add_lineage_node(
-                        &seq_id,
-                        SequenceOrigin::ImportedSynthetic,
-                        Some(&result.op_id),
-                    );
-                    result.created_seq_ids.push(seq_id.clone());
+                    let (seq_id, dna) = self.prepare_inline_sequence(
+                        &sequence_text,
+                        output_id.as_deref(),
+                        name.as_deref(),
+                        circular,
+                    )?;
                     result.messages.push(format!(
                         "Created {} inline sequence '{}' ({} bp)",
                         if circular { "circular" } else { "linear" },
                         seq_id,
-                        normalized.len()
+                        dna.len()
                     ));
+                    self.register_inline_sequence(seq_id.clone(), dna, &result.op_id);
+                    result.created_seq_ids.push(seq_id);
                 }
                 Operation::SaveFile {
                     seq_id,
@@ -54187,8 +54192,11 @@ impl GentleEngine {
                     );
                     parent_seq_ids.sort();
                     parent_seq_ids.dedup();
-                    let receipt =
-                        self.materialize_regulatory_fragment_panel(*proposal, &approval_digest)?;
+                    let receipt = self.materialize_regulatory_fragment_panel_for_op(
+                        *proposal,
+                        &approval_digest,
+                        &result.op_id,
+                    )?;
                     result.created_seq_ids = receipt.created_seq_ids.clone();
                     result.messages.push(format!("Materialized {} exact design sequences; final-product experimental QA remains not evaluated", receipt.created_seq_ids.len()));
                     result.regulatory_fragment_materialization_receipt = Some(Box::new(receipt));
