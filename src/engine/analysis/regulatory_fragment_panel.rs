@@ -3526,6 +3526,31 @@ mod tests {
                 product.sequence_5prime_to_3prime
             );
             assert_eq!(actual.features(), &product.features);
+            let node_id = &fixture.engine.state.lineage.seq_to_node[&product.output_seq_id];
+            let node = &fixture.engine.state.lineage.nodes[node_id];
+            assert_eq!(node.created_by_op.as_deref(), Some(result.op_id.as_str()));
+            for parent_seq_id in std::iter::once(
+                &proposal.plan.vector_context.vector_seq_id,
+            )
+            .chain(
+                proposal
+                    .plan
+                    .members
+                    .iter()
+                    .flat_map(|member| {
+                        member
+                            .instances
+                            .iter()
+                            .map(|instance| &instance.source_seq_id)
+                    }),
+            ) {
+                let parent_node_id = &fixture.engine.state.lineage.seq_to_node[parent_seq_id];
+                assert!(fixture.engine.state.lineage.edges.iter().any(|edge| {
+                    edge.from_node_id == *parent_node_id
+                        && edge.to_node_id == *node_id
+                        && edge.op_id == result.op_id
+                }));
+            }
         }
         fixture.engine.undo_last_operation().expect("one undo");
         assert_eq!(

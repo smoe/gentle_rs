@@ -116,6 +116,33 @@ impl GentleEngine {
         self.add_lineage_node(seq_id, SequenceOrigin::ImportedUnknown, None)
     }
 
+    pub(super) fn bind_existing_lineage_nodes_to_operation(
+        &mut self,
+        seq_ids: &[SeqId],
+        op_id: &str,
+    ) -> Result<(), EngineError> {
+        for seq_id in seq_ids {
+            let node_id = self
+                .state
+                .lineage
+                .seq_to_node
+                .get(seq_id)
+                .cloned()
+                .ok_or_else(|| {
+                    EngineError::internal(format!(
+                        "Cannot bind sequence '{seq_id}' to operation '{op_id}': lineage node is missing"
+                    ))
+                })?;
+            let node = self.state.lineage.nodes.get_mut(&node_id).ok_or_else(|| {
+                EngineError::internal(format!(
+                    "Cannot bind sequence '{seq_id}' to operation '{op_id}': lineage node '{node_id}' is missing"
+                ))
+            })?;
+            node.created_by_op = Some(op_id.to_string());
+        }
+        Ok(())
+    }
+
     pub(super) fn next_macro_instance_id(&mut self) -> String {
         loop {
             self.state.lineage.next_macro_instance_counter += 1;

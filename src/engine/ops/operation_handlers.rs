@@ -54190,6 +54190,10 @@ impl GentleEngine {
                     let receipt =
                         self.materialize_regulatory_fragment_panel(*proposal, &approval_digest)?;
                     result.created_seq_ids = receipt.created_seq_ids.clone();
+                    self.bind_existing_lineage_nodes_to_operation(
+                        &result.created_seq_ids,
+                        &result.op_id,
+                    )?;
                     result.messages.push(format!("Materialized {} exact design sequences; final-product experimental QA remains not evaluated", receipt.created_seq_ids.len()));
                     result.regulatory_fragment_materialization_receipt = Some(Box::new(receipt));
                 }
