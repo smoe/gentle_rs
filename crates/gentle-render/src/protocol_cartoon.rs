@@ -1272,13 +1272,149 @@ fn render_molecule(
 
     match molecule.topology {
         DnaTopologyCartoon::Linear => {
-            render_linear_molecule(svg, regions, &body, molecule, x, y + 18.0, width);
+            if is_complementary_primer_pair(molecule) {
+                render_complementary_primer_pair(
+                    svg,
+                    regions,
+                    &body,
+                    molecule,
+                    x,
+                    y + 18.0,
+                    width,
+                );
+            } else {
+                render_linear_molecule(svg, regions, &body, molecule, x, y + 18.0, width);
+            }
         }
         DnaTopologyCartoon::Circular => {
-            render_circular_molecule(svg, molecule, x, y + 18.0, width);
+            render_circular_molecule(svg, regions, &body, molecule, x, y + 18.0, width);
         }
     }
 
+    svg.push_str("</g>");
+}
+
+fn is_complementary_primer_pair(molecule: &DnaMoleculeCartoon) -> bool {
+    molecule.topology == DnaTopologyCartoon::Linear
+        && molecule
+            .features
+            .iter()
+            .any(|feature| feature.id == "forward_primer_report")
+        && molecule
+            .features
+            .iter()
+            .any(|feature| feature.id == "reverse_primer_report")
+}
+
+fn render_complementary_primer_pair(
+    svg: &mut String,
+    regions: &mut Vec<CartoonRegion>,
+    body: &CartoonRegion,
+    molecule: &DnaMoleculeCartoon,
+    x: f32,
+    y: f32,
+    width: f32,
+) {
+    let pair_w = (width * 0.62).clamp(132.0, 188.0);
+    let pair_x = x + (width - pair_w) * 0.5;
+    let top_y = y;
+    let bottom_y = y + 11.0;
+    let forward = molecule
+        .features
+        .iter()
+        .find(|feature| feature.id == "forward_primer_report")
+        .expect("complementary primer-pair glyph requires a forward primer");
+    let reverse = molecule
+        .features
+        .iter()
+        .find(|feature| feature.id == "reverse_primer_report")
+        .expect("complementary primer-pair glyph requires a reverse primer");
+    let forward_color = normalize_hex_color(&forward.color_hex);
+    let reverse_color = normalize_hex_color(&reverse.bottom_color_hex);
+
+    svg.push_str(&format!(
+        "<g data-complementary-primer-pair=\"true\" data-overlap-x=\"{pair_x:.1}\" data-overlap-width=\"{pair_w:.1}\">"
+    ));
+    for (feature, strand, bar_y, color, left_end, right_end, point_right) in [
+        (
+            forward,
+            CartoonStrand::Top,
+            top_y,
+            forward_color.as_str(),
+            "5′",
+            "3′",
+            true,
+        ),
+        (
+            reverse,
+            CartoonStrand::Bottom,
+            bottom_y,
+            reverse_color.as_str(),
+            "3′",
+            "5′",
+            false,
+        ),
+    ] {
+        svg.push_str(&format!(
+            "<rect data-primer-role=\"{}\" data-feature-id=\"{}\" data-strand=\"{}\" x=\"{pair_x:.1}\" y=\"{bar_y:.1}\" width=\"{pair_w:.1}\" height=\"8\" rx=\"2\" fill=\"{}\"><title>{}</title></rect>",
+            if strand == CartoonStrand::Top { "forward" } else { "reverse" },
+            escape_xml(&feature.id),
+            if strand == CartoonStrand::Top { "top" } else { "bottom" },
+            color,
+            escape_xml(&feature.label),
+        ));
+        let tip_x = if point_right { pair_x + pair_w } else { pair_x };
+        let base_x = if point_right { tip_x - 8.0 } else { tip_x + 8.0 };
+        svg.push_str(&format!(
+            "<polygon points=\"{tip_x:.1},{:.1} {base_x:.1},{bar_y:.1} {base_x:.1},{:.1}\" fill=\"{}\"/>",
+            bar_y + 4.0,
+            bar_y + 8.0,
+            color,
+        ));
+        svg.push_str(&format!(
+            "<text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_primer_end_label\" text-anchor=\"end\">{left_end}</text><text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_primer_end_label\" text-anchor=\"start\">{right_end}</text>",
+            pair_x - 4.0,
+            bar_y + 6.5,
+            pair_x + pair_w + 4.0,
+            bar_y + 6.5,
+        ));
+        regions.push(CartoonRegion {
+            feature_id: Some(feature.id.clone()),
+            strand: Some(strand),
+            label: feature.label.clone(),
+            bounds: [pair_x, bar_y, pair_w, 8.0],
+            ..body.clone()
+        });
+    }
+
+    let edit_features = molecule
+        .features
+        .iter()
+        .filter(|feature| {
+            feature.id != "forward_primer_report" && feature.id != "reverse_primer_report"
+        })
+        .collect::<Vec<_>>();
+    let edit_count = edit_features.len().max(1) as f32;
+    for (index, feature) in edit_features.into_iter().enumerate() {
+        let offset = (index as f32 - (edit_count - 1.0) * 0.5) * 13.0;
+        let edit_x = pair_x + pair_w * 0.5 + offset;
+        let color = normalize_hex_color(&feature.color_hex);
+        svg.push_str(&format!(
+            "<rect data-feature-id=\"{}\" data-strand=\"both\" data-aligned-primer-edit=\"true\" x=\"{:.1}\" y=\"{:.1}\" width=\"5\" height=\"19\" rx=\"1.5\" fill=\"{}\"><title>{}</title></rect>",
+            escape_xml(&feature.id),
+            edit_x - 2.5,
+            top_y,
+            color,
+            escape_xml(&feature.label),
+        ));
+        regions.push(CartoonRegion {
+            feature_id: Some(feature.id.clone()),
+            strand: None,
+            label: feature.label.clone(),
+            bounds: [edit_x - 2.5, top_y, 5.0, 19.0],
+            ..body.clone()
+        });
+    }
     svg.push_str("</g>");
 }
 
@@ -1726,6 +1862,8 @@ fn render_primer_glyph(
 
 fn render_circular_molecule(
     svg: &mut String,
+    regions: &mut Vec<CartoonRegion>,
+    body: &CartoonRegion,
     molecule: &DnaMoleculeCartoon,
     x: f32,
     y: f32,
@@ -1759,6 +1897,7 @@ fn render_circular_molecule(
 
     let mut start_top = -std::f32::consts::FRAC_PI_2;
     let mut start_bottom = -std::f32::consts::FRAC_PI_2;
+    let mut strand_nicks = Vec::new();
     for feature in &molecule.features {
         let top_color = normalize_hex_color(&feature.color_hex);
         let bottom_color = normalize_hex_color(&feature.bottom_color_hex);
@@ -1767,7 +1906,29 @@ fn render_circular_molecule(
                 std::f32::consts::TAU * (feature.top_length_bp as f32 / total_top_bp as f32);
             let end_top = start_top + top_span;
             let top_path = arc_path(cx, cy, top_r, start_top, end_top);
-            render_circular_feature_arc(svg, &top_path, &top_color, feature.top_fill_pattern);
+            render_circular_feature_arc(
+                svg,
+                &top_path,
+                &top_color,
+                feature.top_fill_pattern,
+                &feature.id,
+                "top",
+            );
+            regions.push(CartoonRegion {
+                feature_id: Some(feature.id.clone()),
+                strand: Some(CartoonStrand::Top),
+                label: feature.label.clone(),
+                bounds: [
+                    cx - bottom_r - 5.0,
+                    cy - bottom_r - 5.0,
+                    2.0 * (bottom_r + 5.0),
+                    2.0 * (bottom_r + 5.0),
+                ],
+                ..body.clone()
+            });
+            if feature.top_nick_after {
+                strand_nicks.push((top_r, end_top, "top"));
+            }
             start_top = end_top;
         }
         if feature.bottom_length_bp > 0 {
@@ -1780,10 +1941,53 @@ fn render_circular_molecule(
                 &bottom_path,
                 &bottom_color,
                 feature.bottom_fill_pattern,
+                &feature.id,
+                "bottom",
             );
+            regions.push(CartoonRegion {
+                feature_id: Some(feature.id.clone()),
+                strand: Some(CartoonStrand::Bottom),
+                label: feature.label.clone(),
+                bounds: [
+                    cx - bottom_r - 5.0,
+                    cy - bottom_r - 5.0,
+                    2.0 * (bottom_r + 5.0),
+                    2.0 * (bottom_r + 5.0),
+                ],
+                ..body.clone()
+            });
+            if feature.bottom_nick_after {
+                strand_nicks.push((bottom_r, end_bottom, "bottom"));
+            }
             start_bottom = end_bottom;
         }
     }
+    for (radius, angle, strand) in strand_nicks {
+        render_circular_strand_nick(svg, cx, cy, radius, angle, strand);
+    }
+}
+
+fn render_circular_strand_nick(
+    svg: &mut String,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    angle: f32,
+    strand: &str,
+) {
+    let gap_half_angle = 0.075_f32;
+    let gap = arc_path(
+        cx,
+        cy,
+        radius,
+        angle - gap_half_angle,
+        angle + gap_half_angle,
+    );
+    svg.push_str(&format!(
+        "<path d=\"{}\" fill=\"none\" stroke=\"#f7fafb\" stroke-width=\"7\" stroke-linecap=\"butt\" data-strand-nick=\"{}\"/>",
+        gap,
+        escape_xml(strand)
+    ));
 }
 
 fn render_circular_feature_arc(
@@ -1791,12 +1995,16 @@ fn render_circular_feature_arc(
     path: &str,
     color: &str,
     pattern: ProtocolCartoonStrandFillPattern,
+    feature_id: &str,
+    strand: &str,
 ) {
     svg.push_str(&format!(
-        "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" stroke-linecap=\"butt\" data-fill-pattern=\"{}\"/>",
+        "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"4\" stroke-linecap=\"butt\" data-fill-pattern=\"{}\" data-feature-id=\"{}\" data-strand=\"{}\"/>",
         path,
         color,
-        pattern.as_str()
+        pattern.as_str(),
+        escape_xml(feature_id),
+        escape_xml(strand)
     ));
     if pattern == ProtocolCartoonStrandFillPattern::Dots50 {
         svg.push_str(&format!(
@@ -5616,6 +5824,37 @@ mod tests {
                 .all(|feature| !feature.id.contains("template"))
         );
         assert_eq!(quantified.label, "Quantified probe-bearing amplicon");
+    }
+
+    #[test]
+    fn circular_duplex_renders_strand_specific_nicks_including_wrap_boundary() {
+        let mut first = duplex_feature_block("first", "first", 50, "#4b7f52");
+        first.top_nick_after = true;
+        let mut second = duplex_feature_block("second", "second", 50, "#4b7f52");
+        second.bottom_nick_after = true;
+        let spec = ProtocolCartoonSpec {
+            id: "circular-nicks".into(),
+            title: "Circular nicks".into(),
+            summary: "Two strand-specific nicks".into(),
+            events: vec![ProtocolCartoonEvent {
+                id: "intermediate".into(),
+                title: "Nicked intermediate".into(),
+                caption: "One discontinuity per strand".into(),
+                action: ProtocolCartoonAction::Extend,
+                molecules: vec![DnaMoleculeCartoon {
+                    id: "nicked-circle".into(),
+                    label: "Nicked circular duplex".into(),
+                    topology: DnaTopologyCartoon::Circular,
+                    features: vec![first, second],
+                    left_end: None,
+                    right_end: None,
+                }],
+            }],
+        };
+
+        let svg = render_protocol_cartoon_spec_svg(&spec);
+        assert_eq!(svg.matches("data-strand-nick=\"top\"").count(), 1);
+        assert_eq!(svg.matches("data-strand-nick=\"bottom\"").count(), 1);
     }
 
     #[test]

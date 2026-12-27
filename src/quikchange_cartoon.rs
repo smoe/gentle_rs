@@ -15,6 +15,9 @@ use gentle_render::protocol_cartoon::{
 };
 
 pub const QUIKCHANGE_CARTOON_SCHEMA: &str = "gentle.quikchange_cartoon_projection.v1";
+const DNA_COLOR: &str = "#4b7f52";
+const EDIT_COLOR: &str = "#f28e2b";
+const REPORT_FACT_COLOR: &str = "#8b969a";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QuikChangeCartoonTarget {
@@ -88,40 +91,17 @@ fn selected_marker(
         })
 }
 
-fn diagnostic_summary(
-    report: &SiteDirectedMutagenesisReport,
-    marker: Option<&SynonymousScreeningMarkerCandidate>,
-) -> String {
-    if let Some(marker) = marker {
-        return format!(
-            "Diagnostic {}: whole-plasmid sites parent / SNP-only / SNP+marker = {} / {} / {}; predicted fragments {:?} / {:?} / {:?}. Screening is predictive and does not prove a clone.",
-            marker.enzyme,
-            marker.parent_site_count,
-            marker.snp_only_site_count,
-            marker.combined_site_count,
-            marker.parent_fragment_lengths_bp,
-            marker.snp_only_fragment_lengths_bp,
-            marker.combined_fragment_lengths_bp,
-        );
-    }
-    if report.diagnostic_restriction_changes.is_empty() {
-        return "No selected diagnostic enzyme produced a reported site-count change. Screening is predictive and does not prove a clone.".into();
-    }
-    report
-        .diagnostic_restriction_changes
-        .iter()
-        .map(|change| {
-            format!(
-                "{} ({}): parent {} site(s), predicted design {} site(s)",
-                change.enzyme,
-                change.recognition_sequence,
-                change.parent_site_count,
-                change.corrected_site_count
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("; ")
-        + ". Screening is predictive and does not prove a clone."
+fn selected_marker_diagnostic_summary(marker: &SynonymousScreeningMarkerCandidate) -> String {
+    format!(
+        "Diagnostic {}: whole-plasmid sites parent / SNP-only / SNP+marker = {} / {} / {}; predicted fragments {:?} / {:?} / {:?}. Screening is predictive and does not prove a clone.",
+        marker.enzyme,
+        marker.parent_site_count,
+        marker.snp_only_site_count,
+        marker.combined_site_count,
+        marker.parent_fragment_lengths_bp,
+        marker.snp_only_fragment_lengths_bp,
+        marker.combined_fragment_lengths_bp,
+    )
 }
 
 fn report_path(
@@ -156,7 +136,7 @@ fn report_path(
         ("nicked_intermediate", Some("predicted_nicked_circle"), None, _) => {
             Some(("intermediate", "predicted_pcr_product_form"))
         }
-        ("verification", Some("protocol_notes"), Some("dpni_conditional_note"), _) => {
+        ("verification", Some("dpni_parent_target"), Some("dpni_conditional_note"), _) => {
             Some(("dpni", "dpni_parent_template_removal"))
         }
         ("verification", Some("protocol_notes"), Some("diagnostic_screen"), _) => {
@@ -220,18 +200,27 @@ pub fn project_quikchange_cartoon(
         MethylationApplicability::Unknown => "unknown (default)",
     };
     let warning_summary = format!(
-        "Warnings: {}. Nonclaims: {}.",
-        if report.warnings.is_empty() {
-            "none".into()
-        } else {
-            report.warnings.join(" | ")
-        },
-        if report.nonclaims.is_empty() {
-            "none".into()
-        } else {
-            report.nonclaims.join(" | ")
-        },
+        "Warnings: {}. Nonclaims: {}. Exact text in report cards.",
+        report.warnings.len(),
+        report.nonclaims.len(),
     );
+    let diagnostic_summary_short = if report.diagnostic_restriction_changes.is_empty() {
+        "No selected diagnostic site-count change.".to_string()
+    } else {
+        let enzymes = report
+            .diagnostic_restriction_changes
+            .iter()
+            .map(|change| change.enzyme.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "{} predictive diagnostic site-count change(s): {enzymes}.",
+            report.diagnostic_restriction_changes.len(),
+        )
+    };
+    let diagnostic_summary_visible = marker.map_or(diagnostic_summary_short, |selected| {
+        selected_marker_diagnostic_summary(selected)
+    });
 
     let forward_primer_label = primer.map_or_else(
         || "Forward primer 5′→3′ unavailable".to_string(),
@@ -266,15 +255,93 @@ pub fn project_quikchange_cartoon(
     ));
 
     let output_label = report.output_seq_id.as_deref().map_or_else(
-        || "Derived sequence (available only after explicit apply)".into(),
+        || "Derived sequence (after explicit apply)".into(),
         |id| format!("Derived sequence '{id}' (sequence-equivalent design)"),
     );
+    let mut nicked_first_half = feature(
+        "nicked_product_first_half",
+        "first half of nicked intermediate",
+        50,
+        DNA_COLOR,
+    );
+    nicked_first_half.top_nick_after = true;
+    let mut nicked_second_half = feature(
+        "nicked_product_second_half",
+        "second half of nicked intermediate",
+        50,
+        DNA_COLOR,
+    );
+    nicked_second_half.bottom_nick_after = true;
+
+    let mut dpni_target = feature(
+        "dpni_conditional_note",
+        "DpnI target only when the parent template is methylated or hemimethylated",
+        50,
+        DNA_COLOR,
+    );
+    dpni_target.top_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
+    dpni_target.bottom_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
+    dpni_target.top_nick_after = true;
+    dpni_target.bottom_nick_after = true;
+    let mut dpni_parent_remainder = feature(
+        "methylated_parent_remainder",
+        "methylated parental template",
+        50,
+        DNA_COLOR,
+    );
+    dpni_parent_remainder.top_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
+    dpni_parent_remainder.bottom_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
+
+    let mut verification_molecules = vec![
+        molecule(
+            "dpni_parent_target",
+            "DpnI target if parent is methylated",
+            DnaTopologyCartoon::Circular,
+            vec![dpni_target, dpni_parent_remainder],
+        ),
+        molecule(
+            "protocol_notes",
+            "Checks (not DNA)",
+            DnaTopologyCartoon::Linear,
+            vec![
+                feature(
+                    "diagnostic_screen",
+                    "Selected-enzyme diagnostic screen",
+                    34,
+                    REPORT_FACT_COLOR,
+                ),
+                feature(
+                    "sequencing_required",
+                    "Sequencing required",
+                    33,
+                    REPORT_FACT_COLOR,
+                ),
+                feature(
+                    "warnings_nonclaims",
+                    "Warnings and nonclaims",
+                    33,
+                    REPORT_FACT_COLOR,
+                ),
+            ],
+        ),
+    ];
+    if report.output_seq_id.is_some() {
+        verification_molecules.push(molecule(
+            "derived_sequence",
+            output_label,
+            DnaTopologyCartoon::Circular,
+            vec![
+                feature("derived_backbone", "derived design", 95, DNA_COLOR),
+                feature("derived_edit", "requested edit", 5, EDIT_COLOR),
+            ],
+        ));
+    }
     let spec = ProtocolCartoonSpec {
         id: format!(
             "quikchange:{}:{}:{}",
             report.template_seq_id, report.position_0based, report.expected_sequence_sha256
         ),
-        title: "QuikChange-style plasmid SNP mutagenesis — report projection".into(),
+        title: "QuikChange-style plasmid SNP mutagenesis".into(),
         summary: format!(
             "Engine report facts only. Parent {} · SNP locus {} {}>{}. Cartoon rendering, scrolling and hit-testing are read-only.",
             report.template_seq_id,
@@ -297,12 +364,12 @@ pub fn project_quikchange_cartoon(
                     format!("Parent: {}", report.template_seq_id),
                     DnaTopologyCartoon::Circular,
                     vec![
-                        feature("parent_backbone", "parent backbone", 95, "#4b7f52"),
+                        feature("parent_backbone", "parent backbone", 95, DNA_COLOR),
                         feature(
                             "snp_locus",
                             format!("SNP {}>{}", report.reference_base, report.desired_base),
                             5,
-                            "#f28e2b",
+                            EDIT_COLOR,
                         ),
                     ],
                 )],
@@ -332,69 +399,21 @@ pub fn project_quikchange_cartoon(
                 action: ProtocolCartoonAction::Extend,
                 molecules: vec![molecule(
                     "predicted_nicked_circle",
-                    "Predicted nicked circular product",
+                    "Two strand-specific nick gaps",
                     DnaTopologyCartoon::Circular,
-                    vec![{
-                        let mut f = feature(
-                            "nicked_product",
-                            "nicked sequence-equivalent intermediate",
-                            100,
-                            "#2b8ea8",
-                        );
-                        f.top_nick_after = true;
-                        f.bottom_nick_after = true;
-                        f
-                    }],
+                    vec![nicked_first_half, nicked_second_half],
                 )],
             },
             ProtocolCartoonEvent {
                 id: "verification".into(),
-                title: "Conditional protocol and verification".into(),
+                title: "Conditional parent removal and verification".into(),
                 caption: format!(
-                    "DpnI methylation applicability: {applicability}. {} {} {} {} Sequencing required: {}. {warning_summary}",
-                    dpni.applicability_basis,
-                    dpni.target,
-                    dpni.limitation,
-                    diagnostic_summary(report, marker),
-                    report.sequencing_verification.statement,
+                    "Why DpnI: it can preferentially digest methylated or hemimethylated parental plasmid after amplification. Applicability: {applicability}. {diagnostic_summary_visible} Sequencing required. {warning_summary}",
                 ),
                 action: ProtocolCartoonAction::Custom {
-                    label: "Screen and verify".into(),
+                    label: "Remove parent, screen and verify".into(),
                 },
-                molecules: vec![
-                    molecule(
-                        "protocol_notes",
-                        "Report-scoped protocol facts",
-                        DnaTopologyCartoon::Linear,
-                        vec![
-                            feature(
-                                "dpni_conditional_note",
-                                "DpnI conditional note — not a diagnostic-screen enzyme",
-                                25,
-                                "#9c755f",
-                            ),
-                            feature(
-                                "diagnostic_screen",
-                                "Selected-enzyme diagnostic screen",
-                                25,
-                                "#59a14f",
-                            ),
-                            feature("sequencing_required", "Sequencing required", 25, "#e15759"),
-                            feature(
-                                "warnings_nonclaims",
-                                "Warnings and nonclaims",
-                                25,
-                                "#bab0ab",
-                            ),
-                        ],
-                    ),
-                    molecule(
-                        "derived_sequence",
-                        output_label,
-                        DnaTopologyCartoon::Circular,
-                        vec![feature("derived_design", "derived design", 100, "#76b7b2")],
-                    ),
-                ],
+                molecules: verification_molecules,
             },
         ],
     };
@@ -470,6 +489,39 @@ mod tests {
         GentleEngine::from_state(state)
     }
 
+    fn vkorc1_reporter_projection() -> QuikChangeCartoonProjection {
+        let mut records =
+            DNAsequence::from_genbank_file("docs/figures/vkorc1_rs9923231_luciferase_construct.gb")
+                .expect("load the retained illustrative VKORC1 reporter construct");
+        assert_eq!(records.len(), 1);
+        let dna = records.remove(0);
+        assert!(dna.is_circular());
+
+        let mut state = ProjectState::default();
+        state
+            .sequences
+            .insert("vkorc1_rs9923231_reporter".into(), dna);
+        let engine = GentleEngine::from_state(state);
+        let constraints = SiteDirectedMutagenesisConstraints {
+            min_primer_length_bp: 25,
+            max_primer_length_bp: 35,
+            candidate_limit: 3,
+            ..Default::default()
+        };
+        let (report, _) = engine
+            .preview_quikchange_style_plasmid_mutagenesis(
+                "vkorc1_rs9923231_reporter",
+                419,
+                'T',
+                &constraints,
+                &[],
+            )
+            .expect("preview the illustrative rs9923231 allele substitution");
+        assert_eq!(report.reference_base, 'C');
+        assert_eq!(report.desired_base, 'T');
+        project_quikchange_cartoon(&report)
+    }
+
     fn snapshot(engine: &GentleEngine) -> (serde_json::Value, u64, usize, usize) {
         (
             serde_json::to_value(engine.state()).unwrap(),
@@ -477,6 +529,84 @@ mod tests {
             engine.undo_available(),
             engine.redo_available(),
         )
+    }
+
+    #[test]
+    fn vkorc1_reporter_mechanism_snapshot_is_process_cartoon_with_explicit_topologies() {
+        let projection = vkorc1_reporter_projection();
+        let expected = include_str!(
+            "../tests/snapshots/quikchange_cartoon/vkorc1_rs9923231_reporter_mechanism.svg"
+        );
+        assert_eq!(format!("{}\n", projection.svg), expected);
+
+        assert_eq!(projection.spec.events.len(), 4);
+        assert!(projection.spec.events.iter().any(|event| {
+            event
+                .molecules
+                .iter()
+                .any(|molecule| molecule.topology == DnaTopologyCartoon::Linear)
+        }));
+        assert!(projection.spec.events.iter().any(|event| {
+            event
+                .molecules
+                .iter()
+                .any(|molecule| molecule.topology == DnaTopologyCartoon::Circular)
+        }));
+        assert_eq!(
+            projection.spec.events[0].action,
+            ProtocolCartoonAction::Context
+        );
+        assert_eq!(
+            projection.spec.events[1].action,
+            ProtocolCartoonAction::Anneal
+        );
+        assert_eq!(
+            projection.spec.events[2].action,
+            ProtocolCartoonAction::Extend
+        );
+        assert!(projection.svg.contains("data-topology=\"linear\""));
+        assert!(projection.svg.contains("data-topology=\"circular\""));
+        assert!(
+            projection
+                .svg
+                .contains("data-complementary-primer-pair=\"true\"")
+        );
+        assert!(projection.svg.contains("data-primer-role=\"forward\""));
+        assert!(projection.svg.contains("data-primer-role=\"reverse\""));
+        assert!(projection.svg.contains(
+            "data-feature-id=\"snp_edit\" data-strand=\"both\" data-aligned-primer-edit=\"true\""
+        ));
+        assert_eq!(projection.svg.matches("data-overlap-x=").count(), 1);
+        assert_eq!(projection.svg.matches("data-overlap-width=").count(), 1);
+        assert_eq!(
+            projection.svg.matches("data-strand-nick=\"top\"").count(),
+            2
+        );
+        assert_eq!(
+            projection
+                .svg
+                .matches("data-strand-nick=\"bottom\"")
+                .count(),
+            2
+        );
+        assert!(
+            projection
+                .svg
+                .contains("DpnI target if parent is methylated")
+        );
+        assert!(projection.svg.contains("Checks (not DNA)"));
+    }
+
+    #[cfg(feature = "snapshot-tests")]
+    #[test]
+    #[ignore = "writes the reviewed VKORC1 QuikChange mechanism SVG snapshot"]
+    fn write_vkorc1_reporter_mechanism_snapshot() {
+        let projection = vkorc1_reporter_projection();
+        let path = std::path::Path::new(
+            "tests/snapshots/quikchange_cartoon/vkorc1_rs9923231_reporter_mechanism.svg",
+        );
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, format!("{}\n", projection.svg)).unwrap();
     }
 
     #[test]
@@ -523,7 +653,8 @@ mod tests {
             .join(" ");
         for text in [
             "Never a verified covalently closed clone",
-            "DpnI methylation applicability: unknown (default)",
+            "Why DpnI:",
+            "Applicability: unknown (default)",
             "EcoRI",
             "Sequencing required",
             "Warnings:",
@@ -534,7 +665,7 @@ mod tests {
         assert!(
             projection.spec.events[3].molecules[0].features[0]
                 .label
-                .contains("not a diagnostic-screen enzyme")
+                .contains("methylated or hemimethylated")
         );
         assert!(
             !projection.svg.contains("DpnI ("),

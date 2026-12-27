@@ -3528,18 +3528,30 @@ mod tests {
             RegulatoryFragmentFinalProductAuditState::NotEvaluated
         );
         let lineage = &fixture.engine.state.lineage;
-        let parent = &lineage.seq_to_node[&vector_id];
+        let parents = std::iter::once(&vector_id)
+            .chain(
+                proposal
+                    .plan
+                    .members
+                    .iter()
+                    .flat_map(|member| member.instances.iter())
+                    .map(|instance| &instance.source_seq_id),
+            )
+            .map(|id| &lineage.seq_to_node[id])
+            .collect::<BTreeSet<_>>();
         for product in &proposal.products {
             let child = &lineage.seq_to_node[&product.output_seq_id];
             assert_eq!(
                 lineage.nodes[child].created_by_op.as_ref(),
                 Some(&result.op_id)
             );
-            assert!(lineage.edges.iter().any(|edge| {
-                &edge.from_node_id == parent
-                    && &edge.to_node_id == child
-                    && edge.op_id == result.op_id
-            }));
+            for &parent in &parents {
+                assert!(lineage.edges.iter().any(|edge| {
+                    &edge.from_node_id == parent
+                        && &edge.to_node_id == child
+                        && edge.op_id == result.op_id
+                }));
+            }
             let actual = &fixture.engine.state.sequences[&product.output_seq_id];
             assert_eq!(
                 actual.get_forward_string(),
