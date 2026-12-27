@@ -566,6 +566,18 @@ mod tests {
         );
         assert!(projection.svg.contains("data-topology=\"linear\""));
         assert!(projection.svg.contains("data-topology=\"circular\""));
+        assert!(
+            projection
+                .svg
+                .contains("data-complementary-primer-pair=\"true\"")
+        );
+        assert!(projection.svg.contains("data-primer-role=\"forward\""));
+        assert!(projection.svg.contains("data-primer-role=\"reverse\""));
+        assert!(projection.svg.contains(
+            "data-feature-id=\"snp_edit\" data-strand=\"both\" data-aligned-primer-edit=\"true\""
+        ));
+        assert_eq!(projection.svg.matches("data-overlap-x=").count(), 1);
+        assert_eq!(projection.svg.matches("data-overlap-width=").count(), 1);
         assert_eq!(
             projection.svg.matches("data-strand-nick=\"top\"").count(),
             2

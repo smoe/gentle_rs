@@ -1,5 +1,15 @@
 # GENtle Changelog
 
+## 2026-12-27 - Preserve Regulatory Lineage And Primer Geometry
+
+- Bind atomically materialized regulatory-fragment products to the public
+  materialization operation before the shared lineage postcondition adds and
+  validates every parent edge. Internal detached creation remains an
+  implementation detail rather than the visible provenance author.
+- Render the QuikChange-style complementary primers as coextensive,
+  antiparallel strands with aligned edit positions. Do not let the generic
+  sequential segment layout make overlapping primers appear back-to-back.
+
 ## 2026-12-26 - Retain A Reviewed Mutagenesis Mechanism Cartoon
 
 - Add deterministic SVG and PNG documentation figures for a C>T preview at
