@@ -73,8 +73,9 @@ class SnapshotJournalTests(unittest.TestCase):
                 self.assertIn(probe.TEST, command)
                 self.assertNotIn("GENTLE_GIT_COMMIT", env)
                 self.assertNotIn("GIT_COMMIT_HASH", env)
-                self.assertNotIn("CARGO_BUILD_BUILD_DIR", env)
+                self.assertNotIn("CARGO_BUILD_TARGET_DIR", env)
                 target = Path(env["CARGO_TARGET_DIR"])
+                self.assertEqual(Path(env["CARGO_BUILD_BUILD_DIR"]), target)
                 self.assertTrue(target.is_dir())
                 self.assertEqual(target.parent, output)
                 self.assertNotIn(target, targets)
@@ -89,6 +90,7 @@ class SnapshotJournalTests(unittest.TestCase):
                 patch.object(subprocess, "run", side_effect=fake_run),
                 patch.dict(probe.os.environ, {
                     "CARGO_TARGET_DIR": "shared",
+                    "CARGO_BUILD_TARGET_DIR": "shared-target",
                     "CARGO_BUILD_BUILD_DIR": "shared-cache",
                     "GENTLE_GIT_COMMIT": probe.BEFORE,
                     "GIT_COMMIT_HASH": probe.AFTER,

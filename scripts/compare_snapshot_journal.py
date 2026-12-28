@@ -147,8 +147,10 @@ def run(before: Path, after: Path, output: Path) -> None:
         check_source(root, revision)
         with tempfile.TemporaryDirectory(dir=output, prefix="target-") as target:
             with log.open("xb") as stream:
+                # A Cargo config can set build.build-dir independently of target-dir.
                 subprocess.run(
-                    COMMAND, cwd=root, env={**environment, "CARGO_TARGET_DIR": target},
+                    COMMAND, cwd=root,
+                    env={**environment, "CARGO_TARGET_DIR": target, "CARGO_BUILD_BUILD_DIR": target},
                     stdout=stream, stderr=subprocess.STDOUT, check=True,
                 )
         check_source(root, revision)

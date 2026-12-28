@@ -927,7 +927,9 @@ parent build was stopped for disk pressure before measurement. The matched
 Use the [paired runner](../scripts/compare_snapshot_journal.py) from a
 checkout containing the script. It **builds twice**, serially, offline,
 with one job, the desktop feature (the probe is absent headlessly), test
-debug info disabled and a fresh temporary target per revision. Reserve space
+debug info disabled and a fresh temporary directory per revision for both
+Cargo outputs and intermediate files (`CARGO_TARGET_DIR` and
+`CARGO_BUILD_BUILD_DIR`). Reserve space
 for two checkouts and one build on the results volume. Use an installed
 toolchain and a populated Cargo cache, and stop other builds first. The
 runner never switches or cleans either checkout.
