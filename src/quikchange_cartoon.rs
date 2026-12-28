@@ -384,7 +384,7 @@ pub fn project_quikchange_cartoon(
                 action: ProtocolCartoonAction::Anneal,
                 molecules: vec![molecule(
                     "overlapping_primers",
-                    "Complementary primer pair",
+                    "Primers annealed to parent template",
                     DnaTopologyCartoon::Linear,
                     primer_features,
                 )],
@@ -573,9 +573,8 @@ mod tests {
         );
         assert!(projection.svg.contains("data-primer-role=\"forward\""));
         assert!(projection.svg.contains("data-primer-role=\"reverse\""));
-        assert!(projection.svg.contains(
-            "data-feature-id=\"snp_edit\" data-strand=\"both\" data-aligned-primer-edit=\"true\""
-        ));
+        assert_eq!(projection.svg.matches("data-parent-template-strand=").count(), 2);
+        assert_eq!(projection.svg.matches("data-aligned-primer-edit=\"true\"").count(), 2);
         assert_eq!(projection.svg.matches("data-overlap-x=").count(), 1);
         assert_eq!(projection.svg.matches("data-overlap-width=").count(), 1);
         assert_eq!(

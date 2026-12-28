@@ -1317,8 +1317,12 @@ fn render_complementary_primer_pair(
 ) {
     let pair_w = (width * 0.62).clamp(132.0, 188.0);
     let pair_x = x + (width - pair_w) * 0.5;
-    let top_y = y;
-    let bottom_y = y + 11.0;
+    let template_x = pair_x - 10.0;
+    let template_w = pair_w + 20.0;
+    let top_template_y = y;
+    let reverse_primer_y = y + 5.0;
+    let forward_primer_y = y + 14.0;
+    let bottom_template_y = y + 21.0;
     let forward = molecule
         .features
         .iter()
@@ -1335,28 +1339,36 @@ fn render_complementary_primer_pair(
     svg.push_str(&format!(
         "<g data-complementary-primer-pair=\"true\" data-overlap-x=\"{pair_x:.1}\" data-overlap-width=\"{pair_w:.1}\">"
     ));
+    for (template_strand, template_y) in [
+        ("top", top_template_y),
+        ("bottom", bottom_template_y),
+    ] {
+        svg.push_str(&format!(
+            "<rect data-parent-template-strand=\"{template_strand}\" x=\"{template_x:.1}\" y=\"{template_y:.1}\" width=\"{template_w:.1}\" height=\"4\" rx=\"2\" fill=\"#4b7f52\"/>"
+        ));
+    }
     for (feature, strand, bar_y, color, left_end, right_end, point_right) in [
-        (
-            forward,
-            CartoonStrand::Top,
-            top_y,
-            forward_color.as_str(),
-            "5′",
-            "3′",
-            true,
-        ),
         (
             reverse,
             CartoonStrand::Bottom,
-            bottom_y,
+            reverse_primer_y,
             reverse_color.as_str(),
             "3′",
             "5′",
             false,
         ),
+        (
+            forward,
+            CartoonStrand::Top,
+            forward_primer_y,
+            forward_color.as_str(),
+            "5′",
+            "3′",
+            true,
+        ),
     ] {
         svg.push_str(&format!(
-            "<rect data-primer-role=\"{}\" data-feature-id=\"{}\" data-strand=\"{}\" x=\"{pair_x:.1}\" y=\"{bar_y:.1}\" width=\"{pair_w:.1}\" height=\"8\" rx=\"2\" fill=\"{}\"><title>{}</title></rect>",
+            "<rect data-primer-role=\"{}\" data-feature-id=\"{}\" data-strand=\"{}\" x=\"{pair_x:.1}\" y=\"{bar_y:.1}\" width=\"{pair_w:.1}\" height=\"6\" rx=\"2\" fill=\"{}\"><title>{}</title></rect>",
             if strand == CartoonStrand::Top { "forward" } else { "reverse" },
             escape_xml(&feature.id),
             if strand == CartoonStrand::Top { "top" } else { "bottom" },
@@ -1364,25 +1376,25 @@ fn render_complementary_primer_pair(
             escape_xml(&feature.label),
         ));
         let tip_x = if point_right { pair_x + pair_w } else { pair_x };
-        let base_x = if point_right { tip_x - 8.0 } else { tip_x + 8.0 };
+        let base_x = if point_right { tip_x - 7.0 } else { tip_x + 7.0 };
         svg.push_str(&format!(
             "<polygon points=\"{tip_x:.1},{:.1} {base_x:.1},{bar_y:.1} {base_x:.1},{:.1}\" fill=\"{}\"/>",
-            bar_y + 4.0,
-            bar_y + 8.0,
+            bar_y + 3.0,
+            bar_y + 6.0,
             color,
         ));
         svg.push_str(&format!(
             "<text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_primer_end_label\" text-anchor=\"end\">{left_end}</text><text x=\"{:.1}\" y=\"{:.1}\" class=\"pc_primer_end_label\" text-anchor=\"start\">{right_end}</text>",
             pair_x - 4.0,
-            bar_y + 6.5,
+            bar_y + 5.5,
             pair_x + pair_w + 4.0,
-            bar_y + 6.5,
+            bar_y + 5.5,
         ));
         regions.push(CartoonRegion {
             feature_id: Some(feature.id.clone()),
             strand: Some(strand),
             label: feature.label.clone(),
-            bounds: [pair_x, bar_y, pair_w, 8.0],
+            bounds: [pair_x, bar_y, pair_w, 6.0],
             ..body.clone()
         });
     }
@@ -1399,19 +1411,23 @@ fn render_complementary_primer_pair(
         let offset = (index as f32 - (edit_count - 1.0) * 0.5) * 13.0;
         let edit_x = pair_x + pair_w * 0.5 + offset;
         let color = normalize_hex_color(&feature.color_hex);
-        svg.push_str(&format!(
-            "<rect data-feature-id=\"{}\" data-strand=\"both\" data-aligned-primer-edit=\"true\" x=\"{:.1}\" y=\"{:.1}\" width=\"5\" height=\"19\" rx=\"1.5\" fill=\"{}\"><title>{}</title></rect>",
-            escape_xml(&feature.id),
-            edit_x - 2.5,
-            top_y,
-            color,
-            escape_xml(&feature.label),
-        ));
+        for (primer_role, edit_y) in [
+            ("reverse", reverse_primer_y),
+            ("forward", forward_primer_y),
+        ] {
+            svg.push_str(&format!(
+                "<rect data-feature-id=\"{}\" data-primer-role=\"{primer_role}\" data-aligned-primer-edit=\"true\" x=\"{:.1}\" y=\"{edit_y:.1}\" width=\"5\" height=\"6\" rx=\"1.5\" fill=\"{}\"><title>{}</title></rect>",
+                escape_xml(&feature.id),
+                edit_x - 2.5,
+                color,
+                escape_xml(&feature.label),
+            ));
+        }
         regions.push(CartoonRegion {
             feature_id: Some(feature.id.clone()),
             strand: None,
             label: feature.label.clone(),
-            bounds: [edit_x - 2.5, top_y, 5.0, 19.0],
+            bounds: [edit_x - 2.5, reverse_primer_y, 5.0, 15.0],
             ..body.clone()
         });
     }

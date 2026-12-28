@@ -7,8 +7,9 @@
   validates every parent edge. Internal detached creation remains an
   implementation detail rather than the visible provenance author.
 - Render the QuikChange-style complementary primers as coextensive,
-  antiparallel strands with aligned edit positions. Do not let the generic
-  sequential segment layout make overlapping primers appear back-to-back.
+  antiparallel oligos annealed to visible green parental template strands,
+  with aligned edit positions. Do not let the generic sequential segment
+  layout make overlapping primers appear back-to-back or replace the template.
 
 ## 2026-12-26 - Retain A Reviewed Mutagenesis Mechanism Cartoon
 
