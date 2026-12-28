@@ -211,7 +211,7 @@ impl Panel {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{inline, project};
+    use super::super::tests::{Panel as PreviewHarness, inline, project};
     use super::*;
 
     // Explicit, synthetic policy chosen to distinguish these two test sources only.
@@ -277,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn component_previews_screen_never_promotes_stale_incomplete_or_discarded_results() {
+    fn component_previews_screen_never_promotes_stale_or_incomplete_results() {
         let engine = GentleEngine::new();
         let report = engine
             .preview_negative_design(request(&engine, &inline("ACGT"), POLICY).unwrap())
@@ -301,16 +301,33 @@ mod tests {
             panel.poll();
             assert_eq!(matches!(panel.state, State::Complete(_)), accepted);
         }
+    }
+
+    #[test]
+    fn component_previews_screen_stop_waiting_discards_a_late_answer() {
+        let engine = project();
+        let component = inline("ACGT");
+        let report = {
+            let guard = engine.read().unwrap();
+            guard
+                .preview_negative_design(request(&guard, &component, POLICY).unwrap())
+                .unwrap()
+        };
+        let mut harness = PreviewHarness::default();
+        harness.click(&component, &engine, "Screen source");
+        // Hold the answer until after the real button press and release.
         let (sender, receiver) = mpsc::channel();
-        panel.state = State::Running {
+        harness.screen().policy = POLICY.into();
+        harness.screen().state = State::Running {
             digest: report.candidate_sha256.clone(),
             receiver,
         };
-        panel.poll();
-        assert!(matches!(panel.state, State::Running { .. }));
-        panel.state = State::Idle;
+        harness.click(&component, &engine, "Stop waiting");
         assert!(sender.send(Ok(report)).is_err());
+        let panel = harness.screen();
         panel.poll();
         assert!(matches!(panel.state, State::Idle));
+        assert_eq!(panel.policy, POLICY);
+        assert_eq!(engine.read().unwrap().journal_len(), 0);
     }
 }

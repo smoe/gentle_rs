@@ -23,7 +23,7 @@ pub(super) fn inline(sequence: &str) -> DesiredComponent {
 }
 
 #[derive(Default)]
-struct Panel {
+pub(super) struct Panel {
     ctx: egui::Context,
     active: Option<ComponentPreview>,
 }
@@ -60,7 +60,7 @@ impl Panel {
         labels
     }
 
-    fn click(
+    pub(super) fn click(
         &mut self,
         component: &DesiredComponent,
         engine: &Arc<RwLock<GentleEngine>>,
@@ -87,6 +87,13 @@ impl Panel {
                 ],
             );
         }
+    }
+
+    pub(super) fn screen(&mut self) -> &mut screen::Panel {
+        let Content::Screen(screen) = &mut self.active.as_mut().unwrap().content else {
+            panic!("expected a source screen");
+        };
+        screen
     }
 
     fn chart(&self) -> &Result<(DotplotPreviewSource, Chart), String> {
