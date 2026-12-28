@@ -244,7 +244,13 @@ fn genomic_codon_profile_reference_missing_ambiguous_and_conflicting_evidence() 
         crate::uniprot::parse_swiss_prot_text(&ambiguous, "synthetic fault", None, None).unwrap();
     engine.upsert_uniprot_entry(entry).unwrap();
     let report = engine.build_genomic_codon_profile(request).unwrap();
-    assert_eq!(report.feature_profiles.len(), 4);
+    let mut accessions: Vec<_> = report
+        .feature_profiles
+        .iter()
+        .map(|profile| profile.accession.as_str())
+        .collect();
+    accessions.sort_unstable();
+    assert_eq!(accessions, ["O15350", "P04637", "Q01094", "Q9HBE1"]);
     for profile in report.feature_profiles {
         match profile.accession.as_str() {
             "P04637" | "O15350" => assert_eq!(profile.status, "peptide_mismatch"),
@@ -442,5 +448,11 @@ fn genomic_codon_profile_egfr_junction_shift_changes_positions_not_peptide() {
         altered[29].genomic_positions_1based,
         [55_142_285, 55_142_286, 55_142_287]
     );
-    assert_ne!(positions_digest(native), positions_digest(altered));
+    let shifted_digest = positions_digest(altered);
+    assert_ne!(positions_digest(native), shifted_digest);
+    // Independent shifted-junction projection in docs/protein_domain_codon_profiles_plan.md.
+    assert_eq!(
+        shifted_digest,
+        "80701cd8b7e8c3a8e586e8d022d7aa91a8f7bb211b42a5945e39ca62fcb3cd96"
+    );
 }
