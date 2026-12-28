@@ -10,6 +10,16 @@ view. The later GUI work is separate from the portable record changes below.
 ## Distinct biological steps
 
 1. **Mutagenesis action** — design complementary overlapping mutagenic primer candidates around the requested substitution. The expected PCR product is a **nicked circular double-stranded DNA intermediate**, not a fully covalently closed plasmid. The materialized circular sequence is only a sequence-equivalent design representation. Candidate ranking exposes configurable primer-length, target-Tm and GC constraints and uses GENtle's shared primer-Tm estimator with its reported assumptions.
+   This classic QuikChange-style path assumes standard, non-prephosphorylated
+   primers and contains no kinase or in-vitro ligation step. Transformation
+   precedes cellular repair of the two predicted strand-specific nicks. This
+   must not be conflated with Q5/KLD mutagenesis, where kinase and ligase act
+   on a linear back-to-back-primer PCR product before transformation.
+   Each predicted nick is the junction at which plasmid-length extension has
+   returned to the 5′ end of its own incorporated primer. The two junctions
+   therefore lie on opposite strands at opposite ends of the overlapping
+   primer-origin region; they are not arbitrary ring breaks or a double-strand
+   break.
 2. **DpnI parental-template removal** — report an explicit post-PCR protocol step aimed at methylated parental plasmid. Methylation applicability is a tri-state and defaults to `unknown`; no parent or mutant digestion outcome is inferred without methylation provenance. DpnI is never simulated here as an ordinary restriction digest.
 3. **Diagnostic restriction screening** — optionally compare selected enzyme site counts in parent and predicted corrected sequences through the shared `FindRestrictionSites` inline circular/IUPAC scanner. A gain/loss may support clone screening; digestion neither performs nor proves the correction. DpnI is rejected as a diagnostic enzyme in this path.
 4. **Verification by sequencing** — always retained as required verification of the intended substitution and relevant surrounding construct sequence. A restriction screen is not definitive.

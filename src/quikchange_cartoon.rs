@@ -16,6 +16,7 @@ use gentle_render::protocol_cartoon::{
 
 pub const QUIKCHANGE_CARTOON_SCHEMA: &str = "gentle.quikchange_cartoon_projection.v1";
 const DNA_COLOR: &str = "#4b7f52";
+const SYNTHESIZED_DNA_COLOR: &str = "#d8b63f";
 const EDIT_COLOR: &str = "#f28e2b";
 const REPORT_FACT_COLOR: &str = "#8b969a";
 
@@ -139,6 +140,9 @@ fn report_path(
         ("verification", Some("dpni_parent_target"), Some("dpni_conditional_note"), _) => {
             Some(("dpni", "dpni_parent_template_removal"))
         }
+        ("verification", Some("unmethylated_copy"), None, _) => {
+            Some(("unmethylated-copy", "predicted_pcr_product_form"))
+        }
         ("verification", Some("protocol_notes"), Some("diagnostic_screen"), _) => {
             Some(("diagnostic", "diagnostic_restriction_changes"))
         }
@@ -258,46 +262,94 @@ pub fn project_quikchange_cartoon(
         || "Derived sequence (after explicit apply)".into(),
         |id| format!("Derived sequence '{id}' (sequence-equivalent design)"),
     );
-    let mut nicked_first_half = feature(
-        "nicked_product_first_half",
-        "first half of nicked intermediate",
-        50,
-        DNA_COLOR,
+    let mut incorporated_primer_left = feature(
+        "incorporated_primer_left",
+        "incorporated primer-derived DNA",
+        10,
+        "#3d6fb6",
     );
-    nicked_first_half.top_nick_after = true;
-    let mut nicked_second_half = feature(
-        "nicked_product_second_half",
-        "second half of nicked intermediate",
-        50,
-        DNA_COLOR,
+    incorporated_primer_left.bottom_color_hex = "#d1495b".into();
+    let mut incorporated_primer_edit = feature(
+        "nicked_product_edit",
+        format!(
+            "requested edit {}>{}",
+            report.reference_base, report.desired_base
+        ),
+        6,
+        EDIT_COLOR,
     );
-    nicked_second_half.bottom_nick_after = true;
+    incorporated_primer_edit.label = "primer-encoded requested edit".into();
+    let mut incorporated_primer_right = feature(
+        "incorporated_primer_right",
+        "incorporated primer-derived DNA; top-strand 5′ junction follows",
+        10,
+        "#3d6fb6",
+    );
+    incorporated_primer_right.bottom_color_hex = "#d1495b".into();
+    incorporated_primer_right.top_nick_after = true;
+    let mut synthesized_extension = feature(
+        "synthesized_extension",
+        "freshly synthesized, predicted unmethylated extension; bottom-strand 5′ junction follows",
+        74,
+        SYNTHESIZED_DNA_COLOR,
+    );
+    synthesized_extension.bottom_nick_after = true;
 
-    let mut dpni_target = feature(
-        "dpni_conditional_note",
-        "DpnI target only when the parent template is methylated or hemimethylated",
-        50,
-        DNA_COLOR,
-    );
-    dpni_target.top_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
-    dpni_target.bottom_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
-    dpni_target.top_nick_after = true;
-    dpni_target.bottom_nick_after = true;
-    let mut dpni_parent_remainder = feature(
-        "methylated_parent_remainder",
-        "methylated parental template",
-        50,
-        DNA_COLOR,
-    );
-    dpni_parent_remainder.top_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
-    dpni_parent_remainder.bottom_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
+    let dpni_parent_fragments = (0..4)
+        .map(|index| {
+            let id = if index == 0 {
+                "dpni_conditional_note".to_string()
+            } else {
+                format!("methylated_parent_fragment_{}", index + 1)
+            };
+            let label = if index == 0 {
+                "DpnI fragments methylated or hemimethylated parental template; cut count is schematic"
+            } else {
+                "schematic DpnI fragment of parental template"
+            };
+            let mut fragment = feature(
+                &id,
+                label,
+                25,
+                DNA_COLOR,
+            );
+            fragment.top_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
+            fragment.bottom_fill_pattern = ProtocolCartoonStrandFillPattern::Dots50;
+            fragment.top_nick_after = true;
+            fragment.bottom_nick_after = true;
+            fragment
+        })
+        .collect::<Vec<_>>();
 
-    let mut verification_molecules = vec![
+    let predicted_unmethylated_product = vec![
+        incorporated_primer_left.clone(),
+        incorporated_primer_edit.clone(),
+        incorporated_primer_right.clone(),
+        synthesized_extension.clone(),
+    ];
+    let product_molecule_id = if report.output_seq_id.is_some() {
+        "derived_sequence"
+    } else {
+        "unmethylated_copy"
+    };
+    let product_molecule_label = if report.output_seq_id.is_some() {
+        output_label.clone()
+    } else {
+        "Fresh product retained".into()
+    };
+
+    let verification_molecules = vec![
         molecule(
             "dpni_parent_target",
-            "DpnI target if parent is methylated",
+            "DpnI-fragmented parent",
             DnaTopologyCartoon::Circular,
-            vec![dpni_target, dpni_parent_remainder],
+            dpni_parent_fragments,
+        ),
+        molecule(
+            product_molecule_id,
+            product_molecule_label,
+            DnaTopologyCartoon::Circular,
+            predicted_unmethylated_product,
         ),
         molecule(
             "protocol_notes",
@@ -325,17 +377,6 @@ pub fn project_quikchange_cartoon(
             ],
         ),
     ];
-    if report.output_seq_id.is_some() {
-        verification_molecules.push(molecule(
-            "derived_sequence",
-            output_label,
-            DnaTopologyCartoon::Circular,
-            vec![
-                feature("derived_backbone", "derived design", 95, DNA_COLOR),
-                feature("derived_edit", "requested edit", 5, EDIT_COLOR),
-            ],
-        ));
-    }
     let spec = ProtocolCartoonSpec {
         id: format!(
             "quikchange:{}:{}:{}",
@@ -384,31 +425,36 @@ pub fn project_quikchange_cartoon(
                 action: ProtocolCartoonAction::Anneal,
                 molecules: vec![molecule(
                     "overlapping_primers",
-                    "Complementary primer pair",
+                    "Template excerpt + primers",
                     DnaTopologyCartoon::Linear,
                     primer_features,
                 )],
             },
             ProtocolCartoonEvent {
                 id: "nicked_intermediate".into(),
-                title: "Predicted nicked circular PCR intermediate".into(),
+                title: "Predicted nicked circular extension product".into(),
                 caption: format!(
-                    "{}. Never a verified covalently closed clone.",
+                    "{}. Each nick is the junction where plasmid-length extension returns to the 5′ end of its incorporated primer. Never a verified covalently closed clone.",
                     report.predicted_pcr_product_form
                 ),
                 action: ProtocolCartoonAction::Extend,
                 molecules: vec![molecule(
                     "predicted_nicked_circle",
-                    "Two strand-specific nick gaps",
+                    "Primer origins + yellow extension",
                     DnaTopologyCartoon::Circular,
-                    vec![nicked_first_half, nicked_second_half],
+                    vec![
+                        incorporated_primer_left,
+                        incorporated_primer_edit,
+                        incorporated_primer_right,
+                        synthesized_extension,
+                    ],
                 )],
             },
             ProtocolCartoonEvent {
                 id: "verification".into(),
                 title: "Conditional parent removal and verification".into(),
                 caption: format!(
-                    "Why DpnI: it can preferentially digest methylated or hemimethylated parental plasmid after amplification. Applicability: {applicability}. {diagnostic_summary_visible} Sequencing required. {warning_summary}",
+                    "Why DpnI: green methylated parent may be fragmented; yellow fresh DNA is predicted unmethylated. Standard primers: no prephosphorylation assumed; no kinase or in-vitro ligation. Transform for cellular nick repair. Applicability: {applicability}. {diagnostic_summary_visible} Sequencing required. {warning_summary}",
                 ),
                 action: ProtocolCartoonAction::Custom {
                     label: "Remove parent, screen and verify".into(),
@@ -573,28 +619,77 @@ mod tests {
         );
         assert!(projection.svg.contains("data-primer-role=\"forward\""));
         assert!(projection.svg.contains("data-primer-role=\"reverse\""));
-        assert!(projection.svg.contains(
-            "data-feature-id=\"snp_edit\" data-strand=\"both\" data-aligned-primer-edit=\"true\""
-        ));
+        assert!(projection
+            .svg
+            .contains("data-primer-placement=\"outside-template-duplex\""));
+        assert!(
+            projection
+                .svg
+                .contains("data-template-context=\"local-excerpt\"")
+        );
+        assert_eq!(
+            projection
+                .svg
+                .matches("data-parent-template-strand=")
+                .count(),
+            2
+        );
+        assert_eq!(
+            projection
+                .svg
+                .matches("data-aligned-primer-edit=\"true\"")
+                .count(),
+            2
+        );
         assert_eq!(projection.svg.matches("data-overlap-x=").count(), 1);
         assert_eq!(projection.svg.matches("data-overlap-width=").count(), 1);
         assert_eq!(
             projection.svg.matches("data-strand-nick=\"top\"").count(),
-            2
+            6
         );
         assert_eq!(
             projection
                 .svg
                 .matches("data-strand-nick=\"bottom\"")
                 .count(),
-            2
+            6
+        );
+        assert!(projection.svg.contains("#d8b63f"));
+        assert!(projection.svg.contains("#4b7f52"));
+        assert!(
+            projection
+                .svg
+                .contains("DpnI-fragmented parent")
         );
         assert!(
             projection
                 .svg
-                .contains("DpnI target if parent is methylated")
+                .contains("Fresh product retained")
         );
         assert!(projection.svg.contains("Checks (not DNA)"));
+        let extension_product = &projection.spec.events[2].molecules[0];
+        let top_junction = extension_product
+            .features
+            .iter()
+            .find(|feature| feature.id == "incorporated_primer_right")
+            .unwrap();
+        let bottom_junction = extension_product
+            .features
+            .iter()
+            .find(|feature| feature.id == "synthesized_extension")
+            .unwrap();
+        assert!(top_junction.top_nick_after);
+        assert!(!top_junction.bottom_nick_after);
+        assert!(!bottom_junction.top_nick_after);
+        assert!(bottom_junction.bottom_nick_after);
+        assert!(projection.spec.events[2]
+            .caption
+            .contains("returns to the 5′ end of its incorporated primer"));
+        let protocol_caption = &projection.spec.events[3].caption;
+        assert!(protocol_caption.contains("no prephosphorylation assumed"));
+        assert!(protocol_caption.contains("no kinase"));
+        assert!(protocol_caption.contains("no kinase or in-vitro ligation"));
+        assert!(protocol_caption.contains("Transform for cellular nick repair"));
     }
 
     #[cfg(feature = "snapshot-tests")]
@@ -659,6 +754,10 @@ mod tests {
             "Sequencing required",
             "Warnings:",
             "Nonclaims:",
+            "no prephosphorylation assumed",
+            "no kinase",
+            "no kinase or in-vitro ligation",
+            "Transform for cellular nick repair",
         ] {
             assert!(all_captions.contains(text), "missing {text:?}");
         }

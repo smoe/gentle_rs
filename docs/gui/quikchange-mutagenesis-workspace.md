@@ -71,9 +71,16 @@ transitions is a separate **situation cartoon**.
 This retained documentation figure uses the illustrative VKORC1-luciferase
 reporter and previews C>T without applying it. It is not evidence of therapy,
 cellular correction, a physical clone or experimental performance.
-Its green duplex is stable across panels; the two single-strand gaps mark the
-predicted nicks. A dotted parental circle motivates conditional DpnI use only
-when methylation makes the parent a plausible target.
+Its green duplex is the methylated parent, red/blue are the overlapping
+primers and their incorporated origins, yellow is the freshly synthesized
+extension, and orange is the requested edit. The primers are drawn outside the
+green template duplex. Each single-strand gap marks the junction where
+plasmid-length extension returns to the 5′ end of its own incorporated primer.
+A fragmented dotted green parental circle motivates conditional DpnI
+use only when methylation makes the parent a plausible target. The classic
+QuikChange-style path assumes standard non-prephosphorylated primers, no
+in-vitro ligation and cellular nick repair after transformation; it is not the
+separate Q5/KLD mechanism.
 
 **Cartoon targets** use stable semantic identities. Parent and applied-output targets open their real sequence objects. Primer, edit, DpnI, diagnostic, sequencing, warning and nonclaim targets resolve to exact report fields and explicitly say that they are report-scoped rather than persisted sequences. Opening, rendering, scrolling and clicking these targets are read-only.
 

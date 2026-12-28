@@ -110,12 +110,18 @@ intermediate states plus a linear overlapping-primer state. The asset does not
 claim therapy, correction in cells, physical assembly, clone identity or
 experimental performance.
 
-Green consistently denotes duplex DNA, orange the requested edit and red/blue
-the complementary primers. The predicted intermediate has one visible gap on
-each strand. The dotted parent in the final panel explains why DpnI appears:
-it can preferentially remove methylated or hemimethylated parental plasmid,
-subject to the report's explicit methylation-applicability boundary. The grey
-verification bar is labelled as report checks rather than DNA.
+Green denotes methylated parental duplex DNA, red/blue the complementary
+primers and their incorporated origins, yellow the freshly synthesized
+extension, and orange the requested edit. Primers sit outside the green
+template duplex. The predicted product has one visible gap on each strand,
+at the junction where extension returns to the 5′ end of its own incorporated
+primer. The fragmented dotted green parent in the final panel
+explains why DpnI appears: it can preferentially remove methylated or
+hemimethylated parental plasmid while fresh product is retained, subject to
+the report's explicit methylation-applicability boundary. The grey verification
+bar is labelled as report checks rather than DNA. This classic QuikChange-style
+cartoon assumes neither prephosphorylated primers nor in-vitro ligation;
+transformation precedes cellular nick repair. Q5/KLD is a separate mechanism.
 
 Regenerate the canonical SVG and PNG from the repository root with:
 
