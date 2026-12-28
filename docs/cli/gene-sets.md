@@ -13,6 +13,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-groups doctor [--catalog PATH] [--output OUTPUT.json]`
     - `gene-groups draft --description TEXT [--member SYMBOL] [--candidate SYMBOL=EVIDENCE] [--go GO:NNNNNNN] [--output GROUP.json]`
     - `gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--output OUTPUT.json]`
+    - `gene-sets check-background FOREGROUND BACKGROUND`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce ontology-assignment --cache CACHE.json_or_tsv --term GO:NNNNNNN [--ontology-namespace GO] [--evidence-code CODE] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce co-regulated --cache CACHE.json_or_tsv --dataset DATASET_ID --contrast LABEL --score METHOD --threshold RULE --direction both|positive|negative [--relationship co-regulated|anti-co-regulated|manual] [--genome GENOME_ID] [--output OUTPUT.json]`
@@ -84,6 +85,25 @@ These topic links do not imply identical feature coverage across interfaces.
   - `--path` optionally writes the portable report JSON; it does not export a
     `gentle.pool.v1` artifact. Use `collections run export-pool` on the created
     container for that later handoff.
+- `gene-sets check-background FOREGROUND BACKGROUND`
+  - For example, compare genes selected from an expression study with
+    **all genes eligible for selection in that study**, not every gene in
+    the genome. Supply both lists explicitly, each as a stored resolution ID
+    or an `@file` produced by `gene-sets resolve --output` or `gene-sets produce`.
+    No live lookup, project write or statistical test is performed.
+
+    ```sh
+    gentle_cli shell "gene-sets check-background @selected.json @assayed.json"
+    ```
+
+  - Inspect `result.gene_set_background`. Start with `context_comparison` and
+    `needs_review`, then review both inputs' unresolved queries, missing IDs,
+    duplicate counts and warnings. A symbol alone never supplies a gene ID.
+    `id_overlap.foreground_only_gene_ids` lists selected IDs absent from the
+    supplied background. An `incomplete` context allows only a text comparison
+    of IDs, not an assertion that the reference releases agree. Incompatible
+    or invalid references suppress the overlap. See the [protocol](../protocol.md)
+    for the exact rules. No enrichment or significance is inferred.
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

@@ -1301,6 +1301,8 @@ mod feature_expert_ops;
 mod gel_images;
 #[path = "engine/io/gel_workbench.rs"]
 mod gel_workbench;
+#[path = "engine/analysis/gene_set_background.rs"]
+mod gene_set_background;
 #[path = "engine/analysis/gene_sets.rs"]
 mod gene_sets;
 #[path = "engine/io/genome_tracks.rs"]
@@ -4314,6 +4316,10 @@ pub enum Operation {
         species_filters: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<String>,
+    },
+    InspectGeneSetBackground {
+        foreground: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
+        background: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
     },
     ResolveGeneSet {
         source: GeneSetRequest,
@@ -11031,6 +11037,7 @@ impl GentleEngine {
                 | Operation::BuildGenomicCodonProfile { .. }
                 | Operation::ComputeBenchCalculation { .. }
                 | Operation::PreviewNegativeDesign { .. }
+                | Operation::InspectGeneSetBackground { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::PlanSynonymousRestriction { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }

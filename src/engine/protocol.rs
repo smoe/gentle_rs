@@ -5829,6 +5829,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_set_resolution: Option<GeneSetResolutionReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gene_set_background: Option<Box<gentle_protocol::gene_set_background::GeneSetBackgroundReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_set_promoter_cohort: Option<GeneSetPromoterCohortReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_locus_evidence_preparation: Option<Box<GeneLocusEvidencePreparationReceipt>>,

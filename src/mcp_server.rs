@@ -1458,6 +1458,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "render-plasmid-comparison",
             "sequence-design plan",
             "negative-design preview",
+            "gene-sets check-background",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -5658,6 +5659,33 @@ mod tests {
             &listed["structuredContent"]["result"]["primer_inventory"]["records"][0],
             row
         );
+    }
+
+    #[test]
+    fn gene_set_background_mcp_preserves_project_and_matches_exact_id_only() {
+        assert!(tool_command_paths("op").contains(&"gene-sets check-background"));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("existing project.json");
+        let state_path = path.to_str().unwrap();
+        ProjectState::default().save_to_path(state_path).unwrap();
+        let before = fs::read(&path).unwrap();
+        let operand = |id: &str| json!({"report":{
+            "schema":"gentle.gene_set_resolution.v1",
+            "request":{"source_kind":"explicit_members","members":[id]},
+            "requested_member_count":1, "resolved_member_count":1,
+            "resolved_members":[{"symbol":"synthetic","gene_id":id}]
+        }});
+        let response = op_tool_result(state_path, &json!({
+            "confirm":true, "operation":{"InspectGeneSetBackground":{
+                "foreground":operand("G.1"), "background":operand("G.2")
+            }}
+        }));
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["gene_set_background"];
+        assert_eq!(report["context_comparison"], "incomplete");
+        assert_eq!(report["id_overlap"]["foreground_only_gene_ids"], json!(["G.1"]));
+        assert_eq!(report["ambiguous_symbols"]["synthetic"], json!(["G.1", "G.2"]));
+        assert_eq!(fs::read(path).unwrap(), before);
     }
 
     #[test]

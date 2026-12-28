@@ -3370,6 +3370,42 @@ Biological-context binding:
   genome. They reject before coordinate lookup or BLAST with
   `missing_biological_context` or `mixed_biological_context` otherwise.
 
+Gene-set background inspection (G1):
+
+- `InspectGeneSetBackground` takes `foreground` and `background`, each either
+  `{"resolution_id":"..."}` or `{"report":...}` containing a typed
+  `gentle.gene_set_resolution.v1`. The [shared shell](cli/gene-sets.md)
+  accepts IDs or `@REPORT.json` independently. MCP uses `op` with the same
+  operation, not shell paths. Missing IDs and wrong schemas are errors.
+  The result is `result.gene_set_background` (`gentle.gene_set_background.v1`).
+- Each input carries a resolution ID, SHA-256 of the entire canonical typed
+  resolution (including existing metadata, not raw file bytes or just
+  membership), producer, review status, counts, warnings and unresolved
+  rows with their original reasons. The check adds no run clock or random ID.
+  Keep both input resolutions with the report. The fingerprints establish
+  input identity, not provider authenticity or scientific suitability.
+- Compare effective contexts using registry precedence and semantic equality
+  above; local context names need not match. `matching` requires a taxon or
+  organism, genome ID or assembly accession, annotation source and release.
+  A genome ID by itself does not imply a release. Equal but incomplete
+  declarations yield `incomplete` and lexical ID overlap only. Differing
+  declarations (`incompatible`) or mixed, conflicting or broken references
+  (`invalid`) suppress `id_overlap`. These are diagnostics, not exceptions.
+- Only nonempty gene IDs without surrounding whitespace participate, exactly
+  as supplied (case and suffix included). Sorted distinct IDs give the
+  intersection, foreground-only list and background-only count. Symbols
+  linked to multiple IDs are reported, never joined. Duplicate counts are
+  occurrences, separately for trimmed explicit queries retained in the
+  request and for resolved IDs. `request_row_difference` compares requested
+  members with retained resolved plus unresolved rows; it is not evidence
+  that a specific alias was used. No discarded source
+  rows are reconstructed. Diagnostic row numbers are one-based.
+- `needs_review` flags input issues, unresolved rows, duplicates, warnings,
+  count discrepancies, ambiguous symbols, suppressed comparisons and
+  foreground IDs absent from the background. A clear check is not approval
+  of the background, an enrichment result or a causal claim. No gene list
+  is modified, expanded or silently filtered into a new project artifact.
+
 Retrieval producer metadata:
 
 - `gentle.gene_set_resolution.v1` carries additive, defaulted metadata for

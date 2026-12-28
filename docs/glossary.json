@@ -3043,6 +3043,14 @@
          "usage": "gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--catalog PATH] [--genome-catalog PATH] [--allow-draft] [--allow-deprecated] [--output OUTPUT.json]"
       },
       {
+         "aliases": ["gene_sets check-background", "genesets check-background"],
+         "engine_operations": ["InspectGeneSetBackground"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "gene-sets check-background",
+         "summary": "Check exact gene IDs, mapping problems and reference context against an explicit background. Each operand is a stored resolution ID or @path to a gene-set resolution JSON report. No enrichment statistics.",
+         "usage": "gene-sets check-background FOREGROUND BACKGROUND"
+      },
+      {
          "aliases": [
             "gene_sets promoter-cohort",
             "genesets promoter-cohort",

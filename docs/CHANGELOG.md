@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-28 - Check Gene Lists Against An Explicit Background
+
+- Add read-only `gene-sets check-background` and `InspectGeneSetBackground`.
+  The report binds both resolutions, identifies missing, duplicate and
+  ambiguous mappings and distinguishes exact ID overlap from a shared
+  reference context. No automatic universe selection or enrichment statistics.
+  Build, regression execution and acceptance remain with the Main thread.
+
 ## 2026-12-28 - Verify UniProt Feature Windows In Saved Projects
 
 - [Offline acceptance](protein_domain_codon_profiles_plan.md#gentle-execution-2026-12-28)

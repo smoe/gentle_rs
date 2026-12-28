@@ -26,6 +26,8 @@ pub mod gel_image;
 /// Measured-gel trace provenance, band proposals and cross-gel comparisons.
 pub mod gel_workbench;
 pub mod gene_groups;
+/// Descriptive checks of a gene list against an explicit background.
+pub mod gene_set_background;
 pub mod gene_set_publication;
 pub mod gene_sets;
 /// Strict reference-bound single-nucleotide intent requests and read-only reports.
@@ -6205,6 +6207,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "ExportCutRunReadCoverage",
     "InspectCutRunRegulatorySupport",
     "BuildGeneSetPromoterCohort",
+    "InspectGeneSetBackground",
     "InspectRegulatoryPartnerScreen",
     "CreateGeneSetPool",
     "CreateGeneSetArrangement",

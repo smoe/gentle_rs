@@ -2248,6 +2248,9 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
             "resources import-co-regulated-cache --input expression.tsv --output expression.json --provider local --version 1 --dataset expr1 --contrast case_vs_control --score logfc --organism Homo_sapiens",
         ),
         "gene-sets resolve" => Some("gene-sets resolve --group yamanaka_factors"),
+        "gene-sets check-background" => {
+            Some("gene-sets check-background resolution:list resolution:background")
+        }
         "gene-sets produce direct-list" => Some(
             "gene-sets produce direct-list --cache lists.json --provider local --provider-version 1 --organism Homo_sapiens",
         ),
@@ -22845,6 +22848,54 @@ fn parse_gene_groups_list_show_resolve_and_doctor_commands() {
         }
         other => panic!("unexpected command: {other:?}"),
     }
+}
+
+#[test]
+fn gene_set_background_shell_checks_stored_and_file_inputs_without_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("background's resolution.json");
+    let mut engine = GentleEngine::new();
+    // The real offline resolver collapses repeated symbols without inventing gene IDs.
+    let resolution = engine.resolve_gene_set(
+        gentle_protocol::gene_sets::GeneSetRequest::ExplicitMembers {
+            members: vec!["SYN".into(), "SYN".into()],
+        },
+        None, None, None, None, false, false,
+    ).unwrap();
+    let id = GentleEngine::gene_set_resolution_artifact_id(&resolution);
+    engine.upsert_gene_set_resolution_artifact(resolution).unwrap();
+    let bytes = serde_json::to_vec(&json!({
+        "schema":"gentle.gene_set_resolution.v1",
+        "request":{"source_kind":"explicit_members","members":["SYN"]},
+        "requested_member_count":1,"resolved_member_count":1,
+        "resolved_members":[{"gene_id":"SYN","symbol":"SYN"}]
+    })).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
+    let line = format!("gene-sets check-background {} {}",
+        quote_shell_arg(&id), quote_shell_arg(&format!("@{}", path.display())));
+    let command = parse_shell_line(&line).unwrap();
+    assert!(!command.is_state_mutating());
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let history = serde_json::to_value(engine.history_summary()).unwrap();
+    let revision = engine.execution_revision();
+    let first = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!first.state_changed);
+    let report = &first.output["result"]["gene_set_background"];
+    assert_eq!(report["schema"], "gentle.gene_set_background.v1");
+    assert_eq!(report["foreground"]["duplicate_queries"]["SYN"], 2);
+    assert_eq!(report["foreground"]["distinct_gene_id_count"], 0);
+    assert_eq!(report["id_overlap"]["shared_gene_ids"], json!([]));
+    assert_eq!(report["needs_review"], true);
+    let second = execute_shell_command(&mut engine, &parse_shell_line(&line).unwrap()).unwrap();
+    assert_eq!(first.output, second.output);
+    assert!(parse_shell_line("gene-sets check-background only_one").is_err());
+    assert!(parse_shell_line("gene-sets check-background first second --apply").is_err());
+    let missing = parse_shell_line("gene-sets check-background missing other").unwrap();
+    assert!(execute_shell_command(&mut engine, &missing).is_err());
+    assert_eq!(engine.execution_revision(), revision);
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(serde_json::to_value(engine.history_summary()).unwrap(), history);
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
 
 #[test]

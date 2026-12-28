@@ -22245,6 +22245,26 @@ fn codon_usage_capability_descriptor(id: &str) -> Value {
     })
 }
 
+fn gene_set_background_descriptor(id: &str) -> Value {
+    let command = id.contains(' ');
+    let detail = if command {
+        "Stored resolution ID or @path to a gentle.gene_set_resolution.v1 report."
+    } else {
+        "Explicit resolution_id or embedded report (gentle.gene_set_resolution.v1)."
+    };
+    json!({
+        "id": id, "kind": if command { "command" } else { "operation" },
+        "mutating": "false", "requires_confirmation": false,
+        "args": [
+            {"name": if command { "FOREGROUND" } else { "foreground" }, "required": true, "subject_kind":"other", "detail": detail},
+            {"name": if command { "BACKGROUND" } else { "background" }, "required": true, "subject_kind":"other", "detail": detail}
+        ],
+        "reads": [], "effects": [], "precondition_expr": {"all": []},
+        "description": "Check a gene list against an explicit background. Runtime checks exact IDs, organism, reference and mapping problems. No implicit universe, enrichment statistics or project changes.",
+        "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
+    })
+}
+
 fn negative_design_capability_descriptor(id: &str) -> Value {
     json!({
         "id": id,
@@ -22963,6 +22983,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             vec![json!({"name":"REQUEST","required":true,"subject_kind":"other",
                 "detail":"Unit-bearing request.kind: mass_to_amount, amount_to_mass, mass_from_molarity, nucleic_acid_conversion, protein_conversion, dilution, dilution_from_volumes, or a260_concentration."})],
         ),
+        gene_set_background_descriptor("gene-sets check-background"),
+        gene_set_background_descriptor("InspectGeneSetBackground"),
         negative_design_capability_descriptor("negative-design preview"),
         negative_design_capability_descriptor("PreviewNegativeDesign"),
         sequence_design_capability_descriptor("sequence-design plan", false),
@@ -43174,11 +43196,36 @@ fn parse_display_command(tokens: &[String]) -> Result<ShellCommand, String> {
 fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "gene-sets requires a subcommand: resolve, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
+            "gene-sets requires a subcommand: resolve, check-background, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
                 .to_string(),
         );
     }
     match tokens[1].as_str() {
+        "check-background" => {
+            use gentle_protocol::gene_set_background::GeneSetBackgroundSource;
+            let usage = "gene-sets check-background FOREGROUND BACKGROUND (resolution ID or @REPORT.json each)";
+            if tokens.len() != 4 {
+                return Err(usage.into());
+            }
+            let parse = |raw: &str| -> Result<GeneSetBackgroundSource, String> {
+                if raw.starts_with('@') {
+                    Ok(GeneSetBackgroundSource::Report(parse_required_json_payload(
+                        raw, "gene-set resolution",
+                    )?))
+                } else if raw.trim().is_empty() || raw.starts_with("--") {
+                    Err(usage.into())
+                } else {
+                    Ok(GeneSetBackgroundSource::ResolutionId(raw.into()))
+                }
+            };
+            let op = Operation::InspectGeneSetBackground {
+                foreground: parse(&tokens[2])?,
+                background: parse(&tokens[3])?,
+            };
+            Ok(ShellCommand::Op {
+                payload: serde_json::to_string(&op).map_err(|error| error.to_string())?,
+            })
+        }
         "resolve" => {
             let context = "gene-sets resolve";
             let mut source_args = GeneSetSourceArgs::default();
@@ -44167,7 +44214,7 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
             })
         }
         other => Err(format!(
-            "Unknown gene-sets subcommand '{other}' (expected resolve, produce, create-pool, promoter-cohort, or regulatory-partner-screen)"
+            "Unknown gene-sets subcommand '{other}' (expected resolve, check-background, produce, create-pool, promoter-cohort, or regulatory-partner-screen)"
         )),
     }
 }
@@ -67917,8 +67964,17 @@ fn execute_op_command(
     options: &ShellExecutionOptions,
 ) -> Result<ShellRunResult, String> {
     let op = resolve_operation_payload(payload)?;
-    // These file-only observation/control routes never append a project journal.
+    // These observation/control routes never append a project journal.
     match &op {
+        Operation::InspectGeneSetBackground { foreground, background } => {
+            let report = engine
+                .inspect_gene_set_background(foreground, background)
+                .map_err(|e| e.to_string())?;
+            return Ok(ShellRunResult {
+                state_changed: false,
+                output: json!({"result":{"gene_set_background":report}}),
+            });
+        }
         Operation::InspectObservedTranscriptStructuresFromSam {
             path, expected_result, table, rows, verify_artifacts,
         } => {
