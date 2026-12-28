@@ -1161,6 +1161,31 @@ mod tests {
         assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
+    #[test]
+    fn preview_report_ranks_across_lengths_are_stable_under_truncation() {
+        let rows = |limit| {
+            let mut app = primer_preview(25, 26, limit);
+            app.site_directed_mutagenesis_ui
+                .preview
+                .take()
+                .unwrap()
+                .candidates
+        };
+        let full = rows(2);
+        assert_eq!(full.len(), 2);
+        let (first, second) = (&full[0], &full[1]);
+        let mut lengths = [first.length_bp, second.length_bp];
+        lengths.sort_unstable();
+        assert_eq!(lengths, [25, 26]);
+        assert_eq!((first.rank, second.rank), (1, 2));
+        assert!(
+            first.score > second.score
+                || (first.score == second.score && first.length_bp < second.length_bp)
+        );
+        assert_eq!(rows(2), full);
+        assert_eq!(rows(1).as_slice(), &full[..1]);
+    }
+
     const OMISSION: &str = "Additional rows were omitted. The reporting limit is not evidence that no other solution exists.";
 
     #[test]

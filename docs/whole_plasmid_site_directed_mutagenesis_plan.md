@@ -120,6 +120,14 @@ biological validity were not assessed here.
 
 ### Output integrity and recorded coverage (2026-12-28, macOS arm64)
 
+**M8.2: test added, not run.** The existing [preview fixture](../src/app/site_directed_mutagenesis_ui.rs)
+already exercised two lengths for the omission notice, but it returned
+only one row. `preview_report_ranks_across_lengths_are_stable_under_truncation`
+checks both lengths and ranks 1 and 2. Rows sort by descending reported
+score, then by ascending length for ties across lengths. Repeating the
+preview must preserve the complete rows; reducing the limit to one must
+return exactly the first row. This checks ordering, not score validity.
+
 **M8.4: test extended, not run.** Relative to `e9773ef9`,
 `quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable`
 in [the engine tests](../src/engine/tests.rs) now checks the entire synthetic
@@ -138,14 +146,14 @@ establish a clean checkout or an exact lockfile. Recorded passes included:
 
 | Scope | Passes |
 | --- | ---: |
-| Library names containing `mutagenesis`, including the previous version of the test above | 37 |
+| Library names containing `mutagenesis`, including the old M8.4 test but not the new M8.2 test | 37 |
 | `engine_shell::tests::parse_workflow_json_payload*` | 3 |
 | `engine::tests::plasmid_report_op_result_json_round_trip` | 1 |
 | `capability_registry_parity`, including the shell-to-registry guard | 35 |
 | `gui_cli_mcp_parity_matrix_is_fresh` | 1 |
 
 No new Cargo build, test, parity generation or `cargo check` was run for
-this change. The recording is not evidence for the separate protocol-crate
+these changes. The recording is not evidence for the separate protocol-crate
 tests, native Windows or the new assertions.
 
 ## View boundary
