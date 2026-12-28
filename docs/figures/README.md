@@ -111,9 +111,11 @@ claim therapy, correction in cells, physical assembly, clone identity or
 experimental performance.
 
 Green denotes methylated parental duplex DNA, red/blue the complementary
-primers, yellow the freshly synthesized and predicted-unmethylated DNA, and
-orange the requested edit. The predicted extension product has one visible
-gap on each strand. The fragmented dotted green parent in the final panel
+primers and their incorporated origins, yellow the freshly synthesized
+extension, and orange the requested edit. Primers sit outside the green
+template duplex. The predicted product has one visible gap on each strand,
+at the junction where extension returns to the 5′ end of its own incorporated
+primer. The fragmented dotted green parent in the final panel
 explains why DpnI appears: it can preferentially remove methylated or
 hemimethylated parental plasmid while fresh product is retained, subject to
 the report's explicit methylation-applicability boundary. The grey verification

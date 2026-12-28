@@ -262,14 +262,14 @@ pub fn project_quikchange_cartoon(
         || "Derived sequence (after explicit apply)".into(),
         |id| format!("Derived sequence '{id}' (sequence-equivalent design)"),
     );
-    let mut nicked_first_half = feature(
-        "nicked_product_first_half",
-        "freshly synthesized, predicted unmethylated DNA",
-        47,
-        SYNTHESIZED_DNA_COLOR,
+    let mut incorporated_primer_left = feature(
+        "incorporated_primer_left",
+        "incorporated primer-derived DNA",
+        10,
+        "#3d6fb6",
     );
-    nicked_first_half.top_nick_after = true;
-    let nicked_edit = feature(
+    incorporated_primer_left.bottom_color_hex = "#d1495b".into();
+    let mut incorporated_primer_edit = feature(
         "nicked_product_edit",
         format!(
             "requested edit {}>{}",
@@ -278,13 +278,22 @@ pub fn project_quikchange_cartoon(
         6,
         EDIT_COLOR,
     );
-    let mut nicked_second_half = feature(
-        "nicked_product_second_half",
-        "freshly synthesized, predicted unmethylated DNA",
-        47,
+    incorporated_primer_edit.label = "primer-encoded requested edit".into();
+    let mut incorporated_primer_right = feature(
+        "incorporated_primer_right",
+        "incorporated primer-derived DNA; top-strand 5′ junction follows",
+        10,
+        "#3d6fb6",
+    );
+    incorporated_primer_right.bottom_color_hex = "#d1495b".into();
+    incorporated_primer_right.top_nick_after = true;
+    let mut synthesized_extension = feature(
+        "synthesized_extension",
+        "freshly synthesized, predicted unmethylated extension; bottom-strand 5′ junction follows",
+        74,
         SYNTHESIZED_DNA_COLOR,
     );
-    nicked_second_half.bottom_nick_after = true;
+    synthesized_extension.bottom_nick_after = true;
 
     let dpni_parent_fragments = (0..4)
         .map(|index| {
@@ -313,9 +322,10 @@ pub fn project_quikchange_cartoon(
         .collect::<Vec<_>>();
 
     let predicted_unmethylated_product = vec![
-        nicked_first_half.clone(),
-        nicked_edit.clone(),
-        nicked_second_half.clone(),
+        incorporated_primer_left.clone(),
+        incorporated_primer_edit.clone(),
+        incorporated_primer_right.clone(),
+        synthesized_extension.clone(),
     ];
     let product_molecule_id = if report.output_seq_id.is_some() {
         "derived_sequence"
@@ -424,15 +434,20 @@ pub fn project_quikchange_cartoon(
                 id: "nicked_intermediate".into(),
                 title: "Predicted nicked circular extension product".into(),
                 caption: format!(
-                    "{}. Never a verified covalently closed clone.",
+                    "{}. Each nick is the junction where plasmid-length extension returns to the 5′ end of its incorporated primer. Never a verified covalently closed clone.",
                     report.predicted_pcr_product_form
                 ),
                 action: ProtocolCartoonAction::Extend,
                 molecules: vec![molecule(
                     "predicted_nicked_circle",
-                    "Two strand-specific nick gaps",
+                    "Primer origins + yellow extension",
                     DnaTopologyCartoon::Circular,
-                    vec![nicked_first_half, nicked_edit, nicked_second_half],
+                    vec![
+                        incorporated_primer_left,
+                        incorporated_primer_edit,
+                        incorporated_primer_right,
+                        synthesized_extension,
+                    ],
                 )],
             },
             ProtocolCartoonEvent {
@@ -604,6 +619,9 @@ mod tests {
         );
         assert!(projection.svg.contains("data-primer-role=\"forward\""));
         assert!(projection.svg.contains("data-primer-role=\"reverse\""));
+        assert!(projection
+            .svg
+            .contains("data-primer-placement=\"outside-template-duplex\""));
         assert!(
             projection
                 .svg
@@ -649,6 +667,24 @@ mod tests {
                 .contains("Fresh product retained")
         );
         assert!(projection.svg.contains("Checks (not DNA)"));
+        let extension_product = &projection.spec.events[2].molecules[0];
+        let top_junction = extension_product
+            .features
+            .iter()
+            .find(|feature| feature.id == "incorporated_primer_right")
+            .unwrap();
+        let bottom_junction = extension_product
+            .features
+            .iter()
+            .find(|feature| feature.id == "synthesized_extension")
+            .unwrap();
+        assert!(top_junction.top_nick_after);
+        assert!(!top_junction.bottom_nick_after);
+        assert!(!bottom_junction.top_nick_after);
+        assert!(bottom_junction.bottom_nick_after);
+        assert!(projection.spec.events[2]
+            .caption
+            .contains("returns to the 5′ end of its incorporated primer"));
         let protocol_caption = &projection.spec.events[3].caption;
         assert!(protocol_caption.contains("no prephosphorylation assumed"));
         assert!(protocol_caption.contains("no kinase"));

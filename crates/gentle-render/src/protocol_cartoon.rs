@@ -1319,10 +1319,10 @@ fn render_complementary_primer_pair(
     let pair_x = x + (width - pair_w) * 0.5;
     let template_x = pair_x - 22.0;
     let template_w = pair_w + 44.0;
-    let top_template_y = y;
-    let reverse_primer_y = y + 5.0;
-    let forward_primer_y = y + 14.0;
-    let bottom_template_y = y + 21.0;
+    let reverse_primer_y = y;
+    let top_template_y = y + 8.0;
+    let bottom_template_y = y + 19.0;
+    let forward_primer_y = y + 27.0;
     let forward = molecule
         .features
         .iter()
@@ -1337,7 +1337,7 @@ fn render_complementary_primer_pair(
     let reverse_color = normalize_hex_color(&reverse.bottom_color_hex);
 
     svg.push_str(&format!(
-        "<g data-complementary-primer-pair=\"true\" data-template-context=\"local-excerpt\" data-overlap-x=\"{pair_x:.1}\" data-overlap-width=\"{pair_w:.1}\">"
+        "<g data-complementary-primer-pair=\"true\" data-primer-placement=\"outside-template-duplex\" data-template-context=\"local-excerpt\" data-overlap-x=\"{pair_x:.1}\" data-overlap-width=\"{pair_w:.1}\">"
     ));
     for (template_strand, template_y) in [
         ("top", top_template_y),

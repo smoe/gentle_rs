@@ -15,6 +15,10 @@
   orange requested edit. Show DpnI as schematic fragmentation of the parent,
   and state that classic QuikChange assumes neither prephosphorylated primers
   nor an in-vitro ligation step before transformation and cellular nick repair.
+- Place the antiparallel primers outside the template duplex. Carry their
+  red/blue origins into the otherwise yellow extension product and place each
+  nick specifically where plasmid-length extension returns to that primer's
+  5′ end, rather than at arbitrary positions on the circle.
 
 ## 2026-12-26 - Retain A Reviewed Mutagenesis Mechanism Cartoon
 
