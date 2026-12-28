@@ -10,6 +10,11 @@
   antiparallel oligos annealed to visible green parental template strands,
   with aligned edit positions. Do not let the generic sequential segment
   layout make overlapping primers appear back-to-back or replace the template.
+- Preserve molecule identity through the mechanism: green methylated parent,
+  red/blue primers, yellow freshly synthesized predicted-unmethylated DNA and
+  orange requested edit. Show DpnI as schematic fragmentation of the parent,
+  and state that classic QuikChange assumes neither prephosphorylated primers
+  nor an in-vitro ligation step before transformation and cellular nick repair.
 
 ## 2026-12-26 - Retain A Reviewed Mutagenesis Mechanism Cartoon
 
