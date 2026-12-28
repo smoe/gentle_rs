@@ -70,10 +70,8 @@ remains source-bound.
    review the approval-bound persisted scaffold association, then separately
    derive its staples and measure a 2D aptamer/protein demonstrator before any
    enzyme-channeling claim.
-9. Verify [synthetic, four-protein and EGFR UniProt replays](protein_domain_codon_profiles_plan.md#roadmap-item-9-acceptance-plan)
-   before family comparisons.
-10. Verify [component screening](gui.md#desired-construct-cartoon) with the
-    [bound preview](protocol.md#negative-design-preview) before any generator.
+9. Verify [component screening](gui.md#desired-construct-cartoon) with the
+   [bound preview](protocol.md#negative-design-preview) before any generator.
 
 ## .13 Priorities
 

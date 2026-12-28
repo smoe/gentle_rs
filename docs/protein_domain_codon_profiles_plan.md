@@ -1,9 +1,10 @@
 # Protein Domain And Flank Codon Profiles
 
 Status: read-only [feature-window pilot](cli/protein-evidence.md#compare-a-saved-uniprot-feature-with-its-flanks)
-in `BuildGenomicCodonProfile`, not a release gate. Run the new
+in `BuildGenomicCodonProfile`, not a release gate. The
 [saved-project regressions](../src/engine/analysis/genomic_codon_profile_tests.rs)
-before accepting the pilot. The synthetic versioned example covers a domain,
+and [offline replays](#gentle-execution-2026-12-28) passed on macOS.
+The synthetic versioned example covers a domain,
 two helices and a reverse-strand topology feature.
 
 The [frozen human panels](../test_files/fixtures/uniprot_feature_windows/README.md)
@@ -11,8 +12,8 @@ cover TP53, TP73, E2F1 and PATZ1 plus a separate EGFR membrane case.
 Source extraction matched all five displayed peptides to the versioned
 Ensembl 116 MANE translations, despite different gene versions. No usage
 profile is supplied; missing evidence must remain distinct from zero.
-The [saved-project regressions](../src/engine/analysis/genomic_codon_profile_reference_tests.rs)
-are prepared, not accepted. Feature-specific GUI tracks remain open.
+The [reference regressions](../src/engine/analysis/genomic_codon_profile_reference_tests.rs)
+cover both panels. Feature-specific GUI tracks remain open.
 
 ## First: Bind Features To The Native CDS
 
@@ -69,7 +70,7 @@ feature, codon and score tracks without recalculating them.
 interval and both flanks back to the right genomic bases, even at splice
 junctions? Verify the existing [operation](protocol.md#uniprot-feature-windows),
 not a new analysis. The [EGFR source comparison](#egfr-source-comparison-2026-12-26)
-is recorded separately from the pending GENtle replay.
+is recorded separately from the [GENtle replay](#gentle-execution-2026-12-28).
 
 ### 1. Establish the baseline
 
@@ -192,7 +193,8 @@ macOS 27.3 arm64, Python 3.15.2 and jq. No GENtle execution. The separate
 and [expected values](../test_files/fixtures/uniprot_feature_windows/data/egfr_expected.json)
 were compared with the frozen Swiss-Prot text and local Ensembl 116 files,
 without running the fixture extractor. The original four-protein panel was
-not part of this comparison.
+not part of this comparison; the [extractor replay](#extractor-replay-for-both-panels-2026-12-26)
+below covers it.
 
 **Selection.** All seven index/key/interval triples above match the
 314-row feature table. SIGNAL is an annotated signal peptide with
@@ -253,24 +255,128 @@ for offset in 0 1; do
 done
 ```
 
-#### GENtle execution (pending, Main thread)
+#### Extractor replay for both panels (2026-12-26)
 
-In the [engine source](../src/engine/analysis/genomic_codon_profile_features.rs),
-`windows` rejects SIGNAL as unsupported and `compare` retains that row
-with empty windows on an exact peptide match. This reading does **not**
-establish the saved-project result. The replay, regression suites and
-native Windows checks were not run in this review.
+**Source data only**, `78286e3725d5f3fb44fe4930385339daaf652484`,
+macOS 27.3 arm64, Python 3.15.2. No GENtle execution. Claude ran the
+[re-extraction commands](../test_files/fixtures/uniprot_feature_windows/README.md#reproduce-offline)
+for both panels into a new scratch directory, from the frozen UniProt text
+and the local Ensembl 116 files. The extractor checked the SHA-1 pins of
+the FASTA and GTF and the SHA-256 pins of all five records.
 
-Record SHA, platform, exact commands, matched test counts and failures
-separately for synthetic controls, four human cases, EGFR and checkout
-portability. Require a saved-project replay through the shared operation,
-unchanged project content and explicit rejection of stale source bytes.
-Hash the saved project immediately before and after the CLI query, after
-import. Report native Windows as unrun unless actually exercised.
-Do not equate an unchanged project with an empty operation journal.
-Fix only reproduced deviations. No new scores, GUI tracks, recoding,
-family comparison or inference about membrane insertion. Real human
-frequency comparisons require a separately agreed, pinned count reference.
+All **four generated JSON files were byte-identical** (`cmp`) to the frozen
+ones. The four-case pair is also unchanged since `22651074`, so adding EGFR
+did not alter it, as section 3 requires. The five UniProt records are copied
+from the frozen directory, not downloaded again; their match confirms only
+the pinned bytes. SHA-256 of the four-case pair; the EGFR values are above:
+
+```text
+662b9ac6b2a493b12a8cceee1036326dd62e68e9e49470e7bb7fb11acfeac99f  request.json
+7e45acdfc1fdae1aa171b4bf23bae0a84b92f2e41ddca4950622da4dec16e736  expected.json
+```
+
+This shows that the fixtures can be regenerated from the pinned sources. It
+does not validate the Ensembl annotation or GENtle's own projection.
+
+#### GENtle execution (2026-12-28)
+
+**Passed offline** on macOS 27.3 (26C62), arm64, at
+`8b110a40df55ab82eae49cf026ac31c90905b0c4`, the merge of `a340a9fa`.
+The tests and CLI used a clean detached checkout, its committed lockfile
+and private build directories. `gentle_cli --version` reported that same
+full revision (0.1.0-internal.14, build 1798427156597). The inputs were
+the frozen human Swiss-Prot 2026_04 records and Ensembl 116 GRCh38 MANE
+fixtures, not new downloads. **Native Windows was not run.**
+
+From that checkout's root, using the [README function](../test_files/fixtures/uniprot_feature_windows/README.md#reproduce-offline)
+unchanged, with a different temporary directory for each call:
+
+```bash
+export CARGO_NET_OFFLINE=true GENTLE_SKIP_REMOTE_TESTS=1
+export CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_BUILD_DIR="$PWD/target"
+cargo test --locked --offline --no-default-features --lib genomic_codon_profile_
+python3 -m unittest -v scripts.test_tutorial_checkouts.TutorialCheckoutTests.test_uniprot_feature_window_records_survive_lf_crlf_checkouts
+cargo build --locked --offline --no-default-features --bin gentle_cli
+export PATH="$PWD/target/debug:$PATH"
+gentle_cli --version
+# Define replay_panel as in the fixture README.
+replay_panel request.json expected.json P04637 O15350 Q01094 Q9HBE1
+replay_panel egfr_request.json egfr_expected.json P00533
+```
+
+The CLI build and the subsequent `cargo check --locked --offline --no-default-features --lib -q`
+both exited 0. The compiler reported unused code; the macOS linker warned
+about the size of `__eh_frame` in the test and CLI builds.
+
+**Regressions.** Each required name occurred exactly once: 11/11 synthetic,
+2/2 four-protein and 3/3 EGFR, 0 failed, 0 ignored. The 4,048 filtered
+tests included none of the required cases.
+
+| Group | Rust test | Result |
+|---|---|---|
+| Synthetic | `genomic_codon_profile_projects_both_strands_through_op_without_mutation` | ok |
+| Synthetic | `genomic_codon_profile_saved_features_preserve_positions_counts_and_scores_through_op` | ok |
+| Synthetic | `genomic_codon_profile_feature_flanks_stop_at_neighbor_and_flag_shared_residues` | ok |
+| Synthetic | `genomic_codon_profile_unselected_helix_clips_without_sharing` | ok |
+| Synthetic | `genomic_codon_profile_uncertain_neighbor_only_blocks_flanked_comparison` | ok |
+| Synthetic | `genomic_codon_profile_overlapping_and_adjacent_helices_are_distinct` | ok |
+| Synthetic | `genomic_codon_profile_changed_saved_qualifier_invalidates_old_request` | ok |
+| Synthetic | `genomic_codon_profile_feature_binding_refuses_ambiguous_mismatched_or_stale_evidence` | ok |
+| Synthetic | `genomic_codon_profile_features_are_opt_in_and_indices_are_checked` | ok |
+| Synthetic | `genomic_codon_profile_rejects_stale_sources_and_invalid_columns` | ok |
+| Synthetic | `genomic_codon_profile_uses_pinned_ensembl_bytes_not_the_cached_summary` | ok |
+| Four proteins | `genomic_codon_profile_reference_saved_human_windows_match_cds_blocks` | ok |
+| Four proteins | `genomic_codon_profile_reference_missing_ambiguous_and_conflicting_evidence` | ok |
+| EGFR | `genomic_codon_profile_egfr_saved_precursor_maps_domain_helix_and_topology` | ok |
+| EGFR | `genomic_codon_profile_egfr_without_topology_only_shares_kinase_and_region_flanks` | ok |
+| EGFR | `genomic_codon_profile_egfr_junction_shift_changes_positions_not_peptide` | ok |
+
+Both tightened checks in `a340a9fa` ran. In the mixed-evidence case the
+sorted accessions equalled `O15350, P04637, Q01094, Q9HBE1` exactly, with
+no missing or duplicate entry. In the shifted EGFR copy, the first base of
+codon 30 moved from 55019365 to 55142285 without changing the triplets or
+peptide. The positions matched the **exact** shifted SHA-256
+`80701cd8b7e8c3a8e586e8d022d7aa91a8f7bb211b42a5945e39ca62fcb3cd96`,
+not just a value different from the original.
+
+**Checkout: 1/1 passed.** The five pinned records and four JSON files
+survived LF and CRLF checkout. The unprotected CRLF control detected drift.
+
+**Saved-project replays: 2/2 passed.** Each call started empty. All five
+peptides matched exactly, as did the selected feature indices, keys and
+intervals. For each CLI report, hashing the ordered genomic positions of
+every codon including the stop (README encoding) reproduced the frozen
+digest for each protein.
+
+| Gene | Accession | Returned | Mapped | Windows | Eligible / missing |
+|---|---|---:|---:|---:|---:|
+| TP53 | P04637 | 20 | 20 | 60 | 1834 / 1834 |
+| TP73 | O15350 | 7 | 7 | 21 | 494 / 494 |
+| E2F1 | Q01094 | 10 | 10 | 30 | 755 / 755 |
+| PATZ1 | Q9HBE1 | 4 | 4 | 12 | 234 / 234 |
+| EGFR | P00533 | 7 | 6 | 18 | 1567 / 1567 |
+
+EGFR row 1 (SIGNAL 1..24) remained `unsupported_feature` with no windows.
+Of the 18 mapped windows exactly one was empty: the C-flank at residue 1210.
+The counts above sum window occurrences, not distinct codons. All five loci
+reported `reference_unavailable`; each eligible point was `missing_reference`
+and starts were excluded. No observed zero counts, scores, cumulative scores
+or window means were reported.
+
+**Receipts.** The post-import project SHA-256 was identical before and
+after each query (`cmp`); this does not assert an empty journal. Both raw
+JSON reports, projects, hash files and logs were retained locally. These
+digests identify this run, not future temporary projects.
+
+| Panel | File | SHA-256 |
+|---|---|---|
+| Four proteins | Project before and after | `adf310969a3116ac6b598b8bcae94ad69c111a32f1f27179266c7f7b36d83863` |
+| Four proteins | `result.json` | `6fc5817c1146313ccc1385b2cb4b1769587b9fc929295d1c6c4746cc98c45763` |
+| EGFR | Project before and after | `6d4c2802cf36c70a9799d762243fe1aedf59f8b3e588ec870845d0ed89bf9f46` |
+| EGFR | `result.json` | `8452fe325be31b45f7c7e705798a47ad51e13f15257d843a558429868ae0d4d2` |
+
+This closes the read-only projection pilot only. Human frequency comparisons
+still require a separately agreed, pinned count reference.
 
 ### Read-only follow-up review for Claude
 

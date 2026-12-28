@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2026-12-28 - Verify UniProt Feature Windows In Saved Projects
+
+- [Offline acceptance](protein_domain_codon_profiles_plan.md#gentle-execution-2026-12-28)
+  at `8b110a40` passed on macOS arm64: 16 named Rust regressions, the LF/CRLF
+  checkout guard and two CLI replays. Native Windows was not run.
+- All 41 TP53/TP73/E2F1/PATZ1 features and six EGFR features mapped.
+  EGFR SIGNAL remained explicitly unsupported without windows. Neither
+  query changed the saved project or inferred scores from missing counts.
+
 ## 2026-12-28 - Keep Plasmid Report Inputs Consistent Within One Evaluation
 
 - Use one restriction catalog for marker lookup and both diagnostic scans.
