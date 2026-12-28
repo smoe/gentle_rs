@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-29 - Compare Named Gene Groups Within An Explicit Background
+
+- Add read-only `gene-sets compare-groups` and MCP `InspectGeneSetGroups`.
+  Reuse G1 diagnostics, distinguish unavailable counts from zero hits and
+  expose selected hits, non-hits and excluded IDs in JSON and TSV. No
+  enrichment statistics. Builds, regression runs and acceptance remain
+  with the Main thread.
+
 ## 2026-12-28 - Check Gene Lists Against An Explicit Background
 
 - Add read-only `gene-sets check-background` and `InspectGeneSetBackground`.

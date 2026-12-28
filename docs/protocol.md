@@ -3470,6 +3470,64 @@ Retrieval producer metadata:
   namespace, then links those nodes to promoter-cohort and CUT&RUN support
   analysis nodes.
 
+### Gene group membership G2
+
+- `InspectGeneSetGroups` compares the G1 operands with one or more
+  `groups`, each a unique, case-sensitive, nonempty, unpadded `label`
+  without control characters and a G1 `source`. A missing stored resolution,
+  wrong schema or invalid label rejects the request. The
+  [CLI](cli/gene-sets.md) accepts `@file` for any operand. MCP uses
+  `op` with resolution IDs or embedded reports, not local shell paths;
+  its host confirmation gate remains in effect. Example tool arguments:
+
+  ```json
+  {
+    "confirm": true,
+    "operation": {
+      "InspectGeneSetGroups": {
+        "foreground": {"resolution_id": "selected"},
+        "background": {"resolution_id": "assayed"},
+        "groups": [
+          {"label": "GO term", "source": {"resolution_id": "term"}},
+          {"label": "Lab list", "source": {"resolution_id": "custom"}}
+        ],
+        "format": "tsv"
+      }
+    }
+  }
+  ```
+
+- `result.gene_set_groups` (`gentle.gene_set_groups.v1`) includes the
+  unchanged G1 `background_check`, sorted distinct `background_gene_ids`
+  and one row per group in request order. Each row retains the group's
+  input audit, producer and query metadata where supplied, including
+  provider/cache versions and term or filter selection. Review ambiguous
+  symbols against the two shared operands independently per group.
+  Symbols, labels and aliases never supply IDs. Keep all input resolutions
+  with the report; their canonical SHA-256 values bind the inputs.
+- `compared` requires matching complete contexts across all three inputs;
+  `id_only` allows only lexical overlap for equal incomplete declarations.
+  `invalid_context`, `incompatible_context`, `no_usable_background_ids`,
+  `no_usable_foreground_ids`, `no_foreground_in_background` or
+  `no_usable_group_ids` leave `overlap` null. An unavailable group
+  does not hide other rows. A usable group entirely outside the background
+  has zero hits, not missing data.
+- For distinct exact ID sets F (foreground), B (background) and G (group),
+  the two denominators are F intersect B and B. `foreground_hits` and
+  `background_hits` count members of these sets also in G. The row lists
+  selected hits and non-hits, background hits and group IDs outside B.
+  Background non-hits are the shared background list minus the row's
+  background hits. Review partial mappings, duplicates and out-of-background
+  selections via `needs_review`; usable IDs are still counted. A clean
+  row verifies neither the source nor the suitability of the background.
+- Default `format: "json"` returns structured data. With `"tsv"` the same
+  report also carries `tsv`; the CLI prints just that projection. Parse
+  as tab-delimited CSV with quoting, then decode `*_json` cells as JSON
+  arrays. Unavailable counts and lists are blank. Display text replaces
+  tabs/newlines with spaces and prefixes formula-like cells with an
+  apostrophe. JSON retains original values. No implicit file writes,
+  enrichment, statistical tests or inference of functional activity.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

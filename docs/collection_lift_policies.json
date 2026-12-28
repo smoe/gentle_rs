@@ -23,6 +23,26 @@
     },
     {
       "source": "engine_operation",
+      "name": "InspectGeneSetGroups",
+      "subjects": [
+        {"subject_kind":"gene_set_resolution","context_requirement":"homogeneous","support":{"status":"supported","mode":"compare","result_payload_kind":"gentle.gene_set_groups.v1"}},
+        {"subject_kind":"project_sequences","support":{"status":"rejected","reason":"unsupported_subject_kind","detail":"Project sequences do not define the assayed gene universe."}},
+        {"subject_kind":"container","support":{"status":"rejected","reason":"unsupported_subject_kind","detail":"Supply a gene-set resolution, not physical material."}},
+        {"subject_kind":"arrangement","support":{"status":"rejected","reason":"unsupported_subject_kind","detail":"A physical layout is not a gene-set resolution."}}
+      ]
+    },
+    {
+      "source": "glossary_command",
+      "name": "gene-sets compare-groups",
+      "subjects": [
+        {"subject_kind":"gene_set_resolution","context_requirement":"homogeneous","support":{"status":"supported","mode":"compare","result_payload_kind":"gentle.gene_set_groups.v1"}},
+        {"subject_kind":"project_sequences","support":{"status":"rejected","reason":"unsupported_subject_kind","detail":"Project sequences do not define the assayed gene universe."}},
+        {"subject_kind":"container","support":{"status":"rejected","reason":"unsupported_subject_kind","detail":"Supply a gene-set resolution, not physical material."}},
+        {"subject_kind":"arrangement","support":{"status":"rejected","reason":"unsupported_subject_kind","detail":"A physical layout is not a gene-set resolution."}}
+      ]
+    },
+    {
+      "source": "engine_operation",
       "name": "CreateGeneSetArrangement",
       "subjects": [
         {"subject_kind":"gene_set_resolution","context_requirement":"context_agnostic","support":{"status":"supported","mode":"arrange","result_payload_kind":"gentle.gene_set_storage_projection.v1"}},

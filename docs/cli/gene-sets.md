@@ -14,6 +14,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-groups draft --description TEXT [--member SYMBOL] [--candidate SYMBOL=EVIDENCE] [--go GO:NNNNNNN] [--output GROUP.json]`
     - `gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--output OUTPUT.json]`
     - `gene-sets check-background FOREGROUND BACKGROUND`
+    - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce ontology-assignment --cache CACHE.json_or_tsv --term GO:NNNNNNN [--ontology-namespace GO] [--evidence-code CODE] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce co-regulated --cache CACHE.json_or_tsv --dataset DATASET_ID --contrast LABEL --score METHOD --threshold RULE --direction both|positive|negative [--relationship co-regulated|anti-co-regulated|manual] [--genome GENOME_ID] [--output OUTPUT.json]`
@@ -104,6 +105,36 @@ These topic links do not imply identical feature coverage across interfaces.
     of IDs, not an assertion that the reference releases agree. Incompatible
     or invalid references suppress the overlap. See the [protocol](../protocol.md)
     for the exact rules. No enrichment or significance is inferred.
+- `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]`
+  - Which selected genes belong to each group, and how many genes in the
+    experiment belong to it? Use the same two inputs as `check-background`.
+    Repeat `--group` with a distinct display label and a stored resolution ID
+    or `@REPORT.json`. Use `gene-sets produce ontology-assignment` for an
+    assigned GO term and `gene-sets produce direct-list` for a curated list,
+    such as a lab's cancer hallmark group. Supply the same prepared
+    `--genome` when resolving lists: without an index, explicit members can
+    have only symbols. Check `resolved_members[].gene_id` before comparing.
+    Raw cache files, GO terms and display labels are not membership lists.
+
+    ```sh
+    gentle_cli gene-sets compare-groups @selected.json @assayed.json \
+      --group "GO term" @term.json --group "Lab list" @custom.json > groups.json
+    gentle_cli gene-sets compare-groups @selected.json @assayed.json \
+      --group "GO term" @term.json --group "Lab list" @custom.json --format tsv > groups.tsv
+    ```
+
+  - JSON: read `result.gene_set_groups.background_check` first. Selected
+    IDs outside the background appear in `id_overlap.foreground_only_gene_ids`
+    and **do not** enter either count. For example, selected A/B/X and
+    assayed A/B/C with group B/C/D give **1 of 2** selected (B, not A)
+    and **2 of 3** assayed (B and C). X is excluded, D is outside the
+    background. An ID may belong to multiple groups.
+  - TSV: one row per requested group. Blank counts mean unavailable, not zero.
+    `id_only` means the reference declarations are incomplete. Review
+    `needs_review` and the JSON diagnostics before interpreting any counts.
+    Missing membership in a supplied list is not evidence against a function.
+    No significance test, ranking or project change. See the
+    [G2 report and MCP example](../protocol.md#gene-group-membership-g2).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

@@ -295,7 +295,7 @@ Existing implementations retain their own verification ledgers.
 - Local server/browser ownership; WebAssembly later.
 - More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
-- Verify [G1 gene-set background checks](cli/gene-sets.md) before enrichment.
+- Verify [G1 backgrounds and G2 group counts](cli/gene-sets.md) before enrichment.
   Keep explicit universe, mapping and context provenance, unresolved counts
   and multiple-testing correction; no causal claim.
 - Reporter boundary/native-cloning QA with real peaks, controls and cohorts:

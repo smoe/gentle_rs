@@ -2251,6 +2251,9 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         "gene-sets check-background" => {
             Some("gene-sets check-background resolution:list resolution:background")
         }
+        "gene-sets compare-groups" => {
+            Some("gene-sets compare-groups resolution:list resolution:background --group custom resolution:group")
+        }
         "gene-sets produce direct-list" => Some(
             "gene-sets produce direct-list --cache lists.json --provider local --provider-version 1 --organism Homo_sapiens",
         ),
@@ -22848,6 +22851,69 @@ fn parse_gene_groups_list_show_resolve_and_doctor_commands() {
         }
         other => panic!("unexpected command: {other:?}"),
     }
+}
+
+#[test]
+fn gene_set_groups_shell_accepts_mixed_sources_and_rejects_malformed_requests() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("test's group.json");
+    let synthetic = json!({
+        "schema":"gentle.gene_set_resolution.v1", "op_id":"example",
+        "request":{"source_kind":"explicit_members","members":["A"]},
+        "requested_member_count":1,"resolved_member_count":1,
+        "resolved_members":[{"gene_id":"A","symbol":"SYN"}]
+    });
+    let bytes = serde_json::to_vec(&synthetic).unwrap();
+    std::fs::write(&file, &bytes).unwrap();
+    let mut engine = GentleEngine::new();
+    engine
+        .upsert_gene_set_resolution_artifact(serde_json::from_value(synthetic).unwrap())
+        .unwrap();
+    let path = quote_shell_arg(&format!("@{}", file.display()));
+    let line = format!(
+        "gene-sets compare-groups example {path} --group {} {path} --group Second example",
+        quote_shell_arg("My set"),
+    );
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let revision = engine.execution_revision();
+    let history = serde_json::to_value(engine.history_summary()).unwrap();
+    let command = parse_shell_line(&line).unwrap();
+    assert!(!command.is_state_mutating());
+    let run = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!run.state_changed);
+    let report = &run.output["result"]["gene_set_groups"];
+    assert_eq!(report["schema"], "gentle.gene_set_groups.v1");
+    assert_eq!(report["groups"][0]["label"], "My set");
+    assert_eq!(report["groups"][1]["label"], "Second");
+    assert_eq!(report["groups"][0]["overlap"]["foreground_hits"], 1);
+    assert!(report.get("tsv").is_none());
+    let command = parse_shell_line(&format!("{line} --format tsv")).unwrap();
+    let mut tsv_run = execute_shell_command(&mut engine, &command).unwrap();
+    assert!(!tsv_run.state_changed);
+    let projected = &mut tsv_run.output["result"]["gene_set_groups"];
+    let tsv = projected.as_object_mut().unwrap().remove("tsv").unwrap();
+    assert_eq!(tsv.as_str().unwrap().lines().count(), 3);
+    assert_eq!(&*projected, report);
+    for args in [
+        "",
+        "--group",
+        "--group label",
+        "--group label --format tsv",
+        "--group x y --format csv",
+        "--group x y --format tsv --format json",
+        "--group x y --apply",
+    ] {
+        assert!(parse_shell_line(&format!("gene-sets compare-groups a b {args}")).is_err());
+    }
+    let missing = parse_shell_line(&format!("{line} --group Missing not-found")).unwrap();
+    assert!(execute_shell_command(&mut engine, &missing).is_err());
+    assert_eq!(engine.execution_revision(), revision);
+    assert_eq!(
+        serde_json::to_value(engine.history_summary()).unwrap(),
+        history
+    );
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(std::fs::read(file).unwrap(), bytes);
 }
 
 #[test]

@@ -41733,6 +41733,7 @@ impl GentleEngine {
             cutrun_regulatory_support: None,
             gene_set_resolution: None,
             gene_set_background: None,
+            gene_set_groups: None,
             gene_set_promoter_cohort: None,
             gene_locus_evidence_preparation: None,
             collection_operation: None,
@@ -46160,6 +46161,10 @@ impl GentleEngine {
                 Operation::InspectGeneSetBackground { foreground, background } => {
                     let report = self.inspect_gene_set_background(&foreground, &background)?;
                     result.gene_set_background = Some(Box::new(report));
+                }
+                Operation::InspectGeneSetGroups { foreground, background, groups, format } => {
+                    let report = self.inspect_gene_set_groups(&foreground, &background, &groups, format)?;
+                    result.gene_set_groups = Some(Box::new(report));
                 }
                 Operation::ResolveGeneSet {
                     source,

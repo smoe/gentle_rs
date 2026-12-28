@@ -717,11 +717,22 @@ fn load_state(path: &str) -> Result<ProjectState, String> {
     load_state_or_default(path)
 }
 
-fn print_cdna_shell_output(value: &serde_json::Value) -> Result<(), String> {
-    if value["result"]["cdna_allele_interpretation"]["schema"]=="gentle.cdna_allele_interpretation.v1"
-        && let Some(projection)=value.get("cdna_interpretation_projection")
-        && matches!(projection["format"].as_str(),Some("tsv"|"summary"))
-        && let Some(text)=projection["text"].as_str() {
+fn shell_text_projection(value: &serde_json::Value) -> Option<&str> {
+    let groups = &value["result"]["gene_set_groups"];
+    if groups["schema"] == gentle_protocol::gene_set_groups::GENE_SET_GROUPS_SCHEMA {
+        return groups["tsv"].as_str();
+    }
+    if value["result"]["cdna_allele_interpretation"]["schema"] == "gentle.cdna_allele_interpretation.v1"
+        && let Some(projection) = value.get("cdna_interpretation_projection")
+        && matches!(projection["format"].as_str(), Some("tsv" | "summary"))
+    {
+        return projection["text"].as_str();
+    }
+    None
+}
+
+fn print_shell_output(value: &serde_json::Value) -> Result<(), String> {
+    if let Some(text) = shell_text_projection(value) {
         print!("{text}");
         return Ok(());
     }
@@ -1281,7 +1292,7 @@ fn run() -> Result<(), String> {
                 .save_to_path(&state_path)
                 .map_err(|e| e.to_string())?;
         }
-        return print_cdna_shell_output(&gentle_cli_tss_output::shell_output(
+        return print_shell_output(&gentle_cli_tss_output::shell_output(
             run.output,
             export_dir.as_deref(),
             global.full_report,
@@ -1336,7 +1347,7 @@ fn run() -> Result<(), String> {
                     .save_to_path(&state_path)
                     .map_err(|e| e.to_string())?;
             }
-            print_cdna_shell_output(&gentle_cli_tss_output::shell_output(
+            print_shell_output(&gentle_cli_tss_output::shell_output(
                 run.output,
                 export_dir.as_deref(),
                 global.full_report,
@@ -2821,6 +2832,46 @@ mod tests {
         ];
         let parsed = parse_forwarded_shell_command(&args, 1).expect("parse forwarded");
         assert!(matches!(parsed, Some(ShellCommand::ServicesProvidersList)));
+    }
+
+    #[test]
+    fn gene_set_groups_cli_projects_tsv_only_when_requested() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("synthetic set.json");
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "schema":"gentle.gene_set_resolution.v1",
+            "request":{"source_kind":"explicit_members","members":["G"]},
+            "requested_member_count":1,"resolved_member_count":1,
+            "resolved_members":[{"gene_id":"G"}]
+        }))
+        .unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        let source = format!("@{}", path.display());
+        let mut args = vec![
+            "gentle_cli".into(),
+            "gene-sets".into(),
+            "compare-groups".into(),
+            source.clone(),
+            source.clone(),
+            "--group".into(),
+            "Custom list".into(),
+            source,
+        ];
+        let (changed, json, _) = execute_forwarded_like_cli(ProjectState::default(), args.clone());
+        assert!(!changed);
+        assert!(shell_text_projection(&json).is_none());
+        args.extend(["--format".to_string(), "tsv".to_string()]);
+        let (changed, projected, _) = execute_forwarded_like_cli(ProjectState::default(), args);
+        assert!(!changed);
+        let report = &projected["result"]["gene_set_groups"];
+        assert_eq!(
+            report["groups"],
+            json["result"]["gene_set_groups"]["groups"]
+        );
+        let tsv = shell_text_projection(&projected).unwrap();
+        assert!(tsv.starts_with("label\tstatus\tneeds_review\tforeground_hits\t"));
+        assert!(tsv.contains("\nCustom list\tid_only\ttrue\t1\t1\t1\t1\t"));
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
 
     #[test]

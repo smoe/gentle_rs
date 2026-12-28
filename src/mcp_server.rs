@@ -1459,6 +1459,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "sequence-design plan",
             "negative-design preview",
             "gene-sets check-background",
+            "gene-sets compare-groups",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -5659,6 +5660,51 @@ mod tests {
             &listed["structuredContent"]["result"]["primer_inventory"]["records"][0],
             row
         );
+    }
+
+    #[test]
+    fn gene_set_groups_mcp_keeps_the_host_gate_and_returns_both_formats_without_saving() {
+        assert!(tool_command_paths("op").contains(&"gene-sets compare-groups"));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("existing project.json");
+        let state_path = path.to_str().unwrap();
+        ProjectState::default().save_to_path(state_path).unwrap();
+        let before = fs::read(&path).unwrap();
+        let operand = |id: &str| {
+            json!({"report":{
+                "schema":"gentle.gene_set_resolution.v1",
+                "request":{"source_kind":"explicit_members","members":[id]},
+                "requested_member_count":1, "resolved_member_count":1,
+                "resolved_members":[{"gene_id":id}]
+            }})
+        };
+        let mut args = json!({"operation":{"InspectGeneSetGroups":{
+            "foreground":operand("G.1"), "background":operand("G.1"),
+            "groups":[
+                {"label":"First","source":operand("G.1")},
+                {"label":"Second","source":operand("G.2")}
+            ]
+        }}});
+        assert_eq!(op_tool_result(state_path, &args)["isError"], true);
+        args["confirm"] = json!(true);
+        let response = op_tool_result(state_path, &args);
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["gene_set_groups"];
+        assert_eq!(report["groups"][0]["status"], "id_only");
+        assert_eq!(report["groups"][0]["overlap"]["foreground_hits"], 1);
+        assert_eq!(report["groups"][1]["overlap"]["foreground_hits"], 0);
+        assert!(report.get("tsv").is_none());
+        args["operation"]["InspectGeneSetGroups"]["format"] = json!("tsv");
+        let tsv = op_tool_result(state_path, &args);
+        let projected = &tsv["structuredContent"]["result"]["gene_set_groups"];
+        assert_eq!(projected["groups"], report["groups"]);
+        assert!(
+            projected["tsv"]
+                .as_str()
+                .unwrap()
+                .starts_with("label\tstatus\t")
+        );
+        assert_eq!(fs::read(path).unwrap(), before);
     }
 
     #[test]

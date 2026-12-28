@@ -28,6 +28,8 @@ pub mod gel_workbench;
 pub mod gene_groups;
 /// Descriptive checks of a gene list against an explicit background.
 pub mod gene_set_background;
+/// Descriptive membership in explicitly named groups, relative to a supplied background.
+pub mod gene_set_groups;
 pub mod gene_set_publication;
 pub mod gene_sets;
 /// Strict reference-bound single-nucleotide intent requests and read-only reports.
@@ -6208,6 +6210,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectCutRunRegulatorySupport",
     "BuildGeneSetPromoterCohort",
     "InspectGeneSetBackground",
+    "InspectGeneSetGroups",
     "InspectRegulatoryPartnerScreen",
     "CreateGeneSetPool",
     "CreateGeneSetArrangement",

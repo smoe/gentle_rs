@@ -4321,6 +4321,13 @@ pub enum Operation {
         foreground: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
         background: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
     },
+    InspectGeneSetGroups {
+        foreground: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
+        background: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
+        groups: Vec<gentle_protocol::gene_set_groups::GeneSetGroup>,
+        #[serde(default)]
+        format: gentle_protocol::gene_set_groups::GeneSetGroupFormat,
+    },
     ResolveGeneSet {
         source: GeneSetRequest,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11038,6 +11045,7 @@ impl GentleEngine {
                 | Operation::ComputeBenchCalculation { .. }
                 | Operation::PreviewNegativeDesign { .. }
                 | Operation::InspectGeneSetBackground { .. }
+                | Operation::InspectGeneSetGroups { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::PlanSynonymousRestriction { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }

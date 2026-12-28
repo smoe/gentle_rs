@@ -1,0 +1,231 @@
+//! Compare named gene groups with one audited foreground and background, without scoring.
+
+use super::{
+    AuditedBackground, AuditedSet, EngineError, GeneSetBackgroundSource, GeneSetContextComparison,
+    GentleEngine, Symbols, check_compare_policy, compare_contexts,
+};
+use gentle_protocol::gene_set_groups::{
+    GENE_SET_GROUPS_SCHEMA, GeneSetGroup, GeneSetGroupFormat, GeneSetGroupOverlap, GeneSetGroupRow,
+    GeneSetGroupStatus, GeneSetGroupsReport,
+};
+use std::collections::BTreeSet;
+
+impl GentleEngine {
+    /// Compare only the supplied resolutions. No lookup by label, network or project writes.
+    pub fn inspect_gene_set_groups(
+        &self,
+        foreground: &GeneSetBackgroundSource,
+        background: &GeneSetBackgroundSource,
+        groups: &[GeneSetGroup],
+        format: GeneSetGroupFormat,
+    ) -> Result<GeneSetGroupsReport, EngineError> {
+        check_compare_policy("InspectGeneSetGroups", GENE_SET_GROUPS_SCHEMA)?;
+        if groups.is_empty() {
+            return Err(EngineError::invalid_input(
+                "Supply at least one named gene group",
+            ));
+        }
+        let mut labels = BTreeSet::new();
+        for group in groups {
+            let label = group.label.as_str();
+            if label.is_empty()
+                || label.trim() != label
+                || label.chars().any(char::is_control)
+                || !labels.insert(label)
+            {
+                return Err(EngineError::invalid_input(
+                    "Group labels must be unique, nonempty, unpadded and free of control characters",
+                ));
+            }
+        }
+
+        let base = self.audit_background(foreground, background)?;
+        let mut rows = Vec::with_capacity(groups.len());
+        for group in groups {
+            let mut symbols = Symbols::new();
+            let input = self.audit_source(&group.source, &mut symbols)?;
+            // Report ambiguity against the same two operands for each independent group.
+            symbols.retain(|name, ids| {
+                if let Some(other) = base.symbols.get(name) {
+                    ids.extend(other.iter().cloned());
+                }
+                ids.len() > 1
+            });
+            let (status, overlap) = membership(&base, &input);
+            rows.push(GeneSetGroupRow {
+                label: group.label.clone(),
+                needs_review: base.report.needs_review
+                    || input.needs_review()
+                    || !symbols.is_empty()
+                    || status != GeneSetGroupStatus::Compared,
+                group: input.audit,
+                query_metadata: input.query_metadata,
+                ambiguous_symbols: symbols,
+                status,
+                overlap,
+            });
+        }
+        let mut report = GeneSetGroupsReport {
+            schema: GENE_SET_GROUPS_SCHEMA.into(),
+            background_check: base.report,
+            background_gene_ids: base.ids.into_iter().collect(),
+            needs_review: rows.iter().any(|row| row.needs_review),
+            groups: rows,
+            tsv: None,
+        };
+        if format == GeneSetGroupFormat::Tsv {
+            report.tsv = Some(groups_tsv(&report)?);
+        }
+        Ok(report)
+    }
+}
+
+fn membership(
+    base: &AuditedBackground,
+    group: &AuditedSet,
+) -> (GeneSetGroupStatus, Option<GeneSetGroupOverlap>) {
+    use GeneSetGroupStatus as Status;
+
+    let check = &base.report;
+    let status = match compare_contexts(&[&check.foreground, &check.background, &group.audit]) {
+        GeneSetContextComparison::Invalid => return (Status::InvalidContext, None),
+        GeneSetContextComparison::Incompatible => return (Status::IncompatibleContext, None),
+        GeneSetContextComparison::Incomplete => Status::IdOnly,
+        GeneSetContextComparison::Matching => Status::Compared,
+    };
+    if base.ids.is_empty() {
+        return (Status::NoUsableBackgroundIds, None);
+    }
+    if check.foreground.distinct_gene_id_count == 0 {
+        return (Status::NoUsableForegroundIds, None);
+    }
+    let Some(selection) = &check.id_overlap else {
+        return (Status::InvalidContext, None);
+    };
+    if selection.shared_gene_ids.is_empty() {
+        return (Status::NoForegroundInBackground, None);
+    }
+    if group.ids.is_empty() {
+        return (Status::NoUsableGroupIds, None);
+    }
+
+    // Both partitions start from sorted, distinct IDs. Never expand the supplied universe.
+    let (hits, misses): (Vec<_>, Vec<_>) = selection
+        .shared_gene_ids
+        .iter()
+        .cloned()
+        .partition(|id| group.ids.contains(id));
+    let (in_background, outside): (Vec<_>, Vec<_>) = group
+        .ids
+        .iter()
+        .cloned()
+        .partition(|id| base.ids.contains(id));
+    let overlap = GeneSetGroupOverlap {
+        foreground_hits: hits.len(),
+        foreground_total: selection.shared_gene_ids.len(),
+        background_hits: in_background.len(),
+        background_total: base.ids.len(),
+        foreground_hit_gene_ids: hits,
+        foreground_non_hit_gene_ids: misses,
+        background_hit_gene_ids: in_background,
+        group_outside_background_gene_ids: outside,
+    };
+    (status, Some(overlap))
+}
+
+#[derive(serde::Serialize)]
+struct TsvRow<'a> {
+    label: String,
+    status: GeneSetGroupStatus,
+    needs_review: bool,
+    foreground_hits: Option<usize>,
+    foreground_total: Option<usize>,
+    background_hits: Option<usize>,
+    background_total: Option<usize>,
+    foreground_hit_gene_ids_json: Option<String>,
+    foreground_non_hit_gene_ids_json: Option<String>,
+    background_hit_gene_ids_json: Option<String>,
+    group_outside_background_gene_ids_json: Option<String>,
+    foreground_outside_background_gene_ids_json: Option<&'a str>,
+    foreground_unresolved: usize,
+    background_unresolved: usize,
+    group_unresolved: usize,
+    group_resolution_id: String,
+    query_id: Option<String>,
+    provider_id: Option<String>,
+    provider_version: Option<String>,
+    cache_version: Option<String>,
+    group_sha256: &'a str,
+    foreground_sha256: &'a str,
+    background_sha256: &'a str,
+}
+
+fn text(raw: &str) -> String {
+    let mut field = raw.replace(['\r', '\n', '\t'], " ");
+    if field.trim_start().starts_with(['=', '+', '-', '@']) {
+        field.insert(0, '\'');
+    }
+    field
+}
+
+fn groups_tsv(report: &GeneSetGroupsReport) -> Result<String, EngineError> {
+    fn error(error: impl std::fmt::Display) -> EngineError {
+        EngineError::internal(format!("Cannot serialize gene group TSV: {error}"))
+    }
+    let mut writer = csv::WriterBuilder::new()
+        .delimiter(b'\t')
+        .from_writer(Vec::new());
+    let check = &report.background_check;
+    let excluded = check
+        .id_overlap
+        .as_ref()
+        .map(|ids| serde_json::to_string(&ids.foreground_only_gene_ids))
+        .transpose()
+        .map_err(error)?;
+    for row in &report.groups {
+        let counts = row.overlap.as_ref();
+        let ids = |select: fn(&GeneSetGroupOverlap) -> &[String]| {
+            counts
+                .map(|value| serde_json::to_string(select(value)))
+                .transpose()
+                .map_err(error)
+        };
+        let producer = row.group.producer.as_ref();
+        writer
+            .serialize(TsvRow {
+                label: text(&row.label),
+                status: row.status,
+                needs_review: row.needs_review,
+                foreground_hits: counts.map(|c| c.foreground_hits),
+                foreground_total: counts.map(|c| c.foreground_total),
+                background_hits: counts.map(|c| c.background_hits),
+                background_total: counts.map(|c| c.background_total),
+                foreground_hit_gene_ids_json: ids(|c| &c.foreground_hit_gene_ids)?,
+                foreground_non_hit_gene_ids_json: ids(|c| &c.foreground_non_hit_gene_ids)?,
+                background_hit_gene_ids_json: ids(|c| &c.background_hit_gene_ids)?,
+                group_outside_background_gene_ids_json: ids(|c| {
+                    &c.group_outside_background_gene_ids
+                })?,
+                foreground_outside_background_gene_ids_json: excluded.as_deref(),
+                foreground_unresolved: check.foreground.unresolved_members.len(),
+                background_unresolved: check.background.unresolved_members.len(),
+                group_unresolved: row.group.unresolved_members.len(),
+                group_resolution_id: text(&row.group.resolution_id),
+                query_id: row
+                    .query_metadata
+                    .as_ref()
+                    .and_then(|q| q.query_id.as_deref())
+                    .map(text),
+                provider_id: producer.map(|p| text(&p.provider_id)),
+                provider_version: producer
+                    .and_then(|p| p.provider_version.as_deref())
+                    .map(text),
+                cache_version: producer.and_then(|p| p.cache_version.as_deref()).map(text),
+                group_sha256: &row.group.resolution_sha256,
+                foreground_sha256: &check.foreground.resolution_sha256,
+                background_sha256: &check.background.resolution_sha256,
+            })
+            .map_err(error)?;
+    }
+    String::from_utf8(writer.into_inner().map_err(error)?).map_err(error)
+}

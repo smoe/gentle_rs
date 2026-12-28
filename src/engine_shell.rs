@@ -22245,22 +22245,36 @@ fn codon_usage_capability_descriptor(id: &str) -> Value {
     })
 }
 
-fn gene_set_background_descriptor(id: &str) -> Value {
+fn gene_set_comparison_descriptor(id: &str) -> Value {
     let command = id.contains(' ');
     let detail = if command {
         "Stored resolution ID or @path to a gentle.gene_set_resolution.v1 report."
     } else {
         "Explicit resolution_id or embedded report (gentle.gene_set_resolution.v1)."
     };
+    let mut args = vec![
+        json!({"name": if command { "FOREGROUND" } else { "foreground" }, "required": true, "subject_kind":"other", "detail": detail}),
+        json!({"name": if command { "BACKGROUND" } else { "background" }, "required": true, "subject_kind":"other", "detail": detail}),
+    ];
+    let description = if matches!(id, "gene-sets compare-groups" | "InspectGeneSetGroups") {
+        args.push(json!({
+            "name": if command { "--group" } else { "groups" },
+            "required": true, "subject_kind":"other",
+            "detail": if command { "Repeat --group LABEL SOURCE with a unique label and a resolution ID or @REPORT.json." }
+                else { "Nonempty array of {label, source} rows. Each source is an explicit resolution_id or embedded report." }
+        }));
+        args.push(json!({"name": if command { "--format" } else { "format" }, "required": false,
+            "subject_kind":"other", "detail": "json (default) or tsv. No file writes."}));
+        "Compare selected IDs within an explicit background with named gene groups. Exact IDs only; no enrichment statistics or project changes."
+    } else {
+        "Check a gene list against an explicit background. Runtime checks exact IDs, organism, reference and mapping problems. No implicit universe, enrichment statistics or project changes."
+    };
     json!({
         "id": id, "kind": if command { "command" } else { "operation" },
         "mutating": "false", "requires_confirmation": false,
-        "args": [
-            {"name": if command { "FOREGROUND" } else { "foreground" }, "required": true, "subject_kind":"other", "detail": detail},
-            {"name": if command { "BACKGROUND" } else { "background" }, "required": true, "subject_kind":"other", "detail": detail}
-        ],
+        "args": args,
         "reads": [], "effects": [], "precondition_expr": {"all": []},
-        "description": "Check a gene list against an explicit background. Runtime checks exact IDs, organism, reference and mapping problems. No implicit universe, enrichment statistics or project changes.",
+        "description": description,
         "annotation_status": "fact_annotated", "registry": registry_metadata_for_introspection(id)
     })
 }
@@ -22983,8 +22997,10 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
             vec![json!({"name":"REQUEST","required":true,"subject_kind":"other",
                 "detail":"Unit-bearing request.kind: mass_to_amount, amount_to_mass, mass_from_molarity, nucleic_acid_conversion, protein_conversion, dilution, dilution_from_volumes, or a260_concentration."})],
         ),
-        gene_set_background_descriptor("gene-sets check-background"),
-        gene_set_background_descriptor("InspectGeneSetBackground"),
+        gene_set_comparison_descriptor("gene-sets check-background"),
+        gene_set_comparison_descriptor("InspectGeneSetBackground"),
+        gene_set_comparison_descriptor("gene-sets compare-groups"),
+        gene_set_comparison_descriptor("InspectGeneSetGroups"),
         negative_design_capability_descriptor("negative-design preview"),
         negative_design_capability_descriptor("PreviewNegativeDesign"),
         sequence_design_capability_descriptor("sequence-design plan", false),
@@ -43196,15 +43212,21 @@ fn parse_display_command(tokens: &[String]) -> Result<ShellCommand, String> {
 fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "gene-sets requires a subcommand: resolve, check-background, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
+            "gene-sets requires a subcommand: resolve, check-background, compare-groups, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
                 .to_string(),
         );
     }
     match tokens[1].as_str() {
-        "check-background" => {
+        "check-background" | "compare-groups" => {
             use gentle_protocol::gene_set_background::GeneSetBackgroundSource;
-            let usage = "gene-sets check-background FOREGROUND BACKGROUND (resolution ID or @REPORT.json each)";
-            if tokens.len() != 4 {
+            use gentle_protocol::gene_set_groups::{GeneSetGroup, GeneSetGroupFormat};
+            let grouped = tokens[1] == "compare-groups";
+            let usage = if grouped {
+                "gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]"
+            } else {
+                "gene-sets check-background FOREGROUND BACKGROUND (resolution ID or @REPORT.json each)"
+            };
+            if tokens.len() < 4 || (!grouped && tokens.len() != 4) {
                 return Err(usage.into());
             }
             let parse = |raw: &str| -> Result<GeneSetBackgroundSource, String> {
@@ -43218,9 +43240,39 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                     Ok(GeneSetBackgroundSource::ResolutionId(raw.into()))
                 }
             };
-            let op = Operation::InspectGeneSetBackground {
-                foreground: parse(&tokens[2])?,
-                background: parse(&tokens[3])?,
+            let foreground = parse(&tokens[2])?;
+            let background = parse(&tokens[3])?;
+            let op = if grouped {
+                let mut groups = Vec::new();
+                let mut format = None;
+                let mut args = tokens[4..].iter();
+                while let Some(flag) = args.next() {
+                    match flag.as_str() {
+                        "--group" => {
+                            let label = args.next().filter(|s| !s.starts_with("--")).ok_or(usage)?;
+                            groups.push(GeneSetGroup {
+                                label: label.clone(),
+                                source: parse(args.next().ok_or(usage)?)?,
+                            });
+                        }
+                        "--format" if format.is_none() => {
+                            format = Some(match args.next().map(String::as_str) {
+                                Some("json") => GeneSetGroupFormat::Json,
+                                Some("tsv") => GeneSetGroupFormat::Tsv,
+                                _ => return Err(usage.into()),
+                            });
+                        }
+                        _ => return Err(usage.into()),
+                    }
+                }
+                if groups.is_empty() {
+                    return Err(usage.into());
+                }
+                Operation::InspectGeneSetGroups {
+                    foreground, background, groups, format: format.unwrap_or_default(),
+                }
+            } else {
+                Operation::InspectGeneSetBackground { foreground, background }
             };
             Ok(ShellCommand::Op {
                 payload: serde_json::to_string(&op).map_err(|error| error.to_string())?,
@@ -44214,7 +44266,7 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
             })
         }
         other => Err(format!(
-            "Unknown gene-sets subcommand '{other}' (expected resolve, check-background, produce, create-pool, promoter-cohort, or regulatory-partner-screen)"
+            "Unknown gene-sets subcommand '{other}' (expected resolve, check-background, compare-groups, produce, create-pool, promoter-cohort, or regulatory-partner-screen)"
         )),
     }
 }
@@ -67973,6 +68025,15 @@ fn execute_op_command(
             return Ok(ShellRunResult {
                 state_changed: false,
                 output: json!({"result":{"gene_set_background":report}}),
+            });
+        }
+        Operation::InspectGeneSetGroups { foreground, background, groups, format } => {
+            let report = engine
+                .inspect_gene_set_groups(foreground, background, groups, *format)
+                .map_err(|e| e.to_string())?;
+            return Ok(ShellRunResult {
+                state_changed: false,
+                output: json!({"result":{"gene_set_groups":report}}),
             });
         }
         Operation::InspectObservedTranscriptStructuresFromSam {

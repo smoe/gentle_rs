@@ -8,13 +8,31 @@ use gentle_protocol::{
         GENE_SET_BACKGROUND_SCHEMA, GeneSetBackgroundReport, GeneSetBackgroundSource,
         GeneSetContextComparison, GeneSetIdOverlap, GeneSetInputAudit, GeneSetInputIssue,
     },
-    gene_sets::{GENE_SET_RESOLUTION_SCHEMA, GeneSetRequest, GeneSetResolutionReport},
+    gene_sets::{
+        GENE_SET_RESOLUTION_SCHEMA, GeneSetProducerQueryMetadata, GeneSetRequest,
+        GeneSetResolutionReport,
+    },
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+#[path = "gene_set_groups.rs"]
+mod groups;
+#[cfg(test)]
+#[path = "gene_set_groups_tests.rs"]
+mod group_tests;
+
+type Symbols = BTreeMap<String, BTreeSet<String>>;
 
 struct AuditedSet {
     audit: GeneSetInputAudit,
     ids: BTreeSet<String>,
+    query_metadata: Option<GeneSetProducerQueryMetadata>,
+}
+
+struct AuditedBackground {
+    report: GeneSetBackgroundReport,
+    ids: BTreeSet<String>,
+    symbols: Symbols,
 }
 
 impl AuditedSet {
@@ -93,7 +111,7 @@ fn audit_context(
 
 fn audit_resolution(
     report: &GeneSetResolutionReport,
-    symbols: &mut BTreeMap<String, BTreeSet<String>>,
+    symbols: &mut Symbols,
 ) -> Result<AuditedSet, EngineError> {
     if report.schema != GENE_SET_RESOLUTION_SCHEMA {
         return Err(EngineError::invalid_input(format!(
@@ -193,7 +211,50 @@ fn audit_resolution(
             issues,
         },
         ids,
+        query_metadata: report.query_metadata.clone(),
     })
+}
+
+fn check_compare_policy(operation: &str, schema: &str) -> Result<(), EngineError> {
+    let policy = collection_lift_policy(
+        CapabilitySource::EngineOperation,
+        operation,
+        CollectionSubjectKind::GeneSetResolution,
+    );
+    if !policy.is_some_and(|p| {
+        p.context_requirement == CollectionContextRequirement::Homogeneous
+            && matches!(&p.support, CollectionLiftSupport::Supported {
+                mode: CollectionLiftingMode::Compare,
+                result_payload_kind
+            } if result_payload_kind == schema)
+    }) {
+        return Err(EngineError::internal(
+            "Gene-set background comparison policy missing or inconsistent",
+        ));
+    }
+    Ok(())
+}
+
+fn compare_contexts(inputs: &[&GeneSetInputAudit]) -> GeneSetContextComparison {
+    let mut issues = inputs.iter().flat_map(|input| &input.issues);
+    if issues.clone().any(|issue| {
+        matches!(
+            issue,
+            GeneSetInputIssue::InvalidContext { .. } | GeneSetInputIssue::MixedContexts { .. }
+        )
+    }) {
+        GeneSetContextComparison::Invalid
+    } else if inputs
+        .iter()
+        .skip(1)
+        .any(|input| !same_context(inputs[0].context.as_ref(), input.context.as_ref()))
+    {
+        GeneSetContextComparison::Incompatible
+    } else if issues.any(|issue| matches!(issue, GeneSetInputIssue::MissingContextField { .. })) {
+        GeneSetContextComparison::Incomplete
+    } else {
+        GeneSetContextComparison::Matching
+    }
 }
 
 impl GentleEngine {
@@ -203,48 +264,37 @@ impl GentleEngine {
         foreground: &GeneSetBackgroundSource,
         background: &GeneSetBackgroundSource,
     ) -> Result<GeneSetBackgroundReport, EngineError> {
-        let policy = collection_lift_policy(
-            CapabilitySource::EngineOperation,
-            "InspectGeneSetBackground",
-            CollectionSubjectKind::GeneSetResolution,
-        );
-        if !policy.is_some_and(|p| {
-            p.context_requirement == CollectionContextRequirement::Homogeneous
-                && matches!(&p.support, CollectionLiftSupport::Supported {
-                    mode: CollectionLiftingMode::Compare,
-                    result_payload_kind
-                } if result_payload_kind == GENE_SET_BACKGROUND_SCHEMA)
-        }) {
-            return Err(EngineError::internal(
-                "Gene-set background comparison policy missing or inconsistent",
-            ));
-        }
-        let mut symbols = BTreeMap::new();
-        let mut audit = |source: &GeneSetBackgroundSource| match source {
+        Ok(self.audit_background(foreground, background)?.report)
+    }
+
+    fn audit_source(
+        &self,
+        source: &GeneSetBackgroundSource,
+        symbols: &mut Symbols,
+    ) -> Result<AuditedSet, EngineError> {
+        match source {
             GeneSetBackgroundSource::ResolutionId(id) => {
-                audit_resolution(&self.get_gene_set_resolution_artifact(id)?, &mut symbols)
+                audit_resolution(&self.get_gene_set_resolution_artifact(id)?, symbols)
             }
-            GeneSetBackgroundSource::Report(report) => audit_resolution(report, &mut symbols),
-        };
-        let fg = audit(foreground)?;
-        let bg = audit(background)?;
-        symbols.retain(|_, ids| ids.len() > 1);
-        let mut issues = fg.audit.issues.iter().chain(&bg.audit.issues);
-        let context_comparison = if issues.clone().any(|issue| {
-            matches!(
-                issue,
-                GeneSetInputIssue::InvalidContext { .. } | GeneSetInputIssue::MixedContexts { .. }
-            )
-        }) {
-            GeneSetContextComparison::Invalid
-        } else if !same_context(fg.audit.context.as_ref(), bg.audit.context.as_ref()) {
-            GeneSetContextComparison::Incompatible
-        } else if issues.any(|issue| matches!(issue, GeneSetInputIssue::MissingContextField { .. }))
-        {
-            GeneSetContextComparison::Incomplete
-        } else {
-            GeneSetContextComparison::Matching
-        };
+            GeneSetBackgroundSource::Report(report) => audit_resolution(report, symbols),
+        }
+    }
+
+    fn audit_background(
+        &self,
+        foreground: &GeneSetBackgroundSource,
+        background: &GeneSetBackgroundSource,
+    ) -> Result<AuditedBackground, EngineError> {
+        check_compare_policy("InspectGeneSetBackground", GENE_SET_BACKGROUND_SCHEMA)?;
+        let mut symbols = Symbols::new();
+        let fg = self.audit_source(foreground, &mut symbols)?;
+        let bg = self.audit_source(background, &mut symbols)?;
+        let ambiguous_symbols: Symbols = symbols
+            .iter()
+            .filter(|(_, ids)| ids.len() > 1)
+            .map(|(name, ids)| (name.clone(), ids.clone()))
+            .collect();
+        let context_comparison = compare_contexts(&[&fg.audit, &bg.audit]);
         let id_overlap = matches!(
             context_comparison,
             GeneSetContextComparison::Matching | GeneSetContextComparison::Incomplete
@@ -256,18 +306,22 @@ impl GentleEngine {
         });
         let needs_review = fg.needs_review()
             || bg.needs_review()
-            || !symbols.is_empty()
+            || !ambiguous_symbols.is_empty()
             || id_overlap
                 .as_ref()
                 .is_none_or(|ids| !ids.foreground_only_gene_ids.is_empty());
-        Ok(GeneSetBackgroundReport {
-            schema: GENE_SET_BACKGROUND_SCHEMA.into(),
-            foreground: fg.audit,
-            background: bg.audit,
-            context_comparison,
-            ambiguous_symbols: symbols,
-            id_overlap,
-            needs_review,
+        Ok(AuditedBackground {
+            report: GeneSetBackgroundReport {
+                schema: GENE_SET_BACKGROUND_SCHEMA.into(),
+                foreground: fg.audit,
+                background: bg.audit,
+                context_comparison,
+                ambiguous_symbols,
+                id_overlap,
+                needs_review,
+            },
+            ids: bg.ids,
+            symbols,
         })
     }
 }
@@ -279,7 +333,7 @@ mod tests {
     use gentle_protocol::gene_sets::{GeneSetResolvedMember, GeneSetUnresolvedMember};
 
     // Synthetic, report-local context IDs deliberately differ between panels.
-    fn panel(name: &str, ids: &[&str]) -> GeneSetResolutionReport {
+    pub(super) fn panel(name: &str, ids: &[&str]) -> GeneSetResolutionReport {
         let mut report = GeneSetResolutionReport {
             schema: GENE_SET_RESOLUTION_SCHEMA.into(),
             op_id: Some(name.into()),

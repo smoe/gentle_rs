@@ -1,0 +1,303 @@
+//! Synthetic group comparisons using the same hand-written resolution builder as G1.
+
+use super::{
+    GeneSetBackgroundSource as Source, GeneSetResolutionReport, GentleEngine, tests::panel,
+};
+use crate::engine::{Engine, Operation};
+use gentle_protocol::gene_set_groups::{
+    GENE_SET_GROUPS_SCHEMA, GeneSetGroup, GeneSetGroupFormat as Format,
+    GeneSetGroupStatus as Status, GeneSetGroupsReport,
+};
+use gentle_protocol::gene_sets::{
+    GeneSetProducerKind, GeneSetProducerProvenance, GeneSetProducerQueryMetadata,
+    GeneSetUnresolvedMember,
+};
+
+fn embedded(report: GeneSetResolutionReport) -> Source {
+    Source::Report(Box::new(report))
+}
+
+fn named(label: &str, report: GeneSetResolutionReport) -> GeneSetGroup {
+    GeneSetGroup {
+        label: label.into(),
+        source: embedded(report),
+    }
+}
+
+#[test]
+fn gene_set_groups_preserve_g1_and_compare_stored_and_embedded_groups_in_order() {
+    let mut engine = GentleEngine::new();
+    let foreground = embedded(panel("chosen", &["B", "A"]));
+    let background = embedded(panel("assayed", &["C", "B", "A"]));
+    let mut go = panel("go", &["D", "C", "B"]);
+    go.producer = Some(GeneSetProducerProvenance {
+        producer_kind: GeneSetProducerKind::OntologyAssignment,
+        provider_id: "synthetic".into(),
+        provider_version: Some("v1".into()),
+        cache_version: Some("cache-2".into()),
+        ..Default::default()
+    });
+    go.query_metadata = Some(GeneSetProducerQueryMetadata {
+        query_id: Some("GO:synthetic".into()),
+        ..Default::default()
+    });
+    engine
+        .upsert_gene_set_resolution_artifact(go.clone())
+        .unwrap();
+    let mut groups = vec![named("Term", go), named("Custom", panel("ours", &["D"]))];
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let expected = engine
+        .inspect_gene_set_groups(&foreground, &background, &groups, Format::Json)
+        .unwrap();
+    assert_eq!(expected.schema, GENE_SET_GROUPS_SCHEMA);
+    assert_eq!(
+        expected.background_check,
+        engine
+            .inspect_gene_set_background(&foreground, &background)
+            .unwrap()
+    );
+    assert_eq!(expected.background_gene_ids, ["A", "B", "C"]);
+    assert!(!expected.needs_review);
+    assert!(expected.tsv.is_none());
+    let term = &expected.groups[0];
+    assert_eq!(term.label, "Term");
+    assert_eq!(term.status, Status::Compared);
+    assert_eq!(
+        term.group
+            .producer
+            .as_ref()
+            .unwrap()
+            .provider_version
+            .as_deref(),
+        Some("v1")
+    );
+    assert_eq!(
+        term.query_metadata.as_ref().unwrap().query_id.as_deref(),
+        Some("GO:synthetic")
+    );
+    let counts = term.overlap.as_ref().unwrap();
+    assert_eq!((counts.foreground_hits, counts.foreground_total), (1, 2));
+    assert_eq!((counts.background_hits, counts.background_total), (2, 3));
+    assert_eq!(counts.foreground_hit_gene_ids, ["B"]);
+    assert_eq!(counts.foreground_non_hit_gene_ids, ["A"]);
+    assert_eq!(counts.background_hit_gene_ids, ["B", "C"]);
+    assert_eq!(counts.group_outside_background_gene_ids, ["D"]);
+    let custom = expected.groups[1].overlap.as_ref().unwrap();
+    assert_eq!((custom.foreground_hits, custom.background_hits), (0, 0));
+    assert_eq!(custom.foreground_non_hit_gene_ids, ["A", "B"]);
+
+    groups[0].source = Source::ResolutionId("go".into());
+    let result = engine
+        .apply(Operation::InspectGeneSetGroups {
+            foreground,
+            background,
+            groups,
+            format: Format::Json,
+        })
+        .unwrap();
+    assert_eq!(*result.gene_set_groups.unwrap(), expected);
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.history_summary().undo_count, 0);
+    let saved = serde_json::to_value(&expected).unwrap();
+    assert!(saved.get("tsv").is_none());
+    assert_eq!(
+        serde_json::from_value::<GeneSetGroupsReport>(saved).unwrap(),
+        expected
+    );
+}
+
+#[test]
+fn gene_set_groups_count_unique_ids_within_background_and_keep_mapping_evidence() {
+    let foreground = embedded(panel("chosen", &["B.2", "A", "A", "X"]));
+    let background = embedded(panel("all", &["B.2", "A", "C", "C"]));
+    let mut term = panel("term", &["B.1", "a", "C", "C", "X"]);
+    term.resolved_members[0].symbol = "S_B.2".into();
+    term.unresolved_members.push(GeneSetUnresolvedMember {
+        query: "unknown".into(),
+        reason: "not resolved".into(),
+        ..Default::default()
+    });
+    term.unresolved_member_count = 1;
+    let report = GentleEngine::new()
+        .inspect_gene_set_groups(
+            &foreground,
+            &background,
+            &[named("partial", term)],
+            Format::Json,
+        )
+        .unwrap();
+    let row = &report.groups[0];
+    assert!(row.needs_review && report.needs_review);
+    assert_eq!(row.group.duplicate_gene_ids["C"], 2);
+    assert_eq!(row.group.unresolved_members[0].reason, "not resolved");
+    assert_eq!(row.ambiguous_symbols["S_B.2"].len(), 2);
+    assert_eq!(
+        report
+            .background_check
+            .id_overlap
+            .unwrap()
+            .foreground_only_gene_ids,
+        ["X"]
+    );
+    let counts = row.overlap.as_ref().unwrap();
+    assert_eq!((counts.foreground_hits, counts.foreground_total), (0, 2));
+    assert_eq!((counts.background_hits, counts.background_total), (1, 3));
+    assert_eq!(counts.foreground_non_hit_gene_ids, ["A", "B.2"]);
+    assert_eq!(counts.group_outside_background_gene_ids, ["B.1", "X", "a"]);
+}
+
+#[test]
+fn gene_set_groups_isolate_incompatible_and_unresolved_rows_and_project_tsv() {
+    let mut other = panel("other", &["A"]);
+    other.biological_contexts.contexts[0].annotation_release = Some("2".into());
+    let mut broken = panel("broken", &["A"]);
+    broken.resolved_members[0].context_id = Some("missing".into());
+    let mut unresolved = panel("empty", &[]);
+    unresolved.requested_member_count = 1;
+    unresolved.unresolved_member_count = 1;
+    unresolved.unresolved_members.push(GeneSetUnresolvedMember {
+        query: "unassigned".into(),
+        reason: "no assigned genes".into(),
+        ..Default::default()
+    });
+    let groups = [
+        named("wrong release", other),
+        named("unknown context", broken),
+        named("no IDs", unresolved),
+        named("=quoted \"label\"", panel("valid", &["A\tB"])),
+    ];
+    let foreground = embedded(panel("chosen", &["A\tB"]));
+    let background = embedded(panel("all", &["A\tB", "C"]));
+    let engine = GentleEngine::new();
+    let mut report = engine
+        .inspect_gene_set_groups(&foreground, &background, &groups, Format::Tsv)
+        .unwrap();
+    let tsv = report.tsv.take().unwrap();
+    assert_eq!(
+        report,
+        engine
+            .inspect_gene_set_groups(&foreground, &background, &groups, Format::Json)
+            .unwrap()
+    );
+    assert!(report.needs_review);
+    for (row, status) in report.groups.iter().zip([
+        Status::IncompatibleContext,
+        Status::InvalidContext,
+        Status::NoUsableGroupIds,
+        Status::Compared,
+    ]) {
+        assert_eq!(row.status, status);
+        assert_eq!(row.overlap.is_some(), status == Status::Compared);
+        assert_eq!(row.needs_review, status != Status::Compared);
+    }
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b'\t')
+        .from_reader(tsv.as_bytes());
+    let headers = reader.headers().unwrap().clone();
+    let column = |key: &str| headers.iter().position(|name| name == key).unwrap();
+    let rows = reader.records().collect::<Result<Vec<_>, _>>().unwrap();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(&rows[0][column("status")], "incompatible_context");
+    assert_eq!(&rows[2][column("group_unresolved")], "1");
+    for row in &rows[..3] {
+        assert_eq!(&row[column("foreground_hits")], "");
+        assert_eq!(&row[column("background_total")], "");
+    }
+    assert_eq!(&rows[3][column("label")], "'=quoted \"label\"");
+    assert_eq!(&rows[3][column("foreground_hits")], "1");
+    assert_eq!(
+        &rows[3][column("foreground_hit_gene_ids_json")],
+        r#"["A\tB"]"#
+    );
+    assert_eq!(
+        &rows[3][column("group_sha256")],
+        report.groups[3].group.resolution_sha256
+    );
+}
+
+#[test]
+fn gene_set_groups_distinguish_id_only_from_missing_or_incompatible_universes() {
+    let engine = GentleEngine::new();
+    let partial = |name| {
+        let mut input = panel(name, &["A"]);
+        input.biological_contexts = Default::default();
+        input
+    };
+    let report = engine
+        .inspect_gene_set_groups(
+            &embedded(partial("chosen")),
+            &embedded(partial("all")),
+            &[named("ids", partial("term"))],
+            Format::Json,
+        )
+        .unwrap();
+    assert_eq!(report.groups[0].status, Status::IdOnly);
+    assert!(report.needs_review);
+    assert_eq!(
+        report.groups[0].overlap.as_ref().unwrap().foreground_hits,
+        1
+    );
+    for (fg, bg, status) in [
+        (
+            panel("fg", &["A"]),
+            panel("bg", &[]),
+            Status::NoUsableBackgroundIds,
+        ),
+        (
+            panel("fg", &[]),
+            panel("bg", &["A"]),
+            Status::NoUsableForegroundIds,
+        ),
+        (
+            panel("fg", &["B"]),
+            panel("bg", &["A"]),
+            Status::NoForegroundInBackground,
+        ),
+        (
+            panel("fg", &["A"]),
+            partial("bg"),
+            Status::IncompatibleContext,
+        ),
+    ] {
+        let report = engine
+            .inspect_gene_set_groups(
+                &embedded(fg),
+                &embedded(bg),
+                &[named("group", panel("term", &["A"]))],
+                Format::Json,
+            )
+            .unwrap();
+        assert_eq!(report.groups[0].status, status);
+        assert!(report.groups[0].overlap.is_none() && report.needs_review);
+    }
+}
+
+#[test]
+fn gene_set_groups_require_distinct_labels_and_explicit_valid_sources() {
+    let engine = GentleEngine::new();
+    let source = embedded(panel("set", &["A"]));
+    let group = |label: &str| GeneSetGroup {
+        label: label.into(),
+        source: source.clone(),
+    };
+    let mut bad = panel("wrong", &["A"]);
+    bad.schema = "not-a-resolution".into();
+    for groups in [
+        vec![],
+        vec![group("")],
+        vec![group(" x")],
+        vec![group("x\ty")],
+        vec![group("x"), group("x")],
+        vec![group("x"), named("y", bad)],
+        vec![GeneSetGroup {
+            label: "unknown".into(),
+            source: Source::ResolutionId("missing".into()),
+        }],
+    ] {
+        assert!(
+            engine
+                .inspect_gene_set_groups(&source, &source, &groups, Format::Json)
+                .is_err()
+        );
+    }
+}

@@ -12873,6 +12873,7 @@ Error: `{err}`"
                 cutrun_regulatory_support: None,
                 gene_set_resolution: None,
                 gene_set_background: None,
+                gene_set_groups: None,
                 gene_set_promoter_cohort: None,
                 collection_operation: None,
                 collection_restriction_site_scan: None,
