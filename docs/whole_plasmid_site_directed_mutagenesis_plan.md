@@ -156,6 +156,16 @@ No new Cargo build, test, parity generation or `cargo check` was run for
 these changes. The recording is not evidence for the separate protocol-crate
 tests, native Windows or the new assertions.
 
+### Interpreting rank (2026-12-28)
+
+The v1 report now distinguishes ranking from evidence of success or of
+meeting the requested temperature. This clarifies two existing `nonclaims`
+without changing their number, the JSON fields or any calculation. It does
+not decompose the score (M9) or establish a reachable range (M10a).
+Neither a mismatch nor agreement with the default has been demonstrated.
+The disclosure assertions were extended but not run. The offline compile
+check at `cbde783c` predates this wording change.
+
 ## View boundary
 
 Opening, previewing or rendering a report must not invoke the mutating

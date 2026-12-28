@@ -360,8 +360,12 @@ pub(crate) fn plan(
             "Diagnostic restriction-site differences support screening only; sequencing remains required".into(),
             "Primer uniqueness on the template and off-target specificity were not assessed".into(),
             "Primer complementarity is part of the model, not evidence of dimer formation or a measure of reaction yield".into(),
-            "The single-edit search considers only one centered placement per length, not alternative primer geometries. This limit does not describe combined edits. No ranking establishes optimal placement".into(),
-            "The temperature estimate assumes an exact match to the predicted sequence. It is not a measurement of binding to the original template and does not predict first-cycle binding or reaction yield".into(),
+            "A primer score is a ranking aid, not a probability of success. No ranking establishes optimal placement. \
+             The single-edit search considers only one centered placement per length, not alternative primer geometries. \
+             This limit does not describe combined edits.".into(),
+            "First place does not imply that the estimated temperature meets the requested target. \
+             The temperature estimate assumes an exact match to the predicted sequence. \
+             It is not a measurement of binding to the original template and does not predict first-cycle binding or reaction yield.".into(),
         ],
     }, corrected_string))
 }
@@ -969,10 +973,12 @@ mod tests {
         for limitation in [
             "uniqueness",
             "Primer complementarity is part of the model, not evidence of dimer formation",
+            "A primer score is a ranking aid, not a probability of success",
             "single-edit search considers only one centered placement per length",
             "not alternative primer geometries",
             "This limit does not describe combined edits",
             "No ranking establishes optimal placement",
+            "First place does not imply that the estimated temperature meets the requested target",
             "exact match to the predicted sequence",
             "not a measurement of binding to the original template",
             "does not predict first-cycle binding or reaction yield",

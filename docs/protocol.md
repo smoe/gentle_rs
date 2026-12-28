@@ -13298,6 +13298,8 @@ Simple PCR constraint handoff:
   - discloses in `nonclaims` that uniqueness and off-target specificity are
     unassessed. Primer complementarity is part of the model, not evidence
     of dimer formation or a measure of reaction yield.
+    The primer score orders candidates; it is not a probability of success.
+    Rank 1 does not certify that the estimate meets the requested temperature.
     The single-edit search considers just one centered placement
     per length. This limit does not describe combined edits, and no ranking
     establishes that a placement is optimal. The temperature

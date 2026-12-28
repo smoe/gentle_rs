@@ -17,6 +17,12 @@
   EGFR SIGNAL remained explicitly unsupported without windows. Neither
   query changed the saved project or inferred scores from missing counts.
 
+## 2026-12-28 - Clarify Plasmid Report Rankings
+
+- Explain in the shared report that a primer score is not a success
+  probability and first place does not certify that the target was met.
+  Scores, ordering and JSON fields are unchanged.
+
 ## 2026-12-28 - Keep Plasmid Report Inputs Consistent Within One Evaluation
 
 - Use one restriction catalog for marker lookup and both diagnostic scans.
