@@ -40,6 +40,14 @@ threshold or universal claim schema. See the [implementation plan](evidence_boun
 [marker boundary](#methylation-markers-are-not-cleavage-evidence) and
 [presentation boundary](#claim-presentation-is-not-claim-authority).
 
+**Restriction catalog consistency (E2.0, 2026-12-28).** One plasmid report
+evaluation [resolves the catalog once when needed](../src/engine.rs#L7737-L7752)
+and passes the same snapshot to [both comparisons](../src/engine.rs#L7813-L7830).
+Disclose [fallback from an unusable override](../src/enzymes.rs#L129-L165)
+in the result. A missing optional file is normal. Read the file afresh for
+the next evaluation, without a restart. Preview and apply are independent
+evaluations; this rule does not establish that their catalogs match.
+
 ## Intent Cartoons Are Constraint Inputs, Not Evidence Projections
 
 Status: active, 2026-12-21.

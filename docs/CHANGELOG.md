@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2026-12-28 - Keep Plasmid Report Inputs Consistent Within One Evaluation
+
+- Use one restriction catalog for marker lookup and both diagnostic scans.
+  Disclose fallback from an unusable runtime file once. A missing override
+  is normal. Preview and apply still read independently.
+- Require the input digest for an explicit marker selection only. The GUI
+  submits the digest captured with the preview and shows engine refusals.
+  This checks forward bases, not topology or annotations.
+- E2.0 regressions were authored but not run. Integrated E0/E1/E2.0 checks
+  remain delegated.
+
 ## 2026-12-27 - Keep Panel Products In One History Entry
 
 - Bind each approved regulatory panel product and its lineage edges to the

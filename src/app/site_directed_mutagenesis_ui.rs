@@ -27,6 +27,7 @@ pub(super) struct SiteDirectedMutagenesisUiState {
     preview_candidate_limit: Option<usize>,
     preview_signature: Option<String>,
     preview_mutation_revision: Option<u64>,
+    preview_template_sha256: Option<String>,
     status: String,
     applied_signature: Option<String>,
     return_viewport: Option<ViewportId>,
@@ -79,6 +80,7 @@ impl Default for SiteDirectedMutagenesisUiState {
             preview_candidate_limit: None,
             preview_signature: None,
             preview_mutation_revision: None,
+            preview_template_sha256: None,
             status: String::new(),
             applied_signature: None,
             return_viewport: None,
@@ -165,6 +167,12 @@ impl SiteDirectedMutagenesisUiState {
     }
 
     fn set_preview(&mut self, report: Option<SiteDirectedMutagenesisReport>) {
+        if report.is_none() {
+            self.preview_signature = None;
+            self.preview_mutation_revision = None;
+            self.preview_template_sha256 = None;
+            self.selected_marker_rank = None;
+        }
         self.preview_candidate_limit = report.as_ref().map(|_| self.constraints.candidate_limit);
         self.preview = report;
     }
@@ -172,10 +180,7 @@ impl SiteDirectedMutagenesisUiState {
     fn invalidate_if_edited(&mut self, before: &str) {
         if self.signature() != before {
             self.set_preview(None);
-            self.preview_signature = None;
-            self.preview_mutation_revision = None;
             self.applied_signature = None;
-            self.selected_marker_rank = None;
             self.status =
                 "Inputs changed; run Preview again before creating a derived sequence.".into();
         }
@@ -280,8 +285,6 @@ impl GENtleApp {
         ui_state.open = true;
         ui_state.return_viewport = Some(return_viewport);
         ui_state.set_preview(None);
-        ui_state.preview_signature = None;
-        ui_state.preview_mutation_revision = None;
         ui_state.applied_signature = None;
         if let Some(position) = selected_base.filter(|position| *position < sequence.len()) {
             ui_state.position_1based = (position + 1).to_string();
@@ -324,19 +327,24 @@ impl GENtleApp {
             }
         };
         let diagnostics = state.diagnostic_names();
-        let result = engine.preview_quikchange_style_plasmid_mutagenesis_with_marker(
-            &state.template_seq_id,
-            position,
-            state.desired_base,
-            &state.constraints,
-            &diagnostics,
-            &state.marker_policy(),
-            None,
-        );
+        let result = engine
+            .preview_quikchange_style_plasmid_mutagenesis_with_marker(
+                &state.template_seq_id,
+                position,
+                state.desired_base,
+                &state.constraints,
+                &diagnostics,
+                &state.marker_policy(),
+                None,
+            )
+            .and_then(|(report, _)| {
+                let pin = engine.plasmid_template_binding_digest(&state.template_seq_id)?;
+                Ok((report, pin))
+            });
         let preview_mutation_revision = engine.mutation_revision();
         drop(engine);
         match result {
-            Ok((report, _)) => {
+            Ok((report, pin)) => {
                 let signature = self.site_directed_mutagenesis_ui.signature();
                 let state = &mut self.site_directed_mutagenesis_ui;
                 state.reference_base = Some(report.reference_base);
@@ -344,12 +352,11 @@ impl GENtleApp {
                 state.set_preview(Some(report));
                 state.preview_signature = Some(signature);
                 state.preview_mutation_revision = Some(preview_mutation_revision);
+                state.preview_template_sha256 = Some(pin);
                 state.status = "Read-only preview ready; project data, dirty state, journal and undo history were not changed.".into();
             }
             Err(error) => {
                 self.site_directed_mutagenesis_ui.set_preview(None);
-                self.site_directed_mutagenesis_ui.preview_signature = None;
-                self.site_directed_mutagenesis_ui.preview_mutation_revision = None;
                 self.site_directed_mutagenesis_ui.status = error.message;
             }
         }
@@ -377,36 +384,28 @@ impl GENtleApp {
             self.site_directed_mutagenesis_ui.status = "This preview was already submitted; change inputs or undo before creating another design.".into();
             return;
         }
-        let current_mutation_revision = self
-            .engine
-            .read()
-            .ok()
-            .map(|engine| engine.mutation_revision());
-        if self.site_directed_mutagenesis_ui.preview_mutation_revision != current_mutation_revision
-        {
+        let Ok(mut engine) = self.engine.write() else {
+            self.site_directed_mutagenesis_ui.status =
+                "Could not create the derived sequence; project state was left unchanged.".into();
+            return;
+        };
+        let state = &self.site_directed_mutagenesis_ui;
+        if state.preview_mutation_revision != Some(engine.mutation_revision()) {
             self.site_directed_mutagenesis_ui.status =
                 "Project state changed after Preview; run a fresh read-only preview before creating a derived sequence.".into();
             return;
         }
-        let state = &self.site_directed_mutagenesis_ui;
-        let sequence_len = self.engine.read().ok().and_then(|engine| {
-            engine
-                .state()
-                .sequences
-                .get(&state.template_seq_id)
-                .map(|dna| dna.len())
-        });
-        let Some(sequence_len) = sequence_len else {
+        let Some(dna) = engine.state().sequences.get(&state.template_seq_id) else {
             self.site_directed_mutagenesis_ui.status = "Template no longer exists".into();
             return;
         };
-        let Ok(position_0based) = state.position_0based(sequence_len) else {
+        let Ok(position_0based) = state.position_0based(dna.len()) else {
             self.site_directed_mutagenesis_ui.status = "Position is no longer valid".into();
             return;
         };
         let op = Operation::QuikChangeStylePlasmidMutagenesis {
             template: state.template_seq_id.clone(),
-            expected_template_sha256: None,
+            expected_template_sha256: state.preview_template_sha256.clone(),
             position_0based,
             desired_base: state.desired_base,
             constraints: state.constraints.clone(),
@@ -415,13 +414,10 @@ impl GENtleApp {
             selected_synonymous_screening_marker: state.selected_marker(),
             output_id: Some(state.output_id.trim().to_string()).filter(|value| !value.is_empty()),
         };
-        let result = self
-            .engine
-            .write()
-            .ok()
-            .and_then(|mut engine| engine.apply(op).ok());
+        let result = engine.apply(op);
+        drop(engine);
         match result {
-            Some(result) => {
+            Ok(result) => {
                 let output = result.created_seq_ids.first().cloned().unwrap_or_default();
                 self.site_directed_mutagenesis_ui
                     .set_preview(result.site_directed_mutagenesis.map(|report| *report));
@@ -431,10 +427,8 @@ impl GENtleApp {
                 );
                 self.refresh_root_engine_summary_cache();
             }
-            None => {
-                self.site_directed_mutagenesis_ui.status =
-                    "Could not create the derived sequence; project state was left unchanged."
-                        .into();
+            Err(error) => {
+                self.site_directed_mutagenesis_ui.status = error.message;
             }
         }
     }
@@ -1250,6 +1244,7 @@ mod tests {
         let state = &mut app.site_directed_mutagenesis_ui;
         state.invalidate_if_edited(&before);
         assert!(state.preview.is_none() && state.preview_candidate_limit.is_none());
+        assert!(state.preview_template_sha256.is_none());
         app.mutagenesis_preview();
         assert!(
             render_one_frame(&mut app)
@@ -1564,6 +1559,42 @@ mod tests {
     }
 
     #[test]
+    fn stale_preview_pin_surfaces_engine_refusal_even_with_matching_revision() {
+        let mut app = marker_app();
+        app.mutagenesis_preview();
+        let state = &mut app.site_directed_mutagenesis_ui;
+        let pin = state.preview_template_sha256.clone().expect("preview pin");
+        let plan = state
+            .preview
+            .as_ref()
+            .unwrap()
+            .synonymous_screening_marker_plan
+            .as_ref()
+            .unwrap();
+        state.selected_marker_rank = Some(plan.candidates[0].rank);
+
+        // Simulate a revision collision after a change elsewhere in the source.
+        let current = {
+            let mut engine = app.engine.write().unwrap();
+            let source = engine.state_mut().sequences.get_mut("plasmid").unwrap();
+            let mut bases = source.get_forward_string();
+            let last = bases.pop().unwrap();
+            bases.push(if last == 'A' { 'C' } else { 'A' });
+            *source = source.clone_with_replaced_sequence(&bases);
+            state.preview_mutation_revision = Some(engine.mutation_revision());
+            engine.plasmid_template_binding_digest("plasmid").unwrap()
+        };
+        assert_ne!(pin, current);
+        let before = engine_snapshot(&app);
+        app.apply_mutagenesis_design();
+        assert_eq!(engine_snapshot(&app), before);
+        let status = app.site_directed_mutagenesis_ui.status.clone();
+        assert!(status.contains("digest mismatch"), "{status}");
+        assert!(status.contains(&format!("expected {pin}, found {current}")));
+        assert!(render_one_frame(&mut app).contains(&status));
+    }
+
+    #[test]
     fn marker_selection_is_read_only_reversible_explicit_and_double_submit_safe() {
         let mut app = marker_app();
         let before = engine_snapshot(&app);
@@ -1598,7 +1629,30 @@ mod tests {
             2
         );
 
+        let expected = app
+            .engine
+            .read()
+            .unwrap()
+            .plasmid_template_binding_digest("plasmid")
+            .unwrap();
+        assert_eq!(
+            app.site_directed_mutagenesis_ui
+                .preview_template_sha256
+                .as_ref(),
+            Some(&expected)
+        );
         app.apply_mutagenesis_design();
+        {
+            let engine = app.engine.read().unwrap();
+            assert!(matches!(
+                &engine.operation_log().last().unwrap().op,
+                Operation::QuikChangeStylePlasmidMutagenesis {
+                    expected_template_sha256: Some(pin),
+                    selected_synonymous_screening_marker: Some(_),
+                    ..
+                } if pin == &expected
+            ));
+        }
         assert_eq!(
             app.engine.read().unwrap().state().sequences["combined"].get_forward_string(),
             "GAATTCGAACCCGAATTC"

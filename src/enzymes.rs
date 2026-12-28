@@ -5,7 +5,7 @@ use crate::{
     restriction_enzyme::RestrictionEnzyme,
 };
 use anyhow::{Result, anyhow};
-use std::fs;
+use std::{fs, io::ErrorKind, path::Path};
 
 const RUNTIME_REBASE_PATH: &str = "data/resources/rebase.enzymes.json";
 const BUILTIN_ENZYMES_JSON: &str = include_str!("../assets/enzymes.json");
@@ -115,13 +115,62 @@ pub fn load_restriction_enzymes_from_path(path: &str) -> Result<Vec<RestrictionE
     load_restriction_enzymes_from_json_text(&text)
 }
 
-pub fn active_restriction_enzymes() -> Vec<RestrictionEnzyme> {
-    if let Ok(custom) = load_restriction_enzymes_from_path(RUNTIME_REBASE_PATH)
-        && !custom.is_empty()
-    {
-        return custom;
+/// Origin of one catalog read; failures never carry platform-specific text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RestrictionCatalogSource {
+    BuiltIn,
+    Runtime,
+    RuntimeUnreadable,
+    RuntimeInvalidJson,
+    RuntimeInvalidCatalog,
+    RuntimeEmpty,
+}
+
+impl RestrictionCatalogSource {
+    pub(crate) fn fallback_warning(self) -> Option<String> {
+        let reason = match self {
+            Self::BuiltIn | Self::Runtime => return None,
+            Self::RuntimeUnreadable => "could not be read",
+            Self::RuntimeInvalidJson => "is not valid JSON",
+            Self::RuntimeInvalidCatalog => "is not a valid enzyme catalog",
+            Self::RuntimeEmpty => "contains no restriction enzymes",
+        };
+        Some(format!(
+            "Restriction catalog: the runtime file '{RUNTIME_REBASE_PATH}' exists but {reason}; the built-in catalog was used instead"
+        ))
     }
-    load_restriction_enzymes_from_json_text(BUILTIN_ENZYMES_JSON).unwrap_or_default()
+}
+
+pub(crate) fn resolve_restriction_enzymes_at(
+    path: &Path,
+) -> (Vec<RestrictionEnzyme>, RestrictionCatalogSource) {
+    use RestrictionCatalogSource as Source;
+
+    // Classify the read itself: a separate existence probe can race a replacement
+    // and can mistake permission errors for an absent optional file.
+    let source = match fs::read_to_string(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Source::BuiltIn,
+        Err(error) if error.kind() == ErrorKind::InvalidData => Source::RuntimeInvalidJson,
+        Err(_) => Source::RuntimeUnreadable,
+        Ok(text) if text.trim().is_empty() => Source::RuntimeEmpty,
+        Ok(text) => match load_restriction_enzymes_from_json_text(&text) {
+            Ok(rows) if rows.is_empty() => Source::RuntimeEmpty,
+            Ok(rows) => return (rows, Source::Runtime),
+            Err(error) if error.is::<serde_json::Error>() => Source::RuntimeInvalidJson,
+            Err(_) => Source::RuntimeInvalidCatalog,
+        },
+    };
+    let builtin = load_restriction_enzymes_from_json_text(BUILTIN_ENZYMES_JSON).unwrap_or_default();
+    (builtin, source)
+}
+
+/// Read the optional runtime override afresh for each independent evaluation.
+pub(crate) fn resolve_active_restriction_enzymes() -> (Vec<RestrictionEnzyme>, RestrictionCatalogSource) {
+    resolve_restriction_enzymes_at(Path::new(RUNTIME_REBASE_PATH))
+}
+
+pub fn active_restriction_enzymes() -> Vec<RestrictionEnzyme> {
+    resolve_active_restriction_enzymes().0
 }
 
 pub fn active_proteases() -> Vec<Protease> {
@@ -208,6 +257,45 @@ impl Default for Enzymes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restriction_catalog_classifies_fallbacks_and_rereads_the_next_snapshot() {
+        use RestrictionCatalogSource as Source;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("catalog.json");
+        let (builtin, source) = resolve_restriction_enzymes_at(&file);
+        assert_eq!(source, Source::BuiltIn);
+        assert!(source.fallback_warning().is_none());
+        assert!(!builtin.is_empty());
+        // A directory cannot be read as a file, even by a privileged test user.
+        assert_eq!(
+            resolve_restriction_enzymes_at(dir.path()).1,
+            Source::RuntimeUnreadable
+        );
+        for (text, expected) in [
+            ("{", Source::RuntimeInvalidJson),
+            ("{}", Source::RuntimeInvalidCatalog),
+            ("", Source::RuntimeEmpty),
+            ("[]", Source::RuntimeEmpty),
+        ] {
+            fs::write(&file, text).unwrap();
+            let (rows, source) = resolve_restriction_enzymes_at(&file);
+            assert_eq!(source, expected);
+            assert_eq!(rows.len(), builtin.len());
+        }
+        let mut row = serde_json::to_value(&builtin[0]).unwrap();
+        row["type"] = serde_json::json!("restriction");
+        for name in ["fixture-one", "fixture-two"] {
+            row["name"] = serde_json::json!(name);
+            fs::write(&file, serde_json::to_vec(&[&row]).unwrap()).unwrap();
+            let (rows, source) = resolve_restriction_enzymes_at(&file);
+            assert_eq!(source, Source::Runtime);
+            assert!(source.fallback_warning().is_none());
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].name, name);
+        }
+    }
 
     #[test]
     fn test_from_json_file() {

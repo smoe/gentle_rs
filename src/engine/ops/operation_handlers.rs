@@ -41454,6 +41454,11 @@ impl GentleEngine {
         else {
             return Ok(None);
         };
+        if selected_synonymous_screening_marker.is_some() && expected_template_sha256.is_none() {
+            return Err(EngineError::invalid_input(
+                "A synonymous screening marker selection requires expected_template_sha256 to bind the selection to the reviewed template bases",
+            ));
+        }
         if let Some(expected) = expected_template_sha256 {
             if !expected.strip_prefix("sha256:").is_some_and(|hex| {
                 hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -41462,10 +41467,7 @@ impl GentleEngine {
                     "expected_template_sha256 requires sha256: followed by 64 hexadecimal digits",
                 ));
             }
-            let source = self.state.sequences.get(template).ok_or_else(|| {
-                EngineError::new(ErrorCode::NotFound, format!("Sequence '{template}' not found"))
-            })?;
-            let actual = sha256_prefixed_str(&source.get_forward_string().to_ascii_uppercase());
+            let actual = self.plasmid_template_binding_digest(template)?;
             if !actual.eq_ignore_ascii_case(expected) {
                 return Err(EngineError::invalid_input(format!(
                     "Template '{template}' digest mismatch (request position_0based={position_0based}): expected {expected}, found {actual}"

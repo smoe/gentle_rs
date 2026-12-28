@@ -71731,6 +71731,7 @@ fn quikchange_mutagenesis_rejects_normalized_dpni_in_all_name_inputs() {
         }}),
         json!({
             "synonymous_screening_marker_policy": {"enabled": true},
+            "expected_template_sha256": sha256_prefixed_str("AN"),
             "selected_synonymous_screening_marker": {
                 "position_0based": 1, "desired_base": "A", "enzyme_name": " DpN.I "
             }
@@ -71745,6 +71746,24 @@ fn quikchange_mutagenesis_rejects_normalized_dpni_in_all_name_inputs() {
             "{message}"
         );
     }
+}
+
+#[test]
+fn quikchange_wire_selection_requires_template_pin_before_any_state_change() {
+    let message = assert_quikchange_refused(
+        true,
+        serde_json::json!({
+            "template": "parent",
+            "position_0based": 0,
+            "desired_base": "A",
+            "synonymous_screening_marker_policy": {"enabled": true},
+            "selected_synonymous_screening_marker": {
+                "position_0based": 1, "desired_base": "A", "enzyme_name": "fixture"
+            }
+        }),
+    );
+    assert!(message.contains("expected_template_sha256"), "{message}");
+    assert!(message.contains("reviewed template"), "{message}");
 }
 
 #[test]
@@ -71855,6 +71874,14 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
         }
     }))
     .expect("parse QuikChange-style plasmid mutagenesis operation JSON");
+    assert!(matches!(
+        &operation,
+        Operation::QuikChangeStylePlasmidMutagenesis {
+            expected_template_sha256: None,
+            selected_synonymous_screening_marker: None,
+            ..
+        }
+    ));
     let result = engine
         .apply(operation)
         .expect("apply QuikChange-style plasmid mutagenesis");
@@ -72100,8 +72127,11 @@ fn quikchange_marker_without_warnings_preserves_unrelated_report_warnings() {
     assert_eq!(report.candidates, row.combined_primer_candidates);
 }
 
-#[test]
-fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_edits_once() {
+fn quikchange_selection_fixture() -> (
+    GentleEngine,
+    SiteDirectedMutagenesisConstraints,
+    SynonymousScreeningMarkerPolicy,
+) {
     let sequence = "GAGTTCAAACCCGAATTC";
     let mut plasmid = seq(sequence);
     plasmid.set_circular(true);
@@ -72112,7 +72142,6 @@ fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_ed
     });
     let mut state = ProjectState::default();
     state.sequences.insert("parent".into(), plasmid);
-    let mut engine = GentleEngine::from_state(state);
     let constraints = SiteDirectedMutagenesisConstraints {
         min_primer_length_bp: 9,
         max_primer_length_bp: sequence.len(),
@@ -72125,6 +72154,106 @@ fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_ed
         max_distance_from_snp_bp: 8,
         max_candidates: 20,
     };
+    (GentleEngine::from_state(state), constraints, policy)
+}
+
+#[test]
+fn quikchange_one_catalog_supplies_marker_and_both_diagnostic_scans() {
+    use crate::enzymes::resolve_restriction_enzymes_at;
+
+    let (engine, constraints, mut policy) = quikchange_selection_fixture();
+    let temp = tempfile::tempdir().unwrap();
+    let (catalog, _) = resolve_restriction_enzymes_at(&temp.path().join("absent"));
+    // Two private aliases of the existing fixture definition. A fresh lookup
+    // by any consumer cannot resolve either alias in the installed catalog.
+    let mut marker = catalog.into_iter().find(|row| row.name == "EcoRI").unwrap();
+    let mut diagnostic = marker.clone();
+    marker.name = "FixtureMarker".into();
+    diagnostic.name = "FixtureDiagnostic".into();
+    policy.enzyme_names = vec![marker.name.clone()];
+    let selection = SynonymousScreeningMarkerSelection {
+        position_0based: 2,
+        desired_base: 'A',
+        enzyme_name: marker.name.clone(),
+    };
+    let (report, _) = engine
+        .preview_quikchange_with_catalog_loader(
+            "parent",
+            6,
+            'G',
+            &constraints,
+            &["FixtureDiagnostic".into()],
+            &policy,
+            Some(&selection),
+            || (vec![marker, diagnostic], RestrictionCatalogSource::Runtime),
+        )
+        .unwrap();
+    let plan = report.synonymous_screening_marker_plan.unwrap();
+    assert_eq!(plan.enzyme_names_scanned, ["FixtureMarker"]);
+    assert_eq!(report.selected_synonymous_screening_marker, Some(selection));
+    assert_eq!(report.diagnostic_restriction_changes.len(), 1);
+    let change = &report.diagnostic_restriction_changes[0];
+    assert_eq!(change.enzyme, "FixtureDiagnostic");
+    assert_eq!(
+        (change.parent_site_count, change.corrected_site_count),
+        (1, 2)
+    );
+}
+
+#[test]
+fn quikchange_catalog_fallback_is_disclosed_once_only_for_an_unusable_override() {
+    let (engine, constraints, policy) = quikchange_selection_fixture();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("override.json");
+    let warnings = || {
+        let (report, _) = engine
+            .preview_quikchange_with_catalog_loader(
+                "parent",
+                6,
+                'G',
+                &constraints,
+                &policy.enzyme_names,
+                &policy,
+                None,
+                || crate::enzymes::resolve_restriction_enzymes_at(&path),
+            )
+            .unwrap();
+        report
+            .warnings
+            .into_iter()
+            .filter(|text| text.starts_with("Restriction catalog:"))
+            .collect::<Vec<_>>()
+    };
+    assert!(warnings().is_empty());
+    std::fs::write(&path, "{").unwrap();
+    assert_eq!(
+        warnings(),
+        ["Restriction catalog: the runtime file 'data/resources/rebase.enzymes.json' exists but is not valid JSON; the built-in catalog was used instead"]
+    );
+}
+
+#[test]
+fn quikchange_without_enzyme_inputs_does_not_load_a_catalog() {
+    let (engine, constraints, _) = quikchange_selection_fixture();
+    engine
+        .preview_quikchange_with_catalog_loader(
+            "parent",
+            6,
+            'G',
+            &constraints,
+            &[],
+            &SynonymousScreeningMarkerPolicy::default(),
+            None,
+            || panic!("unexpected catalog read"),
+        )
+        .unwrap();
+}
+
+#[test]
+fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_edits_once() {
+    let (mut engine, constraints, policy) = quikchange_selection_fixture();
+    let sequence = engine.state().sequences["parent"].get_forward_string();
+    let pin = engine.plasmid_template_binding_digest("parent").unwrap();
     let state_before = serde_json::to_value(engine.state()).unwrap();
     let revision_before = engine.mutation_revision();
     let undo_before = engine.undo_available();
@@ -72173,7 +72302,7 @@ fn quikchange_synonymous_marker_requires_exact_selection_and_materializes_two_ed
     let result = engine
         .apply(Operation::QuikChangeStylePlasmidMutagenesis {
             template: "parent".into(),
-            expected_template_sha256: None,
+            expected_template_sha256: Some(pin),
             position_0based: 6,
             desired_base: 'G',
             constraints,

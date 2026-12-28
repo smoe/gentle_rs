@@ -33,7 +33,8 @@ use crate::{
     dna_sequence::DNAsequence,
     ensembl_protein::EnsemblProteinEntry,
     enzymes::{
-        active_proteases, active_restriction_enzymes, default_preferred_restriction_enzyme_names,
+        RestrictionCatalogSource, active_proteases, active_restriction_enzymes,
+        default_preferred_restriction_enzyme_names,
     },
     feature_location::{collect_location_ranges_usize, feature_is_reverse},
     genomes::{
@@ -5274,7 +5275,7 @@ pub enum Operation {
     },
     QuikChangeStylePlasmidMutagenesis {
         template: SeqId,
-        /// Optional content precondition on the uppercase forward input, not the output.
+        /// Pin the uppercase forward input; required when a marker is selected.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_template_sha256: Option<String>,
         position_0based: usize,
@@ -7620,6 +7621,19 @@ impl DetachedEngineExecution {
 }
 
 impl GentleEngine {
+    /// Input pin for a live preview: stored forward bases, not topology or features.
+    pub(crate) fn plasmid_template_binding_digest(
+        &self,
+        template: &str,
+    ) -> Result<String, EngineError> {
+        let source = self.state.sequences.get(template).ok_or_else(|| {
+            EngineError::new(ErrorCode::NotFound, format!("Sequence '{template}' not found"))
+        })?;
+        Ok(sha256_prefixed_str(
+            &source.get_forward_string().to_ascii_uppercase(),
+        ))
+    }
+
     /// Build the complete QuikChange-style report without mutating project,
     /// journal, revision, or undo/redo state.
     pub fn preview_quikchange_style_plasmid_mutagenesis(
@@ -7652,6 +7666,29 @@ impl GentleEngine {
         diagnostic_enzyme_names: &[String],
         marker_policy: &SynonymousScreeningMarkerPolicy,
         selected_marker: Option<&SynonymousScreeningMarkerSelection>,
+    ) -> Result<(SiteDirectedMutagenesisReport, String), EngineError> {
+        self.preview_quikchange_with_catalog_loader(
+            template,
+            position_0based,
+            desired_base,
+            constraints,
+            diagnostic_enzyme_names,
+            marker_policy,
+            selected_marker,
+            crate::enzymes::resolve_active_restriction_enzymes,
+        )
+    }
+
+    fn preview_quikchange_with_catalog_loader(
+        &self,
+        template: &str,
+        position_0based: usize,
+        desired_base: char,
+        constraints: &SiteDirectedMutagenesisConstraints,
+        diagnostic_enzyme_names: &[String],
+        marker_policy: &SynonymousScreeningMarkerPolicy,
+        selected_marker: Option<&SynonymousScreeningMarkerSelection>,
+        load_catalog: impl FnOnce() -> (Vec<RestrictionEnzyme>, RestrictionCatalogSource),
     ) -> Result<(SiteDirectedMutagenesisReport, String), EngineError> {
         if selected_marker.is_some() && !marker_policy.enabled {
             return Err(EngineError::invalid_input(
@@ -7697,8 +7734,16 @@ impl GentleEngine {
         )
         .map_err(|message| EngineError::new(ErrorCode::InvalidInput, message))?;
         let mut corrected_sequence = snp_only_sequence.clone();
+        let catalog = if marker_policy.enabled || !diagnostic_enzyme_names.is_empty() {
+            let (catalog, source) = load_catalog();
+            if let Some(warning) = source.fallback_warning() {
+                report.warnings.push(warning);
+            }
+            catalog
+        } else {
+            Vec::new()
+        };
         if marker_policy.enabled {
-            let catalog = crate::enzymes::active_restriction_enzymes();
             let mut selected_enzymes = Vec::new();
             for name in &marker_names {
                 let enzyme = catalog
@@ -7765,17 +7810,19 @@ impl GentleEngine {
                     span_start_0based: None,
                     span_end_0based_exclusive: None,
                 };
-            let parent_scan = self.find_restriction_sites(
+            let parent_scan = self.find_restriction_sites_with_catalog(
                 inline_target("mutagenesis_parent", source.get_forward_string()),
                 diagnostic_enzyme_names,
+                Some(&catalog),
                 None,
                 false,
                 None,
                 None,
             )?;
-            let corrected_scan = self.find_restriction_sites(
+            let corrected_scan = self.find_restriction_sites_with_catalog(
                 inline_target("mutagenesis_predicted_product", corrected_sequence.clone()),
                 diagnostic_enzyme_names,
+                Some(&catalog),
                 None,
                 false,
                 None,
@@ -17151,6 +17198,14 @@ impl GentleEngine {
         &self,
         enzymes: &[String],
     ) -> Result<(Vec<String>, Vec<RestrictionEnzyme>), EngineError> {
+        self.resolve_restriction_scan_enzymes_with_catalog(enzymes, None)
+    }
+
+    fn resolve_restriction_scan_enzymes_with_catalog(
+        &self,
+        enzymes: &[String],
+        catalog: Option<&[RestrictionEnzyme]>,
+    ) -> Result<(Vec<String>, Vec<RestrictionEnzyme>), EngineError> {
         let effective_requested = if enzymes.is_empty() {
             let preferred = self
                 .state
@@ -17184,7 +17239,15 @@ impl GentleEngine {
                 cause_chain: vec![],});
         }
 
-        let catalog = active_restriction_enzymes();
+        // Standalone scans still read the live catalog only after input validation.
+        let active;
+        let catalog = match catalog {
+            Some(snapshot) => snapshot,
+            None => {
+                active = active_restriction_enzymes();
+                active.as_slice()
+            }
+        };
         let mut seen: HashSet<String> = HashSet::new();
         let mut filters: Vec<String> = vec![];
         let mut resolved: Vec<RestrictionEnzyme> = vec![];
@@ -17227,6 +17290,27 @@ impl GentleEngine {
         op_id: Option<&str>,
         run_id: Option<&str>,
     ) -> Result<RestrictionSiteScanReport, EngineError> {
+        self.find_restriction_sites_with_catalog(
+            target,
+            enzymes,
+            None,
+            max_sites_per_enzyme,
+            include_cut_geometry,
+            op_id,
+            run_id,
+        )
+    }
+
+    pub(crate) fn find_restriction_sites_with_catalog(
+        &self,
+        target: SequenceScanTarget,
+        enzymes: &[String],
+        catalog: Option<&[RestrictionEnzyme]>,
+        max_sites_per_enzyme: Option<usize>,
+        include_cut_geometry: bool,
+        op_id: Option<&str>,
+        run_id: Option<&str>,
+    ) -> Result<RestrictionSiteScanReport, EngineError> {
         if max_sites_per_enzyme.is_some_and(|value| value == 0) {
             return Err(EngineError {
                 code: ErrorCode::InvalidInput,
@@ -17244,7 +17328,8 @@ impl GentleEngine {
             scan_topology,
             scan_dna,
         ) = self.resolve_sequence_scan_target(&target, "FindRestrictionSites")?;
-        let (enzyme_filters, resolved_enzymes) = self.resolve_restriction_scan_enzymes(enzymes)?;
+        let (enzyme_filters, resolved_enzymes) =
+            self.resolve_restriction_scan_enzymes_with_catalog(enzymes, catalog)?;
 
         let mut report = RestrictionSiteScanReport {
             schema: RESTRICTION_SITE_SCAN_REPORT_SCHEMA.to_string(),
