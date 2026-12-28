@@ -118,6 +118,36 @@ Source inspection against the 2026-12-20 review of `178dab84`. Base:
 are source changes, not passes. Native GUI behavior, Windows/macOS CI and
 biological validity were not assessed here.
 
+### Output integrity and recorded coverage (2026-12-28, macOS arm64)
+
+**M8.4: test extended, not run.** Relative to `e9773ef9`,
+`quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable`
+in [the engine tests](../src/engine/tests.rs) now checks the entire synthetic
+output. Only byte zero may differ from the input. The preview and applied
+report must both carry the independently pinned `expected_sequence_sha256`;
+the stored bytes must equal the preview after Apply and again after Redo.
+The pin covers the existing fixture's 80 ASCII bytes with no line ending.
+`shasum -a 256` and `openssl dgst -sha256` agreed on the expected bytes,
+without using the engine's hash helper. This is a report integrity check,
+not experimental verification.
+
+**Earlier evidence only.** Reading `cargo-nextest nextest replay -R ba3f6fe0 --status-level pass`
+showed 5,898 passes and 20 skips. The local branch history places the run
+between `8b110a40` and the documentation-only `e9773ef9`; this does not
+establish a clean checkout or an exact lockfile. Recorded passes included:
+
+| Scope | Passes |
+| --- | ---: |
+| Library names containing `mutagenesis`, including the previous version of the test above | 37 |
+| `engine_shell::tests::parse_workflow_json_payload*` | 3 |
+| `engine::tests::plasmid_report_op_result_json_round_trip` | 1 |
+| `capability_registry_parity`, including the shell-to-registry guard | 35 |
+| `gui_cli_mcp_parity_matrix_is_fresh` | 1 |
+
+No new Cargo build, test, parity generation or `cargo check` was run for
+this change. The recording is not evidence for the separate protocol-crate
+tests, native Windows or the new assertions.
+
 ## View boundary
 
 Opening, previewing or rendering a report must not invoke the mutating

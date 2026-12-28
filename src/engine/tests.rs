@@ -71809,6 +71809,9 @@ fn quikchange_mutagenesis_template_digest_is_optional_on_the_wire() {
 
 #[test]
 fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() {
+    // Independent SHA-256 of the 80 expected ASCII bytes, without a trailing newline.
+    const OUTPUT_SHA256: &str =
+        "sha256:20b0bd9a73971e4b1fe671d3e302ae29c366671ce232642a317663814df58ba5";
     let mut plasmid = seq(&"AACCGGTT".repeat(10));
     plasmid.set_circular(true);
     plasmid.features_mut().push(gb_io::seq::Feature {
@@ -71838,7 +71841,13 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
     )
     .expect("pure mutagenesis preview");
     assert_eq!(preview.output_seq_id, None);
+    assert_eq!(parent_before_preview.as_bytes()[0], b'A');
     assert_eq!(predicted.as_bytes()[0], b'T');
+    assert_eq!(
+        &predicted.as_bytes()[1..],
+        &parent_before_preview.as_bytes()[1..]
+    );
+    assert_eq!(preview.expected_sequence_sha256, OUTPUT_SHA256);
     let mut legacy_report_json = serde_json::to_value(&preview).unwrap();
     let legacy_object = legacy_report_json.as_object_mut().unwrap();
     legacy_object.remove("synonymous_screening_marker_plan");
@@ -71896,6 +71905,7 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
         .as_deref()
         .expect("typed mutagenesis report");
     assert_eq!(report.output_seq_id.as_deref(), Some("corrected"));
+    assert_eq!(report.expected_sequence_sha256, OUTPUT_SHA256);
     assert_eq!((report.reference_base, report.desired_base), ('A', 'T'));
     assert!(report.dpni_parent_template_removal.explicit_step);
     assert_eq!(
@@ -71905,7 +71915,7 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
     assert!(report.predicted_pcr_product_form.contains("nicked circular"));
     assert!(report.sequencing_verification.required);
     let corrected = &engine.state().sequences["corrected"];
-    assert_eq!(corrected.get_forward_string().as_bytes()[0], b'T');
+    assert_eq!(corrected.get_forward_string(), predicted);
     assert!(corrected.is_circular());
     assert_eq!(corrected.features().len(), 1);
     assert_eq!(engine.state().sequences["parent"].get_forward_string(), parent_before_preview);
@@ -71931,10 +71941,8 @@ fn quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable() 
 
     engine.redo_last_operation().expect("redo mutagenesis");
     assert_eq!(
-        engine.state().sequences["corrected"]
-            .get_forward_string()
-            .as_bytes()[0],
-        b'T'
+        engine.state().sequences["corrected"].get_forward_string(),
+        predicted
     );
     assert_eq!(engine.operation_log().len(), 1);
 
