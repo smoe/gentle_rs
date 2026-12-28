@@ -1,7 +1,7 @@
 # Evidence-Bound Reporting
 
-Status as of 2026-12-26. The [four owner decisions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions)
-are settled. E0 and the E1 panel changes await execution checks. The remaining
+Status as of 2026-12-28. The [four owner decisions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions)
+are settled. Verify E0, E1 and E2.0 together on one revision. The remaining
 slices are proposals for [read-only review](evidence_bound_reporting_claude_review_prompt.md).
 This is not a test receipt, a release gate or an instruction to start a build.
 
@@ -45,7 +45,8 @@ can describe a role; it cannot establish a result or authorize an action.
 E0 (`26add375`) rejects `max_candidates: 0` for enabled marker searches
 and copies the selected marker's caveats to the report with its enzyme and
 one-based position. The originals stay in the plan and the disclosure stays
-local to the replacement list. Its four engine regressions remain unrun.
+local to the replacement list. Earlier CI on `91684dc2` was reported green
+for E0; this is not verification of the integrated E2.0 baseline.
 The separate zero-distance policy (`max_distance_from_snp_bp`) remains open.
 
 ### E1. Visible limits without a format change
@@ -67,7 +68,7 @@ combined pair is distinct from the producer omitting rows.
 Seven GUI regressions cover the rendered text, including short primers,
 warning order, below-limit, exact-limit and truncated lists, sibling
 isolation and the retained preview limit. They and the four E0 regressions
-are unrun. No local Rust build, test or `cargo check` was performed.
+remain unrun on the E2.0 changes. No local Rust checks are authorized here.
 Full envelope checks, switching the replacement list in both directions
 and cartoon parity remain separate verification work.
 
@@ -82,24 +83,145 @@ Open owner questions:
 
 ### E2. Verify saved inputs before reuse
 
-Inventory each actual save, reopen and apply route before adding storage.
-Reuse an existing source binding where sufficient. Specify the stable source
-identity, representation and digest of the sequence, topology and only the
-other inputs that affect the result. Distinguish changed, unavailable and
-never bound. A sequence ID alone cannot detect replacement; identical bases
-alone do not authorize a different object.
+**Source review:** E2.1–E2.4 proposed on `78286e37`; inventory rechecked on
+`92eca0bb` against the E2.0 baseline `c31579a0`. Apply
+[rule 2](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions)
+to the plasmid specialist first. Distinguish a fresh request, an in-session
+preview and reuse of an earlier review. Do not infer identity from a sequence
+ID alone, or authorization from identical bases. No new storage in E2.0.
 
-Recheck in the shared engine against the state being committed, not only
-when opening the preview. Keep existing session and approval guards. A stale
-or unbound record may be inspected; require a fresh, explicitly reviewed
-result before reuse. Never fill a historical gap from the current project.
-Keep new independent requests distinct from replay. If an existing contract
-cannot carry the binding, stop for a versioning and migration review.
+#### E2.0. Use consistent evidence within one evaluation
 
-Acceptance: unchanged reuse, same ID with edited content, different ID with
-identical content, changed dependencies, missing or legacy input, and change
-between preview and commit. Refusal must not create output, history entries
-or approvals. Cosmetic changes alone must not alter the content binding.
+- Read the runtime restriction catalog once if marker lookup or diagnostics
+  need it, and not at all otherwise. Use the same definitions for lookup and
+  both comparisons. A missing file is normal. If an installed file cannot be
+  used, name it and the classified reason once in report warnings, alongside
+  the fact that the built-in catalog was used. Never expose OS or parser text.
+- **Settled by the owner, 2026-12-28:** changes to the runtime file take
+  effect at the next evaluation without restarting GENtle. No process cache.
+  Preview and apply are **separate evaluations**. A change between them is
+  not detected by E2.0. Comparing their effective definitions belongs to E2.2.
+- Reuse the [M11a input check](whole_plasmid_site_directed_mutagenesis_plan.md#follow-up-review-2026-12-26-macos-arm64).
+  Capture the digest under the same read guard as the preview. Send that
+  captured value at apply; never substitute a digest of the current template.
+  Show the engine's refusal reason. Reject an explicit marker selection
+  without `expected_template_sha256` in shared preflight before reconciliation
+  or operation-ID allocation. Fresh requests without a selection may omit it.
+- The pin covers uppercase stored forward bases only: no header, newline,
+  rotation or reverse complementation. It does **not** bind topology, CDS
+  annotations, catalog, project or object identity. The report's
+  `expected_sequence_sha256` describes the predicted output, not the input.
+  Neither hash establishes review or approval.
+
+Author isolated regressions for catalog reuse, classified fallback and
+disclosure, wire refusal and state neutrality, unpinned compatibility, and
+rendered refusal after replacement under an unchanged revision. Verification
+on the integrated revision, including E0 and E1, is delegated.
+
+#### E2.1. Protect the current preview
+
+| Route | Evidence available | Remaining boundary |
+| --- | --- | --- |
+| [Specialist](../src/app/site_directed_mutagenesis_ui.rs) | The same draft can retain its report, signature, limit and revision. E2.0 adds a session-only input pin. | Recheck the reviewed inputs when applying. Keep the edit, revision and duplicate-submit guards. |
+| [Project save and load](../src/app.rs) | `save_project_to_file` writes [ProjectState](../src/engine.rs). The derived sequence and lineage survive. Loading resets the specialist. | There is no dedicated saved QuikChange preview here. Opening a project must never reconstruct one from the derived sequence. Undo and redo restore session checkpoints. |
+| [Journal and run-bundle export](../src/engine/state/sequence_ops.rs) | A journal row pairs the operation with its [result](../src/engine/protocol.rs). The export includes selected rows, plus export-time state. | The original pin can be absent. Neither later state nor the v1 output digest proves the original inputs. No direct saved-report apply route was found. |
+| [Shell operations, workflows and macros](../src/engine_shell.rs) and [stored agent plans](../src/agent_execution.rs) | These can supply executable requests, including JSON from files. | A file, macro or confirmation alone conveys no prior scientific review. Preserve ordinary fresh requests and their existing checks. Require explicit typed intent for reviewed reuse. |
+| [GUI workflow runner](../src/main_area_dna.rs#L7924-L7948) | Parses a JSON array of operations directly, outside the specialist. | Shared preflight rejects unpinned selections only; the runner does not attest review and earlier successful steps can remain. |
+| [MCP operation](../src/mcp_server.rs#L3649) | Deserializes the caller's operation directly. | Confirmation is not proof of the preview inputs. The same selection rule applies; ordinary requests may remain unpinned. |
+
+Bind the source ID and session owner to the preview and recheck them with
+the revision under the apply write guard. Preserve the explicit SNP-only choice.
+Refuse an unresolved marker selection rather than silently dropping it.
+Keep the original report readable after a failed check, require new review
+before retrying, and never retry without the pin. Verify the journal contains
+the captured digest and that project replacement at the same revision cannot
+authorize apply. This still does not compare the external dependencies.
+
+#### E2.2. Compare all inputs that determine the reviewed result
+
+Build a typed, in-memory comparison in the shared engine before choosing a
+storage format. Reuse the planner's resolved inputs for both verification
+and calculation. Keep separate reasons for differences in these groups.
+
+- **Source.** Verify the original sequence ID, its project and object identity,
+  forward digest and topology. The [Gibson precedent](../src/gibson_planning/product_origins.rs)
+  pairs ID, lineage node and digest. [Node IDs](../src/engine/state/lineage_containers.rs)
+  are local counters and may be reconstructed. Engine instance IDs expire
+  on reload. Never infer continuity from a path, matching bases or a newly
+  reconciled node.
+- **Request.** Retain the requested substitution, effective constraints
+  including limits, diagnostic names, marker policy and exact selection
+  (including no marker). Keep output naming and execution approval separate
+  from scientific equivalence. A rank or GUI signature cannot identify a
+  reviewed candidate.
+- **Dependencies.** Capture the [planner's](../src/engine/analysis/site_directed_mutagenesis.rs)
+  relevant CDS spans, strand, frame, labels, unresolved or competing overlaps
+  and effective translation tables, including overlaps at potential marker
+  positions. Include the model and algorithm versions and the enzyme definitions
+  actually used, including recognition and relevant cut geometry. Resolve the
+  [runtime catalogue](../src/enzymes.rs) once per evaluation as in E2.0,
+  then compare those inputs across evaluations. Detect changed defaults or fallback
+  affecting those definitions. Ignore unrelated catalogue rows and display
+  settings. Identify copied annotations and settings separately if the review
+  also covers the materialized record.
+
+Use [canonical JSON and SHA-256](../src/digest_utils.rs) over a versioned
+projection with explicit defaults. Preserve meaningful array order. Exclude
+timestamps, viewport state and unrelated metadata. Bind the exact reviewed
+request, selection and report together so a substituted report cannot borrow
+another review. A digest establishes neither authorship nor permission.
+
+Return a typed, read-only assessment distinguishing matching inputs, changed
+inputs, unavailable evidence, legacy records with no binding, and invalid or
+unsupported bindings. Preserve the original report, recorded identity and
+limitations. Show the historical status and reason beside the affected result.
+Only a match can proceed to existing approval checks. For every other outcome,
+offer a separate fresh preview once inputs are available. Never backfill
+missing historical facts or transfer a previous approval.
+
+#### E2.3. Decide persistence before enabling reviewed reuse
+
+**Owner decision required before changing a format.** Which object should
+reopen for review, a project-local design or a portable export? What stable
+identity survives save-as, copying or reimport? Until that identity is
+defined, keep cross-session evidence historical. Do not create a new store
+for an assumed reader.
+
+For the chosen route, review a distinct versioned record and apply contract
+with migration and old-reader tests. Keep [strict v1 reports](../crates/gentle-protocol/src/site_directed_mutagenesis.rs)
+unchanged. Older operation and workflow readers can discard extra fields,
+including siblings of `workflow`. Choose a shape they cannot execute as
+an ordinary request. Check decoding and re-encoding through the
+[managed command path](../src/command_execution/rna_artifacts.rs) too.
+Never downgrade a reviewed request into an executable unbound operation.
+Preserve legacy inspection and the optional pin for fresh requests without a selection.
+
+#### E2.4. Enforce at commit and verify
+
+Recheck the recorded binding on inspection and again inside shared preflight
+against the state being committed, before index repair or operation-ID
+allocation. Commit only the result of that validated evaluation. For
+[detached work](../src/command_execution.rs), retain owner, structure,
+journal and cancellation checks. Revalidate external dependencies at live
+publication or decline reviewed reuse on that route. Keep unsupported
+wrappers closed until they preserve both the binding and refusal guarantees.
+Ordinary workflows can retain successful earlier steps and macros can record
+failed attempts. Preserve their existing semantics.
+
+| Regression group | Required observation |
+| --- | --- |
+| Live preview | Unchanged input applies once. Reject a duplicate submission. Separately change a base outside the edit, then test a different starting base at the edited position with the same predicted output. Both changes under the original ID must block apply. |
+| Identity and dependencies | Refuse a different ID with identical bases, a replaced object, missing source, topology change, altered CDS context, changed enzyme definition or changed selection. A cosmetic edit leaves the content comparison unchanged even if the session revision guard requires preview again. |
+| Persistence and adapters | Round-trip the chosen record, verify unchanged reuse, reopen in another project with colliding IDs, swap reports and exercise missing, malformed and unknown versions. Verify legacy v1 round trips, ordinary unpinned requests and rejection of unsupported reviewed requests through direct and wrapped routes. |
+| Commit race | Inject a change after inspection and before apply, and after detached evaluation before publication. Prove the checked snapshot supplied the result. |
+
+Extend [the refusal tests](../src/engine/tests.rs) using synthetic inputs,
+missing indexes and pending redo. Compare project data, lineage, containers,
+dirty state, all revisions, operation counter, journal, undo/redo and approvals
+before and after inspection or refusal. Create no output or file. Check the
+actual GUI message and retained report, successful lineage and undo, then
+rerun E0/E1 and the relevant adapter and serialization tests on one recorded
+revision. Report unrun routes and platforms explicitly.
 
 ### E3. Enforce D3 per conclusion
 
