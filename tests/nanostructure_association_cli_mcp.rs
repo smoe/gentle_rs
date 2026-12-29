@@ -9,7 +9,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-fn invoke(mcp: bool, file: &str, op: &Value) -> String {
+fn invoke(mcp: bool, file: &str, op: &Value) -> Value {
     let output = if mcp {
         let body=json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"op","arguments":{"confirm":true,"operation":op}}}).to_string();
         let mut child = Command::new(env!("CARGO_BIN_EXE_gentle_mcp"))
@@ -41,8 +41,13 @@ fn invoke(mcp: bool, file: &str, op: &Value) -> String {
             reply.get("error").is_none() && reply["result"]["isError"] != true,
             "{reply}"
         );
+        reply
+            .pointer("/result/structuredContent/result")
+            .expect("MCP op response must contain a structured operation result")
+            .clone()
+    } else {
+        serde_json::from_str(&text).expect("CLI op response must be JSON")
     }
-    text
 }
 
 #[test]
@@ -112,8 +117,13 @@ fn nanostructure_association_cli_mcp_matches_engine_after_reopen() {
         let file = tmp.path().join(if mcp { "mcp.json" } else { "cli.json" });
         let path = file.to_str().unwrap();
         state.save_to_path(path).unwrap();
-        let report = invoke(mcp, path, &preview);
-        assert!(report.contains(&hash), "{report}");
+        let result = invoke(mcp, path, &preview);
+        assert_eq!(
+            result["nanostructure_design"]["scaffold_binding_preview"]["report_sha256"].as_str(),
+            Some(hash.as_str()),
+            "{} preview digest must match the engine",
+            if mcp { "MCP" } else { "CLI" }
+        );
         invoke(mcp, path, &approve);
         let mut reopened = GentleEngine::from_state(ProjectState::load_from_path(path).unwrap());
         assert_eq!(
