@@ -189,6 +189,28 @@ parity, GUI or Windows checks ran in this verification.
 - Unchanged `Cargo.lock` SHA-256: `bc026a386fd2c9037a6ffdffba5e83359e691e3506f9bdb61a562857b95927a5`.
 - Local test binary SHA-256: `a30f81d401bcfbb6bd03b0a76aa7a59c7717c35e658790d1057b832fa197c619`.
 
+### M8.2 and M8.4 offline verification (2026-12-29, macOS 27.3 arm64)
+
+Tested `d220e7bb05fa20cd7526a06d429b159f3a5380b6` in a clean worktree
+with private Cargo outputs. The `Cargo.lock` SHA-256 matched the value
+above before and after the run.
+
+```sh
+cargo test --locked --offline --lib -- --exact --test-threads=1 \
+  app::site_directed_mutagenesis_ui::tests::preview_report_ranks_across_lengths_are_stable_under_truncation \
+  engine::tests::quikchange_style_plasmid_mutagenesis_is_preview_safe_lineaged_and_undoable
+```
+
+| Regression | Result |
+| --- | --- |
+| M8.2 | Passed. Repeated previews preserved ranked rows across lengths; truncation retained exactly the first row. |
+| M8.4 | Passed. Preview and applied report matched the pinned digest. Stored bytes matched the preview after Apply and Redo; state, lineage and Undo assertions passed. |
+
+Exit 0: 2 passed, 0 failed, 0 ignored, 5,720 filtered out (0.24 s).
+The macOS linker warned about `__eh_frame` size but linked successfully.
+Only these two synthetic software regressions ran, not the separate
+disclosure assertions, native Windows checks or experimental validation.
+
 ## View boundary
 
 Opening, previewing or rendering a report must not invoke the mutating
