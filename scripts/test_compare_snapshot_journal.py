@@ -86,8 +86,8 @@ class SnapshotJournalTests(unittest.TestCase):
 
             with (
                 patch.object(probe, "check_source"),
-                patch.object(subprocess, "check_output", return_value="same tool version"),
-                patch.object(subprocess, "run", side_effect=fake_run),
+                # platform.platform() may itself call subprocess.check_output for bytes.
+                patch.object(probe, "subprocess", wraps=subprocess) as commands,
                 patch.dict(probe.os.environ, {
                     "CARGO_TARGET_DIR": "shared",
                     "CARGO_BUILD_TARGET_DIR": "shared-target",
@@ -96,6 +96,8 @@ class SnapshotJournalTests(unittest.TestCase):
                     "GIT_COMMIT_HASH": probe.AFTER,
                 }),
             ):
+                commands.check_output.return_value = "same tool version"
+                commands.run.side_effect = fake_run
                 for fail in (True, False):
                     output = root / ("partial" if fail else "complete")
                     comparison = output / "comparison.json"

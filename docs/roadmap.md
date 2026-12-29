@@ -58,8 +58,7 @@ remains source-bound.
    Synthetic geometry is not proof.
    [Read-only tutorial review](tutorial_review_claude_prompt.md).
    [Native checklist](glen_final_candidate_execution_handoff.md#remaining-native-and-human-checks).
-5. Run the [matched before/after journal probe](asynchronous_command_execution_plan.md#matched-journal-measurement-main-thread).
-   Preserve save/preview guards; defer queues and durable admission.
+5. Preserve save/preview guards; defer queues and durable admission.
    [Migration plan](asynchronous_command_execution_plan.md#reconciled-codex-plan-2026-09-14).
 6. Review authentic-reference primer-PAIR studies and specificity imports,
    retaining ambiguity, source bindings and separate order readiness.
@@ -70,8 +69,6 @@ remains source-bound.
    review the approval-bound persisted scaffold association, then separately
    derive its staples and measure a 2D aptamer/protein demonstrator before any
    enzyme-channeling claim.
-9. Verify [component screening](gui.md#desired-construct-cartoon) with the
-   [bound preview](protocol.md#negative-design-preview) before any generator.
 
 ## .13 Priorities
 
@@ -295,7 +292,7 @@ Existing implementations retain their own verification ledgers.
 - Local server/browser ownership; WebAssembly later.
 - More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
-- Verify [G1 backgrounds and G2 group counts](cli/gene-sets.md) before enrichment.
+- Verify [G2 group counts](cli/gene-sets.md) before enrichment.
   Keep explicit universe, mapping and context provenance, unresolved counts
   and multiple-testing correction; no causal claim.
 - Reporter boundary/native-cloning QA with real peaks, controls and cohorts:

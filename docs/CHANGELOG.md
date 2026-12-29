@@ -14,7 +14,22 @@
   The report binds both resolutions, identifies missing, duplicate and
   ambiguous mappings and distinguishes exact ID overlap from a shared
   reference context. No automatic universe selection or enrichment statistics.
-  Build, regression execution and acceptance remain with the Main thread.
+- Offline acceptance on macOS 27.3 arm64 at
+  `cbde783c9fcb947d2a8f21e6e03d0c9494d7669f`: G1 7/7, introspection
+  105/105 and MCP surface 6/6. CLI and MCP returned identical reports
+  for distinct IDs sharing a symbol with incomplete context. Neither
+  changed the project or inputs.
+
+## 2026-12-28 - Verify Component Screening And Journal Snapshots
+
+- At the same revision, component previews passed 9/9, negative design
+  6/6 and offline Cargo check and desktop build passed. In the native
+  macOS editor, **Stop waiting** preserved both inputs and discarded late
+  results for pasted and project DNA. Editing the source, orientation or
+  policy and reopening the editor cleared old reports. Project bytes,
+  session history and conditional readiness stayed unchanged. No Windows run.
+- Record the [matched journal measurements](asynchronous_command_execution_plan.md#matched-results-2026-12-28)
+  and isolate the test's subprocess mock from macOS platform detection.
 
 ## 2026-12-28 - Verify UniProt Feature Windows In Saved Projects
 

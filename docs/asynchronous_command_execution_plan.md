@@ -919,8 +919,8 @@ passed separately. Medians in milliseconds, three samples each, one synthetic
 | 10,000 | 0.177 | 0.062 |
 
 These are shared-journal observations, not a speedup estimate. The isolated
-parent build was stopped for disk pressure before measurement. The matched
-`bffdce83` versus `d9baab83` comparison remains open.
+parent build was stopped for disk pressure before measurement. See the
+separate matched measurement below.
 
 #### Matched journal measurement (Main thread)
 
@@ -953,8 +953,36 @@ commit, not end-to-end UI latency. Record the evidence here when available.
 
 After review, remove only the two disposable worktrees with
 `git worktree remove "$work/before"` and `git worktree remove "$work/after"`.
-Retain the results outside temporary storage. No historical comparison has
-been inferred from the current-source observations above.
+Retain the results outside temporary storage.
+
+#### Matched results, 2026-12-28
+
+The runner from `cbde783c9fcb947d2a8f21e6e03d0c9494d7669f` compared the two
+clean revisions above on macOS 27.3 arm64, Cargo/rustc 1.102.0-beta.2. Both
+exact probes passed (1/1 each). Builds ran serially with the settings above;
+no concurrent build was observed. This was not an otherwise isolated host.
+Each cell is the median of three samples in ms, or the signed difference
+between medians (after minus before). All 24 samples and both log hashes were
+checked against the retained comparison.
+
+| Entries | Fork before | Fork after | Fork change | Commit before | Commit after | Commit change |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.038 | 0.040 | +0.002 | 0.006 | 0.006 | 0.000 |
+| 100 | 0.769 | 0.046 | -0.723 | 0.005 | 0.005 | 0.000 |
+| 1,000 | 7.957 | 0.038 | -7.919 | 0.041 | 0.006 | -0.035 |
+| 10,000 | 82.596 | 0.039 | -82.557 | 0.035 | 0.005 | -0.030 |
+
+With shared prefixes the fork median stayed within 0.038-0.046 ms across
+these sizes. The no-op commit was already much shorter than the large
+unshared fork. These are observations for the unchanged synthetic probe,
+not a latency guarantee or a release threshold.
+
+Local evidence: `output/main-check-cbde783c.RuRTpffx/results/` contains
+`before.log`, `after.log` and `comparison.json` (comparison SHA-256
+`70b7f0c4bb7d1957a9bb649cf83f1bbbbbab1dd9bc4eff97237bde907942d200`).
+The Python tests initially passed 2/3: a process-wide mock returned text
+to macOS platform detection, which expected bytes. Scoping the mock to
+the runner module in the test yielded 3/3 without changing the runner.
 
 ### BLAST Admission And Cached Observation, 2026-09-16
 
