@@ -200,3 +200,48 @@ fn incomplete_nanostructure_evidence_is_preserved_without_becoming_a_claim() {
     .unwrap_err();
     assert!(duplicate.message.contains("already exists"));
 }
+
+#[test]
+fn nanostructure_reverse_circular_selection_is_part_of_approval() {
+    // Independent fixture: reverse, complement and then offset the stored circle.
+    let mut stored: Vec<u8> = FIXTURE_SCAFFOLD.bytes().rev().map(|b| match b {
+        b'A' => b'T', b'T' => b'A', b'C' => b'G', b'G' => b'C', _ => unreachable!(),
+    }).collect();
+    stored.rotate_left(7);
+    let mut state = state_with_scaffold(std::str::from_utf8(&stored).unwrap());
+    state.sequences.get_mut("selected-scaffold").unwrap().set_circular(true);
+    state.sequences.insert("M13".into(), DNAsequence::from_sequence(FIXTURE_SCAFFOLD).unwrap());
+    let mut engine = GentleEngine::from_state(state);
+    let mut request = inspection(fixture("two-helix.sc"));
+    let binding = request.scaffold_binding.as_mut().unwrap();
+    binding.orientation = NanostructureScaffoldOrientation::ReverseComplement;
+    binding.start_offset_0based = Some(7);
+    let approved = preview_hash(&mut engine, request.clone());
+    eprintln!("reverse circular reviewed preview: {approved}");
+    for (offset, orientation) in [
+        (Some(6), NanostructureScaffoldOrientation::ReverseComplement),
+        (Some(7), NanostructureScaffoldOrientation::Forward),
+        (None, NanostructureScaffoldOrientation::ReverseComplement),
+        (Some(FIXTURE_SCAFFOLD.len()), NanostructureScaffoldOrientation::ReverseComplement),
+    ] {
+        let mut changed = request.clone();
+        let other = changed.scaffold_binding.as_mut().unwrap();
+        other.start_offset_0based = offset;
+        other.orientation = orientation;
+        assert!(persist(&mut engine, "circle", changed, approved.clone()).is_err());
+        assert_eq!(engine.undo_available(), 0);
+        assert!(inspect_stored(&mut engine).is_empty());
+    }
+    persist(&mut engine, "circle", request, approved.clone()).unwrap();
+    let associations = inspect_stored(&mut engine);
+    let preview = associations[0].design_report.scaffold_binding_preview.as_ref().unwrap();
+    assert_eq!(preview.source.project_sequence_id, "selected-scaffold");
+    assert_eq!(preview.matched_nt, FIXTURE_SCAFFOLD.len());
+    assert_eq!(preview.report_sha256, approved);
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("project.json");
+    engine.state().save_to_path(file.to_str().unwrap()).unwrap();
+    drop(engine);
+    let reopened = ProjectState::load_from_path(file.to_str().unwrap()).unwrap();
+    assert_eq!(inspect_stored(&mut GentleEngine::from_state(reopened)), associations);
+}
