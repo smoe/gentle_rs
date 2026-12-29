@@ -97,3 +97,5 @@ lints.cargo is unrelated. 28 distinct automated tests passed. No native
 desktop interaction, experimental validation or new scientific computation.
 Automated acceptance complete within that scope; native sign-off remains open.
 See [next milestone, decisions and evidence](origami-inventory-review.md).
+
+See the [separate stack finding](origami-stack-finding.md) for direct-runner conditions.
