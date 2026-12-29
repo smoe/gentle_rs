@@ -163,8 +163,31 @@ meeting the requested temperature. This clarifies two existing `nonclaims`
 without changing their number, the JSON fields or any calculation. It does
 not decompose the score (M9) or establish a reachable range (M10a).
 Neither a mismatch nor agreement with the default has been demonstrated.
-The disclosure assertions were extended but not run. The offline compile
-check at `cbde783c` predates this wording change.
+
+### Offline verification of `560c3da4` (2026-12-29, macOS 27.3 arm64)
+
+Tested `560c3da4309c2ad34a4f2da6012df64d20641097` in a clean worktree
+with private Cargo outputs. The first check stopped because Swift could
+not write the Clang module cache. With local cache access restored:
+
+| Command | Result |
+| --- | --- |
+| `cargo check --locked --offline -q` | Exit 0 |
+| `cargo test --locked --offline --lib engine::tests::plasmid_report_op_result_json_round_trip -- --exact` | 1 passed, 0 failed, 0 ignored, 5,713 filtered out |
+
+The [round-trip test](../src/engine/tests.rs) uses synthetic JSON, not a
+planner invocation. It checks an envelope without a report, a legacy v1
+report and a populated report with nested list notices. Each retains its
+JSON values and produces identical bytes on reserialization.
+
+**Compiled, not executed:** the M8.2 and M8.4 tests above and
+`diagnostic_restriction_change_is_optional_and_screening_is_not_verification`
+(including the new wording assertions) appeared in the test binary's
+symbol table but were excluded by `--exact`. No broader library, protocol,
+parity, GUI or Windows checks ran in this verification.
+
+- Unchanged `Cargo.lock` SHA-256: `bc026a386fd2c9037a6ffdffba5e83359e691e3506f9bdb61a562857b95927a5`.
+- Local test binary SHA-256: `a30f81d401bcfbb6bd03b0a76aa7a59c7717c35e658790d1057b832fa197c619`.
 
 ## View boundary
 
