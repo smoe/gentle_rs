@@ -6,6 +6,14 @@ and [inspector](gui/dna-nanostructure-inspector.md). No authorization for
 scientific computation, procurement or physical work. Do not start implementation
 until the association acceptance record and the following contract are reviewed.
 
+## Scope confirmed on 2026-12-29
+
+Apply the [existing association decision](decisions.md#dna-nanostructure-import-is-read-only-and-loss-aware)
+(paragraph beginning “An approved scaffold association”). Explicit selection,
+immutable reviewed evidence and no implicit active association are existing
+constraints, not new decisions. The following projection and display rules
+refine them. This document is for review only, not an implementation.
+
 ## Existing and missing
 
 The protocol already owns source identities, strand and domain records,
@@ -72,10 +80,41 @@ at the baseline above. This is not a survey of private experimental notebooks.
 Verdict: ready as a software evidence-boundary example, not a measured
 demonstrator. Missing measurements are unknown, not negative results.
 
-## Decisions for Steffen
+## Review contract: historical evidence and current status
 
-1. Accept a read-only projection with no new persisted inventory (recommended)?
-2. Permit explicitly historical, unverified display when original sources
-   cannot be reopened, while forbidding current status (recommended)?
-3. Which existing sample IDs, assay records and evidence owner, if any, may
-   be referenced for the demonstrator? Until supplied keep it design-only.
+The inventory is a read-only projection of already available data. No second
+store, inferred default, automatic selection of a sole record, or write on
+read. Without an explicit association ID, list choices only. An unknown ID
+cannot fall back to another record. An absent store means no recorded approval.
+
+| Evidence available at read time | Display | Current confirmation |
+| --- | --- | --- |
+| All required identities rechecked and matching | Current | Only for this reviewed scope |
+| At least one known change | Stale | No |
+| Missing or unreadable source, no known change | Unverifiable | No |
+
+If both conditions occur, show stale and retain the separate unavailable-source
+reason. Keep the original reviewed report readable in both historical states.
+Do not update its stored digest, repair losses or silently approve new inputs.
+A review of changed inputs is a separate explicit action.
+
+## Identity and parity
+
+Compare the reviewed inputs, approved preview digest and scientific report
+for content identity. Compare storage provenance separately. An operation ID
+is local to its operation history. A different persisted operation ID may
+change the association checksum without a scientific parity failure. Never
+strip provenance from the stored record. With equivalent histories require
+full-record equality, as in the [acceptance record](origami-acceptance.md).
+
+## Evidence and tutorial boundary
+
+No linked experimental data identified in this repository review. Leave
+sample, assay and measurement references unassigned; do not generate examples
+that could be mistaken for observations. Native GUI acceptance remains open.
+
+Keep the same target image twice in the tutorial comparison. Ask: *What can
+we actually infer about the history of a finished product from the product
+itself?* Label each illustration as a native GENtle export with provenance
+or a didactic sketch. Neither is evidence of physical assembly. A screenshot
+is evidence of a particular interface state, not a measured outcome.
