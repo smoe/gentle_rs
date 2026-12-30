@@ -5,21 +5,34 @@ use super::{
     GentleEngine, Symbols, check_compare_policy, compare_contexts,
 };
 use gentle_protocol::gene_set_groups::{
-    GENE_SET_GROUPS_SCHEMA, GeneSetGroup, GeneSetGroupFormat, GeneSetGroupOverlap, GeneSetGroupRow,
-    GeneSetGroupStatus, GeneSetGroupsReport,
+    GENE_SET_GROUPS_SCHEMA, GeneSetGroup, GeneSetGroupCatalog, GeneSetGroupFormat,
+    GeneSetGroupOverlap, GeneSetGroupRow, GeneSetGroupStatus, GeneSetGroupsReport,
 };
 use std::collections::BTreeSet;
 
 impl GentleEngine {
-    /// Compare only the supplied resolutions. No lookup by label, network or project writes.
-    pub fn inspect_gene_set_groups(
+    /// Resolve a local catalog once, then use the same G2 audit and counting rules.
+    pub(crate) fn compare_gene_set_groups(
         &self,
         foreground: &GeneSetBackgroundSource,
         background: &GeneSetBackgroundSource,
         groups: &[GeneSetGroup],
+        catalog: Option<&GeneSetGroupCatalog>,
         format: GeneSetGroupFormat,
     ) -> Result<GeneSetGroupsReport, EngineError> {
         check_compare_policy("InspectGeneSetGroups", GENE_SET_GROUPS_SCHEMA)?;
+        let resolved;
+        let groups = if let Some(request) = catalog {
+            if !groups.is_empty() {
+                return Err(EngineError::invalid_input(
+                    "Choose explicit groups or one local catalog, not both",
+                ));
+            }
+            resolved = Self::resolve_group_catalog(request)?;
+            resolved.as_slice()
+        } else {
+            groups
+        };
         if groups.is_empty() {
             return Err(EngineError::invalid_input(
                 "Supply at least one named gene group",
@@ -43,7 +56,11 @@ impl GentleEngine {
         let mut rows = Vec::with_capacity(groups.len());
         for group in groups {
             let mut symbols = Symbols::new();
-            let input = self.audit_source(&group.source, &mut symbols)?;
+            let mut input = self.audit_source(&group.source, &mut symbols)?;
+            if catalog.is_some() {
+                // Ephemeral rows are not stored project resolutions and have no run clock.
+                input.audit.resolution_id = format!("catalog:{}", input.audit.resolution_sha256);
+            }
             // Report ambiguity against the same two operands for each independent group.
             symbols.retain(|name, ids| {
                 if let Some(other) = base.symbols.get(name) {
@@ -68,6 +85,7 @@ impl GentleEngine {
         let mut report = GeneSetGroupsReport {
             schema: GENE_SET_GROUPS_SCHEMA.into(),
             background_check: base.report,
+            catalog: catalog.cloned(),
             background_gene_ids: base.ids.into_iter().collect(),
             needs_review: rows.iter().any(|row| row.needs_review),
             groups: rows,
@@ -77,6 +95,17 @@ impl GentleEngine {
             report.tsv = Some(groups_tsv(&report)?);
         }
         Ok(report)
+    }
+
+    /// Compare only the supplied resolutions. No lookup by label, network or project writes.
+    pub fn inspect_gene_set_groups(
+        &self,
+        foreground: &GeneSetBackgroundSource,
+        background: &GeneSetBackgroundSource,
+        groups: &[GeneSetGroup],
+        format: GeneSetGroupFormat,
+    ) -> Result<GeneSetGroupsReport, EngineError> {
+        self.compare_gene_set_groups(foreground, background, groups, None, format)
     }
 }
 

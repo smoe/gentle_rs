@@ -2875,6 +2875,36 @@ mod tests {
     }
 
     #[test]
+    fn gene_set_groups_catalog_cli_distinguishes_zero_from_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("input report.json");
+        let catalog = dir.path().join("lab's catalog.tsv");
+        std::fs::write(&file, serde_json::to_vec(&serde_json::json!({
+            "schema":"gentle.gene_set_resolution.v1",
+            "request":{"source_kind":"explicit_members","members":["G"]},
+            "requested_member_count":1,"resolved_member_count":1,
+            "resolved_members":[{"gene_id":"G"}]
+        })).unwrap()).unwrap();
+        std::fs::write(
+            &catalog,
+            "list_id\tgene_id\ttaxon_id\nzero\tX\t\nconflict\tG\t123\n",
+        ).unwrap();
+        let source = format!("@{}", file.display());
+        let args = [
+            "gentle_cli", "gene-sets", "compare-groups", &source, &source,
+            "--group-catalog", catalog.to_str().unwrap(), "--member-kind", "gene_id",
+            "--provider-id", "lab", "--provider-version", "1", "--format", "tsv",
+        ];
+        let (changed, output, _) = execute_forwarded_like_cli(
+            ProjectState::default(), args.into_iter().map(str::to_owned).collect(),
+        );
+        assert!(!changed);
+        let tsv = shell_text_projection(&output).unwrap();
+        assert!(tsv.contains("\nzero\tid_only\ttrue\t0\t1\t0\t1\t"), "{tsv}");
+        assert!(tsv.contains("\nconflict\tincompatible_context\ttrue\t\t\t\t\t"), "{tsv}");
+    }
+
+    #[test]
     fn test_parse_forwarded_shell_command_routes_gene_locus_through_shared_parser() {
         let args = vec![
             "gentle_cli".to_string(),

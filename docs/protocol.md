@@ -3499,7 +3499,7 @@ Retrieval producer metadata:
   without control characters and a G1 `source`. A missing stored resolution,
   wrong schema or invalid label rejects the request. The
   [CLI](cli/gene-sets.md) accepts `@file` for any operand. MCP uses
-  `op` with resolution IDs or embedded reports, not local shell paths;
+  `op` with resolution IDs or embedded reports, not `@file` operands;
   its host confirmation gate remains in effect. Example tool arguments:
 
   ```json
@@ -3519,6 +3519,42 @@ Retrieval producer metadata:
   }
   ```
 
+- G4 accepts a single `catalog` instead of nonempty `groups`. In the
+  preceding MCP example replace the `groups` field with:
+
+  ```json
+  {
+    "catalog": {
+      "path": "lab.gmt", "provider_id": "lab", "provider_version": "v1",
+      "member_kind": "symbol", "genome_id": "My prepared genome",
+      "list_ids": ["Repair", "Cycle"]
+    }
+  }
+  ```
+
+  The path is local to the executing host; confirmation still applies.
+  Optional `genome_catalog_path`, `cache_dir`, `organism`, `taxon_id` and
+  `symbol_namespace` are strings. Do not inherit the operands' context.
+  See the [CLI catalog formats](cli/gene-sets.md) for UTF-8 GMT, CSV, TSV
+  and JSON. JSON accepts named lists (`id` or `list_id`; optional `label`),
+  individually or under `lists`. Members are strings or objects containing
+  the declared field. If present, `schema` must be
+  `gentle.gene_set_direct_list_cache.v1`. Missing/empty groups, duplicated
+  list IDs, invalid tokens and unknown or repeated selectors reject the
+  request. Omitted or empty `list_ids` selects every list sorted by ID.
+  Otherwise preserve selector order.
+- `member_kind` is required. `gene_id` accepts literal IDs without a genome;
+  `symbol` requires a prepared genome. With a genome resolve each distinct
+  token against the corresponding exact index field. No case folding,
+  suffix removal, alias fallback or first-match selection. Missing or
+  ambiguous matches retain the query and reason. Only resolved gene IDs
+  participate in G2. Catalog rows use `catalog:` plus the resolution hash
+  instead of a stored project ID. The audit retains provider, version,
+  path and SHA-256 of the original file bytes (`producer.cache_digest`);
+  the optional report-level `catalog` retains the typed request for replay.
+  Opening the report does not access any of its stored paths.
+  `query_metadata` records list, description and format/member kind.
+  Keep the original file alongside the report.
 - `result.gene_set_groups` (`gentle.gene_set_groups.v1`) includes the
   unchanged G1 `background_check`, sorted distinct `background_gene_ids`
   and one row per group in request order. Each row retains the group's

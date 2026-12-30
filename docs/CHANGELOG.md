@@ -2,6 +2,9 @@
 
 ## 2026-12-29 - Compare Named Gene Groups Within An Explicit Background
 
+- G4: Compare groups from a local GMT, CSV, TSV or JSON catalog in one
+  read-only CLI/MCP request. Preserve source, version and unresolved
+  entries without downloads or significance tests.
 - G2.1: Record the prepared genome and the index actually read. Distinguish
   missing evidence (exact IDs only) from conflicting references (no counts).
   Existing reports remain readable.

@@ -22259,9 +22259,15 @@ fn gene_set_comparison_descriptor(id: &str) -> Value {
     let description = if matches!(id, "gene-sets compare-groups" | "InspectGeneSetGroups") {
         args.push(json!({
             "name": if command { "--group" } else { "groups" },
-            "required": true, "subject_kind":"other",
+            "required": false, "subject_kind":"other",
             "detail": if command { "Repeat --group LABEL SOURCE with a unique label and a resolution ID or @REPORT.json." }
                 else { "Nonempty array of {label, source} rows. Each source is an explicit resolution_id or embedded report." }
+        }));
+        args.push(json!({
+            "name": if command { "--group-catalog" } else { "catalog" },
+            "required": false, "subject_kind":"other",
+            "detail": if command { "Instead of --group: local GMT/CSV/TSV/JSON path, --member-kind gene_id|symbol, --provider-id ID, --provider-version VERSION, --genome ID for symbols, optional repeated --list-id ID." }
+                else { "Instead of groups: {path, member_kind: gene_id|symbol, provider_id, provider_version, genome_id (required for symbols), list_ids?}. Local files only." }
         }));
         args.push(json!({"name": if command { "--format" } else { "format" }, "required": false,
             "subject_kind":"other", "detail": "json (default) or tsv. No file writes."}));
@@ -43222,7 +43228,7 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
             use gentle_protocol::gene_set_groups::{GeneSetGroup, GeneSetGroupFormat};
             let grouped = tokens[1] == "compare-groups";
             let usage = if grouped {
-                "gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]"
+                "gene-sets compare-groups FOREGROUND BACKGROUND (--group LABEL SOURCE ... | --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--genome ID] [--list-id ID ...]) [--format json|tsv]"
             } else {
                 "gene-sets check-background FOREGROUND BACKGROUND (resolution ID or @REPORT.json each)"
             };
@@ -43244,6 +43250,8 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
             let background = parse(&tokens[3])?;
             let op = if grouped {
                 let mut groups = Vec::new();
+                let mut options = serde_json::Map::new();
+                let mut ids = Vec::new();
                 let mut format = None;
                 let mut args = tokens[4..].iter();
                 while let Some(flag) = args.next() {
@@ -43255,6 +43263,24 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                                 source: parse(args.next().ok_or(usage)?)?,
                             });
                         }
+                        "--list-id" => {
+                            ids.push(args.next().filter(|s| !s.starts_with("--")).ok_or(usage)?.clone());
+                        }
+                        "--group-catalog" | "--member-kind" | "--provider-id" | "--provider-version"
+                        | "--genome" | "--genome-catalog" | "--cache-dir" | "--organism"
+                        | "--taxon-id" | "--namespace" => {
+                            let key = match flag.as_str() {
+                                "--group-catalog" => "path".to_owned(),
+                                "--genome" => "genome_id".to_owned(),
+                                "--genome-catalog" => "genome_catalog_path".to_owned(),
+                                "--namespace" => "symbol_namespace".to_owned(),
+                                _ => flag[2..].replace('-', "_"),
+                            };
+                            let value = args.next().filter(|s| !s.starts_with("--")).ok_or(usage)?;
+                            if options.insert(key, json!(value)).is_some() {
+                                return Err(format!("Duplicate {flag}"));
+                            }
+                        }
                         "--format" if format.is_none() => {
                             format = Some(match args.next().map(String::as_str) {
                                 Some("json") => GeneSetGroupFormat::Json,
@@ -43265,11 +43291,18 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                         _ => return Err(usage.into()),
                     }
                 }
-                if groups.is_empty() {
+                let catalog = if options.is_empty() && ids.is_empty() {
+                    None
+                } else {
+                    options.insert("list_ids".to_owned(), json!(ids));
+                    Some(serde_json::from_value(serde_json::Value::Object(options))
+                        .map_err(|error| format!("{usage}: {error}"))?)
+                };
+                if groups.is_empty() != catalog.is_some() {
                     return Err(usage.into());
                 }
                 Operation::InspectGeneSetGroups {
-                    foreground, background, groups, format: format.unwrap_or_default(),
+                    foreground, background, groups, catalog, format: format.unwrap_or_default(),
                 }
             } else {
                 Operation::InspectGeneSetBackground { foreground, background }
@@ -68027,9 +68060,9 @@ fn execute_op_command(
                 output: json!({"result":{"gene_set_background":report}}),
             });
         }
-        Operation::InspectGeneSetGroups { foreground, background, groups, format } => {
+        Operation::InspectGeneSetGroups { foreground, background, groups, catalog, format } => {
             let report = engine
-                .inspect_gene_set_groups(foreground, background, groups, *format)
+                .compare_gene_set_groups(foreground, background, groups, catalog.as_deref(), *format)
                 .map_err(|e| e.to_string())?;
             return Ok(ShellRunResult {
                 state_changed: false,

@@ -18,6 +18,9 @@ use gentle_protocol::{
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
 
+#[path = "gene_set_group_catalog.rs"]
+mod group_catalog;
+
 #[derive(Default)]
 struct GeneSetReference {
     catalog_label: Option<String>,

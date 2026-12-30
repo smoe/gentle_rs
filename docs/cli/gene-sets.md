@@ -15,6 +15,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--output OUTPUT.json]`
     - `gene-sets check-background FOREGROUND BACKGROUND`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]`
+    - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce ontology-assignment --cache CACHE.json_or_tsv --term GO:NNNNNNN [--ontology-namespace GO] [--evidence-code CODE] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce co-regulated --cache CACHE.json_or_tsv --dataset DATASET_ID --contrast LABEL --score METHOD --threshold RULE --direction both|positive|negative [--relationship co-regulated|anti-co-regulated|manual] [--genome GENOME_ID] [--output OUTPUT.json]`
@@ -119,7 +120,7 @@ These topic links do not imply identical feature coverage across interfaces.
     such as a lab's cancer hallmark group. Supply the same prepared
     `--genome` when resolving lists: without an index, explicit members can
     have only symbols. Check `resolved_members[].gene_id` before comparing.
-    Raw cache files, GO terms and display labels are not membership lists.
+    Do not give raw cache files, GO terms or display labels as `--group` sources.
 
     ```sh
     gentle_cli gene-sets compare-groups @selected.json @assayed.json \
@@ -140,6 +141,32 @@ These topic links do not imply identical feature coverage across interfaces.
     Missing membership in a supplied list is not evidence against a function.
     No significance test, ranking or project change. See the
     [G2 report and MCP example](../protocol.md#gene-group-membership-g2).
+- `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--genome-catalog PATH] [--cache-dir DIR] [--organism NAME] [--taxon-id N] [--namespace NAMESPACE] [--format json|tsv]`
+  - Instead of repeated `--group`, read one **local** catalog, for example a
+    lab's functional groups. Record which provider and version you used.
+    All groups appear in list-ID order unless you repeat `--list-id` to select
+    specific groups in the requested order. No downloads or project edits.
+
+    ```sh
+    gentle_cli gene-sets compare-groups @selected.json @assayed.json \
+      --group-catalog lab.gmt --member-kind symbol --provider-id lab \
+      --provider-version v1 --genome "My prepared genome" --list-id Repair --list-id Cycle
+    ```
+
+  - **GMT:** one line per group with tab-separated group ID, description
+    (may be empty), then one or more members. No header. Description URLs
+    are not followed. **CSV/TSV:** one member per row, header `list_id`
+    and either `gene_id` or `symbol`, optional `list_label`.
+    **JSON:** for example
+    `{"lists":[{"id":"Repair","members":["A","B"]},{"id":"Cycle","members":["B","C"]}]}`.
+    These names and members are illustrative, not reference data.
+  - Specify the kind of identifier, not the file format. Symbols require
+    an exact, unique name match in the prepared gene index. Missing or
+    ambiguous entries are reported, never guessed. Without a genome, only
+    declared gene IDs are accepted; the catalog does not inherit the
+    reference of the other lists. Use the same prepared genome and, where
+    applicable, namespace as the selection and background. Keep the file
+    and full JSON for provenance. TSV is a summary of the same rows.
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

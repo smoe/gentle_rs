@@ -3055,8 +3055,8 @@
          "engine_operations": ["InspectGeneSetGroups"],
          "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
          "path": "gene-sets compare-groups",
-         "summary": "Compare selected gene IDs within an explicit background with named groups, in request order. Each source is a stored resolution ID or @path to a gene-set resolution JSON report. Descriptive JSON or TSV, no significance test.",
-         "usage": "gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]"
+         "summary": "Compare selected gene IDs within an explicit background with named resolution reports or one local GMT/CSV/TSV/JSON catalog. Use a prepared genome for symbols. Descriptive JSON or TSV, no significance test.",
+         "usage": "gene-sets compare-groups FOREGROUND BACKGROUND (--group LABEL SOURCE [--group LABEL SOURCE ...] | --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--genome-catalog PATH] [--cache-dir DIR] [--organism NAME] [--taxon-id N] [--namespace NAMESPACE]) [--format json|tsv]"
       },
       {
          "aliases": [

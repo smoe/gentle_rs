@@ -4324,7 +4324,10 @@ pub enum Operation {
     InspectGeneSetGroups {
         foreground: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
         background: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
+        #[serde(default)]
         groups: Vec<gentle_protocol::gene_set_groups::GeneSetGroup>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        catalog: Option<Box<gentle_protocol::gene_set_groups::GeneSetGroupCatalog>>,
         #[serde(default)]
         format: gentle_protocol::gene_set_groups::GeneSetGroupFormat,
     },

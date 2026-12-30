@@ -91,6 +91,115 @@ fn gene_set_groups_index_evidence_is_optional_but_conflicts_never_count() {
 }
 
 #[test]
+fn gene_set_groups_local_catalog_formats_keep_ids_provenance_and_selection() {
+    use gentle_protocol::gene_set_groups::GeneSetGroupCatalog;
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = GentleEngine::new();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let source = |ids: &[&str]| {
+        let mut report = panel("example", ids);
+        report.biological_contexts = Default::default();
+        embedded(report)
+    };
+    for (ext, data) in [
+        ("gmt", "A\tdescription\tB.1\tB.1\tD\nZ\tna\tb.1\n"),
+        ("tsv", "list_id\tgene_id\nA\tB.1\nA\tB.1\nA\tD\nZ\tb.1\n"),
+        (
+            "csv",
+            "list_id,gene_id,list_label\r\nA,B.1,\"one, two\"\r\nA,B.1,\r\nA,D,\r\nZ,b.1,\r\n",
+        ),
+        (
+            "json",
+            r#"{"lists":[{"id":"A","members":["B.1",{"gene_id":"B.1"},"D"]},{"id":"Z","members":["b.1"]}]}"#,
+        ),
+    ] {
+        let path = dir.path().join(format!("catalog's groups.{ext}"));
+        std::fs::write(&path, data).unwrap();
+        let catalog: GeneSetGroupCatalog = serde_json::from_value(serde_json::json!({
+            "path":path, "member_kind":"gene_id", "provider_id":"lab", "provider_version":"1",
+            "list_ids":["Z","A"]
+        }))
+        .unwrap();
+        let op = Operation::InspectGeneSetGroups {
+            foreground: source(&["B.1", "C", "X"]),
+            background: source(&["B.1", "B", "C"]),
+            groups: vec![],
+            catalog: Some(Box::new(catalog.clone())),
+            format: Format::Tsv,
+        };
+        let first = engine.apply(op.clone()).unwrap().gene_set_groups.unwrap();
+        assert_eq!(first.catalog.as_ref(), Some(&catalog));
+        assert_eq!(
+            engine.apply(op).unwrap().gene_set_groups.as_ref(),
+            Some(&first)
+        );
+        assert_eq!(first.groups[0].label, "Z");
+        assert_eq!(first.groups[0].overlap.as_ref().unwrap().foreground_hits, 0);
+        let group = &first.groups[1];
+        assert_eq!(group.status, Status::IdOnly);
+        assert_eq!(group.group.duplicate_queries["B.1"], 2);
+        let overlap = group.overlap.as_ref().unwrap();
+        assert_eq!(overlap.foreground_hit_gene_ids, ["B.1"]);
+        assert_eq!((overlap.foreground_total, overlap.background_total), (2, 3));
+        assert_eq!(overlap.group_outside_background_gene_ids, ["D"]);
+        let producer = group.group.producer.as_ref().unwrap();
+        assert_eq!(
+            producer.cache_digest,
+            Some(crate::digest_utils::sha256_prefixed_str(data))
+        );
+        assert_eq!(producer.provider_version.as_deref(), Some("1"));
+        assert_ne!(
+            first.groups[0].group.resolution_id,
+            group.group.resolution_id
+        );
+        assert!(
+            first
+                .tsv
+                .unwrap()
+                .contains("\nA\tid_only\ttrue\t1\t2\t1\t3\t")
+        );
+        assert_eq!(std::fs::read_to_string(path).unwrap(), data);
+    }
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+}
+
+#[test]
+fn gene_set_groups_catalog_rejects_ambiguous_or_malformed_input() {
+    let dir = tempfile::tempdir().unwrap();
+    for (ext, data, kind, ids) in [
+        ("gmt", "A\tna\tB\nA\tna\tC", "gene_id", vec![]),
+        ("gmt", "A\tna", "gene_id", vec![]),
+        ("gmt", "A\tna\tB", "gene_id", vec!["missing"]),
+        ("gmt", "A\tna\tB", "gene_id", vec!["A", "A"]),
+        ("gmt", "A\tna\tB", "symbol", vec![]),
+        ("tsv", "list_id\tsymbol\nA\tB", "gene_id", vec![]),
+        ("csv", "list_id,gene_id\nA, B", "gene_id", vec![]),
+        (
+            "json",
+            r#"{"provider_version":"2","id":"A","members":["B"]}"#,
+            "gene_id",
+            vec![],
+        ),
+        (
+            "json",
+            r#"{"id":"A","members":[{"symbol":"B"}]}"#,
+            "gene_id",
+            vec![],
+        ),
+    ] {
+        let path = dir.path().join(format!("bad.{ext}"));
+        std::fs::write(&path, data).unwrap();
+        let catalog = serde_json::from_value(serde_json::json!({
+            "path":path, "member_kind":kind, "provider_id":"lab", "provider_version":"1","list_ids":ids
+        })).unwrap();
+        assert!(
+            GentleEngine::resolve_group_catalog(&catalog).is_err(),
+            "{data}"
+        );
+    }
+}
+
+#[test]
 fn gene_set_groups_preserve_g1_and_compare_stored_and_embedded_groups_in_order() {
     let mut engine = GentleEngine::new();
     let foreground = embedded(panel("chosen", &["B", "A"]));
@@ -158,6 +267,7 @@ fn gene_set_groups_preserve_g1_and_compare_stored_and_embedded_groups_in_order()
             foreground,
             background,
             groups,
+            catalog: None,
             format: Format::Json,
         })
         .unwrap();

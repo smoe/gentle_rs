@@ -5708,6 +5708,53 @@ mod tests {
     }
 
     #[test]
+    fn gene_set_groups_catalog_mcp_matches_shell_and_preserves_input_files() {
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("existing project.json");
+        let state_path = path.to_str().unwrap();
+        ProjectState::default().save_to_path(state_path).unwrap();
+        let before = fs::read(&path).unwrap();
+        let catalog = dir.path().join("lab's sets.gmt");
+        let gmt = "Miss\tsecond\tG.2\r\nHit\tfirst\tG.1\r\n";
+        fs::write(&catalog, gmt).unwrap();
+        let operand = json!({"report":{
+            "schema":"gentle.gene_set_resolution.v1",
+            "request":{"source_kind":"explicit_members","members":["G.1"]},
+            "requested_member_count":1,"resolved_member_count":1,
+            "resolved_members":[{"gene_id":"G.1"}]
+        }});
+        let file = dir.path().join("input list.json");
+        fs::write(&file, serde_json::to_vec(&operand["report"]).unwrap()).unwrap();
+        let source = quote_shell_arg(&format!("@{}", file.display()));
+        let line = format!(
+            "gene-sets compare-groups {source} {source} --group-catalog {} --member-kind gene_id --provider-id lab --provider-version v1 --list-id Hit --list-id Miss --format tsv",
+            quote_shell_arg(catalog.to_str().unwrap())
+        );
+        let command = parse_shell_line(&line).unwrap();
+        assert!(!command.is_state_mutating());
+        let shell = execute_shell_command(&mut crate::engine::GentleEngine::new(), &command).unwrap();
+        assert!(!shell.state_changed);
+        let mut args = json!({"operation":{"InspectGeneSetGroups":{
+            "foreground":operand, "background":operand, "format":"tsv",
+            "catalog":{"path":catalog,"member_kind":"gene_id","provider_id":"lab",
+                "provider_version":"v1","list_ids":["Hit","Miss"]}
+        }}});
+        assert_eq!(op_tool_result(state_path, &args)["isError"], true);
+        args["confirm"] = json!(true);
+        let response = op_tool_result(state_path, &args);
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["gene_set_groups"];
+        assert_eq!(report, &shell.output["result"]["gene_set_groups"]);
+        assert_eq!(report["groups"][0]["overlap"]["foreground_hits"], 1);
+        assert_eq!(report["groups"][1]["overlap"]["foreground_hits"], 0);
+        assert!(report["tsv"].as_str().unwrap().contains("\nHit\tid_only\ttrue\t1\t1\t1\t1\t"));
+        assert_eq!(fs::read(path).unwrap(), before);
+        assert_eq!(fs::read_to_string(catalog).unwrap(), gmt);
+    }
+
+    #[test]
     fn gene_set_background_mcp_preserves_project_and_matches_exact_id_only() {
         assert!(tool_command_paths("op").contains(&"gene-sets check-background"));
         let dir = tempfile::tempdir().unwrap();
