@@ -5,8 +5,8 @@ use super::{
 };
 use crate::engine::{Engine, Operation};
 use gentle_protocol::gene_set_groups::{
-    GENE_SET_GROUPS_SCHEMA, GeneSetGroup, GeneSetGroupFormat as Format,
-    GeneSetGroupStatus as Status, GeneSetGroupsReport,
+    GENE_SET_GROUPS_SCHEMA, GeneSetEnrichmentMethod, GeneSetEnrichmentStatus as TestStatus,
+    GeneSetGroup, GeneSetGroupFormat as Format, GeneSetGroupStatus as Status, GeneSetGroupsReport,
 };
 use gentle_protocol::gene_sets::{
     GeneSetProducerKind, GeneSetProducerProvenance, GeneSetProducerQueryMetadata,
@@ -125,6 +125,7 @@ fn gene_set_groups_local_catalog_formats_keep_ids_provenance_and_selection() {
             background: source(&["B.1", "B", "C"]),
             groups: vec![],
             catalog: Some(Box::new(catalog.clone())),
+            enrichment: None,
             format: Format::Tsv,
         };
         let first = engine.apply(op.clone()).unwrap().gene_set_groups.unwrap();
@@ -268,6 +269,7 @@ fn gene_set_groups_preserve_g1_and_compare_stored_and_embedded_groups_in_order()
             background,
             groups,
             catalog: None,
+            enrichment: None,
             format: Format::Json,
         })
         .unwrap();
@@ -276,9 +278,157 @@ fn gene_set_groups_preserve_g1_and_compare_stored_and_embedded_groups_in_order()
     assert_eq!(engine.history_summary().undo_count, 0);
     let saved = serde_json::to_value(&expected).unwrap();
     assert!(saved.get("tsv").is_none());
+    assert!(saved.get("enrichment").is_none());
+    assert!(saved["groups"][0].get("enrichment").is_none());
     assert_eq!(
         serde_json::from_value::<GeneSetGroupsReport>(saved).unwrap(),
         expected
+    );
+}
+
+#[test]
+fn gene_set_groups_enrichment_corrects_the_declared_family_and_keeps_request_order() {
+    let fg = embedded(panel("chosen", &["A", "B", "C"]));
+    let bg = embedded(panel(
+        "universe",
+        &["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"],
+    ));
+    let mut other = panel("other", &["A"]);
+    other.biological_contexts.contexts[0].annotation_release = Some("2".into());
+    let groups = vec![
+        named("withheld", other),
+        named("two", panel("two", &["A", "B", "D"])),
+        named("three", panel("three", &["A", "B", "C", "outside"])),
+        named("zero", panel("zero", &["D", "E", "F"])),
+        named("tie", panel("tie", &["A", "B", "C"])),
+    ];
+    let mut engine = GentleEngine::new();
+    let before = serde_json::to_value(engine.state()).unwrap();
+    let descriptive = engine
+        .inspect_gene_set_groups(&fg, &bg, &groups, Format::Tsv)
+        .unwrap();
+    assert!(!descriptive.tsv.as_ref().unwrap().contains("p_value"));
+    let report = engine
+        .apply(Operation::InspectGeneSetGroups {
+            foreground: fg,
+            background: bg,
+            groups,
+            catalog: None,
+            enrichment: Some(GeneSetEnrichmentMethod::HypergeometricBh),
+            format: Format::Tsv,
+        })
+        .unwrap()
+        .gene_set_groups
+        .unwrap();
+    assert_eq!(serde_json::to_value(engine.state()).unwrap(), before);
+    assert_eq!(engine.history_summary().undo_count, 0);
+    let summary = report.enrichment.as_ref().unwrap();
+    assert_eq!((summary.family_size, summary.tested_count), (5, 4));
+    for (row, old) in report.groups.iter().zip(&descriptive.groups) {
+        assert_eq!(row.label, old.label);
+        assert_eq!(row.overlap, old.overlap);
+    }
+    let unavailable = report.groups[0].enrichment.as_ref().unwrap();
+    assert_eq!(unavailable.status, TestStatus::NoCounts);
+    assert!(unavailable.statistics.is_none());
+    let stats = |i: usize| {
+        report.groups[i]
+            .enrichment
+            .as_ref()
+            .unwrap()
+            .statistics
+            .as_ref()
+            .unwrap()
+    };
+    let close = |x: f64, y: f64| assert!((x - y).abs() < 1e-12, "{x} vs {y}");
+    // Of the 120 three-element subsets, 21 have two hits and one has all three.
+    close(stats(1).expected_hits, 0.9);
+    close(stats(1).fold_enrichment, 2.0 / 0.9);
+    close(stats(1).p_value.unwrap(), 22.0 / 120.0);
+    close(stats(1).adjusted_p_value.unwrap(), 22.0 / 120.0 * 5.0 / 3.0);
+    close(stats(2).p_value.unwrap(), 1.0 / 120.0);
+    close(stats(2).adjusted_p_value.unwrap(), 5.0 / 240.0);
+    assert_eq!(stats(2), stats(4));
+    assert_eq!(stats(3).fold_enrichment, 0.0);
+    assert_eq!(stats(3).p_value, Some(1.0));
+    assert_eq!(stats(3).adjusted_p_value, Some(1.0));
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b'\t')
+        .from_reader(report.tsv.as_ref().unwrap().as_bytes());
+    let records = reader
+        .deserialize::<std::collections::BTreeMap<String, String>>()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(records.len(), 5);
+    assert_eq!(records[0]["enrichment_status"], "no_counts");
+    assert_eq!(records[0]["p_value"], "");
+    assert_eq!(records[3]["enrichment_status"], "tested");
+    close(records[3]["p_value"].parse().unwrap(), 1.0);
+    close(records[2]["adjusted_p_value"].parse().unwrap(), 5.0 / 240.0);
+    let mut saved: GeneSetGroupsReport =
+        serde_json::from_slice(&serde_json::to_vec(&report).unwrap()).unwrap();
+    assert!(GentleEngine::consistent_group_enrichment(&saved));
+    saved.groups[1]
+        .enrichment
+        .as_mut()
+        .unwrap()
+        .statistics
+        .as_mut()
+        .unwrap()
+        .adjusted_p_value = Some(0.5);
+    assert!(!GentleEngine::consistent_group_enrichment(&saved));
+}
+
+#[test]
+fn gene_set_groups_enrichment_withholds_results_without_a_clean_contrast() {
+    let engine = GentleEngine::new();
+    let bg = panel("all", &["A", "B", "C"]);
+    let compare = |fg, bg, group| {
+        let report = engine
+            .compare_gene_set_groups(
+                &embedded(fg),
+                &embedded(bg),
+                &[named("test", group)],
+                None,
+                Some(GeneSetEnrichmentMethod::HypergeometricBh),
+                Format::Json,
+            )
+            .unwrap();
+        assert_eq!(report.enrichment.unwrap().tested_count, 0);
+        let row = &report.groups[0];
+        assert!(row.overlap.is_some());
+        let test = row.enrichment.as_ref().unwrap();
+        assert!(test.statistics.is_none());
+        test.status
+    };
+    let fg = panel("fg", &["A"]);
+    assert_eq!(
+        compare(fg.clone(), bg.clone(), panel("group", &["D"])),
+        TestStatus::NoContrast
+    );
+    assert_eq!(
+        compare(fg.clone(), bg.clone(), bg.clone()),
+        TestStatus::NoContrast
+    );
+    assert_eq!(
+        compare(bg.clone(), bg.clone(), fg.clone()),
+        TestStatus::NoContrast
+    );
+    assert_eq!(
+        compare(panel("outside", &["A", "X"]), bg.clone(), fg.clone()),
+        TestStatus::ReviewRequired
+    );
+    assert_eq!(
+        compare(fg.clone(), bg.clone(), panel("duplicates", &["A", "A"])),
+        TestStatus::ReviewRequired
+    );
+    let incomplete = |mut report: GeneSetResolutionReport| {
+        report.biological_contexts.contexts[0].annotation_release = None;
+        report
+    };
+    assert_eq!(
+        compare(incomplete(fg.clone()), incomplete(bg), incomplete(fg)),
+        TestStatus::IdOnly
     );
 }
 

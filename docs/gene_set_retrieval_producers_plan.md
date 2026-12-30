@@ -7,8 +7,8 @@ Implementation status: the offline direct-list, ontology-assignment, and
 co-regulated producer slices are landed across the shared protocol, engine,
 shell/direct CLI, persistence, lineage export, tests, and user documentation.
 The producer commands remain GUI shell-only rather than prominent GUI
-authoring workflows. Statistical enrichment and live provider synchronization
-remain separate future work.
+authoring workflows. [Optional overrepresentation](protocol.md#gene-group-overrepresentation-g3)
+is a separate downstream comparison. Live provider synchronization is deferred.
 
 ## Purpose
 
@@ -32,7 +32,7 @@ the existing gene-set resolver.
 | Explicit local cache import routes | Landed |
 | Typed `GeneSet` lineage artifacts | Landed |
 | Prominent GUI producer authoring | Not implemented; GUI shell access only |
-| Statistical gene-set enrichment | Not implemented; roadmap item |
+| Statistical gene-set enrichment | Optional G3 upper-tail comparison; acceptance pending |
 | Live GO download/indexing | Deferred explicit importer |
 | Live Ensembl ortholog/paralog sync | Deferred; offline ortholog workflows exist |
 

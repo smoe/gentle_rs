@@ -14,8 +14,8 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-groups draft --description TEXT [--member SYMBOL] [--candidate SYMBOL=EVIDENCE] [--go GO:NNNNNNN] [--output GROUP.json]`
     - `gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--output OUTPUT.json]`
     - `gene-sets check-background FOREGROUND BACKGROUND`
-    - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]`
-    - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--format json|tsv]`
+    - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
+    - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce ontology-assignment --cache CACHE.json_or_tsv --term GO:NNNNNNN [--ontology-namespace GO] [--evidence-code CODE] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
     - `gene-sets produce co-regulated --cache CACHE.json_or_tsv --dataset DATASET_ID --contrast LABEL --score METHOD --threshold RULE --direction both|positive|negative [--relationship co-regulated|anti-co-regulated|manual] [--genome GENOME_ID] [--output OUTPUT.json]`
@@ -111,7 +111,7 @@ These topic links do not imply identical feature coverage across interfaces.
     A missing preparation checksum is not repaired by comparison. Older reports
     remain readable; if their reference declarations differ from newer ones,
     resolve both lists again against the same prepared genome.
-- `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]`
+- `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
   - Which selected genes belong to each group, and how many genes in the
     experiment belong to it? Use the same two inputs as `check-background`.
     Repeat `--group` with a distinct display label and a stored resolution ID
@@ -139,9 +139,10 @@ These topic links do not imply identical feature coverage across interfaces.
     `id_only` means the reference declarations are incomplete. Review
     `needs_review` and the JSON diagnostics before interpreting any counts.
     Missing membership in a supplied list is not evidence against a function.
-    No significance test, ranking or project change. See the
+    By default only counts are reported. Neither mode ranks groups or
+    changes the project. See the
     [G2 report and MCP example](../protocol.md#gene-group-membership-g2).
-- `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--genome-catalog PATH] [--cache-dir DIR] [--organism NAME] [--taxon-id N] [--namespace NAMESPACE] [--format json|tsv]`
+- `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--genome-catalog PATH] [--cache-dir DIR] [--organism NAME] [--taxon-id N] [--namespace NAMESPACE] [--enrichment hypergeometric-bh] [--format json|tsv]`
   - Instead of repeated `--group`, read one **local** catalog, for example a
     lab's functional groups. Record which provider and version you used.
     All groups appear in list-ID order unless you repeat `--list-id` to select
@@ -167,6 +168,32 @@ These topic links do not imply identical feature coverage across interfaces.
     reference of the other lists. Use the same prepared genome and, where
     applicable, namespace as the selection and background. Keep the file
     and full JSON for provenance. TSV is a summary of the same rows.
+  - **Optional overrepresentation test (G3), for either input form.**
+    Ask whether the selected genes contain more members of a group than
+    expected when sampling the same number of genes uniformly without
+    replacement from the supplied background. Use the genes actually eligible
+    for selection in the experiment. Choose the groups **before** inspecting
+    hits and request them together, not as a series of single-group tests.
+
+    ```sh
+    gentle_cli gene-sets compare-groups @selected.json @assayed.json \
+      --group Repair @repair.json --group Cycle @cycle.json \
+      --enrichment hypergeometric-bh --format tsv
+    ```
+
+    Example: three of ten eligible genes belong to Repair. A selection of
+    three would contain 0.9 Repair genes on average. If all three are in
+    Repair, the observed/expected ratio is 3.33 and the upper-tail p-value
+    is 1/120. If Cycle cannot be tested, it still occupies one of two
+    places in the correction: the adjusted Repair p-value is 2/120.
+    Cycle has blank statistics, not a p-value of one.
+
+    Only comparable, review-free counts with a contrast are tested.
+    Check `enrichment_status`, the mapping diagnostics and the number tested.
+    A valid zero-hit group has p = 1. An ID-only comparison, unresolved
+    mappings, or selected genes outside the background require review
+    instead. See [G3 rules](../protocol.md#gene-group-overrepresentation-g3).
+    This tests overrepresentation, not pathway activation or causation.
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

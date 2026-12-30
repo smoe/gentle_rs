@@ -1,10 +1,11 @@
-//! Read-only group comparison in the Gene Set Inspector. Counts and members come from G2.
+//! Read-only group comparison. Display G2 counts and optional G3 results from the engine.
 
 use super::*;
 use gentle_protocol::gene_set_background::{GeneSetBackgroundSource as Source, GeneSetInputAudit};
 use gentle_protocol::gene_set_groups::{
-    GENE_SET_GROUPS_SCHEMA, GeneSetGroupCatalog, GeneSetGroupFormat, GeneSetGroupRow,
-    GeneSetGroupStatus as Status, GeneSetGroupsReport, GeneSetMemberKind,
+    GENE_SET_GROUPS_SCHEMA, GeneSetEnrichmentMethod, GeneSetEnrichmentRow, GeneSetEnrichmentStatus,
+    GeneSetGroupCatalog, GeneSetGroupFormat, GeneSetGroupRow, GeneSetGroupStatus as Status,
+    GeneSetGroupsReport, GeneSetMemberKind,
 };
 
 type Outcome = Result<Box<GeneSetGroupsReport>, String>;
@@ -19,6 +20,7 @@ struct Inputs {
     kind: Option<GeneSetMemberKind>,
     genome: String,
     namespace: String,
+    enrichment: bool,
 }
 
 #[derive(Default)]
@@ -118,6 +120,7 @@ fn read_report(path: &std::path::Path) -> Outcome {
                 (Status::Compared | Status::IdOnly, None) | (_, Some(_)) => true,
                 (_, None) => false,
             })
+        || !crate::engine::GentleEngine::consistent_group_enrichment(&report)
     {
         return Err("Expected a consistent gentle.gene_set_groups.v1 report".into());
     }
@@ -207,6 +210,8 @@ fn catalog_form(
     .all(|s| !s.trim().is_empty())
         && form.kind.is_some()
         && (form.kind != Some(GeneSetMemberKind::Symbol) || !form.genome.trim().is_empty());
+    ui.checkbox(&mut form.enrichment, "Test for overrepresentation (one-sided, BH correction)")
+        .on_hover_text("Use all genes eligible for selection as background. Choose groups before looking at hits. All requested groups count toward the correction.");
     ui.horizontal_wrapped(|ui| {
         let run = ui
             .add_enabled(ready, egui::Button::new("Compare groups"))
@@ -227,7 +232,7 @@ impl GENtleApp {
         let mut compare = false;
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(!running, egui::Button::new("Open G2 report..."))
+                .add_enabled(!running, egui::Button::new("Open group report..."))
                 .clicked()
             {
                 open = rfd::FileDialog::new()
@@ -244,7 +249,7 @@ impl GENtleApp {
             {
                 view.reset("Stopped waiting.");
             }
-            ui.small("Descriptive counts within the supplied background. No significance test.");
+            ui.small("Counts within the supplied background. Statistical testing is optional.");
         });
         if !inspector.resolutions.is_empty() {
             let before = view.inputs.clone();
@@ -293,6 +298,9 @@ impl GENtleApp {
                     background: Source::ResolutionId(form.background),
                     groups: vec![],
                     catalog: Some(Box::new(catalog)),
+                    enrichment: form
+                        .enrichment
+                        .then_some(GeneSetEnrichmentMethod::HypergeometricBh),
                     format: GeneSetGroupFormat::Tsv,
                 };
                 crate::background_engine::execute_read_only_operation_on_engine_snapshot(
@@ -329,9 +337,52 @@ fn explanation(status: Status) -> &'static str {
     }
 }
 
+fn compact_number(value: f64) -> String {
+    if value == 0.0 {
+        return "0".into();
+    }
+    if !(0.001..10_000.0).contains(&value) {
+        return format!("{value:.3e}");
+    }
+    format!("{value:.4}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .into()
+}
+
+fn probability(value: Option<f64>, log10: f64) -> String {
+    match value {
+        Some(p) => compact_number(p),
+        None => format!("10^({log10:.2})"),
+    }
+}
+
+fn test_caption(test: &GeneSetEnrichmentRow) -> String {
+    if let Some(stats) = &test.statistics {
+        return format!(
+            "BH-adjusted p: {}",
+            probability(stats.adjusted_p_value, stats.log10_adjusted_p_value)
+        );
+    }
+    let reason = match test.status {
+        GeneSetEnrichmentStatus::IdOnly => "incomplete reference evidence",
+        GeneSetEnrichmentStatus::NoCounts => "no comparable counts",
+        GeneSetEnrichmentStatus::ReviewRequired => "review input mappings and exclusions",
+        GeneSetEnrichmentStatus::NoContrast => "no variation in group or selection membership",
+        GeneSetEnrichmentStatus::Tested => "missing statistics",
+    };
+    format!("Not tested: {reason}")
+}
+
 fn overview(ui: &mut Ui, report: &GeneSetGroupsReport, selected: &mut usize, height: f32) {
     ui.strong("Group  /  selection  /  background");
-    let row_height = 3.0 * ui.spacing().interact_size.y + 2.0 * ui.spacing().item_spacing.y;
+    let lines = if report.enrichment.is_some() {
+        4.0
+    } else {
+        3.0
+    };
+    let row_height =
+        lines * ui.spacing().interact_size.y + (lines - 1.0) * ui.spacing().item_spacing.y;
     egui::ScrollArea::vertical()
         .id_salt("group_overview")
         .max_height(height)
@@ -373,6 +424,11 @@ fn overview(ui: &mut Ui, report: &GeneSetGroupsReport, selected: &mut usize, hei
                     };
                     ui.add(egui::Label::new(caption).truncate())
                         .on_hover_text(status);
+                    if let Some(test) = &row.enrichment {
+                        let label = test_caption(test);
+                        ui.add(egui::Label::new(&label).truncate())
+                            .on_hover_text(label);
+                    }
                 });
             }
         });
@@ -442,6 +498,20 @@ fn detail(ui: &mut Ui, report: &GeneSetGroupsReport, row: &GeneSetGroupRow, heig
                 ));
             } else {
                 ui.label("No counts available. This is not a zero-hit result.");
+            }
+            if let Some(test) = &row.enrichment {
+                ui.strong(test_caption(test));
+                if let Some(stats) = &test.statistics {
+                    ui.label(format!(
+                        "Expected hits: {} · Observed / expected: {}",
+                        compact_number(stats.expected_hits),
+                        compact_number(stats.fold_enrichment)
+                    ));
+                    ui.label(format!(
+                        "One-sided p: {}",
+                        probability(stats.p_value, stats.log10_p_value)
+                    ));
+                }
             }
             if let Some(p) = &row.group.producer {
                 ui.label(format!(
@@ -520,6 +590,14 @@ fn comparison(ui: &mut Ui, report: &GeneSetGroupsReport, selected: &mut usize) {
             ui.ctx().copy_text(tsv.clone());
         }
     });
+    if let Some(summary) = &report.enrichment {
+        ui.small(format!(
+            "Overrepresentation: {}/{} groups tested · Hypergeometric upper tail · Benjamini-Hochberg across all {} requested groups",
+            summary.tested_count, summary.family_size, summary.family_size
+        )).on_hover_text("Association with the selection, not evidence of pathway activation or causation.");
+    } else {
+        ui.small("Counts only. No statistical test requested.");
+    }
     let height = (ui.available_height() - 34.0).max(160.0);
     if side_by_side(ui.available_width()) {
         ui.columns(2, |columns| {
@@ -587,6 +665,56 @@ mod tests {
         report.groups[1].overlap.as_mut().unwrap().foreground_total = 0;
         write(serde_json::json!(report));
         assert!(read_report(&path).is_err());
+    }
+
+    #[test]
+    fn gene_set_groups_inspector_reopens_enrichment_and_rejects_changed_probabilities() {
+        let operand = |ids: &[&str]| {
+            serde_json::from_value::<Source>(serde_json::json!({"report":{
+                "schema":"gentle.gene_set_resolution.v1",
+                "contexts":[{"context_id":"ref","annotation_source":"toy","annotation_release":"1",
+                    "assembly_accession":"example.1","organism":"synthetic"}],
+                "default_context_id":"ref",
+                "request":{"source_kind":"explicit_members","members":ids},
+                "requested_member_count":ids.len(),"resolved_member_count":ids.len(),
+                "resolved_members":ids.iter().map(|id| serde_json::json!({"gene_id":id})).collect::<Vec<_>>()
+            }})).unwrap()
+        };
+        let groups = [
+            GeneSetGroup {
+                label: "Hit".into(),
+                source: operand(&["A"]),
+            },
+            GeneSetGroup {
+                label: "Outside".into(),
+                source: operand(&["X"]),
+            },
+        ];
+        let report = crate::engine::GentleEngine::new()
+            .compare_gene_set_groups(
+                &operand(&["A"]),
+                &operand(&["A", "B", "C", "D"]),
+                &groups,
+                None,
+                Some(GeneSetEnrichmentMethod::HypergeometricBh),
+                GeneSetGroupFormat::Json,
+            )
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("enrichment.json");
+        std::fs::write(&file, serde_json::to_vec(&report).unwrap()).unwrap();
+        let opened = read_report(&file).unwrap();
+        assert!(
+            test_caption(opened.groups[0].enrichment.as_ref().unwrap())
+                .starts_with("BH-adjusted p:")
+        );
+        assert!(
+            test_caption(opened.groups[1].enrichment.as_ref().unwrap()).starts_with("Not tested:")
+        );
+        let mut changed = serde_json::to_value(report).unwrap();
+        changed["groups"][0]["enrichment"]["statistics"]["p_value"] = serde_json::json!(0.001);
+        std::fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
+        assert!(read_report(&file).is_err());
     }
 
     #[test]

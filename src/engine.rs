@@ -4328,6 +4328,8 @@ pub enum Operation {
         groups: Vec<gentle_protocol::gene_set_groups::GeneSetGroup>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         catalog: Option<Box<gentle_protocol::gene_set_groups::GeneSetGroupCatalog>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        enrichment: Option<gentle_protocol::gene_set_groups::GeneSetEnrichmentMethod>,
         #[serde(default)]
         format: gentle_protocol::gene_set_groups::GeneSetGroupFormat,
     },

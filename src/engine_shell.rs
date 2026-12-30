@@ -22271,7 +22271,11 @@ fn gene_set_comparison_descriptor(id: &str) -> Value {
         }));
         args.push(json!({"name": if command { "--format" } else { "format" }, "required": false,
             "subject_kind":"other", "detail": "json (default) or tsv. No file writes."}));
-        "Compare selected IDs within an explicit background with named gene groups. Exact IDs only; no enrichment statistics or project changes."
+        args.push(json!({"name": if command { "--enrichment" } else { "enrichment" },
+            "required": false, "subject_kind":"other",
+            "detail": if command { "Optional hypergeometric-bh: upper-tail overrepresentation with BH correction across all requested groups." }
+                else { "Optional hypergeometric_bh: upper-tail overrepresentation with BH correction across all requested groups." }}));
+        "Compare exact IDs within an explicit background. Descriptive by default; optional overrepresentation tests only for comparable, review-free counts. No project changes."
     } else {
         "Check a gene list against an explicit background. Runtime checks exact IDs, organism, reference and mapping problems. No implicit universe, enrichment statistics or project changes."
     };
@@ -43225,10 +43229,10 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
     match tokens[1].as_str() {
         "check-background" | "compare-groups" => {
             use gentle_protocol::gene_set_background::GeneSetBackgroundSource;
-            use gentle_protocol::gene_set_groups::{GeneSetGroup, GeneSetGroupFormat};
+            use gentle_protocol::gene_set_groups::{GeneSetEnrichmentMethod, GeneSetGroup, GeneSetGroupFormat};
             let grouped = tokens[1] == "compare-groups";
             let usage = if grouped {
-                "gene-sets compare-groups FOREGROUND BACKGROUND (--group LABEL SOURCE ... | --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--genome ID] [--list-id ID ...]) [--format json|tsv]"
+                "gene-sets compare-groups FOREGROUND BACKGROUND (--group LABEL SOURCE ... | --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--genome ID] [--list-id ID ...]) [--enrichment hypergeometric-bh] [--format json|tsv]"
             } else {
                 "gene-sets check-background FOREGROUND BACKGROUND (resolution ID or @REPORT.json each)"
             };
@@ -43252,6 +43256,7 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                 let mut groups = Vec::new();
                 let mut options = serde_json::Map::new();
                 let mut ids = Vec::new();
+                let mut enrichment = None;
                 let mut format = None;
                 let mut args = tokens[4..].iter();
                 while let Some(flag) = args.next() {
@@ -43281,6 +43286,12 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                                 return Err(format!("Duplicate {flag}"));
                             }
                         }
+                        "--enrichment" if enrichment.is_none() => {
+                            if args.next().map(String::as_str) != Some("hypergeometric-bh") {
+                                return Err(usage.into());
+                            }
+                            enrichment = Some(GeneSetEnrichmentMethod::HypergeometricBh);
+                        }
                         "--format" if format.is_none() => {
                             format = Some(match args.next().map(String::as_str) {
                                 Some("json") => GeneSetGroupFormat::Json,
@@ -43302,7 +43313,7 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                     return Err(usage.into());
                 }
                 Operation::InspectGeneSetGroups {
-                    foreground, background, groups, catalog, format: format.unwrap_or_default(),
+                    foreground, background, groups, catalog, enrichment, format: format.unwrap_or_default(),
                 }
             } else {
                 Operation::InspectGeneSetBackground { foreground, background }
@@ -68060,9 +68071,9 @@ fn execute_op_command(
                 output: json!({"result":{"gene_set_background":report}}),
             });
         }
-        Operation::InspectGeneSetGroups { foreground, background, groups, catalog, format } => {
+        Operation::InspectGeneSetGroups { foreground, background, groups, catalog, enrichment, format } => {
             let report = engine
-                .compare_gene_set_groups(foreground, background, groups, catalog.as_deref(), *format)
+                .compare_gene_set_groups(foreground, background, groups, catalog.as_deref(), *enrichment, *format)
                 .map_err(|e| e.to_string())?;
             return Ok(ShellRunResult {
                 state_changed: false,

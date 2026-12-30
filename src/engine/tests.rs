@@ -4407,7 +4407,7 @@ fn gene_set_groups_bind_the_actual_local_index_and_refuse_changed_bytes() {
     })).unwrap();
     let compare = |report| {
         let source = Source::Report(Box::new(report));
-        engine.compare_gene_set_groups(&source, &source, &[], Some(&request), GeneSetGroupFormat::Json).unwrap()
+        engine.compare_gene_set_groups(&source, &source, &[], Some(&request), None, GeneSetGroupFormat::Json).unwrap()
     };
     let checked = compare(report);
     assert_eq!(checked.groups[0].status, GeneSetGroupStatus::Compared);

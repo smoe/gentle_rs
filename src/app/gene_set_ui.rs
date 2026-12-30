@@ -4798,7 +4798,7 @@ impl GENtleApp {
                 GeneSetInspectorMode::FunctionalGroups,
                 "Functional groups",
             )
-            .on_hover_text("Compare local groups or open a saved G2 JSON report. No enrichment test.");
+            .on_hover_text("Compare local groups, optionally test for overrepresentation, or open a saved JSON report.");
             ui.selectable_value(
                 &mut self.gene_set_inspector.mode,
                 GeneSetInspectorMode::RegulatoryPartners,

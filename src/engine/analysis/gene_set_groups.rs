@@ -1,14 +1,18 @@
-//! Compare named gene groups with one audited foreground and background, without scoring.
+//! Compare named gene groups with one audited foreground and background.
 
 use super::{
     AuditedBackground, AuditedSet, EngineError, GeneSetBackgroundSource, GeneSetContextComparison,
     GentleEngine, Symbols, check_compare_policy, compare_contexts,
 };
 use gentle_protocol::gene_set_groups::{
-    GENE_SET_GROUPS_SCHEMA, GeneSetGroup, GeneSetGroupCatalog, GeneSetGroupFormat,
+    GENE_SET_GROUPS_SCHEMA, GeneSetEnrichmentMethod, GeneSetEnrichmentStatistics,
+    GeneSetEnrichmentStatus, GeneSetGroup, GeneSetGroupCatalog, GeneSetGroupFormat,
     GeneSetGroupOverlap, GeneSetGroupRow, GeneSetGroupStatus, GeneSetGroupsReport,
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+#[path = "gene_set_enrichment.rs"]
+mod enrichment;
 
 impl GentleEngine {
     /// Resolve a local catalog once, then use the same G2 audit and counting rules.
@@ -18,6 +22,7 @@ impl GentleEngine {
         background: &GeneSetBackgroundSource,
         groups: &[GeneSetGroup],
         catalog: Option<&GeneSetGroupCatalog>,
+        enrichment: Option<GeneSetEnrichmentMethod>,
         format: GeneSetGroupFormat,
     ) -> Result<GeneSetGroupsReport, EngineError> {
         check_compare_policy("InspectGeneSetGroups", GENE_SET_GROUPS_SCHEMA)?;
@@ -80,6 +85,7 @@ impl GentleEngine {
                 ambiguous_symbols: symbols,
                 status,
                 overlap,
+                enrichment: None,
             });
         }
         let mut report = GeneSetGroupsReport {
@@ -89,8 +95,12 @@ impl GentleEngine {
             background_gene_ids: base.ids.into_iter().collect(),
             needs_review: rows.iter().any(|row| row.needs_review),
             groups: rows,
+            enrichment: None,
             tsv: None,
         };
+        if let Some(method) = enrichment {
+            enrichment::annotate(&mut report, method);
+        }
         if format == GeneSetGroupFormat::Tsv {
             report.tsv = Some(groups_tsv(&report)?);
         }
@@ -105,7 +115,7 @@ impl GentleEngine {
         groups: &[GeneSetGroup],
         format: GeneSetGroupFormat,
     ) -> Result<GeneSetGroupsReport, EngineError> {
-        self.compare_gene_set_groups(foreground, background, groups, None, format)
+        self.compare_gene_set_groups(foreground, background, groups, None, None, format)
     }
 }
 
@@ -187,6 +197,27 @@ struct TsvRow<'a> {
     group_sha256: &'a str,
     foreground_sha256: &'a str,
     background_sha256: &'a str,
+    // Omit the entire extension for G2. For G3 keep even unavailable cells in every row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enrichment_method: Option<GeneSetEnrichmentMethod>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    family_size: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tested_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enrichment_status: Option<GeneSetEnrichmentStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expected_hits: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fold_enrichment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    p_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    log10_p_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    adjusted_p_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    log10_adjusted_p_value: Option<String>,
 }
 
 fn text(raw: &str) -> String {
@@ -228,6 +259,16 @@ fn groups_tsv(report: &GeneSetGroupsReport) -> Result<String, EngineError> {
                 .map_err(error)
         };
         let producer = row.group.producer.as_ref();
+        let summary = report.enrichment.as_ref();
+        let number = |select: fn(&GeneSetEnrichmentStatistics) -> Option<f64>| {
+            row.enrichment.as_ref().map(|test| {
+                test.statistics
+                    .as_ref()
+                    .and_then(select)
+                    .map(|value| format!("{value:?}"))
+                    .unwrap_or_default()
+            })
+        };
         writer
             .serialize(TsvRow {
                 label,
@@ -261,6 +302,16 @@ fn groups_tsv(report: &GeneSetGroupsReport) -> Result<String, EngineError> {
                 group_sha256: &row.group.resolution_sha256,
                 foreground_sha256: &check.foreground.resolution_sha256,
                 background_sha256: &check.background.resolution_sha256,
+                enrichment_method: summary.map(|s| s.method),
+                family_size: summary.map(|s| s.family_size),
+                tested_count: summary.map(|s| s.tested_count),
+                enrichment_status: row.enrichment.as_ref().map(|r| r.status),
+                expected_hits: number(|s| Some(s.expected_hits)),
+                fold_enrichment: number(|s| Some(s.fold_enrichment)),
+                p_value: number(|s| s.p_value),
+                log10_p_value: number(|s| Some(s.log10_p_value)),
+                adjusted_p_value: number(|s| s.adjusted_p_value),
+                log10_adjusted_p_value: number(|s| Some(s.log10_adjusted_p_value)),
             })
             .map_err(error)?;
     }

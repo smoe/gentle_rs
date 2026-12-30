@@ -3585,8 +3585,53 @@ Retrieval producer metadata:
   tabs/newlines with spaces and prefixes formula-like cells with an
   apostrophe. If this makes distinct group labels identical (for example
   `=X` and `'=X`), TSV export fails with `InvalidInput`. Rename one label
-  or use JSON, which retains the original values. No implicit file writes,
-  enrichment, statistical tests or inference of functional activity.
+  or use JSON, which retains the original values. No implicit file writes
+  or inference of functional activity. Overrepresentation testing requires
+  an explicit request.
+
+### Gene group overrepresentation G3
+
+Set `"enrichment":"hypergeometric_bh"` inside `InspectGeneSetGroups`
+(MCP `op`, still with `confirm: true`), or add
+`--enrichment hypergeometric-bh` to either form of
+`gene-sets compare-groups`. Omitting the option preserves the G2 v1
+JSON and TSV shapes. No project mutation, automatic universe, downloads,
+gene ranking, significance cutoff or secondary lookup.
+
+- Use the exact distinct-ID counts already reported by G2. Let N be the
+  background size, K its group hits, n the selection size within the
+  background and x its group hits. A group can contain other genes;
+  they do not increase K. The null samples n genes uniformly without
+  replacement from N. Report expected hits nK/N, fold x/(nK/N) and
+  the inclusive one-sided hypergeometric probability P(X >= x). No
+  depletion, two-sided test or ranked-list enrichment is implied.
+- The optional report `enrichment` records `method`, `family_size` and
+  `tested_count`. Each row has `enrichment.status` and nullable
+  `enrichment.statistics`. In order: unavailable G2 counts give `no_counts`;
+  incomplete references give `id_only`; a row flagged `needs_review`
+  gives `review_required` (including unresolved/duplicate inputs, warnings,
+  ambiguous symbols and selected IDs outside the background). n = N,
+  K = 0 or K = N gives `no_contrast`. Keep descriptive evidence and
+  leave statistics null in these cases. Otherwise `tested` includes valid
+  zero-hit observations (fold 0, p = 1).
+- Benjamini-Hochberg adjustment uses **all requested groups** as the
+  family, including ties, repeated memberships under different labels
+  and withheld rows. For ascending tested p-values, adjusted p at rank i
+  is the minimum of 1 and m·p[j]/j over j >= i (one-based ranks,
+  m = `family_size`). This reserves a place for each withheld test without
+  publishing a probability for it. Preserve request order. The family
+  excludes unrequested catalog entries and other requests. Do not select
+  groups after seeing hits. Selection bias, dependence among groups and an
+  inappropriate universe can invalidate interpretation; a small adjusted
+  p-value does not establish function, regulation or cause.
+- `statistics` contains `expected_hits`, `fold_enrichment`, `p_value`,
+  `adjusted_p_value`, `log10_p_value` and `log10_adjusted_p_value`. Compute
+  tails and correction in log space. Underflow of a probability gives null,
+  not zero; its finite base-10 logarithm remains available. TSV appends
+  `enrichment_method`, `family_size`, `tested_count`, `enrichment_status`
+  and the six numeric fields; unavailable numbers are blank. Saved-report
+  inspection checks numerical consistency against the stored counts without
+  reopening any source. This does not authenticate a saved report.
 
 ### Sequence collection subjects
 

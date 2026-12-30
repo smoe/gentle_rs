@@ -45,8 +45,16 @@ These topic links do not imply identical feature coverage across interfaces.
     to see IDs, exclusions, missing assignments and reference details to the
     right, or below on narrow windows. **IDs only** means the reference is
     incompletely documented. No counts means unavailable, not zero hits.
-    The view displays the report, not a significance test. Copy JSON for
-    the full report or TSV when the report includes that projection.
+    Copy JSON for the full report or TSV when the report includes that projection.
+  - Leave **Test for overrepresentation** off for descriptive counts. Switch
+    it on before running a comparison to ask whether a group occurs more
+    often in the selection than expected from the supplied background.
+    The overview shows the Benjamini-Hochberg adjusted p-value or why the
+    test was withheld. Select a row for expected hits, observed/expected
+    ratio and raw one-sided p-value. All requested groups contribute to
+    the correction, not just the visible rows. Opening a saved report
+    does not add a test to an earlier count-only analysis. See the
+    [G3 assumptions and limitations](../protocol.md#gene-group-overrepresentation-g3).
   - `Regulatory partners` accepts anchor and partner motif queries, absolute
     thresholds, promoter geometry, a distance rule, and an optional persisted
     gene-set CUT&RUN support report. It dispatches the shared

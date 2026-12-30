@@ -1,4 +1,4 @@
-//! Portable, descriptive group membership. No significance test or ranking.
+//! Portable group membership and optional, explicitly requested overrepresentation tests.
 
 use crate::gene_set_background::{
     GeneSetBackgroundReport, GeneSetBackgroundSource, GeneSetInputAudit,
@@ -52,6 +52,50 @@ pub enum GeneSetGroupFormat {
     Tsv,
 }
 
+/// One predeclared family per request; the default comparison does not request a test.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GeneSetEnrichmentMethod {
+    HypergeometricBh,
+}
+
+/// All requested groups count toward the correction, even when some tests are withheld.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GeneSetEnrichmentSummary {
+    pub method: GeneSetEnrichmentMethod,
+    pub family_size: usize,
+    pub tested_count: usize,
+}
+
+/// Reasons not to interpret a descriptive count as a statistical result.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GeneSetEnrichmentStatus {
+    Tested,
+    NoCounts,
+    IdOnly,
+    ReviewRequired,
+    NoContrast,
+}
+
+/// Inclusive upper tail and BH-adjusted probability. Underflow is null, never a zero p-value.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GeneSetEnrichmentStatistics {
+    pub expected_hits: f64,
+    pub fold_enrichment: f64,
+    pub p_value: Option<f64>,
+    pub log10_p_value: f64,
+    pub adjusted_p_value: Option<f64>,
+    pub log10_adjusted_p_value: f64,
+}
+
+/// Present on every row of a requested analysis; only tested rows have statistics.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GeneSetEnrichmentRow {
+    pub status: GeneSetEnrichmentStatus,
+    pub statistics: Option<GeneSetEnrichmentStatistics>,
+}
+
 /// Only compared and id_only have counts. The latter is a lexical comparison only.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -80,7 +124,7 @@ pub struct GeneSetGroupOverlap {
 }
 
 /// One requested row, including unavailable or partially resolved groups.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GeneSetGroupRow {
     pub label: String,
     pub group: GeneSetInputAudit,
@@ -89,10 +133,12 @@ pub struct GeneSetGroupRow {
     pub status: GeneSetGroupStatus,
     pub needs_review: bool,
     pub overlap: Option<GeneSetGroupOverlap>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enrichment: Option<GeneSetEnrichmentRow>,
 }
 
 /// One shared background check, then one row per group in request order.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GeneSetGroupsReport {
     pub schema: String,
     pub background_check: GeneSetBackgroundReport,
@@ -102,6 +148,8 @@ pub struct GeneSetGroupsReport {
     /// Store the universe once, not its potentially large complement for each group.
     pub background_gene_ids: Vec<String>,
     pub groups: Vec<GeneSetGroupRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enrichment: Option<GeneSetEnrichmentSummary>,
     pub needs_review: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tsv: Option<String>,

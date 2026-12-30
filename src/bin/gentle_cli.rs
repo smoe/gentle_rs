@@ -2902,6 +2902,15 @@ mod tests {
         let tsv = shell_text_projection(&output).unwrap();
         assert!(tsv.contains("\nzero\tid_only\ttrue\t0\t1\t0\t1\t"), "{tsv}");
         assert!(tsv.contains("\nconflict\tincompatible_context\ttrue\t\t\t\t\t"), "{tsv}");
+        assert!(!tsv.contains("adjusted_p_value"));
+        let args = args.into_iter().chain(["--enrichment","hypergeometric-bh"])
+            .map(str::to_owned).collect();
+        let (changed, output, _) = execute_forwarded_like_cli(ProjectState::default(), args);
+        assert!(!changed);
+        let tsv = shell_text_projection(&output).unwrap();
+        assert!(tsv.contains("\tadjusted_p_value\t"));
+        assert!(tsv.contains("\thypergeometric_bh\t2\t0\tno_counts\t\t"));
+        assert!(tsv.contains("\thypergeometric_bh\t2\t0\tid_only\t\t"));
     }
 
     #[test]

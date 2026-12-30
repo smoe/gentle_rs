@@ -5755,6 +5755,51 @@ mod tests {
     }
 
     #[test]
+    fn gene_set_groups_enrichment_mcp_matches_shell_for_a_complete_reference() {
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("existing project.json");
+        let state_path = path.to_str().unwrap();
+        ProjectState::default().save_to_path(state_path).unwrap();
+        let before = fs::read(&path).unwrap();
+        let make = |name: &str, ids: &[&str]| {
+            let report = json!({
+                "schema":"gentle.gene_set_resolution.v1",
+                "contexts":[{"context_id":"ref","annotation_source":"toy","annotation_release":"1",
+                    "assembly_accession":"example.1","organism":"synthetic"}],
+                "default_context_id":"ref",
+                "request":{"source_kind":"explicit_members","members":ids},
+                "requested_member_count":ids.len(), "resolved_member_count":ids.len(),
+                "resolved_members":ids.iter().map(|id| json!({"gene_id":id})).collect::<Vec<_>>()
+            });
+            let file = dir.path().join(name);
+            fs::write(&file, serde_json::to_vec(&report).unwrap()).unwrap();
+            (quote_shell_arg(&format!("@{}",file.display())),json!({"report":report}))
+        };
+        let (selected,fg) = make("chosen list.json",&["A"]);
+        let (all,bg) = make("all genes.json",&["A","B","C","D"]);
+        let command = parse_shell_line(&format!(
+            "gene-sets compare-groups {selected} {all} --group example {selected} --enrichment hypergeometric-bh --format tsv"
+        )).unwrap();
+        let shell = execute_shell_command(&mut crate::engine::GentleEngine::new(), &command).unwrap();
+        assert!(!shell.state_changed);
+        let args = json!({"confirm":true,"operation":{"InspectGeneSetGroups":{
+            "foreground":fg,"background":bg,"groups":[{"label":"example","source":fg}],
+            "enrichment":"hypergeometric_bh","format":"tsv"
+        }}});
+        let response = op_tool_result(state_path,&args);
+        assert_ne!(response["isError"],true,"{response}");
+        let report = &response["structuredContent"]["result"]["gene_set_groups"];
+        assert_eq!(report,&shell.output["result"]["gene_set_groups"]);
+        assert_eq!(report["enrichment"]["tested_count"],1);
+        let stats = &report["groups"][0]["enrichment"]["statistics"];
+        assert!((stats["adjusted_p_value"].as_f64().unwrap()-0.25).abs() < 1e-12);
+        assert_eq!(stats["fold_enrichment"],4.0);
+        assert_eq!(fs::read(path).unwrap(),before);
+    }
+
+    #[test]
     fn gene_set_background_mcp_preserves_project_and_matches_exact_id_only() {
         assert!(tool_command_paths("op").contains(&"gene-sets check-background"));
         let dir = tempfile::tempdir().unwrap();

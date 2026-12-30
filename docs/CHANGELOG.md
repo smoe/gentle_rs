@@ -8,6 +8,10 @@
 
 ## 2026-12-29 - Compare Named Gene Groups Within An Explicit Background
 
+- G3: Add opt-in one-sided hypergeometric overrepresentation and
+  Benjamini-Hochberg correction across all requested groups to the shared
+  CLI/MCP and Inspector comparison. Keep counts available when tests are
+  withheld. Regression runs and native acceptance remain pending.
 - G5: Explore group counts, individual genes, exclusions and reference
   warnings in the Gene Set Inspector. Reopen saved JSON without rereading
   the catalog. Wide and narrow window acceptance is pending.
