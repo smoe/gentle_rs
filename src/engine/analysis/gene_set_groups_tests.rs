@@ -25,6 +25,72 @@ fn named(label: &str, report: GeneSetResolutionReport) -> GeneSetGroup {
 }
 
 #[test]
+fn gene_set_groups_index_evidence_is_optional_but_conflicts_never_count() {
+    let engine = GentleEngine::new();
+    let original = panel("old", &["A"]);
+    let old = serde_json::to_value(&original).unwrap();
+    assert!(old.get("index_evidence").is_none());
+    let old: GeneSetResolutionReport = serde_json::from_value(old).unwrap();
+    assert_eq!(old, original);
+    let mut current = original;
+    current.biological_contexts.contexts[0].genome_id = Some("local".into());
+    let hash = crate::digest_utils::sha256_prefixed_str("test-index");
+    current.index_evidence = Some(gentle_protocol::gene_sets::GeneSetIndexEvidence {
+        requested_genome_id: "alias".into(),
+        genome_id: "local".into(),
+        gene_index_sha256: hash.clone(),
+        build_gene_index_sha256: Some(hash),
+        sequence_sha1: None,
+        annotation_sha1: None,
+    });
+    let source = embedded(current.clone());
+    let mut same_declaration = current.clone();
+    same_declaration.index_evidence = None;
+    let mixed = engine
+        .inspect_gene_set_background(&source, &embedded(same_declaration))
+        .unwrap();
+    assert!(mixed.needs_review);
+    assert_eq!(
+        mixed.context_comparison,
+        gentle_protocol::gene_set_background::GeneSetContextComparison::Incomplete
+    );
+    assert_eq!(mixed.id_overlap.unwrap().shared_gene_ids, ["A"]);
+    let mut partial = current.clone();
+    partial
+        .index_evidence
+        .as_mut()
+        .unwrap()
+        .build_gene_index_sha256 = None;
+    let mut other = current.clone();
+    let evidence = other.index_evidence.as_mut().unwrap();
+    evidence.gene_index_sha256 = crate::digest_utils::sha256_prefixed_str("different");
+    let invalid = other.clone();
+    let evidence = other.index_evidence.as_mut().unwrap();
+    evidence.build_gene_index_sha256 = Some(evidence.gene_index_sha256.clone());
+    let result = engine
+        .inspect_gene_set_groups(
+            &source,
+            &source,
+            &[
+                named("ok", current),
+                named("partial", partial),
+                named("other", other),
+                named("invalid", invalid),
+                named("older", old),
+            ],
+            Format::Json,
+        )
+        .unwrap();
+    assert_eq!(result.groups[0].status, Status::Compared);
+    assert_eq!(result.groups[1].status, Status::IdOnly);
+    assert!(result.groups[1].needs_review);
+    assert_eq!(result.groups[2].status, Status::IncompatibleContext);
+    assert_eq!(result.groups[3].status, Status::InvalidContext);
+    assert_eq!(result.groups[4].status, Status::IncompatibleContext);
+    assert!(result.groups[2..].iter().all(|row| row.overlap.is_none()));
+}
+
+#[test]
 fn gene_set_groups_preserve_g1_and_compare_stored_and_embedded_groups_in_order() {
     let mut engine = GentleEngine::new();
     let foreground = embedded(panel("chosen", &["B", "A"]));

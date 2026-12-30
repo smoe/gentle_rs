@@ -105,6 +105,11 @@ These topic links do not imply identical feature coverage across interfaces.
     of IDs, not an assertion that the reference releases agree. Incompatible
     or invalid references suppress the overlap. See the [protocol](../protocol.md)
     for the exact rules. No enrichment or significance is inferred.
+  - Newly resolved lists with a prepared genome record the requested name and
+    actual genome, the local index checksum and available reference details.
+    A missing preparation checksum is not repaired by comparison. Older reports
+    remain readable; if their reference declarations differ from newer ones,
+    resolve both lists again against the same prepared genome.
 - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--format json|tsv]`
   - Which selected genes belong to each group, and how many genes in the
     experiment belong to it? Use the same two inputs as `check-background`.

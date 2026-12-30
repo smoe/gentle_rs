@@ -3356,6 +3356,22 @@ Biological-context binding:
 - Existing V1 reports remain readable. When they contain legacy report-level
   context fields, GENtle promotes those fields into one deterministic default
   registry row when the report is produced, stored, or read.
+- G2.1: new gene-set resolutions against a prepared genome retain the
+  **resolved** catalog key, declared species, taxon and assembly accession
+  where available, and installed annotation source. The optional catalog
+  `annotation_release` or an explicit Ensembl template release for the
+  installed annotation supplies the release, never a filename or the
+  sequence collection's `reference_release`. Conflicting releases are errors.
+- Optional `index_evidence` on resolutions and G1/G2 input audits records
+  `requested_genome_id`, actual `genome_id`, `gene_index_sha256` of the
+  parsed bytes, `build_gene_index_sha256` from the installation manifest
+  and its available `sequence_sha1` and `annotation_sha1`. The latter are
+  manifest declarations, not fresh checks of the input files. Preparation
+  records `gene_index_sha256` for newly built indexes, not loose reused
+  files. A read-time digest alone identifies bytes, not their origin.
+  Gene-set reads do not rebuild missing files, backfill manifests or fetch
+  annotations. A missing index or mismatch with a recorded build digest
+  fails local resolution.
 - Context-sensitive collection consumers must explicitly declare
   `context_requirement="homogeneous"` in the lift-policy registry. An absent
   declaration deserializes as `not_reviewed`, never as permission to treat
@@ -3391,6 +3407,12 @@ Gene-set background inspection (G1):
   declarations yield `incomplete` and lexical ID overlap only. Differing
   declarations (`incompatible`) or mixed, conflicting or broken references
   (`invalid`) suppress `id_overlap`. These are diagnostics, not exceptions.
+  Different index hashes or conflicting available source checksums are
+  incompatible. A build digest contradicting a report's index digest is
+  invalid. With equal declarations but absent build evidence for an indexed
+  input, or index evidence present on only some inputs, mark incomplete
+  and set `needs_review`. If none carry index evidence the pre-existing
+  declaration rules still apply. Do not silently upgrade old reports.
 - Only nonempty gene IDs without surrounding whitespace participate, exactly
   as supplied (case and suffix included). Sorted distinct IDs give the
   intersection, foreground-only list and background-only count. Symbols

@@ -4319,6 +4319,56 @@ fn prepare_gene_set_test_genome(root: &Path, engine: &mut GentleEngine) -> Strin
     catalog_path
 }
 
+#[test]
+fn gene_set_groups_bind_the_actual_local_index_and_refuse_changed_bytes() {
+    let dir = tempdir().unwrap();
+    let mut engine = GentleEngine::new();
+    let path = prepare_gene_set_test_genome(dir.path(), &mut engine);
+    // The local toy assembly, catalog key and annotation release deliberately differ.
+    let mut catalog: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let entry = &mut catalog["ToyGenome"];
+    entry["aliases"] = serde_json::json!(["TestAlias"]);
+    entry["species"] = serde_json::json!("Synthetic species");
+    entry["ncbi_taxonomy_id"] = serde_json::json!(123);
+    entry["annotation_release"] = serde_json::json!("annotation-v2");
+    fs::write(&path, serde_json::to_vec(&catalog).unwrap()).unwrap();
+    let (catalog, _) = GentleEngine::open_reference_genome_catalog(Some(&path)).unwrap();
+    let install = catalog.inspect_prepared_genome("ToyGenome", None).unwrap().unwrap();
+    let resolve = || engine.resolve_gene_set(
+        GeneSetRequest::ExplicitMembers { members: vec!["POS1".into(), "MID1".into()] },
+        Some("TestAlias"), None, Some(&path), None, false, false,
+    );
+    let report = resolve().unwrap();
+    let context = report.effective_biological_context(&report.resolved_members[0]).unwrap().unwrap();
+    assert_eq!(context.genome_id.as_deref(), Some("ToyGenome"));
+    assert_eq!(context.taxon_id.as_deref(), Some("123"));
+    assert_eq!(context.organism.as_deref(), Some("Synthetic species"));
+    assert_eq!(context.annotation_release.as_deref(), Some("annotation-v2"));
+    assert_eq!(context.annotation_source.as_deref(), Some(install.annotation_source.as_str()));
+    assert!(context.assembly_accession.is_none());
+    let index = report.index_evidence.as_ref().unwrap();
+    let bytes = fs::read(&install.gene_index_path).unwrap();
+    assert_eq!(index.gene_index_sha256, crate::digest_utils::sha256_prefixed_bytes(&bytes));
+    assert_eq!(index.build_gene_index_sha256.as_ref(), Some(&index.gene_index_sha256));
+    assert_eq!(index.annotation_sha1, install.annotation_sha1);
+
+    let mut changed = bytes.clone();
+    changed.push(b' ');
+    fs::write(&install.gene_index_path, changed).unwrap();
+    assert!(resolve().unwrap_err().message.contains("SHA-256"));
+    fs::write(&install.gene_index_path, &bytes).unwrap();
+    let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&install.manifest_path).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("gene_index_sha256").unwrap();
+    let old = serde_json::to_vec(&old).unwrap();
+    fs::write(&install.manifest_path, &old).unwrap();
+    let legacy = resolve().unwrap();
+    assert!(legacy.index_evidence.as_ref().unwrap().build_gene_index_sha256.is_none());
+    fs::remove_file(&install.gene_index_path).unwrap();
+    assert!(resolve().is_err());
+    assert!(!Path::new(&install.gene_index_path).exists());
+    assert_eq!(fs::read(&install.manifest_path).unwrap(), old);
+}
+
 fn regulatory_reporter_study_test_request(
     root: &Path,
     genome_catalog_path: &str,

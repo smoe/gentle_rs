@@ -2,6 +2,9 @@
 
 ## 2026-12-29 - Compare Named Gene Groups Within An Explicit Background
 
+- G2.1: Record the prepared genome and the index actually read. Distinguish
+  missing evidence (exact IDs only) from conflicting references (no counts).
+  Existing reports remain readable.
 - Add read-only `gene-sets compare-groups` and MCP `InspectGeneSetGroups`.
   Reuse G1 diagnostics, distinguish unavailable counts from zero hits and
   expose selected hits, non-hits and excluded IDs in JSON and TSV. No
