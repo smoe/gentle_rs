@@ -71642,6 +71642,18 @@ fn plasmid_report_op_result_json_round_trip() {
 
     let report = &mut wire["site_directed_mutagenesis"];
     report["warnings"] = json!(["report warning", "candidate_list_truncated: report"]);
+    report["diagnostic_restriction_changes"] = json!([
+        {
+            "enzyme": "row-a", "recognition_sequence": "",
+            "parent_site_count": 0, "corrected_site_count": 1,
+            "interpretation": "row A: legacy notice"
+        },
+        {
+            "enzyme": "row-b", "recognition_sequence": "",
+            "parent_site_count": 1, "corrected_site_count": 0,
+            "interpretation": "row B: sample methylation unknown"
+        }
+    ]);
     report["candidates"][0]["mutation_offsets_0based"] = json!([0]);
     report["selected_synonymous_screening_marker"] = json!({
         "position_0based": 0, "desired_base": "?", "enzyme_name": ""
@@ -71665,6 +71677,13 @@ fn plasmid_report_op_result_json_round_trip() {
         }]
     });
     round_trip(&wire);
+
+    wire["site_directed_mutagenesis"]["diagnostic_restriction_changes"][1]["interpretaion"] =
+        json!("unexpected");
+    let error = serde_json::from_value::<OpResult>(wire)
+        .expect_err("unknown nested diagnostic field must not be discarded")
+        .to_string();
+    assert!(error.contains("unknown field") && error.contains("interpretaion"), "{error}");
 }
 
 fn assert_quikchange_refused(circular: bool, input: serde_json::Value) -> String {
