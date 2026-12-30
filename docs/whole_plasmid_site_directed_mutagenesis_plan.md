@@ -47,7 +47,9 @@ view. The later GUI work is separate from the portable record changes below.
   evidence and withhold unsupported conclusions](decisions.md#preserve-evidence-and-withhold-unsupported-conclusions).
   Warn only for limitations of a supported statement. The [enzyme-specific
   rules and data representation](decisions.md#methylation-markers-are-not-cleavage-evidence)
-  still need separate review. This decision does not change runtime behavior.
+  still need separate review. New diagnostic rows state the evidence limit
+  in `interpretation` so it travels with the counts. The notice applies to
+  every row; it neither assigns an enzyme class nor predicts a sample outcome.
 
 ## Report compatibility
 
@@ -210,6 +212,14 @@ Exit 0: 2 passed, 0 failed, 0 ignored, 5,720 filtered out (0.24 s).
 The macOS linker warned about `__eh_frame` size but linked successfully.
 Only these two synthetic software regressions ran, not the separate
 disclosure assertions, native Windows checks or experimental validation.
+
+### Diagnostic row disclosure (2026-12-30, M3 partial)
+
+The [engine test](../src/engine/analysis/site_directed_mutagenesis.rs)
+`diagnostic_restriction_change_is_optional_and_screening_is_not_verification`
+now checks the limits on the row itself, not just the enclosing report.
+The December 29 runs did not execute this test. No Rust build, test or
+native acceptance was run for this wording change.
 
 ## View boundary
 

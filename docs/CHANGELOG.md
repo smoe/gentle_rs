@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-30 - Clarify Diagnostic Counts In Plasmid Reports
+
+- Each new diagnostic row distinguishes sequence matches from cuts and
+  states that sample methylation is unknown. Counts, selection rules and
+  previously saved reports are unchanged.
+
 ## 2026-12-29 - Compare Named Gene Groups Within An Explicit Background
 
 - Add read-only `gene-sets compare-groups` and MCP `InspectGeneSetGroups`.

@@ -13371,7 +13371,11 @@ Simple PCR constraint handoff:
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
     parent/mutant susceptibility is inferred without methylation provenance;
   - obtains optional diagnostic site-count differences through shared inline
-    circular `FindRestrictionSites` scanning. The local DpnI refusal checks
+    circular `FindRestrictionSites` scanning. Each new
+    `diagnostic_restriction_changes[].interpretation` explains that the
+    counts describe sequence matches, not cuts. Sample methylation is
+    unknown; the counts do not predict cleavage. This is not a classification
+    of individual enzymes. The local DpnI refusal checks
     diagnostic names, marker policy names and the explicit marker selection,
     ignoring case, spacing and punctuation. This does not add catalog aliases;
   - optionally returns a bounded `gentle.quikchange_synonymous_screening_marker_plan.v1`

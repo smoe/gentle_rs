@@ -790,7 +790,9 @@ pub(crate) fn diagnostic_restriction_changes(
             recognition_sequence,
             parent_site_count: parent_rows.len(),
             corrected_site_count: corrected_rows.len(),
-            interpretation: "Predicted site-count difference from shared circular/IUPAC restriction scanning can support clone screening but does not perform or prove the correction".into(),
+            interpretation: "The circular IUPAC sequence scan counts motif matches, not cuts. \
+                Sample methylation is unknown; these counts do not predict cleavage. \
+                Screening does not perform or prove the correction.".into(),
         });
     }
     changes
@@ -1008,7 +1010,17 @@ mod tests {
             (change.parent_site_count, change.corrected_site_count),
             (0, 1)
         );
-        assert!(change.interpretation.contains("does not perform or prove"));
+        for limitation in [
+            "motif matches, not cuts",
+            "Sample methylation is unknown",
+            "do not predict cleavage",
+            "does not perform or prove",
+        ] {
+            assert!(
+                change.interpretation.contains(limitation),
+                "missing diagnostic row limitation: {limitation}"
+            );
+        }
 
         let bam_hi = vec!["BamHI".to_string()];
         let parent_scan = circular_scan(&engine, "parent", &dna.get_forward_string(), &bam_hi);
