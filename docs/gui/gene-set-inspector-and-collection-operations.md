@@ -22,7 +22,7 @@ These topic links do not imply identical feature coverage across interfaces.
   the GUI should collect the collection operand, show per-member and aggregate
   readiness/errors/results, and call the same named operation or shell route
   that CLI/MCP/agent surfaces can invoke.
-- `Genome > Gene Set Inspector...` has three shared-engine modes:
+- `Genome > Gene Set Inspector...` has four shared-engine modes:
   - `Resolve new set` authors catalog-group, explicit-member, local external
     mapping, genomic-neighbor, or deterministic-random sources
   - source-specific validation and shared genome/catalog/cache gates construct
@@ -33,6 +33,20 @@ These topic links do not imply identical feature coverage across interfaces.
   - `Inspect & run` shows report-level review state, resolved and unresolved
     members, member-owned status/confidence metadata, warnings, provenance, and
     portable JSON copy/export
+  - `Functional groups` opens a saved G2 JSON report even without project
+    lists. Alternatively select two stored resolutions (selection and
+    background), a [local GMT, CSV, TSV or JSON catalog](../cli/gene-sets.md),
+    member type, provider and version. Supply the same prepared genome for
+    all lists; symbols require one. The genome catalog and cache paths come
+    from `Resolve new set`. The comparison runs in the background. `Stop waiting`
+    discards its result without cancelling the worker or writing to the project.
+  - The two bars show hits among selected genes **in the background** and
+    among all background genes on a common 0–100% scale. Select a group
+    to see IDs, exclusions, missing assignments and reference details to the
+    right, or below on narrow windows. **IDs only** means the reference is
+    incompletely documented. No counts means unavailable, not zero hits.
+    The view displays the report, not a significance test. Copy JSON for
+    the full report or TSV when the report includes that projection.
   - `Regulatory partners` accepts anchor and partner motif queries, absolute
     thresholds, promoter geometry, a distance rule, and an optional persisted
     gene-set CUT&RUN support report. It dispatches the shared

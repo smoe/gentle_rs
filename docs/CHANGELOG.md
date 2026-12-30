@@ -2,6 +2,9 @@
 
 ## 2026-12-29 - Compare Named Gene Groups Within An Explicit Background
 
+- G5: Explore group counts, individual genes, exclusions and reference
+  warnings in the Gene Set Inspector. Reopen saved JSON without rereading
+  the catalog. Wide and narrow window acceptance is pending.
 - G4: Compare groups from a local GMT, CSV, TSV or JSON catalog in one
   read-only CLI/MCP request. Preserve source, version and unresolved
   entries without downloads or significance tests.
