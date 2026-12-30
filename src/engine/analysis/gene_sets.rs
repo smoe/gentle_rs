@@ -18,6 +18,30 @@ use gentle_protocol::{
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
 
+#[path = "gene_set_group_catalog.rs"]
+mod group_catalog;
+
+#[derive(Default)]
+struct GeneSetReference {
+    catalog_label: Option<String>,
+    context: gentle_protocol::BiologicalContext,
+    evidence: Option<gentle_protocol::gene_sets::GeneSetIndexEvidence>,
+    fallback_warning: Option<String>,
+}
+
+impl GeneSetReference {
+    fn attach(&self, report: &mut GeneSetResolutionReport) -> Result<(), EngineError> {
+        report.genome_catalog_label = self.catalog_label.clone();
+        report.index_evidence = self.evidence.clone();
+        report.genome_id = self.context.genome_id.clone();
+        report.organism = self.context.organism.clone();
+        report.taxon_id = self.context.taxon_id.clone();
+        report.warnings.extend(self.fallback_warning.clone());
+        report.biological_contexts.ensure_default_from_legacy(&self.context)
+            .map_err(|error| EngineError::invalid_input(error.to_string()))
+    }
+}
+
 #[derive(Clone, Debug)]
 struct IndexedGeneRow {
     record: GenomeGeneRecord,
@@ -275,16 +299,16 @@ impl GentleEngine {
         genome_id: Option<&str>,
         genome_catalog_path: Option<&str>,
         cache_dir: Option<&str>,
-    ) -> Result<(Option<String>, Option<String>, Vec<IndexedGeneRow>), EngineError> {
+    ) -> Result<(GeneSetReference, Vec<IndexedGeneRow>), EngineError> {
         let Some(genome_id) = genome_id.map(str::trim).filter(|value| !value.is_empty()) else {
-            return Ok((None, None, vec![]));
+            return Ok((GeneSetReference::default(), vec![]));
         };
         let effective_catalog_path =
             genome_catalog_path.unwrap_or(crate::genomes::default_catalog_discovery_token(false));
         let (catalog, catalog_label) =
             Self::open_reference_genome_catalog(Some(effective_catalog_path))?;
-        let genes = catalog
-            .list_gene_regions(genome_id, cache_dir)
+        let index = catalog
+            .gene_set_index(genome_id, cache_dir)
             .map_err(|e| EngineError {
                 code: ErrorCode::InvalidInput,
                 message: format!(
@@ -292,11 +316,14 @@ impl GentleEngine {
                     genome_id, e
                 ),
                 cause_chain: vec![],
-            })?
-            .into_iter()
-            .map(Self::gene_set_indexed_row)
-            .collect::<Vec<_>>();
-        Ok((Some(genome_id.to_string()), Some(catalog_label), genes))
+            })?;
+        let reference = GeneSetReference {
+            catalog_label: Some(catalog_label),
+            context: index.context,
+            evidence: Some(index.evidence),
+            fallback_warning: index.fallback_warning,
+        };
+        Ok((reference, index.genes.into_iter().map(Self::gene_set_indexed_row).collect()))
     }
 
     fn gene_set_resolve_genome_row<'a>(
@@ -2585,8 +2612,8 @@ impl GentleEngine {
             .metadata
             .review_status
             .unwrap_or(GeneSetResolutionReviewStatus::Unreviewed);
-        report.organism = selection.metadata.organism.clone();
-        report.taxon_id = selection.metadata.taxon_id.clone();
+        report.organism = selection.metadata.organism.clone().or(report.organism);
+        report.taxon_id = selection.metadata.taxon_id.clone().or(report.taxon_id);
         report.symbol_namespace = selection.metadata.symbol_namespace.clone();
         report
             .ensure_default_biological_context()
@@ -2749,8 +2776,8 @@ impl GentleEngine {
             .metadata
             .review_status
             .unwrap_or(GeneSetResolutionReviewStatus::Unreviewed);
-        report.organism = selection.metadata.organism.clone();
-        report.taxon_id = selection.metadata.taxon_id.clone();
+        report.organism = selection.metadata.organism.clone().or(report.organism);
+        report.taxon_id = selection.metadata.taxon_id.clone().or(report.taxon_id);
         report.symbol_namespace = selection.metadata.symbol_namespace.clone();
         report
             .ensure_default_biological_context()
@@ -2959,8 +2986,8 @@ impl GentleEngine {
             .metadata
             .review_status
             .unwrap_or(GeneSetResolutionReviewStatus::Unreviewed);
-        report.organism = selection.metadata.organism.clone();
-        report.taxon_id = selection.metadata.taxon_id.clone();
+        report.organism = selection.metadata.organism.clone().or(report.organism);
+        report.taxon_id = selection.metadata.taxon_id.clone().or(report.taxon_id);
         report.symbol_namespace = selection.metadata.symbol_namespace.clone();
         report
             .ensure_default_biological_context()
@@ -3061,8 +3088,9 @@ impl GentleEngine {
         allow_draft: bool,
         allow_deprecated: bool,
     ) -> Result<GeneSetResolutionReport, EngineError> {
-        let (resolved_genome_id, genome_catalog_label, mut genes) =
+        let (reference, mut genes) =
             Self::gene_set_load_genome_genes(genome_id, genome_catalog_path, cache_dir)?;
+        let resolved_genome_id = &reference.context.genome_id;
         Self::gene_set_sort_indexed_genes(&mut genes);
         let mut warnings = vec![];
         let mut unresolved_members = vec![];
@@ -3226,7 +3254,7 @@ impl GentleEngine {
                 let gene_index_source = format!(
                     "{}|{}|{}",
                     genome_id,
-                    genome_catalog_label.as_deref().unwrap_or("unknown_catalog"),
+                    reference.catalog_label.as_deref().unwrap_or("unknown_catalog"),
                     cache_dir.unwrap_or("")
                 );
                 let (members, random_provenance) = Self::gene_set_resolve_random(
@@ -3251,12 +3279,7 @@ impl GentleEngine {
             run_id: None,
             request: source,
             review_status: GeneSetResolutionReviewStatus::Unreviewed,
-            genome_id: resolved_genome_id,
-            organism: None,
-            taxon_id: None,
-            symbol_namespace: None,
             gene_group_catalog_label,
-            genome_catalog_label,
             producer: None,
             query_metadata: None,
             co_regulated_metadata: None,
@@ -3271,9 +3294,7 @@ impl GentleEngine {
             provenance,
             ..GeneSetResolutionReport::default()
         };
-        report
-            .ensure_default_biological_context()
-            .map_err(|error| EngineError::invalid_input(error.to_string()))?;
+        reference.attach(&mut report)?;
         Ok(report)
     }
 

@@ -533,6 +533,9 @@ pub struct GenomeCatalogEntry {
     /// Provider/release identity, for example `Ensembl 116`.
     #[serde(default)]
     pub reference_release: Option<String>,
+    /// Annotation release, independent of sequence collection or assembly version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation_release: Option<String>,
     /// Masking state of the authored sequence collection.
     #[serde(default)]
     pub blast_masking: Option<String>,
@@ -2258,6 +2261,9 @@ struct GenomeInstallManifest {
     annotation_path: String,
     fasta_index_path: String,
     gene_index_path: Option<String>,
+    /// Written only for an index built from this installation's annotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gene_index_sha256: Option<String>,
     #[serde(default)]
     transcript_index_path: Option<String>,
     #[serde(default)]
@@ -6222,6 +6228,7 @@ impl GenomeCatalog {
                         warnings.extend(summarize_annotation_parse_warnings(&report));
                         annotation_parse_report = Some(report);
                         manifest.gene_index_path = Some(canonical_or_display(&gene_index_path));
+                        manifest.gene_index_sha256 = Some(gene_index_digest(&gene_index_path)?);
                     } else if !wants_transcript_index
                         || transcript_index_path
                             .as_ref()
@@ -6312,7 +6319,7 @@ impl GenomeCatalog {
                             Some(if blast_outcome.ready { 100.0 } else { 0.0 }),
                         ),
                     )?;
-                    let mut manifest_changed = checksum_changed;
+                    let mut manifest_changed = checksum_changed || annotation_parse_report.is_some();
                     let gene_index_display = canonical_or_display(&gene_index_path);
                     if manifest.gene_index_path.as_deref() != Some(gene_index_display.as_str()) {
                         manifest.gene_index_path = Some(gene_index_display);
@@ -6743,6 +6750,12 @@ impl GenomeCatalog {
                 annotation_path: canonical_or_display(&annotation_path),
                 fasta_index_path: canonical_or_display(&fasta_index_path),
                 gene_index_path: Some(canonical_or_display(&gene_index_path)),
+                // A loose index can predate the materialized annotation. Do not bless it.
+                gene_index_sha256: if reuse_gene_index {
+                    None
+                } else {
+                    Some(gene_index_digest(&gene_index_path)?)
+                },
                 transcript_index_path: transcript_index_path
                     .as_ref()
                     .map(|path| canonical_or_display(path)),
@@ -7070,6 +7083,78 @@ FASTA index='{}'.{}{}",
         Ok(chromosomes)
     }
 
+    /// Load the exact local index for gene-set comparison, without lazy repair.
+    pub(crate) fn gene_set_index(
+        &self,
+        requested: &str,
+        cache: Option<&str>,
+    ) -> Result<GeneSetIndex, String> {
+        let prepared = self.resolve_prepared_genome_id(requested, cache)?;
+        let id = prepared.resolved_genome_id;
+        let entry = self.entry(&id)?;
+        let dir = self.install_dir(&id, entry, cache);
+        let manifest = Self::load_manifest(&dir.join("manifest.json"))?;
+        Self::validate_manifest_files(&manifest)?;
+        if manifest.genome_id != id {
+            return Err(format!("Manifest genome '{}' does not match '{id}'", manifest.genome_id));
+        }
+        for (kind, local, remote, installed) in [
+            ("sequence", &entry.sequence_local, &entry.sequence_remote, &manifest.sequence_source),
+            ("annotation", &entry.annotations_local, &entry.annotations_remote, &manifest.annotation_source),
+        ] {
+            // Catalog source resolution here is string/path handling, not acquisition.
+            if let Ok(source) = self.resolve_source_with_type(&id, kind, local.as_ref(), remote.as_ref(), entry)
+                && !sources_equivalent(installed, &source.source)
+            {
+                return Err(format!("Installed {kind} source conflicts with the catalog for '{id}'"));
+            }
+        }
+        let path = manifest.gene_index_path.as_ref().map(PathBuf::from)
+            .unwrap_or_else(|| dir.join("genes.json"));
+        let bytes = fs::read(&path).map_err(|e| format!("Cannot read prepared gene index '{}': {e}", path.display()))?;
+        let digest = crate::digest_utils::sha256_prefixed_bytes(&bytes);
+        if manifest.gene_index_sha256.as_ref().is_some_and(|expected| expected != &digest) {
+            return Err(format!("Gene index SHA-256 disagrees with the build manifest for '{id}'"));
+        }
+        let genes: Vec<GenomeGeneRecord> = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("Invalid gene index '{}': {e}", path.display()))?;
+        if genes.is_empty() {
+            return Err(format!("Empty prepared gene index for '{id}'"));
+        }
+        let clean = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_owned());
+        let template_release = entry.annotations_remote.as_deref()
+            .filter(|url| sources_equivalent(url, &manifest.annotation_source))
+            .and_then(|_| ensembl_template_metadata(entry))
+            .map(|template| template.release.to_string());
+        let declared_release = entry.annotation_release.as_deref().and_then(clean);
+        if let (Some(a), Some(b)) = (&declared_release, &template_release)
+            && a != b
+        {
+            return Err(format!("Conflicting annotation releases for '{id}'"));
+        }
+        Ok(GeneSetIndex {
+            genes,
+            fallback_warning: prepared.fallback_warning,
+            context: gentle_protocol::BiologicalContext {
+                genome_id: Some(id.clone()),
+                organism: entry.species.as_deref().and_then(clean),
+                taxon_id: entry.ncbi_taxonomy_id.map(|n| n.to_string()),
+                assembly_accession: entry.ncbi_assembly_accession.as_deref().and_then(clean),
+                annotation_source: clean(&manifest.annotation_source),
+                annotation_release: declared_release.or(template_release),
+                ..Default::default()
+            },
+            evidence: gentle_protocol::gene_sets::GeneSetIndexEvidence {
+                requested_genome_id: requested.to_owned(),
+                genome_id: id,
+                gene_index_sha256: digest,
+                build_gene_index_sha256: manifest.gene_index_sha256,
+                sequence_sha1: manifest.sequence_sha1,
+                annotation_sha1: manifest.annotation_sha1,
+            },
+        })
+    }
+
     /// List gene-like annotation records from the prepared gene index.
     ///
     /// If the index is missing but manifest files are valid, it is rebuilt from
@@ -7099,6 +7184,7 @@ FASTA index='{}'.{}{}",
                 |_done, _total| true,
             )?;
             manifest.gene_index_path = Some(canonical_or_display(&gene_index_path));
+            manifest.gene_index_sha256 = Some(gene_index_digest(&gene_index_path)?);
             Self::write_manifest(&manifest_path, &manifest)?;
         }
         load_gene_index_file(&gene_index_path)
@@ -10665,6 +10751,7 @@ fn build_updated_ensembl_catalog_entry(
     annotations_remote: &str,
 ) -> GenomeCatalogEntry {
     let mut next = source_entry.clone();
+    next.annotation_release = None;
     next.description = Some(target_genome_id.to_string());
     next.sequence_remote = Some(sequence_remote.to_string());
     next.annotations_remote = Some(annotations_remote.to_string());
@@ -13110,13 +13197,28 @@ where
             gene_index_path.display()
         )
     })?;
-    serde_json::to_writer(BufWriter::new(file), &genes).map_err(|e| {
+    let mut writer = BufWriter::new(file);
+    serde_json::to_writer(&mut writer, &genes).map_err(|e| {
         format!(
             "Could not write gene index '{}': {e}",
             gene_index_path.display()
         )
     })?;
+    writer.flush().map_err(|error| format!("Cannot flush gene index: {error}"))?;
     Ok(report)
+}
+
+pub(crate) struct GeneSetIndex {
+    pub genes: Vec<GenomeGeneRecord>,
+    pub context: gentle_protocol::BiologicalContext,
+    pub evidence: gentle_protocol::gene_sets::GeneSetIndexEvidence,
+    pub fallback_warning: Option<String>,
+}
+
+fn gene_index_digest(path: &Path) -> Result<String, String> {
+    crate::digest_utils::sha256_file_hex(path)
+        .map(|hex| format!("sha256:{hex}"))
+        .map_err(|error| format!("Cannot fingerprint gene index '{}': {error}", path.display()))
 }
 
 fn load_gene_index_file(gene_index_path: &Path) -> Result<Vec<GenomeGeneRecord>, String> {
@@ -14572,6 +14674,7 @@ mod tests {
             annotation_path: canonical_or_display(&annotation_path),
             fasta_index_path: canonical_or_display(&fasta_index_path),
             gene_index_path: Some(canonical_or_display(&gene_index_path)),
+            gene_index_sha256: None,
             transcript_index_path: Some(canonical_or_display(&transcript_index_path)),
             blast_db_prefix: Some(canonical_or_display(&blast_prefix)),
             blast_index_executable: Some("makeblastdb".to_string()),

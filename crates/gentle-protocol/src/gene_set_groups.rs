@@ -17,6 +17,32 @@ pub struct GeneSetGroup {
     pub source: GeneSetBackgroundSource,
 }
 
+/// Catalog columns are explicit: a symbol is never used as an ID or vice versa.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GeneSetMemberKind {
+    GeneId,
+    Symbol,
+}
+
+/// Local input for the same read-only comparison. Empty list_ids selects all groups.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct GeneSetGroupCatalog {
+    pub path: String,
+    pub provider_id: String,
+    pub provider_version: String,
+    pub member_kind: GeneSetMemberKind,
+    #[serde(default)]
+    pub list_ids: Vec<String>,
+    pub genome_id: Option<String>,
+    pub genome_catalog_path: Option<String>,
+    pub cache_dir: Option<String>,
+    pub organism: Option<String>,
+    pub taxon_id: Option<String>,
+    pub symbol_namespace: Option<String>,
+}
+
 /// TSV is a projection of the same structured result, never a request to write a file.
 #[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -70,6 +96,9 @@ pub struct GeneSetGroupRow {
 pub struct GeneSetGroupsReport {
     pub schema: String,
     pub background_check: GeneSetBackgroundReport,
+    /// Replay parameters for a local file, not instructions to load it when viewing a report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<GeneSetGroupCatalog>,
     /// Store the universe once, not its potentially large complement for each group.
     pub background_gene_ids: Vec<String>,
     pub groups: Vec<GeneSetGroupRow>,

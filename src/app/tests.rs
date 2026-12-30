@@ -4355,7 +4355,7 @@ fn microarray_configuration_opens_directly_on_its_dedicated_tab() {
     ));
 }
 
-fn collect_rendered_text_from_shape(shape: &egui::epaint::Shape, out: &mut Vec<String>) {
+pub(super) fn collect_rendered_text_from_shape(shape: &egui::epaint::Shape, out: &mut Vec<String>) {
     match shape {
         egui::epaint::Shape::Text(text) => {
             let raw = text.galley.job.text.trim();

@@ -72,6 +72,8 @@ pub struct GeneSetInputAudit {
     pub producer: Option<GeneSetProducerProvenance>,
     pub review_status: GeneSetResolutionReviewStatus,
     pub context: Option<BiologicalContext>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_evidence: Option<crate::gene_sets::GeneSetIndexEvidence>,
     pub requested_member_count: usize,
     pub resolved_row_count: usize,
     pub distinct_gene_id_count: usize,

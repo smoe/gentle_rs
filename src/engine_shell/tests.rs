@@ -3559,8 +3559,11 @@ fn glossary_cli_usage_flags_parse_one_by_one() {
             if skip_glossary_flag_parse(&command.path, &flag) {
                 continue;
             }
-            // This alternative subject replaces --seq-ids; combining them must remain invalid.
+            // Exercise alternate inputs with their own required companions, not both at once.
             let flag_base = match (command.path.as_str(), flag.as_str()) {
+                ("gene-sets compare-groups", flag) if !matches!(flag, "--group" | "--format") => {
+                    "gene-sets compare-groups fg bg --group-catalog local.gmt --member-kind gene_id --provider-id lab --provider-version v1"
+                }
                 ("collections run tfbs-scan", "--tss-collection") => {
                     "collections run tfbs-scan --motif AAA"
                 }
@@ -22902,6 +22905,11 @@ fn gene_set_groups_shell_accepts_mixed_sources_and_rejects_malformed_requests() 
         "--group x y --format csv",
         "--group x y --format tsv --format json",
         "--group x y --apply",
+        "--group x y --group-catalog a.gmt --member-kind symbol --provider-id p --provider-version v",
+        "--group-catalog a.gmt --member-kind guess --provider-id p --provider-version v",
+        "--group-catalog a.gmt --member-kind gene_id --provider-id p",
+        "--group-catalog a.gmt --member-kind gene_id --provider-id p --provider-version v --provider-id x",
+        "--group x y --list-id Q",
     ] {
         assert!(parse_shell_line(&format!("gene-sets compare-groups a b {args}")).is_err());
     }

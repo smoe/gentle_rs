@@ -10,6 +10,8 @@ use super::collection_operations_ui::{
     collection_launcher_rows,
 };
 use super::*;
+#[path = "gene_set_groups_ui.rs"]
+mod functional_groups;
 use crate::{
     engine::{
         CollectionContextRequirement, CollectionDigestReport, CollectionLiftRejectionReason,
@@ -56,6 +58,7 @@ enum GeneSetInspectorMode {
     Resolve,
     #[default]
     Inspect,
+    FunctionalGroups,
     RegulatoryPartners,
 }
 
@@ -660,6 +663,7 @@ struct RegulatoryPartnerScreenTask {
 pub(super) struct GeneSetInspectorUiState {
     pub(super) show_panel: bool,
     mode: GeneSetInspectorMode,
+    groups: functional_groups::GroupView,
     catalog_engine_identity: usize,
     catalog_execution_revision: Option<u64>,
     resolutions: Vec<GeneSetResolutionChoice>,
@@ -691,6 +695,7 @@ impl Default for GeneSetInspectorUiState {
         Self {
             show_panel: false,
             mode: GeneSetInspectorMode::Inspect,
+            groups: Default::default(),
             catalog_engine_identity: 0,
             catalog_execution_revision: None,
             resolutions: vec![],
@@ -768,6 +773,7 @@ impl GENtleApp {
             return;
         };
         let execution_revision = engine.execution_revision();
+        self.gene_set_inspector.groups.bind_project(engine.instance_id(), execution_revision);
         if !force
             && self.gene_set_inspector.catalog_engine_identity == engine_identity
             && self.gene_set_inspector.catalog_execution_revision == Some(execution_revision)
@@ -4789,6 +4795,12 @@ impl GENtleApp {
             .on_hover_text("Inspect persisted resolutions and bind them to collection operations");
             ui.selectable_value(
                 &mut self.gene_set_inspector.mode,
+                GeneSetInspectorMode::FunctionalGroups,
+                "Functional groups",
+            )
+            .on_hover_text("Compare local groups or open a saved G2 JSON report. No enrichment test.");
+            ui.selectable_value(
+                &mut self.gene_set_inspector.mode,
                 GeneSetInspectorMode::RegulatoryPartners,
                 "Regulatory partners",
             )
@@ -4797,6 +4809,10 @@ impl GENtleApp {
             );
         });
         ui.separator();
+        if self.gene_set_inspector.mode == GeneSetInspectorMode::FunctionalGroups {
+            self.render_functional_groups(ui);
+            return;
+        }
         if self.gene_set_inspector.mode == GeneSetInspectorMode::Resolve {
             self.render_gene_set_resolution_form(ui);
             return;

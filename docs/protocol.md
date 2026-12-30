@@ -3356,6 +3356,22 @@ Biological-context binding:
 - Existing V1 reports remain readable. When they contain legacy report-level
   context fields, GENtle promotes those fields into one deterministic default
   registry row when the report is produced, stored, or read.
+- G2.1: new gene-set resolutions against a prepared genome retain the
+  **resolved** catalog key, declared species, taxon and assembly accession
+  where available, and installed annotation source. The optional catalog
+  `annotation_release` or an explicit Ensembl template release for the
+  installed annotation supplies the release, never a filename or the
+  sequence collection's `reference_release`. Conflicting releases are errors.
+- Optional `index_evidence` on resolutions and G1/G2 input audits records
+  `requested_genome_id`, actual `genome_id`, `gene_index_sha256` of the
+  parsed bytes, `build_gene_index_sha256` from the installation manifest
+  and its available `sequence_sha1` and `annotation_sha1`. The latter are
+  manifest declarations, not fresh checks of the input files. Preparation
+  records `gene_index_sha256` for newly built indexes, not loose reused
+  files. A read-time digest alone identifies bytes, not their origin.
+  Gene-set reads do not rebuild missing files, backfill manifests or fetch
+  annotations. A missing index or mismatch with a recorded build digest
+  fails local resolution.
 - Context-sensitive collection consumers must explicitly declare
   `context_requirement="homogeneous"` in the lift-policy registry. An absent
   declaration deserializes as `not_reviewed`, never as permission to treat
@@ -3391,6 +3407,12 @@ Gene-set background inspection (G1):
   declarations yield `incomplete` and lexical ID overlap only. Differing
   declarations (`incompatible`) or mixed, conflicting or broken references
   (`invalid`) suppress `id_overlap`. These are diagnostics, not exceptions.
+  Different index hashes or conflicting available source checksums are
+  incompatible. A build digest contradicting a report's index digest is
+  invalid. With equal declarations but absent build evidence for an indexed
+  input, or index evidence present on only some inputs, mark incomplete
+  and set `needs_review`. If none carry index evidence the pre-existing
+  declaration rules still apply. Do not silently upgrade old reports.
 - Only nonempty gene IDs without surrounding whitespace participate, exactly
   as supplied (case and suffix included). Sorted distinct IDs give the
   intersection, foreground-only list and background-only count. Symbols
@@ -3477,7 +3499,7 @@ Retrieval producer metadata:
   without control characters and a G1 `source`. A missing stored resolution,
   wrong schema or invalid label rejects the request. The
   [CLI](cli/gene-sets.md) accepts `@file` for any operand. MCP uses
-  `op` with resolution IDs or embedded reports, not local shell paths;
+  `op` with resolution IDs or embedded reports, not `@file` operands;
   its host confirmation gate remains in effect. Example tool arguments:
 
   ```json
@@ -3497,6 +3519,42 @@ Retrieval producer metadata:
   }
   ```
 
+- G4 accepts a single `catalog` instead of nonempty `groups`. In the
+  preceding MCP example replace the `groups` field with:
+
+  ```json
+  {
+    "catalog": {
+      "path": "lab.gmt", "provider_id": "lab", "provider_version": "v1",
+      "member_kind": "symbol", "genome_id": "My prepared genome",
+      "list_ids": ["Repair", "Cycle"]
+    }
+  }
+  ```
+
+  The path is local to the executing host; confirmation still applies.
+  Optional `genome_catalog_path`, `cache_dir`, `organism`, `taxon_id` and
+  `symbol_namespace` are strings. Do not inherit the operands' context.
+  See the [CLI catalog formats](cli/gene-sets.md) for UTF-8 GMT, CSV, TSV
+  and JSON. JSON accepts named lists (`id` or `list_id`; optional `label`),
+  individually or under `lists`. Members are strings or objects containing
+  the declared field. If present, `schema` must be
+  `gentle.gene_set_direct_list_cache.v1`. Missing/empty groups, duplicated
+  list IDs, invalid tokens and unknown or repeated selectors reject the
+  request. Omitted or empty `list_ids` selects every list sorted by ID.
+  Otherwise preserve selector order.
+- `member_kind` is required. `gene_id` accepts literal IDs without a genome;
+  `symbol` requires a prepared genome. With a genome resolve each distinct
+  token against the corresponding exact index field. No case folding,
+  suffix removal, alias fallback or first-match selection. Missing or
+  ambiguous matches retain the query and reason. Only resolved gene IDs
+  participate in G2. Catalog rows use `catalog:` plus the resolution hash
+  instead of a stored project ID. The audit retains provider, version,
+  path and SHA-256 of the original file bytes (`producer.cache_digest`);
+  the optional report-level `catalog` retains the typed request for replay.
+  Opening the report does not access any of its stored paths.
+  `query_metadata` records list, description and format/member kind.
+  Keep the original file alongside the report.
 - `result.gene_set_groups` (`gentle.gene_set_groups.v1`) includes the
   unchanged G1 `background_check`, sorted distinct `background_gene_ids`
   and one row per group in request order. Each row retains the group's

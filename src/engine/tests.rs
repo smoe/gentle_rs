@@ -4304,6 +4304,10 @@ fn write_gene_set_test_group_catalog(root: &Path) -> String {
 
 fn prepare_gene_set_test_genome(root: &Path, engine: &mut GentleEngine) -> String {
     let catalog_path = write_gene_set_test_reference_catalog(root, "ToyGenome");
+    prepare_gene_set_test_catalog(catalog_path, engine)
+}
+
+fn prepare_gene_set_test_catalog(catalog_path: String, engine: &mut GentleEngine) -> String {
     let _guard = EnvVarGuard::set(
         crate::genomes::MAKEBLASTDB_ENV_BIN,
         "__gentle_makeblastdb_missing_for_test__",
@@ -4317,6 +4321,116 @@ fn prepare_gene_set_test_genome(root: &Path, engine: &mut GentleEngine) -> Strin
         })
         .expect("prepare gene-set toy genome");
     catalog_path
+}
+
+#[test]
+fn gene_set_groups_catalog_never_picks_the_first_locus_for_a_shared_symbol() {
+    use gentle_protocol::gene_set_background::GeneSetBackgroundSource as Source;
+    use gentle_protocol::gene_set_groups::{GeneSetGroupCatalog, GeneSetMemberKind};
+
+    let dir = tempdir().unwrap();
+    let mut engine = GentleEngine::new();
+    let path = write_gene_set_test_reference_catalog(dir.path(), "ToyGenome");
+    write_gzip(
+        &dir.path().join("gene_sets_toy.gtf.gz"),
+        concat!(
+            "chr1\tsrc\tgene\t101\t200\t.\t+\t.\tgene_id \"L1\"; gene_name \"Shared\";\n",
+            "chr2\tsrc\tgene\t301\t400\t.\t-\t.\tgene_id \"L2\"; gene_name \"Shared\";\n",
+        ),
+    );
+    let path = prepare_gene_set_test_catalog(path, &mut engine);
+    let file = dir.path().join("groups.gmt");
+    fs::write(&file, "Group\tna\tShared\tL1\n").unwrap();
+    let mut request: GeneSetGroupCatalog = serde_json::from_value(serde_json::json!({
+        "path":file, "genome_id":"ToyGenome", "genome_catalog_path":path, "member_kind":"symbol",
+        "provider_id":"lab", "provider_version":"1"
+    })).unwrap();
+    let read = |request: &GeneSetGroupCatalog| {
+        let mut groups = GentleEngine::resolve_group_catalog(request).unwrap();
+        let Source::Report(report) = groups.remove(0).source else {
+            panic!("expected an embedded catalog group");
+        };
+        report
+    };
+    let symbols = read(&request);
+    assert!(symbols.resolved_members.is_empty());
+    assert_eq!(symbols.unresolved_members.len(), 2);
+    assert_eq!(symbols.unresolved_members[0].query, "Shared");
+    assert!(symbols.unresolved_members[0].reason.contains("Ambiguous symbol"));
+    // The very same tokens mean something different under an explicit ID declaration.
+    request.member_kind = GeneSetMemberKind::GeneId;
+    let ids = read(&request);
+    assert_eq!(ids.resolved_members.len(), 1);
+    assert_eq!(ids.resolved_members[0].gene_id.as_deref(), Some("L1"));
+    assert_eq!(ids.unresolved_members[0].query, "Shared");
+}
+
+#[test]
+fn gene_set_groups_bind_the_actual_local_index_and_refuse_changed_bytes() {
+    use gentle_protocol::gene_set_background::GeneSetBackgroundSource as Source;
+    use gentle_protocol::gene_set_groups::{GeneSetGroupCatalog, GeneSetGroupFormat, GeneSetGroupStatus};
+    let dir = tempdir().unwrap();
+    let mut engine = GentleEngine::new();
+    let path = prepare_gene_set_test_genome(dir.path(), &mut engine);
+    // The local toy assembly, catalog key and annotation release deliberately differ.
+    let mut catalog: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let entry = &mut catalog["ToyGenome"];
+    entry["aliases"] = serde_json::json!(["TestAlias"]);
+    entry["species"] = serde_json::json!("Synthetic species");
+    entry["ncbi_taxonomy_id"] = serde_json::json!(123);
+    entry["annotation_release"] = serde_json::json!("annotation-v2");
+    fs::write(&path, serde_json::to_vec(&catalog).unwrap()).unwrap();
+    let (catalog, _) = GentleEngine::open_reference_genome_catalog(Some(&path)).unwrap();
+    let install = catalog.inspect_prepared_genome("ToyGenome", None).unwrap().unwrap();
+    let resolve = || engine.resolve_gene_set(
+        GeneSetRequest::ExplicitMembers { members: vec!["POS1".into(), "MID1".into()] },
+        Some("TestAlias"), None, Some(&path), None, false, false,
+    );
+    let report = resolve().unwrap();
+    let context = report.effective_biological_context(&report.resolved_members[0]).unwrap().unwrap();
+    assert_eq!(context.genome_id.as_deref(), Some("ToyGenome"));
+    assert_eq!(context.taxon_id.as_deref(), Some("123"));
+    assert_eq!(context.organism.as_deref(), Some("Synthetic species"));
+    assert_eq!(context.annotation_release.as_deref(), Some("annotation-v2"));
+    assert_eq!(context.annotation_source.as_deref(), Some(install.annotation_source.as_str()));
+    assert!(context.assembly_accession.is_none());
+    let index = report.index_evidence.as_ref().unwrap();
+    let bytes = fs::read(&install.gene_index_path).unwrap();
+    assert_eq!(index.gene_index_sha256, crate::digest_utils::sha256_prefixed_bytes(&bytes));
+    assert_eq!(index.build_gene_index_sha256.as_ref(), Some(&index.gene_index_sha256));
+    assert_eq!(index.annotation_sha1, install.annotation_sha1);
+    let gmt = dir.path().join("groups.gmt");
+    fs::write(&gmt, "First\tdescription\tPOS1\tMISSING\nSecond\tna\tNEG1\n").unwrap();
+    let request: GeneSetGroupCatalog = serde_json::from_value(serde_json::json!({
+        "path":gmt, "genome_id":"ToyGenome", "genome_catalog_path":path, "member_kind":"symbol",
+        "provider_id":"lab", "provider_version":"1"
+    })).unwrap();
+    let compare = |report| {
+        let source = Source::Report(Box::new(report));
+        engine.compare_gene_set_groups(&source, &source, &[], Some(&request), GeneSetGroupFormat::Json).unwrap()
+    };
+    let checked = compare(report);
+    assert_eq!(checked.groups[0].status, GeneSetGroupStatus::Compared);
+    assert_eq!(checked.groups[0].overlap.as_ref().unwrap().foreground_hit_gene_ids, ["GENE_POS"]);
+    assert_eq!(checked.groups[0].group.unresolved_members[0].query, "MISSING");
+    assert_eq!(checked.groups[1].overlap.as_ref().unwrap().foreground_hits, 0);
+
+    let mut changed = bytes.clone();
+    changed.push(b' ');
+    fs::write(&install.gene_index_path, changed).unwrap();
+    assert!(resolve().unwrap_err().message.contains("SHA-256"));
+    fs::write(&install.gene_index_path, &bytes).unwrap();
+    let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&install.manifest_path).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("gene_index_sha256").unwrap();
+    let old = serde_json::to_vec(&old).unwrap();
+    fs::write(&install.manifest_path, &old).unwrap();
+    let legacy = resolve().unwrap();
+    assert!(legacy.index_evidence.as_ref().unwrap().build_gene_index_sha256.is_none());
+    assert_eq!(compare(legacy).groups[0].status, GeneSetGroupStatus::IdOnly);
+    fs::remove_file(&install.gene_index_path).unwrap();
+    assert!(resolve().is_err());
+    assert!(!Path::new(&install.gene_index_path).exists());
+    assert_eq!(fs::read(&install.manifest_path).unwrap(), old);
 }
 
 fn regulatory_reporter_study_test_request(

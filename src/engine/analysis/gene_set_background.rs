@@ -15,11 +15,11 @@ use gentle_protocol::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-#[path = "gene_set_groups.rs"]
-mod groups;
 #[cfg(test)]
 #[path = "gene_set_groups_tests.rs"]
 mod group_tests;
+#[path = "gene_set_groups.rs"]
+mod groups;
 
 type Symbols = BTreeMap<String, BTreeSet<String>>;
 
@@ -88,6 +88,28 @@ fn audit_context(
     }
     let present = |value: &Option<String>| value.as_deref().is_some_and(|s| !s.trim().is_empty());
     let c = context.clone().unwrap_or_default();
+    if let Some(index) = &report.index_evidence {
+        let digest = &index.gene_index_sha256;
+        if c.genome_id.as_ref() != Some(&index.genome_id)
+            || !digest.strip_prefix("sha256:").is_some_and(|hex| {
+                hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+            || index
+                .build_gene_index_sha256
+                .as_ref()
+                .is_some_and(|hash| hash != digest)
+        {
+            issues.push(GeneSetInputIssue::InvalidContext {
+                row: None,
+                reason: "Gene index identity conflicts with the resolution or build manifest"
+                    .into(),
+            });
+        } else if index.build_gene_index_sha256.is_none() {
+            issues.push(GeneSetInputIssue::MissingContextField {
+                field: "build_gene_index_sha256".into(),
+            });
+        }
+    }
     for (field, available) in [
         (
             "taxon_id_or_organism",
@@ -201,6 +223,7 @@ fn audit_resolution(
             producer: report.producer.clone(),
             review_status: report.review_status,
             context,
+            index_evidence: report.index_evidence.clone(),
             requested_member_count: report.requested_member_count,
             resolved_row_count: report.resolved_members.len(),
             distinct_gene_id_count: ids.len(),
@@ -237,6 +260,15 @@ fn check_compare_policy(operation: &str, schema: &str) -> Result<(), EngineError
 
 fn compare_contexts(inputs: &[&GeneSetInputAudit]) -> GeneSetContextComparison {
     let mut issues = inputs.iter().flat_map(|input| &input.issues);
+    // The requested aliases may differ. The bytes actually used may not.
+    let indexes = inputs
+        .iter()
+        .filter_map(|input| input.index_evidence.as_ref());
+    fn conflicts<'a>(mut values: impl Iterator<Item = &'a str>) -> bool {
+        values
+            .next()
+            .is_some_and(|first| values.any(|value| value != first))
+    }
     if issues.clone().any(|issue| {
         matches!(
             issue,
@@ -244,13 +276,18 @@ fn compare_contexts(inputs: &[&GeneSetInputAudit]) -> GeneSetContextComparison {
         )
     }) {
         GeneSetContextComparison::Invalid
-    } else if inputs
-        .iter()
-        .skip(1)
-        .any(|input| !same_context(inputs[0].context.as_ref(), input.context.as_ref()))
+    } else if conflicts(indexes.clone().map(|i| i.gene_index_sha256.as_str()))
+        || conflicts(indexes.clone().filter_map(|i| i.annotation_sha1.as_deref()))
+        || conflicts(indexes.clone().filter_map(|i| i.sequence_sha1.as_deref()))
+        || inputs
+            .iter()
+            .skip(1)
+            .any(|input| !same_context(inputs[0].context.as_ref(), input.context.as_ref()))
     {
         GeneSetContextComparison::Incompatible
-    } else if issues.any(|issue| matches!(issue, GeneSetInputIssue::MissingContextField { .. })) {
+    } else if issues.any(|issue| matches!(issue, GeneSetInputIssue::MissingContextField { .. }))
+        || (indexes.clone().next().is_some() && indexes.count() != inputs.len())
+    {
         GeneSetContextComparison::Incomplete
     } else {
         GeneSetContextComparison::Matching
@@ -304,7 +341,8 @@ impl GentleEngine {
             foreground_only_gene_ids: fg.ids.difference(&bg.ids).cloned().collect(),
             background_only_count: bg.ids.difference(&fg.ids).count(),
         });
-        let needs_review = fg.needs_review()
+        let needs_review = context_comparison != GeneSetContextComparison::Matching
+            || fg.needs_review()
             || bg.needs_review()
             || !ambiguous_symbols.is_empty()
             || id_overlap

@@ -279,6 +279,18 @@ pub struct GeneSetRandomProvenance {
     pub foreground_exclusion_count: usize,
 }
 
+/// Identity of the bytes used for resolution, separate from the catalog declaration.
+/// A pre-existing index need not have a build-time digest in its install manifest.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GeneSetIndexEvidence {
+    pub requested_genome_id: String,
+    pub genome_id: String,
+    pub gene_index_sha256: String,
+    pub build_gene_index_sha256: Option<String>,
+    pub sequence_sha1: Option<String>,
+    pub annotation_sha1: Option<String>,
+}
+
 /// Resolved, provenance-rich gene-set report.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(default)]
@@ -302,6 +314,8 @@ pub struct GeneSetResolutionReport {
     /// Portable context rows and default used by all resolved members.
     #[serde(flatten)]
     pub biological_contexts: BiologicalContextRegistry,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_evidence: Option<GeneSetIndexEvidence>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_group_catalog_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

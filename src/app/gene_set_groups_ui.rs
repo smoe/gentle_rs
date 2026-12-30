@@ -1,0 +1,645 @@
+//! Read-only group comparison in the Gene Set Inspector. Counts and members come from G2.
+
+use super::*;
+use gentle_protocol::gene_set_background::{GeneSetBackgroundSource as Source, GeneSetInputAudit};
+use gentle_protocol::gene_set_groups::{
+    GENE_SET_GROUPS_SCHEMA, GeneSetGroupCatalog, GeneSetGroupFormat, GeneSetGroupRow,
+    GeneSetGroupStatus as Status, GeneSetGroupsReport, GeneSetMemberKind,
+};
+
+type Outcome = Result<Box<GeneSetGroupsReport>, String>;
+
+#[derive(Default, Clone, PartialEq, Eq)]
+struct Inputs {
+    foreground: String,
+    background: String,
+    path: String,
+    provider: String,
+    version: String,
+    kind: Option<GeneSetMemberKind>,
+    genome: String,
+    namespace: String,
+}
+
+#[derive(Default)]
+pub(super) struct GroupView {
+    project: Option<(u64, u64)>,
+    inputs: Inputs,
+    pending: Option<mpsc::Receiver<Outcome>>,
+    report: Option<Box<GeneSetGroupsReport>>,
+    selected: usize,
+    status: String,
+}
+
+impl GroupView {
+    pub(super) fn bind_project(&mut self, instance: u64, revision: u64) {
+        if let Some((previous, old_revision)) = self.project
+            && (previous, old_revision) != (instance, revision)
+        {
+            if previous != instance {
+                self.inputs = Inputs::default();
+            }
+            if self.pending.is_some() || self.report.is_some() {
+                self.reset("Project changed. Reopen the report or compare again.");
+            }
+        }
+        self.project = Some((instance, revision));
+    }
+
+    fn reset(&mut self, message: &str) {
+        self.pending = None;
+        self.report = None;
+        self.selected = 0;
+        self.status = message.into();
+    }
+
+    fn start(&mut self, work: impl FnOnce() -> Outcome + Send + 'static) {
+        self.reset("Loading group comparison...");
+        let (sender, receiver) = mpsc::channel();
+        self.pending = Some(receiver);
+        std::thread::spawn(move || {
+            let _frame = runtime_status_registry().push_with_detail(
+                RuntimeStatusFrameKind::BackgroundJob,
+                "Compare gene groups",
+                None,
+            );
+            let _ = sender.send(work());
+        });
+    }
+
+    fn poll(&mut self) {
+        let Some(rx) = &self.pending else { return };
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Disconnected) => Err("Comparison worker disconnected".into()),
+            Err(mpsc::TryRecvError::Empty) => return,
+        };
+        self.reset("");
+        match result {
+            Ok(report) => self.report = Some(report),
+            Err(message) => self.status = message,
+        }
+    }
+}
+
+fn read_report(path: &std::path::Path) -> Outcome {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut json: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let payload = json
+        .pointer_mut("/result/gene_set_groups")
+        .map(serde_json::Value::take)
+        .unwrap_or(json);
+    let report: Box<GeneSetGroupsReport> =
+        serde_json::from_value(payload).map_err(|e| e.to_string())?;
+    if report.schema != GENE_SET_GROUPS_SCHEMA
+        || report.background_check.schema
+            != gentle_protocol::gene_set_background::GENE_SET_BACKGROUND_SCHEMA
+        || report.groups.is_empty()
+        || report
+            .groups
+            .iter()
+            .any(|row| match (&row.status, &row.overlap) {
+                (Status::Compared | Status::IdOnly, Some(o)) => {
+                    o.foreground_total == 0
+                        || o.background_total == 0
+                        || o.foreground_hits > o.foreground_total
+                        || o.background_hits > o.background_total
+                        || o.foreground_hits != o.foreground_hit_gene_ids.len()
+                        || o.background_hits != o.background_hit_gene_ids.len()
+                        || o.foreground_total - o.foreground_hits
+                            != o.foreground_non_hit_gene_ids.len()
+                        || o.background_total != report.background_gene_ids.len()
+                        || report
+                            .background_check
+                            .id_overlap
+                            .as_ref()
+                            .is_none_or(|a| a.shared_gene_ids.len() != o.foreground_total)
+                }
+                (Status::Compared | Status::IdOnly, None) | (_, Some(_)) => true,
+                (_, None) => false,
+            })
+    {
+        return Err("Expected a consistent gentle.gene_set_groups.v1 report".into());
+    }
+    Ok(report)
+}
+
+fn resolution_picker(
+    ui: &mut Ui,
+    label: &str,
+    id: &mut String,
+    choices: &[GeneSetResolutionChoice],
+) {
+    ui.label(label);
+    egui::ComboBox::from_id_salt(label)
+        .width(200.0)
+        .selected_text(if id.is_empty() {
+            "Choose a gene set"
+        } else {
+            id.as_str()
+        })
+        .show_ui(ui, |ui| {
+            for choice in choices {
+                ui.selectable_value(
+                    id,
+                    choice.report_id.clone(),
+                    format!(
+                        "{} ({})",
+                        choice.report_id, choice.report.resolved_member_count
+                    ),
+                );
+            }
+        });
+}
+
+fn catalog_form(
+    ui: &mut Ui,
+    form: &mut Inputs,
+    resolutions: &[GeneSetResolutionChoice],
+    source: &GeneSetResolveFormState,
+) -> bool {
+    ui.horizontal_wrapped(|ui| {
+        resolution_picker(ui, "Selection", &mut form.foreground, resolutions);
+        resolution_picker(ui, "Background", &mut form.background, resolutions);
+    });
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("Catalog...").clicked()
+            && let Some(path) = rfd::FileDialog::new()
+                .add_filter("Functional groups", &["gmt", "csv", "tsv", "json"])
+                .pick_file()
+        {
+            form.path = path.display().to_string();
+        }
+        ui.add(egui::TextEdit::singleline(&mut form.path).hint_text("Local file"));
+        ui.selectable_value(&mut form.kind, Some(GeneSetMemberKind::GeneId), "Gene IDs");
+        ui.selectable_value(&mut form.kind, Some(GeneSetMemberKind::Symbol), "Symbols");
+    });
+    ui.horizontal_wrapped(|ui| {
+        for (name, value) in [
+            ("Provider", &mut form.provider),
+            ("Version", &mut form.version),
+            ("Genome", &mut form.genome),
+            ("Namespace", &mut form.namespace),
+        ] {
+            ui.label(name);
+            ui.add(egui::TextEdit::singleline(value).desired_width(126.0));
+        }
+    });
+    if !form.genome.is_empty() {
+        ui.small(format!(
+            "Paths from Resolve new set: catalog: {} · cache: {}",
+            optional_trimmed(&source.genome_catalog_path)
+                .as_deref()
+                .unwrap_or("default"),
+            optional_trimmed(&source.cache_dir)
+                .as_deref()
+                .unwrap_or("default")
+        ));
+    }
+    let ready = [
+        &form.foreground,
+        &form.background,
+        &form.path,
+        &form.provider,
+        &form.version,
+    ]
+    .iter()
+    .all(|s| !s.trim().is_empty())
+        && form.kind.is_some()
+        && (form.kind != Some(GeneSetMemberKind::Symbol) || !form.genome.trim().is_empty());
+    ui.horizontal_wrapped(|ui| {
+        let run = ui
+            .add_enabled(ready, egui::Button::new("Compare groups"))
+            .clicked();
+        ui.small("Symbols require a prepared genome. Use the same reference as both lists.");
+        run
+    })
+    .inner
+}
+
+impl GENtleApp {
+    pub(super) fn render_functional_groups(&mut self, ui: &mut Ui) {
+        let inspector = &mut self.gene_set_inspector;
+        let view = &mut inspector.groups;
+        view.poll();
+        let running = view.pending.is_some();
+        let mut open = None;
+        let mut compare = false;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(!running, egui::Button::new("Open G2 report..."))
+                .clicked()
+            {
+                open = rfd::FileDialog::new()
+                    .add_filter("Group comparison", &["json"])
+                    .pick_file();
+            }
+            if running
+                && ui
+                    .button("Stop waiting")
+                    .on_hover_text(
+                        "Ignore the result; the read-only worker may finish in the background.",
+                    )
+                    .clicked()
+            {
+                view.reset("Stopped waiting.");
+            }
+            ui.small("Descriptive counts within the supplied background. No significance test.");
+        });
+        if !inspector.resolutions.is_empty() {
+            let before = view.inputs.clone();
+            egui::CollapsingHeader::new("Compare project gene sets with a local catalog")
+                .id_salt(("group_catalog_form", view.report.is_some()))
+                .show(ui, |ui| {
+                    ui.add_enabled_ui(!running, |ui| {
+                        compare = catalog_form(
+                            ui,
+                            &mut view.inputs,
+                            &inspector.resolutions,
+                            &inspector.resolve_form,
+                        );
+                    });
+                });
+            if view.inputs != before {
+                view.reset("");
+            }
+        }
+        if let Some(path) = open {
+            view.start(move || read_report(&path));
+        } else if compare {
+            let form = view.inputs.clone();
+            let genome_id = optional_trimmed(&form.genome);
+            let catalog = GeneSetGroupCatalog {
+                path: form.path,
+                provider_id: form.provider,
+                provider_version: form.version,
+                member_kind: form.kind.expect("validated catalog member kind"),
+                genome_catalog_path: genome_id
+                    .as_ref()
+                    .and_then(|_| optional_trimmed(&inspector.resolve_form.genome_catalog_path)),
+                cache_dir: genome_id
+                    .as_ref()
+                    .and_then(|_| optional_trimmed(&inspector.resolve_form.cache_dir)),
+                genome_id,
+                organism: None,
+                taxon_id: None,
+                symbol_namespace: optional_trimmed(&form.namespace),
+                list_ids: vec![],
+            };
+            let engine = self.engine.clone();
+            view.start(move || {
+                let operation = Operation::InspectGeneSetGroups {
+                    foreground: Source::ResolutionId(form.foreground),
+                    background: Source::ResolutionId(form.background),
+                    groups: vec![],
+                    catalog: Some(Box::new(catalog)),
+                    format: GeneSetGroupFormat::Tsv,
+                };
+                crate::background_engine::execute_read_only_operation_on_engine_snapshot(
+                    &engine, operation,
+                )
+                .map_err(|error| error.message)?
+                .gene_set_groups
+                .ok_or_else(|| "No comparison returned".to_owned())
+            });
+        }
+        if view.pending.is_some() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if !view.status.is_empty() {
+            ui.label(&view.status);
+        }
+        if let Some(report) = &view.report {
+            comparison(ui, report, &mut view.selected);
+        }
+    }
+}
+
+fn explanation(status: Status) -> &'static str {
+    match status {
+        Status::Compared => "Matching references",
+        Status::IdOnly => "IDs only: incomplete reference evidence",
+        Status::InvalidContext => "Invalid or mixed references",
+        Status::IncompatibleContext => "References differ",
+        Status::NoUsableBackgroundIds => "No usable background IDs",
+        Status::NoUsableForegroundIds => "No usable selection IDs",
+        Status::NoForegroundInBackground => "No selected IDs in the background",
+        Status::NoUsableGroupIds => "No usable group IDs",
+    }
+}
+
+fn overview(ui: &mut Ui, report: &GeneSetGroupsReport, selected: &mut usize, height: f32) {
+    ui.strong("Group  /  selection  /  background");
+    let row_height = 3.0 * ui.spacing().interact_size.y + 2.0 * ui.spacing().item_spacing.y;
+    egui::ScrollArea::vertical()
+        .id_salt("group_overview")
+        .max_height(height)
+        .show_rows(ui, row_height, report.groups.len(), |ui, range| {
+            for i in range {
+                let row = &report.groups[i];
+                ui.allocate_ui(egui::vec2(ui.available_width(), row_height), |ui| {
+                    ui.set_min_height(row_height);
+                    if ui
+                        .add(egui::Button::selectable(*selected == i, &row.label).truncate())
+                        .on_hover_text(&row.label)
+                        .clicked()
+                    {
+                        *selected = i;
+                    }
+                    if let Some(o) = &row.overlap {
+                        ui.columns(2, |cols| {
+                            for (column, hits, total) in [
+                                (0, o.foreground_hits, o.foreground_total),
+                                (1, o.background_hits, o.background_total),
+                            ] {
+                                let bar = egui::ProgressBar::new(hits as f32 / total as f32)
+                                    .text(format!("{hits} / {total}"));
+                                if cols[column]
+                                    .add(bar)
+                                    .interact(egui::Sense::click())
+                                    .clicked()
+                                {
+                                    *selected = i;
+                                }
+                            }
+                        });
+                    }
+                    let status = explanation(row.status);
+                    let caption = if row.status == Status::Compared && !row.needs_review {
+                        egui::RichText::new(status).small()
+                    } else {
+                        egui::RichText::new(format!("Review: {status}")).strong()
+                    };
+                    ui.add(egui::Label::new(caption).truncate())
+                        .on_hover_text(status);
+                });
+            }
+        });
+}
+
+fn ids(ui: &mut Ui, label: &str, genes: &[String], expanded: bool) {
+    egui::CollapsingHeader::new(format!("{label} ({})", genes.len()))
+        .default_open(expanded)
+        .show(ui, |ui| {
+            let line = ui.text_style_height(&egui::TextStyle::Monospace);
+            egui::ScrollArea::vertical()
+                .id_salt(label)
+                .max_height(180.0)
+                .show_rows(ui, line, genes.len(), |ui, range| {
+                    for gene in &genes[range] {
+                        ui.add(egui::Label::new(egui::RichText::new(gene).monospace()).truncate())
+                            .on_hover_text(gene);
+                    }
+                });
+        });
+}
+
+fn audit(ui: &mut Ui, name: &str, input: &GeneSetInputAudit) {
+    ui.collapsing(
+        format!("{name}: {} unresolved", input.unresolved_members.len()),
+        |ui| {
+            if let Some(ctx) = &input.context {
+                ui.label(format!(
+                    "Genome: {} · Assembly: {} · Annotation release: {}",
+                    ctx.genome_id.as_deref().unwrap_or("unknown"),
+                    ctx.assembly_accession.as_deref().unwrap_or("unknown"),
+                    ctx.annotation_release.as_deref().unwrap_or("unknown")
+                ));
+            }
+            if let Some(index) = &input.index_evidence {
+                if index.build_gene_index_sha256.is_none() {
+                    ui.strong("Index checksum at preparation unknown");
+                }
+                ui.monospace(&index.gene_index_sha256);
+            }
+            for row in &input.unresolved_members {
+                ui.label(format!("{}: {}", row.query, row.reason));
+            }
+            for message in &input.warnings {
+                ui.label(message);
+            }
+            ui.collapsing(format!("{name} audit JSON"), |ui| {
+                if let Ok(json) = serde_json::to_string_pretty(input) {
+                    ui.monospace(json);
+                }
+            });
+        },
+    );
+}
+
+fn detail(ui: &mut Ui, report: &GeneSetGroupsReport, row: &GeneSetGroupRow, height: f32) {
+    egui::ScrollArea::vertical()
+        .id_salt(("group_details", &row.label))
+        .max_height(height)
+        .show(ui, |ui| {
+            ui.heading(&row.label);
+            ui.strong(explanation(row.status));
+            if let Some(o) = &row.overlap {
+                ui.label(format!(
+                    "Selection: {} of {} · Background: {} of {}",
+                    o.foreground_hits, o.foreground_total, o.background_hits, o.background_total
+                ));
+            } else {
+                ui.label("No counts available. This is not a zero-hit result.");
+            }
+            if let Some(p) = &row.group.producer {
+                ui.label(format!(
+                    "{} · {}",
+                    p.provider_id,
+                    p.provider_version.as_deref().unwrap_or("version unknown")
+                ));
+            }
+            if let Some(catalog) = &report.catalog {
+                ui.label(match catalog.member_kind {
+                    GeneSetMemberKind::GeneId => "Catalog entries: gene IDs",
+                    GeneSetMemberKind::Symbol => "Catalog entries: gene symbols",
+                })
+                .on_hover_text(&catalog.path);
+            }
+            if let Some(q) = &row.query_metadata {
+                if let Some(label) = &q.query_label {
+                    ui.label(label);
+                }
+                ui.small(&q.query_kind);
+            }
+            if let Some(o) = &row.overlap {
+                ids(ui, "Selected hits", &o.foreground_hit_gene_ids, true);
+                ids(
+                    ui,
+                    "Selected non-hits",
+                    &o.foreground_non_hit_gene_ids,
+                    false,
+                );
+                ids(ui, "Background hits", &o.background_hit_gene_ids, false);
+                ids(
+                    ui,
+                    "Group outside background",
+                    &o.group_outside_background_gene_ids,
+                    false,
+                );
+            }
+            let check = &report.background_check;
+            if let Some(overlap) = &check.id_overlap {
+                ids(
+                    ui,
+                    "Selection outside background",
+                    &overlap.foreground_only_gene_ids,
+                    false,
+                );
+            }
+            for (name, values) in &row.ambiguous_symbols {
+                ui.label(format!("Ambiguous symbol {name}: {values:?}"));
+            }
+            audit(ui, "Group", &row.group);
+            audit(ui, "Selection", &check.foreground);
+            audit(ui, "Background", &check.background);
+        });
+}
+
+fn side_by_side(width: f32) -> bool {
+    width >= 820.0
+}
+
+fn comparison(ui: &mut Ui, report: &GeneSetGroupsReport, selected: &mut usize) {
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        let check = &report.background_check;
+        ui.label(format!(
+            "Selection: {} · Background: {}",
+            check.foreground.resolution_id, check.background.resolution_id
+        ));
+        if ui.button("Copy JSON").clicked()
+            && let Ok(json) = serde_json::to_string_pretty(report)
+        {
+            ui.ctx().copy_text(json);
+        }
+        if let Some(tsv) = &report.tsv
+            && ui.button("Copy TSV").clicked()
+        {
+            ui.ctx().copy_text(tsv.clone());
+        }
+    });
+    let height = (ui.available_height() - 34.0).max(160.0);
+    if side_by_side(ui.available_width()) {
+        ui.columns(2, |columns| {
+            overview(&mut columns[0], report, selected, height);
+            detail(&mut columns[1], report, &report.groups[*selected], height);
+        });
+    } else {
+        overview(ui, report, selected, height * 0.45);
+        ui.separator();
+        detail(ui, report, &report.groups[*selected], height * 0.55);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gentle_protocol::gene_set_groups::GeneSetGroup;
+
+    fn example_report() -> GeneSetGroupsReport {
+        let operand = |id: Option<&str>| {
+            serde_json::from_value::<Source>(serde_json::json!({"report":{
+                "schema":"gentle.gene_set_resolution.v1",
+                "request":{"source_kind":"explicit_members","members":["query"]},
+                "requested_member_count":1,"resolved_member_count":1,
+                "resolved_members":[{"gene_id":id,"symbol":"example"}]
+            }}))
+            .unwrap()
+        };
+        let groups = [Some("G"), Some("Z"), None]
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| GeneSetGroup {
+                label: format!("Group {i}"),
+                source: operand(id),
+            })
+            .collect::<Vec<_>>();
+        let source = operand(Some("G"));
+        crate::engine::GentleEngine::new()
+            .inspect_gene_set_groups(&source, &source, &groups, GeneSetGroupFormat::Tsv)
+            .unwrap()
+    }
+
+    #[test]
+    fn gene_set_groups_inspector_keeps_hit_zero_and_unavailable_distinct() {
+        let mut report = example_report();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("groups.json");
+        let write = |v| std::fs::write(&path, serde_json::to_vec(&v).unwrap()).unwrap();
+        write(serde_json::json!({"result":{"gene_set_groups":report}}));
+        let opened = read_report(&path).unwrap();
+        assert_eq!(*opened, report);
+        assert_eq!(opened.groups[0].status, Status::IdOnly);
+        assert_eq!(
+            opened.groups[0].overlap.as_ref().unwrap().foreground_hits,
+            1
+        );
+        assert_eq!(
+            opened.groups[1].overlap.as_ref().unwrap().foreground_hits,
+            0
+        );
+        assert_eq!(opened.groups[2].status, Status::NoUsableGroupIds);
+        assert!(opened.groups[2].overlap.is_none());
+        write(serde_json::json!(report));
+        assert_eq!(read_report(&path).unwrap(), opened);
+        report.groups[1].overlap.as_mut().unwrap().foreground_total = 0;
+        write(serde_json::json!(report));
+        assert!(read_report(&path).is_err());
+    }
+
+    #[test]
+    fn gene_set_groups_inspector_updates_details_on_wide_and_narrow_views() {
+        let report = example_report();
+        for width in [600.0, 1100.0] {
+            let ctx = egui::Context::default();
+            for mut selected in [0, 1, 2, 0] {
+                ctx.begin_pass(egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 720.0),
+                    )),
+                    ..Default::default()
+                });
+                crate::egui_compat::show_central_panel_for_test_context(
+                    &ctx,
+                    egui::CentralPanel::default(),
+                    |ui| comparison(ui, &report, &mut selected),
+                );
+                let mut texts = Vec::new();
+                for shape in crate::egui_compat::end_test_pass(&ctx).shapes {
+                    crate::app::tests::collect_rendered_text_from_shape(&shape.shape, &mut texts);
+                }
+                for group in &report.groups {
+                    assert!(texts.contains(&group.label), "{texts:?}");
+                }
+                let visible = |prefix: &str| texts.iter().any(|text| text.starts_with(prefix));
+                assert_eq!(visible("Selection: 1 of 1"), selected == 0, "{texts:?}");
+                assert_eq!(visible("Selection: 0 of 1"), selected == 1, "{texts:?}");
+                assert_eq!(visible("No counts available."), selected == 2, "{texts:?}");
+                assert_eq!(visible("IDs only:"), selected != 2, "{texts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn gene_set_groups_inspector_discards_stale_results_without_losing_same_project_inputs() {
+        let mut view = GroupView::default();
+        view.bind_project(1, 0);
+        view.inputs.foreground = "A".into();
+        let (sender, receiver) = mpsc::channel();
+        view.pending = Some(receiver);
+        view.selected = 2;
+        view.bind_project(1, 0);
+        assert!(view.pending.is_some());
+        view.bind_project(1, 1);
+        assert!(sender.send(Err("late".into())).is_err());
+        assert_eq!(view.selected, 0);
+        assert_eq!(view.inputs.foreground, "A");
+        view.bind_project(2, 1);
+        assert!(view.inputs.foreground.is_empty());
+        assert!(!side_by_side(600.0));
+        assert!(side_by_side(1100.0));
+    }
+}
