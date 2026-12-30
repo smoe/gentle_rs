@@ -392,6 +392,30 @@ fn gene_set_groups_isolate_incompatible_and_unresolved_rows_and_project_tsv() {
 }
 
 #[test]
+fn gene_set_groups_reject_tsv_label_collisions_but_preserve_json_labels() {
+    let engine = GentleEngine::new();
+    let source = embedded(panel("set", &["A"]));
+    for labels in [["=X", "'=X"], ["'=X", "=X"]] {
+        let groups = labels.map(|label| named(label, panel("group", &["A"])));
+        let json = engine
+            .inspect_gene_set_groups(&source, &source, &groups, Format::Json)
+            .unwrap();
+        assert_eq!(json.groups[0].label, labels[0]);
+        assert_eq!(json.groups[1].label, labels[1]);
+        assert!(json.tsv.is_none());
+
+        let error = engine
+            .inspect_gene_set_groups(&source, &source, &groups, Format::Tsv)
+            .unwrap_err();
+        assert_eq!(error.code, gentle_protocol::ErrorCode::InvalidInput);
+        assert!(error.message.contains("TSV formula protection"));
+        for label in labels {
+            assert!(error.message.contains(&format!("{label:?}")));
+        }
+    }
+}
+
+#[test]
 fn gene_set_groups_distinguish_id_only_from_missing_or_incompatible_universes() {
     let engine = GentleEngine::new();
     let partial = |name| {

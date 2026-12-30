@@ -3583,7 +3583,9 @@ Retrieval producer metadata:
   as tab-delimited CSV with quoting, then decode `*_json` cells as JSON
   arrays. Unavailable counts and lists are blank. Display text replaces
   tabs/newlines with spaces and prefixes formula-like cells with an
-  apostrophe. JSON retains original values. No implicit file writes,
+  apostrophe. If this makes distinct group labels identical (for example
+  `=X` and `'=X`), TSV export fails with `InvalidInput`. Rename one label
+  or use JSON, which retains the original values. No implicit file writes,
   enrichment, statistical tests or inference of functional activity.
 
 ### Sequence collection subjects

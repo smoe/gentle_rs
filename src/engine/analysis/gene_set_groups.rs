@@ -8,7 +8,7 @@ use gentle_protocol::gene_set_groups::{
     GENE_SET_GROUPS_SCHEMA, GeneSetGroup, GeneSetGroupCatalog, GeneSetGroupFormat,
     GeneSetGroupOverlap, GeneSetGroupRow, GeneSetGroupStatus, GeneSetGroupsReport,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl GentleEngine {
     /// Resolve a local catalog once, then use the same G2 audit and counting rules.
@@ -211,7 +211,15 @@ fn groups_tsv(report: &GeneSetGroupsReport) -> Result<String, EngineError> {
         .map(|ids| serde_json::to_string(&ids.foreground_only_gene_ids))
         .transpose()
         .map_err(error)?;
+    let mut exported_labels = BTreeMap::new();
     for row in &report.groups {
+        let label = text(&row.label);
+        if let Some(previous) = exported_labels.insert(label.clone(), &row.label) {
+            return Err(EngineError::invalid_input(format!(
+                "Group labels {previous:?} and {:?} collide after TSV formula protection; rename one label or use JSON",
+                row.label
+            )));
+        }
         let counts = row.overlap.as_ref();
         let ids = |select: fn(&GeneSetGroupOverlap) -> &[String]| {
             counts
@@ -222,7 +230,7 @@ fn groups_tsv(report: &GeneSetGroupsReport) -> Result<String, EngineError> {
         let producer = row.group.producer.as_ref();
         writer
             .serialize(TsvRow {
-                label: text(&row.label),
+                label,
                 status: row.status,
                 needs_review: row.needs_review,
                 foreground_hits: counts.map(|c| c.foreground_hits),
