@@ -3633,6 +3633,62 @@ gene ranking, significance cutoff or secondary lookup.
   inspection checks numerical consistency against the stored counts without
   reopening any source. This does not authenticate a saved report.
 
+### Local limma selection G6
+
+`InspectGeneSetGroups` accepts `limma` **instead of both** `foreground`
+and `background`. No stored resolution or group is needed for a JSON audit.
+MCP `op` example (paths on the executing host):
+
+```json
+{"confirm":true,"operation":{"InspectGeneSetGroups":{"limma":{
+  "contrast_path":"fit.tsv","annotation_path":"features.tsv",
+  "contrast":"treated-control","gene_column":"gene_id","direction":"down",
+  "min_abs_logfc":1.0,"max_adj_p":0.05
+}}}}
+```
+
+- The [CLI](cli/gene-sets.md) takes the inner request via `--limma`.
+  Both paths, contrast label, gene column, direction and thresholds are
+  required. `genome_id`, `genome_catalog_path` and `cache_dir` select a
+  prepared index, not acquisition. `gene_symbol` requires a genome;
+  `gene_id` without one uses literal IDs with incomplete context. With a
+  genome require exactly one exact locus, no aliases, version stripping or
+  case folding. G4 catalog parameters remain separate.
+- Read unquoted UTF-8 TSVs like `probe_regions_oligo.R`. Join exact
+  `feature_id` values, never row position. Require unique contrast rows,
+  `logFC` and `adj.P.Val`. Empty/`NA` measurements are unavailable.
+  Malformed or nonfinite numbers, adjusted p outside [0,1], duplicate
+  headers or missing required columns reject the request. Multiple
+  annotation rows agreeing on a token are harmless; missing or conflicting
+  tokens are not silently resolved. Check `geneassignment` when present:
+  the helper's first displayed symbol may hide multiple NetAffx assignments.
+- B is the distinct IDs with at least one uniquely mapped feature with
+  both measurements. Annotation-only rows, missing measurements and
+  unresolvable features do not add genes. F requires at least one feature
+  with `abs(logFC) >= min_abs_logfc` (nonnegative), `adj.P.Val <= max_adj_p`
+  (in [0,1]) and the requested sign (`up` positive, `down` negative).
+  Zero is neither direction. Opposing qualifying features keep the gene
+  in B but exclude it from both F choices. No best-probe choice, p-value
+  pooling, re-fitting or gene-level significance claim.
+- `result.gene_set_groups.limma` (`gentle.gene_set_limma.v1`) records the
+  request, SHA-256 of both exact input byte streams, features in ID order,
+  annotation tokens, existing measurements, feature status, exclusion count,
+  repeated and conflicting eligible gene IDs. See `background_gene_ids`
+  and `background_check.id_overlap.shared_gene_ids` for B and F. The
+  transient resolution IDs bind request and file digests; the G1 audits
+  additionally retain index evidence. Reopening checks the request and
+  digests against these IDs and the decisions against the saved lists,
+  not file authenticity or completeness.
+- Missing/ambiguous mappings of measured features, annotation-only rows
+  and opposing calls trigger review, withholding G3 statistics. Ordinary
+  missing measurements are excluded, not counted as negative hits.
+  G2 groups or a G4 catalog are required for G3 or TSV. Group TSV adds
+  contrast, direction, thresholds, input hashes and exclusion/conflict counts.
+  The declared contrast and completeness of the supplied tables cannot
+  be verified from these columns. A hit-only table biases the universe;
+  genes measured by more probes may have more opportunities for selection.
+  Review these limitations before interpreting any group test.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

@@ -296,6 +296,7 @@ Existing implementations retain their own verification ledgers.
   Check [G3 overrepresentation](protocol.md#gene-group-overrepresentation-g3), withheld rows and family correction.
   Compare G4 catalog results across CLI/MCP.
   Check [G5 group details](gui/gene-set-inspector-and-collection-operations.md) in wide and narrow windows.
+  Verify [G6 limma inputs](protocol.md#local-limma-selection-g6), conflicts and CLI/MCP/Inspector parity.
   Keep explicit universe, mapping and context provenance, unresolved counts
   and multiple-testing correction; no causal claim.
 - Reporter boundary/native-cloning QA with real peaks, controls and cohorts:

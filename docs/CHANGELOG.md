@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2026-12-30 - Inspect Existing limma Contrasts As Gene Sets
+
+- G6 derives selection and measured background together from local contrast
+  and annotation TSVs. Inspect individual feature decisions, exclusions and
+  conflicting genes via CLI, MCP or Gene Set Inspector. Optionally compare
+  named groups without fitting arrays again. Regression and native runs pending.
+
 ## 2026-12-30 - Clarify Diagnostic Counts In Plasmid Reports
 
 - Each new diagnostic row distinguishes sequence matches from cuts and

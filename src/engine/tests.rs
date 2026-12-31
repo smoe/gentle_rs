@@ -4366,6 +4366,54 @@ fn gene_set_groups_catalog_never_picks_the_first_locus_for_a_shared_symbol() {
 }
 
 #[test]
+fn gene_set_groups_limma_uses_prepared_symbols_and_withholds_ambiguous_evidence() {
+    use gentle_protocol::gene_set_groups::{GeneSetEnrichmentStatus, LimmaFeatureStatus};
+    let dir = tempdir().unwrap();
+    let mut engine = GentleEngine::new();
+    let path = write_gene_set_test_reference_catalog(dir.path(), "ToyGenome");
+    let mut catalog: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    catalog["ToyGenome"]["species"] = serde_json::json!("Synthetic species");
+    catalog["ToyGenome"]["annotation_release"] = serde_json::json!("toy-release");
+    fs::write(&path, serde_json::to_vec(&catalog).unwrap()).unwrap();
+    let path = prepare_gene_set_test_catalog(path, &mut engine);
+    let fit = dir.path().join("limma.tsv");
+    let annotation = dir.path().join("array.tsv");
+    let gmt = dir.path().join("groups.gmt");
+    fs::write(&gmt, "First\tna\tPOS1\n").unwrap();
+    fs::write(&fit, "feature_id\tlogFC\tadj.P.Val\na\t2\t0.01\nb\t-2\t0.01\nc\t0\t0.5\n").unwrap();
+    let header = "feature_id\tgene_symbol\tgeneassignment\n";
+    let fixed = "a\tPOS1\tref // POS1 // first\nb\tNEG1\tref // NEG1 // second\n";
+    fs::write(&annotation, format!("{header}{fixed}c\tMID1\tref // MID1 // third\n")).unwrap();
+    let op: Operation = serde_json::from_value(serde_json::json!({"InspectGeneSetGroups":{
+        "limma":{"contrast_path":fit,"annotation_path":annotation,"contrast":"A-B",
+            "direction":"up","min_abs_logfc":1,"max_adj_p":0.05,"gene_column":"gene_symbol",
+            "genome_id":"ToyGenome","genome_catalog_path":path},
+        "catalog":{"path":gmt,"member_kind":"symbol","provider_id":"lab","provider_version":"1",
+            "genome_id":"ToyGenome","genome_catalog_path":path},
+        "enrichment":"hypergeometric_bh"
+    }})).unwrap();
+    let report = engine.inspect_group_request(&op).unwrap();
+    assert_eq!(report.background_gene_ids, ["GENE_MID","GENE_NEG","GENE_POS"]);
+    assert_eq!(report.background_check.id_overlap.as_ref().unwrap().shared_gene_ids, ["GENE_POS"]);
+    assert!(report.background_check.foreground.index_evidence.is_some());
+    assert_eq!(report.background_check.foreground.index_evidence, report.groups[0].group.index_evidence);
+    let test = report.groups[0].enrichment.as_ref().unwrap();
+    assert_eq!(test.status, GeneSetEnrichmentStatus::Tested);
+    assert!((test.statistics.as_ref().unwrap().p_value.unwrap() - 1.0 / 3.0).abs() < 1e-12);
+    for (row, reason) in [
+        ("MID1\tref // MID1 // first /// other // POS1 // second", LimmaFeatureStatus::AmbiguousAnnotation),
+        ("mid1\t", LimmaFeatureStatus::UnknownGene),
+    ] {
+        fs::write(&annotation, format!("{header}{fixed}c\t{row}\n")).unwrap();
+        let changed = engine.inspect_group_request(&op).unwrap();
+        assert_eq!(changed.limma.as_ref().unwrap().features[2].status, reason);
+        assert_eq!(changed.background_gene_ids, ["GENE_NEG","GENE_POS"]);
+        assert_eq!(changed.groups[0].enrichment.as_ref().unwrap().status, GeneSetEnrichmentStatus::ReviewRequired);
+        assert_ne!(changed.background_check.foreground.resolution_sha256, report.background_check.foreground.resolution_sha256);
+    }
+}
+
+#[test]
 fn gene_set_groups_bind_the_actual_local_index_and_refuse_changed_bytes() {
     use gentle_protocol::gene_set_background::GeneSetBackgroundSource as Source;
     use gentle_protocol::gene_set_groups::{GeneSetGroupCatalog, GeneSetGroupFormat, GeneSetGroupStatus};

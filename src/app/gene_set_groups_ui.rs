@@ -10,8 +10,12 @@ use gentle_protocol::gene_set_groups::{
 
 type Outcome = Result<Box<GeneSetGroupsReport>, String>;
 
+#[path = "gene_set_limma_ui.rs"]
+mod limma;
+
 #[derive(Default, Clone, PartialEq, Eq)]
 struct Inputs {
+    limma: limma::Form,
     foreground: String,
     background: String,
     path: String,
@@ -96,7 +100,7 @@ fn read_report(path: &std::path::Path) -> Outcome {
     if report.schema != GENE_SET_GROUPS_SCHEMA
         || report.background_check.schema
             != gentle_protocol::gene_set_background::GENE_SET_BACKGROUND_SCHEMA
-        || report.groups.is_empty()
+        || !crate::engine::GentleEngine::consistent_limma_evidence(&report)
         || report
             .groups
             .iter()
@@ -161,22 +165,37 @@ fn catalog_form(
     resolutions: &[GeneSetResolutionChoice],
     source: &GeneSetResolveFormState,
 ) -> bool {
-    ui.horizontal_wrapped(|ui| {
-        resolution_picker(ui, "Selection", &mut form.foreground, resolutions);
-        resolution_picker(ui, "Background", &mut form.background, resolutions);
-    });
-    ui.horizontal_wrapped(|ui| {
-        if ui.button("Catalog...").clicked()
-            && let Some(path) = rfd::FileDialog::new()
-                .add_filter("Functional groups", &["gmt", "csv", "tsv", "json"])
-                .pick_file()
-        {
-            form.path = path.display().to_string();
-        }
-        ui.add(egui::TextEdit::singleline(&mut form.path).hint_text("Local file"));
-        ui.selectable_value(&mut form.kind, Some(GeneSetMemberKind::GeneId), "Gene IDs");
-        ui.selectable_value(&mut form.kind, Some(GeneSetMemberKind::Symbol), "Symbols");
-    });
+    if resolutions.is_empty() {
+        form.limma.active = true;
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut form.limma.active, false, "Project lists");
+            ui.selectable_value(&mut form.limma.active, true, "Local limma contrast");
+        });
+    }
+    if form.limma.active {
+        limma::inputs(ui, &mut form.limma);
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            resolution_picker(ui, "Selection", &mut form.foreground, resolutions);
+            resolution_picker(ui, "Background", &mut form.background, resolutions);
+        });
+    }
+    let catalog = !form.limma.active || form.limma.with_catalog;
+    if catalog {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Catalog...").clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Functional groups", &["gmt", "csv", "tsv", "json"])
+                    .pick_file()
+            {
+                form.path = path.display().to_string();
+            }
+            ui.add(egui::TextEdit::singleline(&mut form.path).hint_text("Local file"));
+            ui.selectable_value(&mut form.kind, Some(GeneSetMemberKind::GeneId), "Gene IDs");
+            ui.selectable_value(&mut form.kind, Some(GeneSetMemberKind::Symbol), "Symbols");
+        });
+    }
     ui.horizontal_wrapped(|ui| {
         for (name, value) in [
             ("Provider", &mut form.provider),
@@ -184,6 +203,9 @@ fn catalog_form(
             ("Genome", &mut form.genome),
             ("Namespace", &mut form.namespace),
         ] {
+            if !catalog && name != "Genome" {
+                continue;
+            }
             ui.label(name);
             ui.add(egui::TextEdit::singleline(value).desired_width(126.0));
         }
@@ -199,22 +221,33 @@ fn catalog_form(
                 .unwrap_or("default")
         ));
     }
-    let ready = [
-        &form.foreground,
-        &form.background,
-        &form.path,
-        &form.provider,
-        &form.version,
-    ]
-    .iter()
-    .all(|s| !s.trim().is_empty())
-        && form.kind.is_some()
-        && (form.kind != Some(GeneSetMemberKind::Symbol) || !form.genome.trim().is_empty());
-    ui.checkbox(&mut form.enrichment, "Test for overrepresentation (one-sided, BH correction)")
+    let sources_ready = if form.limma.active {
+        limma::request(form, source).is_some()
+    } else {
+        !form.foreground.trim().is_empty() && !form.background.trim().is_empty()
+    };
+    let ready = sources_ready
+        && (!catalog
+            || ([&form.path, &form.provider, &form.version]
+                .iter()
+                .all(|s| !s.trim().is_empty())
+                && form.kind.is_some()
+                && (form.kind != Some(GeneSetMemberKind::Symbol)
+                    || !form.genome.trim().is_empty())));
+    if catalog {
+        ui.checkbox(&mut form.enrichment, "Test for overrepresentation (one-sided, BH correction)")
         .on_hover_text("Use all genes eligible for selection as background. Choose groups before looking at hits. All requested groups count toward the correction.");
+    }
     ui.horizontal_wrapped(|ui| {
         let run = ui
-            .add_enabled(ready, egui::Button::new("Compare groups"))
+            .add_enabled(
+                ready,
+                egui::Button::new(if catalog {
+                    "Compare groups"
+                } else {
+                    "Inspect selection"
+                }),
+            )
             .clicked();
         ui.small("Symbols require a prepared genome. Use the same reference as both lists.");
         run
@@ -251,10 +284,11 @@ impl GENtleApp {
             }
             ui.small("Counts within the supplied background. Statistical testing is optional.");
         });
-        if !inspector.resolutions.is_empty() {
+        {
             let before = view.inputs.clone();
-            egui::CollapsingHeader::new("Compare project gene sets with a local catalog")
+            egui::CollapsingHeader::new("Compare project lists or inspect a local limma contrast")
                 .id_salt(("group_catalog_form", view.report.is_some()))
+                .default_open(view.report.is_none())
                 .show(ui, |ui| {
                     ui.add_enabled_ui(!running, |ui| {
                         compare = catalog_form(
@@ -273,35 +307,54 @@ impl GENtleApp {
             view.start(move || read_report(&path));
         } else if compare {
             let form = view.inputs.clone();
-            let genome_id = optional_trimmed(&form.genome);
-            let catalog = GeneSetGroupCatalog {
-                path: form.path,
-                provider_id: form.provider,
-                provider_version: form.version,
-                member_kind: form.kind.expect("validated catalog member kind"),
-                genome_catalog_path: genome_id
-                    .as_ref()
-                    .and_then(|_| optional_trimmed(&inspector.resolve_form.genome_catalog_path)),
-                cache_dir: genome_id
-                    .as_ref()
-                    .and_then(|_| optional_trimmed(&inspector.resolve_form.cache_dir)),
-                genome_id,
-                organism: None,
-                taxon_id: None,
-                symbol_namespace: optional_trimmed(&form.namespace),
-                list_ids: vec![],
+            let limma = if form.limma.active {
+                let Some(request) = limma::request(&form, &inspector.resolve_form) else {
+                    return;
+                };
+                Some(Box::new(request))
+            } else {
+                None
             };
+            let with_catalog = !form.limma.active || form.limma.with_catalog;
+            let genome_id = optional_trimmed(&form.genome);
+            let catalog = with_catalog.then(|| {
+                Box::new(GeneSetGroupCatalog {
+                    path: form.path,
+                    provider_id: form.provider,
+                    provider_version: form.version,
+                    member_kind: form.kind.expect("validated catalog member kind"),
+                    genome_catalog_path: genome_id.as_ref().and_then(|_| {
+                        optional_trimmed(&inspector.resolve_form.genome_catalog_path)
+                    }),
+                    cache_dir: genome_id
+                        .as_ref()
+                        .and_then(|_| optional_trimmed(&inspector.resolve_form.cache_dir)),
+                    genome_id,
+                    organism: None,
+                    taxon_id: None,
+                    symbol_namespace: optional_trimmed(&form.namespace),
+                    list_ids: vec![],
+                })
+            });
             let engine = self.engine.clone();
             view.start(move || {
                 let operation = Operation::InspectGeneSetGroups {
-                    foreground: Source::ResolutionId(form.foreground),
-                    background: Source::ResolutionId(form.background),
+                    foreground: limma
+                        .is_none()
+                        .then(|| Source::ResolutionId(form.foreground)),
+                    background: limma
+                        .is_none()
+                        .then(|| Source::ResolutionId(form.background)),
+                    limma,
                     groups: vec![],
-                    catalog: Some(Box::new(catalog)),
-                    enrichment: form
-                        .enrichment
+                    catalog,
+                    enrichment: (with_catalog && form.enrichment)
                         .then_some(GeneSetEnrichmentMethod::HypergeometricBh),
-                    format: GeneSetGroupFormat::Tsv,
+                    format: if with_catalog {
+                        GeneSetGroupFormat::Tsv
+                    } else {
+                        GeneSetGroupFormat::Json
+                    },
                 };
                 crate::background_engine::execute_read_only_operation_on_engine_snapshot(
                     &engine, operation,
@@ -575,10 +628,12 @@ fn comparison(ui: &mut Ui, report: &GeneSetGroupsReport, selected: &mut usize) {
     ui.separator();
     ui.horizontal_wrapped(|ui| {
         let check = &report.background_check;
-        ui.label(format!(
-            "Selection: {} · Background: {}",
-            check.foreground.resolution_id, check.background.resolution_id
-        ));
+        if report.limma.is_none() {
+            ui.label(format!(
+                "Selection: {} · Background: {}",
+                check.foreground.resolution_id, check.background.resolution_id
+            ));
+        }
         if ui.button("Copy JSON").clicked()
             && let Ok(json) = serde_json::to_string_pretty(report)
         {
@@ -590,6 +645,12 @@ fn comparison(ui: &mut Ui, report: &GeneSetGroupsReport, selected: &mut usize) {
             ui.ctx().copy_text(tsv.clone());
         }
     });
+    if let Some(data) = &report.limma {
+        limma::evidence(ui, report, data);
+        if report.groups.is_empty() {
+            return;
+        }
+    }
     if let Some(summary) = &report.enrichment {
         ui.small(format!(
             "Overrepresentation: {}/{} groups tested · Hypergeometric upper tail · Benjamini-Hochberg across all {} requested groups",
@@ -714,6 +775,67 @@ mod tests {
         let mut changed = serde_json::to_value(report).unwrap();
         changed["groups"][0]["enrichment"]["statistics"]["p_value"] = serde_json::json!(0.001);
         std::fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
+        assert!(read_report(&file).is_err());
+    }
+
+    #[test]
+    fn gene_set_groups_limma_inspector_reopens_without_sources_and_checks_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let fit = dir.path().join("fit.tsv");
+        let map = dir.path().join("annotation.tsv");
+        let file = dir.path().join("audit.json");
+        std::fs::write(
+            &fit,
+            "feature_id\tlogFC\tadj.P.Val\na\t2\t0.01\nb\t0\t0.9\n",
+        )
+        .unwrap();
+        std::fs::write(&map, "feature_id\tgene_id\na\tA\nb\tB\n").unwrap();
+        let op = serde_json::from_value(serde_json::json!({"InspectGeneSetGroups":{
+            "limma":{"contrast_path":fit,"annotation_path":map,"contrast":"A-B",
+              "gene_column":"gene_id","direction":"up","min_abs_logfc":1,"max_adj_p":0.05}
+        }}))
+        .unwrap();
+        let report = crate::engine::GentleEngine::new()
+            .inspect_group_request(&op)
+            .unwrap();
+        std::fs::remove_file(fit).unwrap();
+        std::fs::remove_file(map).unwrap();
+        let mut saved = serde_json::json!({"result":{"gene_set_groups":report}});
+        std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
+        let opened = read_report(&file).unwrap();
+        assert!(opened.groups.is_empty());
+        let ctx = egui::Context::default();
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(640.0, 720.0),
+            )),
+            ..Default::default()
+        });
+        let mut selected = 0;
+        crate::egui_compat::show_central_panel_for_test_context(
+            &ctx,
+            egui::CentralPanel::default(),
+            |ui| comparison(ui, &opened, &mut selected),
+        );
+        let mut texts = Vec::new();
+        for shape in crate::egui_compat::end_test_pass(&ctx).shapes {
+            crate::app::tests::collect_rendered_text_from_shape(&shape.shape, &mut texts);
+        }
+        assert!(
+            texts.iter().any(|s| s.contains("1 of 2 genes selected")),
+            "{texts:?}"
+        );
+        for (field, value) in [("direction", "down"), ("contrast", "unrelated")] {
+            let mut changed = saved.clone();
+            changed["result"]["gene_set_groups"]["limma"]["request"][field] =
+                serde_json::json!(value);
+            std::fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
+            assert!(read_report(&file).is_err());
+        }
+        saved["result"]["gene_set_groups"]["limma"]["features"][0]["log_fc"] =
+            serde_json::json!(-2);
+        std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
         assert!(read_report(&file).is_err());
     }
 

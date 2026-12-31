@@ -8,6 +8,7 @@ use gentle_protocol::gene_set_groups::{
     GENE_SET_GROUPS_SCHEMA, GeneSetEnrichmentMethod, GeneSetEnrichmentStatistics,
     GeneSetEnrichmentStatus, GeneSetGroup, GeneSetGroupCatalog, GeneSetGroupFormat,
     GeneSetGroupOverlap, GeneSetGroupRow, GeneSetGroupStatus, GeneSetGroupsReport,
+    GeneSetLimmaEvidence, LimmaDirection,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +16,57 @@ use std::collections::{BTreeMap, BTreeSet};
 mod enrichment;
 
 impl GentleEngine {
+    /// Accept exactly one pair of operands, either explicit or derived together from limma.
+    pub(crate) fn inspect_group_request(
+        &self,
+        operation: &crate::engine::Operation,
+    ) -> Result<GeneSetGroupsReport, EngineError> {
+        let crate::engine::Operation::InspectGeneSetGroups {
+            foreground,
+            background,
+            limma,
+            groups,
+            catalog,
+            enrichment,
+            format,
+        } = operation
+        else {
+            return Err(EngineError::invalid_input("Expected InspectGeneSetGroups"));
+        };
+        match (foreground, background, limma) {
+            (Some(fg), Some(bg), None) => self.compare_gene_set_groups(
+                fg,
+                bg,
+                groups,
+                catalog.as_deref(),
+                *enrichment,
+                *format,
+            ),
+            (None, None, Some(request)) => {
+                if groups.is_empty()
+                    && catalog.is_none()
+                    && (enrichment.is_some() || *format == GeneSetGroupFormat::Tsv)
+                {
+                    return Err(EngineError::invalid_input(
+                        "Supply groups for enrichment or group TSV output",
+                    ));
+                }
+                let (fg, bg, evidence) = Self::limma_operands(request)?;
+                self.compare_group_inputs(
+                    (&fg, &bg),
+                    groups,
+                    catalog.as_deref(),
+                    *enrichment,
+                    *format,
+                    Some(evidence),
+                )
+            }
+            _ => Err(EngineError::invalid_input(
+                "Choose foreground and background together, or limma alone",
+            )),
+        }
+    }
+
     /// Resolve a local catalog once, then use the same G2 audit and counting rules.
     pub(crate) fn compare_gene_set_groups(
         &self,
@@ -24,6 +76,25 @@ impl GentleEngine {
         catalog: Option<&GeneSetGroupCatalog>,
         enrichment: Option<GeneSetEnrichmentMethod>,
         format: GeneSetGroupFormat,
+    ) -> Result<GeneSetGroupsReport, EngineError> {
+        self.compare_group_inputs(
+            (foreground, background),
+            groups,
+            catalog,
+            enrichment,
+            format,
+            None,
+        )
+    }
+
+    fn compare_group_inputs(
+        &self,
+        (foreground, background): (&GeneSetBackgroundSource, &GeneSetBackgroundSource),
+        groups: &[GeneSetGroup],
+        catalog: Option<&GeneSetGroupCatalog>,
+        enrichment: Option<GeneSetEnrichmentMethod>,
+        format: GeneSetGroupFormat,
+        limma: Option<Box<GeneSetLimmaEvidence>>,
     ) -> Result<GeneSetGroupsReport, EngineError> {
         check_compare_policy("InspectGeneSetGroups", GENE_SET_GROUPS_SCHEMA)?;
         let resolved;
@@ -38,7 +109,7 @@ impl GentleEngine {
         } else {
             groups
         };
-        if groups.is_empty() {
+        if groups.is_empty() && limma.is_none() {
             return Err(EngineError::invalid_input(
                 "Supply at least one named gene group",
             ));
@@ -90,10 +161,11 @@ impl GentleEngine {
         }
         let mut report = GeneSetGroupsReport {
             schema: GENE_SET_GROUPS_SCHEMA.into(),
+            needs_review: base.report.needs_review || rows.iter().any(|row| row.needs_review),
             background_check: base.report,
+            limma,
             catalog: catalog.cloned(),
             background_gene_ids: base.ids.into_iter().collect(),
-            needs_review: rows.iter().any(|row| row.needs_review),
             groups: rows,
             enrichment: None,
             tsv: None,
@@ -218,6 +290,22 @@ struct TsvRow<'a> {
     adjusted_p_value: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     log10_adjusted_p_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limma_contrast: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limma_direction: Option<LimmaDirection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    min_abs_logfc: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_adj_p: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    contrast_sha256: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    annotation_sha256: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    excluded_feature_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conflicting_gene_count: Option<usize>,
 }
 
 fn text(raw: &str) -> String {
@@ -260,6 +348,7 @@ fn groups_tsv(report: &GeneSetGroupsReport) -> Result<String, EngineError> {
         };
         let producer = row.group.producer.as_ref();
         let summary = report.enrichment.as_ref();
+        let limma = report.limma.as_deref();
         let number = |select: fn(&GeneSetEnrichmentStatistics) -> Option<f64>| {
             row.enrichment.as_ref().map(|test| {
                 test.statistics
@@ -312,6 +401,14 @@ fn groups_tsv(report: &GeneSetGroupsReport) -> Result<String, EngineError> {
                 log10_p_value: number(|s| Some(s.log10_p_value)),
                 adjusted_p_value: number(|s| s.adjusted_p_value),
                 log10_adjusted_p_value: number(|s| Some(s.log10_adjusted_p_value)),
+                limma_contrast: limma.map(|l| text(&l.request.contrast)),
+                limma_direction: limma.map(|l| l.request.direction),
+                min_abs_logfc: limma.map(|l| l.request.min_abs_logfc),
+                max_adj_p: limma.map(|l| l.request.max_adj_p),
+                contrast_sha256: limma.map(|l| l.contrast_sha256.as_str()),
+                annotation_sha256: limma.map(|l| l.annotation_sha256.as_str()),
+                excluded_feature_count: limma.map(|l| l.excluded_feature_count),
+                conflicting_gene_count: limma.map(|l| l.conflicting_gene_ids.len()),
             })
             .map_err(error)?;
     }

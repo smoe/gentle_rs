@@ -4322,8 +4322,12 @@ pub enum Operation {
         background: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
     },
     InspectGeneSetGroups {
-        foreground: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
-        background: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        foreground: Option<gentle_protocol::gene_set_background::GeneSetBackgroundSource>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        background: Option<gentle_protocol::gene_set_background::GeneSetBackgroundSource>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limma: Option<Box<gentle_protocol::gene_set_groups::GeneSetLimmaRequest>>,
         #[serde(default)]
         groups: Vec<gentle_protocol::gene_set_groups::GeneSetGroup>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -22247,16 +22247,22 @@ fn codon_usage_capability_descriptor(id: &str) -> Value {
 
 fn gene_set_comparison_descriptor(id: &str) -> Value {
     let command = id.contains(' ');
+    let grouped = matches!(id, "gene-sets compare-groups" | "InspectGeneSetGroups");
     let detail = if command {
         "Stored resolution ID or @path to a gentle.gene_set_resolution.v1 report."
     } else {
         "Explicit resolution_id or embedded report (gentle.gene_set_resolution.v1)."
     };
     let mut args = vec![
-        json!({"name": if command { "FOREGROUND" } else { "foreground" }, "required": true, "subject_kind":"other", "detail": detail}),
-        json!({"name": if command { "BACKGROUND" } else { "background" }, "required": true, "subject_kind":"other", "detail": detail}),
+        json!({"name": if command { "FOREGROUND" } else { "foreground" }, "required": !grouped, "subject_kind":"other", "detail": detail}),
+        json!({"name": if command { "BACKGROUND" } else { "background" }, "required": !grouped, "subject_kind":"other", "detail": detail}),
     ];
-    let description = if matches!(id, "gene-sets compare-groups" | "InspectGeneSetGroups") {
+    let description = if grouped {
+        args.push(json!({
+            "name": if command { "--limma" } else { "limma" },
+            "required": false, "subject_kind":"other",
+            "detail": "Instead of BOTH foreground and background: local contrast_path, annotation_path, contrast, gene_column (gene_id or gene_symbol), direction (up or down), min_abs_logfc, max_adj_p; genome_id required for symbols. CLI takes JSON or @request.json. Without groups returns a JSON audit only."
+        }));
         args.push(json!({
             "name": if command { "--group" } else { "groups" },
             "required": false, "subject_kind":"other",
@@ -43232,7 +43238,7 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
             use gentle_protocol::gene_set_groups::{GeneSetEnrichmentMethod, GeneSetGroup, GeneSetGroupFormat};
             let grouped = tokens[1] == "compare-groups";
             let usage = if grouped {
-                "gene-sets compare-groups FOREGROUND BACKGROUND (--group LABEL SOURCE ... | --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--genome ID] [--list-id ID ...]) [--enrichment hypergeometric-bh] [--format json|tsv]"
+                "gene-sets compare-groups (FOREGROUND BACKGROUND | --limma JSON_OR_@FILE) [--group LABEL SOURCE ... | --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--genome ID] [--list-id ID ...]] [--enrichment hypergeometric-bh] [--format json|tsv]"
             } else {
                 "gene-sets check-background FOREGROUND BACKGROUND (resolution ID or @REPORT.json each)"
             };
@@ -43250,9 +43256,12 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                     Ok(GeneSetBackgroundSource::ResolutionId(raw.into()))
                 }
             };
-            let foreground = parse(&tokens[2])?;
-            let background = parse(&tokens[3])?;
             let op = if grouped {
+                let (foreground, background, limma) = if tokens[2] == "--limma" {
+                    (None, None, Some(parse_required_json_payload(&tokens[3], "limma selection")?))
+                } else {
+                    (Some(parse(&tokens[2])?), Some(parse(&tokens[3])?), None)
+                };
                 let mut groups = Vec::new();
                 let mut options = serde_json::Map::new();
                 let mut ids = Vec::new();
@@ -43309,14 +43318,16 @@ fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
                     Some(serde_json::from_value(serde_json::Value::Object(options))
                         .map_err(|error| format!("{usage}: {error}"))?)
                 };
-                if groups.is_empty() != catalog.is_some() {
+                let audit_only = limma.is_some() && groups.is_empty() && catalog.is_none()
+                    && enrichment.is_none() && format != Some(GeneSetGroupFormat::Tsv);
+                if !audit_only && groups.is_empty() != catalog.is_some() {
                     return Err(usage.into());
                 }
                 Operation::InspectGeneSetGroups {
-                    foreground, background, groups, catalog, enrichment, format: format.unwrap_or_default(),
+                    foreground, background, limma, groups, catalog, enrichment, format: format.unwrap_or_default(),
                 }
             } else {
-                Operation::InspectGeneSetBackground { foreground, background }
+                Operation::InspectGeneSetBackground { foreground: parse(&tokens[2])?, background: parse(&tokens[3])? }
             };
             Ok(ShellCommand::Op {
                 payload: serde_json::to_string(&op).map_err(|error| error.to_string())?,
@@ -68071,9 +68082,9 @@ fn execute_op_command(
                 output: json!({"result":{"gene_set_background":report}}),
             });
         }
-        Operation::InspectGeneSetGroups { foreground, background, groups, catalog, enrichment, format } => {
+        Operation::InspectGeneSetGroups { .. } => {
             let report = engine
-                .compare_gene_set_groups(foreground, background, groups, catalog.as_deref(), *enrichment, *format)
+                .inspect_group_request(&op)
                 .map_err(|e| e.to_string())?;
             return Ok(ShellRunResult {
                 state_changed: false,

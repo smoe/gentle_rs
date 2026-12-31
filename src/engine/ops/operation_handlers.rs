@@ -46162,8 +46162,8 @@ impl GentleEngine {
                     let report = self.inspect_gene_set_background(&foreground, &background)?;
                     result.gene_set_background = Some(Box::new(report));
                 }
-                Operation::InspectGeneSetGroups { foreground, background, groups, catalog, enrichment, format } => {
-                    let report = self.compare_gene_set_groups(&foreground, &background, &groups, catalog.as_deref(), enrichment, format)?;
+                request @ Operation::InspectGeneSetGroups { .. } => {
+                    let report = self.inspect_group_request(&request)?;
                     result.gene_set_groups = Some(Box::new(report));
                 }
                 Operation::ResolveGeneSet {

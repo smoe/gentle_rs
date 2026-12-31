@@ -199,6 +199,24 @@ fn gmt_lists(text: &str) -> Result<Lists, EngineError> {
     Ok(lists)
 }
 
+/// Shared with local contrast selection. Never discard a second matching locus.
+pub(super) fn exact_lookup(
+    genes: &[IndexedGeneRow],
+    kind: GeneSetMemberKind,
+) -> BTreeMap<&str, Vec<&IndexedGeneRow>> {
+    let mut lookup = BTreeMap::<&str, Vec<&IndexedGeneRow>>::new();
+    for gene in genes {
+        let key = match kind {
+            GeneSetMemberKind::Symbol => gene.record.gene_name.as_deref(),
+            GeneSetMemberKind::GeneId => gene.record.gene_id.as_deref(),
+        };
+        if let Some(key) = key {
+            lookup.entry(key).or_default().push(gene);
+        }
+    }
+    lookup
+}
+
 impl GentleEngine {
     pub(crate) fn resolve_group_catalog(
         request: &GeneSetGroupCatalog,
@@ -256,17 +274,7 @@ impl GentleEngine {
             request.genome_catalog_path.as_deref(),
             request.cache_dir.as_deref(),
         )?;
-        // A single exact lookup for all groups. Multiple loci are ambiguous, not first-match.
-        let mut lookup = BTreeMap::<&str, Vec<&IndexedGeneRow>>::new();
-        for gene in &genes {
-            let key = match request.member_kind {
-                GeneSetMemberKind::Symbol => gene.record.gene_name.as_deref(),
-                GeneSetMemberKind::GeneId => gene.record.gene_id.as_deref(),
-            };
-            if let Some(key) = key {
-                lookup.entry(key).or_default().push(gene);
-            }
-        }
+        let lookup = exact_lookup(&genes, request.member_kind);
         let mut groups = Vec::with_capacity(selected.len());
         for id in selected {
             let mut list = lists.remove(&id).ok_or_else(|| {

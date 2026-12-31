@@ -2875,6 +2875,42 @@ mod tests {
     }
 
     #[test]
+    fn gene_set_groups_limma_cli_projects_tsv_and_preserves_audit_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let fit = dir.path().join("contrast.tsv");
+        let map = dir.path().join("feature map.tsv");
+        let config = dir.path().join("A's request.json");
+        let gmt = dir.path().join("test.gmt");
+        std::fs::write(&fit, "feature_id\tlogFC\tadj.P.Val\np1\t-2\t0.01\np2\t1\t0.2\n").unwrap();
+        std::fs::write(&map, "gene_id\tfeature_id\nA\tp1\nB\tp2\n").unwrap();
+        std::fs::write(&gmt, "Hit\tna\tA\n").unwrap();
+        let request = serde_json::json!({"contrast_path":fit,"annotation_path":map,
+            "contrast":"=A-B","direction":"down","min_abs_logfc":1,
+            "max_adj_p":0.05,"gene_column":"gene_id"});
+        std::fs::write(&config, serde_json::to_vec(&request).unwrap()).unwrap();
+        let source = format!("@{}", config.display());
+        let base = ["gentle_cli", "gene-sets", "compare-groups", "--limma", &source];
+        let (changed, output, _) = execute_forwarded_like_cli(
+            ProjectState::default(), base.into_iter().map(str::to_owned).collect(),
+        );
+        assert!(!changed);
+        let report = &output["result"]["gene_set_groups"];
+        assert_eq!(report["limma"]["request"]["contrast"], "=A-B");
+        assert_eq!(report["background_gene_ids"], serde_json::json!(["A","B"]));
+        assert_eq!(report["background_check"]["id_overlap"]["shared_gene_ids"], serde_json::json!(["A"]));
+        assert!(report.get("tsv").is_none());
+        let args = base.into_iter().chain(["--group-catalog", gmt.to_str().unwrap(),
+            "--member-kind", "gene_id", "--provider-id", "lab", "--provider-version", "1",
+            "--format", "tsv"]).map(str::to_owned).collect();
+        let (changed, output, _) = execute_forwarded_like_cli(ProjectState::default(), args);
+        assert!(!changed);
+        let tsv = shell_text_projection(&output).unwrap();
+        assert!(tsv.contains("\tlimma_contrast\tlimma_direction\t"));
+        assert!(tsv.contains("\t'=A-B\tdown\t"), "{tsv}");
+        assert!(tsv.contains(report["limma"]["contrast_sha256"].as_str().unwrap()));
+    }
+
+    #[test]
     fn gene_set_groups_catalog_cli_distinguishes_zero_from_unavailable() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("input report.json");

@@ -121,8 +121,9 @@ fn gene_set_groups_local_catalog_formats_keep_ids_provenance_and_selection() {
         }))
         .unwrap();
         let op = Operation::InspectGeneSetGroups {
-            foreground: source(&["B.1", "C", "X"]),
-            background: source(&["B.1", "B", "C"]),
+            foreground: Some(source(&["B.1", "C", "X"])),
+            background: Some(source(&["B.1", "B", "C"])),
+            limma: None,
             groups: vec![],
             catalog: Some(Box::new(catalog.clone())),
             enrichment: None,
@@ -265,8 +266,9 @@ fn gene_set_groups_preserve_g1_and_compare_stored_and_embedded_groups_in_order()
     groups[0].source = Source::ResolutionId("go".into());
     let result = engine
         .apply(Operation::InspectGeneSetGroups {
-            foreground,
-            background,
+            foreground: Some(foreground),
+            background: Some(background),
+            limma: None,
             groups,
             catalog: None,
             enrichment: None,
@@ -310,8 +312,9 @@ fn gene_set_groups_enrichment_corrects_the_declared_family_and_keeps_request_ord
     assert!(!descriptive.tsv.as_ref().unwrap().contains("p_value"));
     let report = engine
         .apply(Operation::InspectGeneSetGroups {
-            foreground: fg,
-            background: bg,
+            foreground: Some(fg),
+            background: Some(bg),
+            limma: None,
             groups,
             catalog: None,
             enrichment: Some(GeneSetEnrichmentMethod::HypergeometricBh),

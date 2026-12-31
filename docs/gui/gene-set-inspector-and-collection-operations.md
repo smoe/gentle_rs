@@ -40,6 +40,19 @@ These topic links do not imply identical feature coverage across interfaces.
     all lists; symbols require one. The genome catalog and cache paths come
     from `Resolve new set`. The comparison runs in the background. `Stop waiting`
     discards its result without cancelling the worker or writing to the project.
+  - For a completed array analysis choose **Functional groups → Local limma
+    contrast** (automatic if there are no project lists). Open the full
+    [contrast and annotation TSVs](../cli/gene-sets.md), name the contrast,
+    choose the gene column, Up or Down, minimum absolute logFC and maximum
+    adjusted p-value. Provide a locally prepared genome for symbols.
+    **Inspect selection** displays the measured background, selection,
+    excluded features and genes with multiple or conflicting measurements.
+    Expand the evidence and hover over a feature to inspect its annotation.
+    No array processing is launched.
+  - Enable **Compare with a local group catalog** to pass the same selection
+    and background to the comparison. The genome field then applies to
+    both inputs. Keep the JSON for later reopening without source files.
+    The TSV summarizes groups, not individual measurements.
   - The two bars show hits among selected genes **in the background** and
     among all background genes on a common 0–100% scale. Select a group
     to see IDs, exclusions, missing assignments and reference details to the

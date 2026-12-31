@@ -9,6 +9,77 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const GENE_SET_GROUPS_SCHEMA: &str = "gentle.gene_set_groups.v1";
 
+pub const GENE_SET_LIMMA_SCHEMA: &str = "gentle.gene_set_limma.v1";
+
+/// One declared contrast and one direction per selection. Both TSVs are local inputs.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct GeneSetLimmaRequest {
+    pub contrast_path: String,
+    pub annotation_path: String,
+    pub contrast: String,
+    pub gene_column: LimmaGeneColumn,
+    pub direction: LimmaDirection,
+    pub min_abs_logfc: f64,
+    pub max_adj_p: f64,
+    pub genome_id: Option<String>,
+    pub genome_catalog_path: Option<String>,
+    pub cache_dir: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LimmaGeneColumn {
+    GeneId,
+    GeneSymbol,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LimmaDirection {
+    Up,
+    Down,
+}
+
+/// A row excluded from the gene universe is never counted as a negative result.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LimmaFeatureStatus {
+    Up,
+    Down,
+    BelowThreshold,
+    MissingMeasurement,
+    MissingAnnotation,
+    AmbiguousAnnotation,
+    UnknownGene,
+    AmbiguousGene,
+    AnnotationOnly,
+}
+
+/// Exact feature key, source annotation tokens and existing limma values, not re-estimates.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LimmaFeature {
+    pub feature_id: String,
+    pub annotations: Vec<String>,
+    pub gene_id: Option<String>,
+    pub log_fc: Option<f64>,
+    pub adj_p: Option<f64>,
+    pub status: LimmaFeatureStatus,
+}
+
+/// Both operands come from this same join. Counts are by distinct gene, not feature.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GeneSetLimmaEvidence {
+    pub schema: String,
+    pub request: GeneSetLimmaRequest,
+    pub contrast_sha256: String,
+    pub annotation_sha256: String,
+    pub features: Vec<LimmaFeature>,
+    pub excluded_feature_count: usize,
+    pub multi_feature_gene_ids: Vec<String>,
+    pub conflicting_gene_ids: Vec<String>,
+}
+
 /// Labels identify rows within a request. Only the resolution supplies membership.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -142,6 +213,8 @@ pub struct GeneSetGroupRow {
 pub struct GeneSetGroupsReport {
     pub schema: String,
     pub background_check: GeneSetBackgroundReport,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limma: Option<Box<GeneSetLimmaEvidence>>,
     /// Replay parameters for a local file, not instructions to load it when viewing a report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<GeneSetGroupCatalog>,

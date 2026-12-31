@@ -5755,6 +5755,54 @@ mod tests {
     }
 
     #[test]
+    fn gene_set_groups_limma_mcp_matches_quoted_shell_and_keeps_project_unchanged() {
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("project.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let fit = dir.path().join("lab's contrast.tsv");
+        let annotation = dir.path().join("feature map.tsv");
+        let catalog = dir.path().join("group catalog.gmt");
+        let request = dir.path().join("lab's request.json");
+        fs::write(&fit, "feature_id\tlogFC\tadj.P.Val\r\n1\t2\t0.01\r\n2\t0\t0.5\r\n").unwrap();
+        fs::write(&annotation, "feature_id\tgene_id\r\n2\tB\r\n1\tA\r\n").unwrap();
+        fs::write(&catalog, "Hit\tna\tA\n").unwrap();
+        let limma = json!({"contrast_path":fit,"annotation_path":annotation,
+            "contrast":"treated-control","gene_column":"gene_id","direction":"up",
+            "min_abs_logfc":1.0,"max_adj_p":0.05});
+        fs::write(&request, serde_json::to_vec(&limma).unwrap()).unwrap();
+        let base = format!("gene-sets compare-groups --limma {}",
+            quote_shell_arg(&format!("@{}", request.display())));
+        for invalid in ["--format tsv", "--enrichment hypergeometric-bh", "--limma x", "fg bg"] {
+            assert!(parse_shell_line(&format!("{base} {invalid}")).is_err());
+        }
+        let line = format!(
+            "{base} --group-catalog {} --member-kind gene_id --provider-id lab --provider-version v1 --enrichment hypergeometric-bh --format tsv",
+            quote_shell_arg(catalog.to_str().unwrap())
+        );
+        let command = parse_shell_line(&line).unwrap();
+        let shell = execute_shell_command(&mut crate::engine::GentleEngine::new(), &command).unwrap();
+        assert!(!shell.state_changed);
+        let mut args = json!({"operation":{"InspectGeneSetGroups":{
+            "limma":limma,"format":"tsv","enrichment":"hypergeometric_bh",
+            "catalog":{"path":catalog,"member_kind":"gene_id","provider_id":"lab","provider_version":"v1"}
+        }}});
+        assert_eq!(op_tool_result(path, &args)["isError"], true);
+        args["confirm"] = json!(true);
+        let response = op_tool_result(path, &args);
+        assert_ne!(response["isError"], true, "{response}");
+        let report = &response["structuredContent"]["result"]["gene_set_groups"];
+        assert_eq!(report, &shell.output["result"]["gene_set_groups"]);
+        assert_eq!(report["groups"][0]["overlap"]["foreground_hits"], 1);
+        assert_eq!(report["groups"][0]["enrichment"]["status"], "id_only");
+        assert_eq!(report["limma"]["features"][0]["gene_id"], "A");
+        assert_eq!(fs::read(state).unwrap(), before);
+    }
+
+    #[test]
     fn gene_set_groups_enrichment_mcp_matches_shell_for_a_complete_reference() {
         use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
 

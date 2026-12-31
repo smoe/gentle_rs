@@ -14,6 +14,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-groups draft --description TEXT [--member SYMBOL] [--candidate SYMBOL=EVIDENCE] [--go GO:NNNNNNN] [--output GROUP.json]`
     - `gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--output OUTPUT.json]`
     - `gene-sets check-background FOREGROUND BACKGROUND`
+    - `gene-sets compare-groups --limma @REQUEST.json` (inspect the selection, optionally add groups as below)
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
@@ -194,6 +195,49 @@ These topic links do not imply identical feature coverage across interfaces.
     mappings, or selected genes outside the background require review
     instead. See [G3 rules](../protocol.md#gene-group-overrepresentation-g3).
     This tests overrepresentation, not pathway activation or causation.
+- `gene-sets compare-groups --limma @REQUEST.json`
+  - **Which measured genes went up or down?** Use a complete, already fitted
+    contrast and its matching annotation, not a hit list, a selected genomic
+    region or an RMA intensity matrix. For example, take the existing
+    `transcript_cluster_limma_*.tsv` and `transcript_cluster_feature_annotation.tsv`
+    from [the array helper](tracks-arrays.md), or their matching probeset
+    equivalents. No R, CEL processing, downloads or project import.
+  - Example `up.json` (illustrative cutoffs, not defaults; replace the genome
+    with a locally prepared reference matching your annotation):
+
+    ```json
+    {
+      "contrast_path": "transcript_cluster_limma_treated-control.tsv",
+      "annotation_path": "transcript_cluster_feature_annotation.tsv",
+      "contrast": "treated-control",
+      "gene_column": "gene_symbol",
+      "genome_id": "Human GRCh38 Ensembl 116",
+      "direction": "up",
+      "min_abs_logfc": 1.0,
+      "max_adj_p": 0.05
+    }
+    ```
+
+    ```sh
+    gentle_cli gene-sets compare-groups --limma @up.json
+    gentle_cli gene-sets compare-groups --limma @up.json \
+      --group-catalog local.gmt --member-kind symbol --provider-id lab \
+      --provider-version v1 --genome "Human GRCh38 Ensembl 116" --format tsv
+    ```
+
+    Paths are relative to the executing process, **not** to the JSON file.
+    Declare the direction as fitted; `down` selects negative logFC without
+    reversing the contrast. Use `gene_id` for an explicit column of stable
+    IDs. Without a prepared index these IDs permit descriptive comparisons
+    only. Specify the genome independently for the request and the catalog.
+  - Inspect exclusions and conflicts in the full JSON first. A gene with
+    two qualifying increases counts once. If it also has a qualifying
+    decrease it remains in the background but neither selection. A gene
+    with only missing measurements is not in the background. Supply
+    `--group` or `--group-catalog` to compare, and only then optionally
+    `--enrichment hypergeometric-bh`. The adjusted p-values from limma
+    filter features; the separate G3 correction concerns groups, not genes.
+    See [G6 rules and MCP](../protocol.md#local-limma-selection-g6).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

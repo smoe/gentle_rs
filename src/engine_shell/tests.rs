@@ -1808,6 +1808,11 @@ fn option_value_for_following_token(flag: &str, raw_next: &str) -> Option<String
 }
 
 fn sample_value_for_usage_token(flag: &str, token: &str) -> String {
+    if flag == "--limma" {
+        return json!({"contrast_path":"fit.tsv","annotation_path":"features.tsv",
+            "contrast":"A-B","gene_column":"gene_id","direction":"up",
+            "min_abs_logfc":1.0,"max_adj_p":0.05}).to_string();
+    }
     if token == "KEY=VALUE" {
         return "key=value".to_string();
     }
@@ -3561,6 +3566,7 @@ fn glossary_cli_usage_flags_parse_one_by_one() {
             }
             // Exercise alternate inputs with their own required companions, not both at once.
             let flag_base = match (command.path.as_str(), flag.as_str()) {
+                ("gene-sets compare-groups", "--limma") => "gene-sets compare-groups",
                 ("gene-sets compare-groups", flag) if !matches!(flag, "--group" | "--format" | "--enrichment") => {
                     "gene-sets compare-groups fg bg --group-catalog local.gmt --member-kind gene_id --provider-id lab --provider-version v1"
                 }
