@@ -91,9 +91,13 @@ These topic links do not imply identical feature coverage across interfaces.
     the correction, not just the visible rows. Opening a saved report
     does not add a test to an earlier count-only analysis. See the
     [G3 assumptions and limitations](../protocol.md#gene-group-overrepresentation-g3).
-  - **Heatmap** compares saved Functional groups JSON reports. Choose
-    **Add JSON reports...**, give each column a unique label, reorder with
-    **Up** and choose **Compare reports**. Hover over a column for its file,
+  - Under **Functional groups**, choose **Add to heatmap** to keep a copy
+    of the current result. Return to **Functional groups** for the next
+    contrast and repeat. A selection without named groups cannot be added.
+    No intermediate export or clipboard step is needed.
+  - **Heatmap** also accepts local reports via **Add JSON reports...**.
+    Combine 2 to 64 reports, give each column a unique label, reorder with
+    **Up** and choose **Compare reports**. Hover over a column for its source,
     digest and any recorded limma thresholds. Switch between fold enrichment
     and adjusted p or change the colour maximum without reopening the files.
     Grey cells show why no test value is available, with hit counts if known.
@@ -104,6 +108,14 @@ These topic links do not imply identical feature coverage across interfaces.
     columns is tested. **Copy SVG**, **Copy TSV** and **Copy JSON** use the
     loaded results. **Stop waiting** ignores late worker results. See the
     [G7 comparison rules](../protocol.md#saved-group-heatmap-g7).
+  - Choose **Save comparison...** in the group heatmap to keep all reports,
+    labels, order, colour metric and ceiling together. Use a new filename.
+    **Open comparison...** replaces the displayed columns only after checking
+    the file. The original reports can be moved or removed. A **Snapshot**
+    is frozen; to reread a changed source, remove its column and add the
+    file again. This [G9 file](../protocol.md#heatmap-comparisons-g9)
+    contains measurements and source paths. Review before sharing.
+    **Copy JSON** exports the current projection, not a reopenable comparison.
   - To see which genes contribute, select a group cell and choose **Gene
     heatmap**. At least one loaded comparison must include limma measurements.
     **Back to groups** returns to the same G7 selection. Neither view reloads

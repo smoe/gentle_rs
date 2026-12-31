@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-31 - Keep Heatmap Comparisons
+
+- G9 transfers named Functional groups results directly to the heatmap.
+  Save or reopen a self-contained comparison with ordered labels, colour
+  settings and checksummed reports, without reopening the original files.
+  [Inspector workflow](gui/gene-set-inspector-and-collection-operations.md).
+  Regression runs and native acceptance remain pending.
+
 ## 2026-12-31 - Check The Background Before Comparing Gene Groups
 
 - The Gene Set Inspector now runs G1 without a group catalog. Combine project

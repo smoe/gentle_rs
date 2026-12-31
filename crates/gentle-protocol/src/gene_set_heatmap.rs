@@ -16,6 +16,44 @@ pub struct HeatmapInput {
     pub path: String,
 }
 
+/// A G9 comparison embeds the original UTF-8 bytes. Its paths are provenance, not instructions.
+pub const HEATMAP_COMPARISON_SCHEMA: &str = "gentle.gene_set_heatmap_comparison.v1";
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SavedHeatmapInput {
+    pub input: HeatmapInput,
+    pub sha256: String,
+    pub report_json: std::sync::Arc<String>,
+}
+
+/// Explicitly chosen files can be mixed with snapshots during composition only.
+#[derive(Clone, Debug)]
+pub enum HeatmapSource {
+    File(HeatmapInput),
+    Snapshot(SavedHeatmapInput),
+}
+
+impl HeatmapSource {
+    pub fn input(&self) -> &HeatmapInput {
+        match self {
+            Self::File(input) => input,
+            Self::Snapshot(saved) => &saved.input,
+        }
+    }
+}
+
+/// Rebuild the G7 projection from these inputs; never trust a serialized matrix of cells.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeatmapComparison {
+    pub schema: String,
+    pub reports: Vec<SavedHeatmapInput>,
+    pub metric: HeatmapMetric,
+    pub scale_max: f64,
+    pub manifest_sha256: String,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HeatmapMetric {

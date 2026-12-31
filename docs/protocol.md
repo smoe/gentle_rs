@@ -3792,6 +3792,34 @@ group label across the **original** G7 inputs. Example MCP `op` arguments:
   column collisions are refused. Direct CLI prints the requested projection;
   the shell and MCP retain the structured report alongside it.
 
+### Heatmap comparisons G9
+
+The [Gene Set Inspector](gui/gene-set-inspector-and-collection-operations.md)
+composes named G2/G3/G6 results and local reports using the same G7 matrix
+builder. A direct handoff captures the displayed typed group report as compact
+JSON, labelled as an inspector snapshot, not as the original file bytes.
+An explicit file input retains the original UTF-8 bytes, including any CLI/MCP
+wrapper and line endings. On successful comparison all columns are frozen.
+The [G7 limits and checks](#saved-group-heatmap-g7) apply to both kinds.
+
+`gentle.gene_set_heatmap_comparison.v1` is a separate, self-contained JSON
+document. Unlike `gentle.gene_set_heatmap.v1` it carries no derived matrix:
+
+- `reports` in column order contain `input` (label and path/source),
+  `report_json` (embedded text) and `sha256` over its exact UTF-8 bytes.
+  `metric` and `scale_max` are the G7 display controls. Selection, open
+  detail rows, G8 filters and external annotation TSVs are not included.
+- `manifest_sha256` binds compact JSON of
+  `[schema,metric,scale_max,[[input,sha256],...]]` in order. Checksums
+  detect inconsistent contents, not authenticity or independent samples.
+  The combined report budget is 256 MiB; the escaped document is limited to
+  513 MiB. Loading revalidates the group records and reconstructs G7 from
+  embedded bytes alone. No embedded path is opened. Existing G7/G8 shell
+  requests and exports are unchanged.
+- Only an explicit save writes a new file. A stopped or obsolete save
+  cannot publish its temporary file. No project mutation, new correction,
+  array analysis, catalog refresh or download occurs.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

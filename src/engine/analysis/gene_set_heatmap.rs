@@ -10,7 +10,10 @@ use gentle_protocol::gene_set_groups::{
 use gentle_protocol::gene_set_heatmap::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
+#[path = "gene_set_heatmap_comparison.rs"]
+mod comparison;
 #[path = "gene_set_heatmap_display.rs"]
 mod display;
 #[path = "gene_heatmap.rs"]
@@ -148,7 +151,15 @@ impl GentleEngine {
     pub fn inspect_gene_set_heatmap(
         request: &GeneSetHeatmapRequest,
     ) -> Result<GeneSetHeatmapReport, EngineError> {
-        use std::io::Read;
+        Self::assemble_heatmap(request, |_, input, remaining| {
+            comparison::read_file(Path::new(&input.path), remaining)
+        })
+    }
+
+    fn assemble_heatmap(
+        request: &GeneSetHeatmapRequest,
+        mut load: impl FnMut(usize, &HeatmapInput, u64) -> Result<Arc<String>, String>,
+    ) -> Result<GeneSetHeatmapReport, EngineError> {
         let scale_max = request.scale_max.unwrap_or(4.0);
         if !scale_max.is_finite() || !(1.0..=1000.0).contains(&scale_max) {
             return Err(EngineError::invalid_input(
@@ -166,7 +177,7 @@ impl GentleEngine {
         let mut columns = Vec::with_capacity(n);
         let mut rows = Vec::<HeatmapRow>::new();
         let mut indices = BTreeMap::<String, usize>::new();
-        let mut remaining = 256 * 1024 * 1024u64;
+        let mut remaining = comparison::MAX_REPORT_BYTES;
         for (i, input) in request.reports.iter().enumerate() {
             if !valid_label(&input.label) || !labels.insert(&input.label) {
                 return Err(EngineError::invalid_input(
@@ -176,22 +187,15 @@ impl GentleEngine {
             let error = |e: String| {
                 EngineError::invalid_input(format!("Heatmap input '{}': {e}", input.label))
             };
-            let path = Path::new(&input.path);
-            if !path.is_file() {
-                return Err(error("Expected a local JSON file".into()));
-            }
-            let mut raw = Vec::new();
-            std::fs::File::open(path)
-                .and_then(|f| f.take(remaining + 1).read_to_end(&mut raw))
-                .map_err(|e| error(e.to_string()))?;
+            let raw = load(i, input, remaining).map_err(error)?;
             remaining = remaining
                 .checked_sub(raw.len() as u64)
                 .ok_or_else(|| error("Combined report size exceeds 256 MiB".into()))?;
-            let sha256 = crate::digest_utils::sha256_prefixed_bytes(&raw);
+            let sha256 = crate::digest_utils::sha256_prefixed_bytes(raw.as_bytes());
             if !digests.insert(sha256.clone()) {
                 return Err(error("Same report bytes supplied twice".into()));
             }
-            let report = Self::decode_group_report(&raw).map_err(error)?;
+            let report = Self::decode_group_report(raw.as_bytes()).map_err(error)?;
             if report.groups.is_empty() {
                 return Err(error(
                     "Selection only: compare with named groups first".into(),

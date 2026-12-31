@@ -36,7 +36,7 @@ pub(super) struct GroupView {
     check: Box<background::CheckView>,
     inputs: Inputs,
     pending: Option<mpsc::Receiver<Outcome>>,
-    report: Option<Box<GeneSetGroupsReport>>,
+    report: Option<Arc<GeneSetGroupsReport>>,
     selected: usize,
     status: String,
 }
@@ -186,7 +186,7 @@ impl GroupView {
         };
         self.reset("");
         match result {
-            Ok(report) => self.report = Some(report),
+            Ok(report) => self.report = Some(Arc::from(report)),
             Err(message) => self.status = message,
         }
     }
@@ -416,6 +416,19 @@ impl GENtleApp {
             ui.label(&view.status);
         }
         if let Some(report) = &view.report {
+            if ui
+                .add_enabled(
+                    !report.groups.is_empty() && inspector.heatmap.can_add(),
+                    egui::Button::new("Add to heatmap"),
+                )
+                .on_hover_text("Keep this result as a column, then rename it or add another comparison.")
+                .on_disabled_hover_text("Requires named groups and room in an idle heatmap (64 columns maximum).")
+                .clicked()
+            {
+                inspector.heatmap.add_report(report.clone());
+                inspector.mode = GeneSetInspectorMode::Heatmap;
+                ui.ctx().request_repaint();
+            }
             comparison(ui, report, &mut view.selected);
         }
     }

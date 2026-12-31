@@ -3,14 +3,18 @@
 use super::functional_groups::group_worker;
 use crate::engine::GentleEngine;
 use eframe::egui::{self, Color32, RichText, ScrollArea, Ui};
+use gentle_protocol::gene_set_groups::GeneSetGroupsReport;
 use gentle_protocol::gene_set_heatmap::*;
+use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 
 #[path = "gene_heatmap_ui.rs"]
 mod genes;
 
 enum Output {
-    Matrix(Arc<GeneSetHeatmapReport>),
+    Matrix(Arc<GeneSetHeatmapReport>, Vec<SavedHeatmapInput>),
+    Added(SavedHeatmapInput),
+    Staged(tempfile::NamedTempFile, PathBuf),
     Genes(Box<genes::GeneView>),
     Clipboard(String),
 }
@@ -20,7 +24,7 @@ type Outcome = Result<Output, String>;
 #[derive(Default)]
 pub(super) struct HeatmapView {
     project: Option<(u64, u64)>,
-    inputs: Vec<HeatmapInput>,
+    inputs: Vec<HeatmapSource>,
     pending: Option<mpsc::Receiver<Outcome>>,
     matrix: Option<Arc<GeneSetHeatmapReport>>,
     genes: Option<Box<genes::GeneView>>,
@@ -56,6 +60,82 @@ impl HeatmapView {
         self.status.clear();
     }
 
+    pub(super) fn can_add(&self) -> bool {
+        self.pending.is_none() && self.inputs.len() < 64
+    }
+
+    pub(super) fn add_report(&mut self, report: Arc<GeneSetGroupsReport>) {
+        let name = report.limma.as_ref().map_or_else(
+            || report.background_check.foreground.resolution_id.clone(),
+            |data| format!("{} {:?}", data.request.contrast, data.request.direction),
+        );
+        let name = if name.trim().is_empty() {
+            "Selection"
+        } else {
+            name.trim()
+        };
+        let mut label = name.to_string();
+        let mut suffix = 2;
+        while self.inputs.iter().any(|entry| entry.input().label == label) {
+            label = format!("{name} ({suffix})");
+            suffix += 1;
+        }
+        self.start("Adding group report...", move || {
+            GentleEngine::snapshot_group_report(&report, label).map(Output::Added)
+        });
+    }
+
+    fn compare(&mut self) {
+        let inputs = self.inputs.clone();
+        let metric = self.metric;
+        let scale = (self.ceiling >= 1.0).then_some(self.ceiling);
+        self.start("Reading group reports...", move || {
+            let (matrix, reports) = GentleEngine::compare_heatmap_sources(&inputs, metric, scale)?;
+            Ok(Output::Matrix(Arc::new(matrix), reports))
+        });
+    }
+
+    fn comparison_files(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Open comparison...")
+                .on_hover_text("Replace these columns with a self-contained comparison.")
+                .clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Heatmap comparison", &["json"])
+                    .pick_file()
+            {
+                self.start("Checking saved comparison...", move || {
+                    let (matrix, reports) = GentleEngine::open_heatmap_comparison(&path)?;
+                    Ok(Output::Matrix(Arc::new(matrix), reports))
+                });
+            }
+            if ui
+                .add_enabled(self.matrix.is_some(), egui::Button::new("Save comparison..."))
+                .on_hover_text(
+                    "Save reports, original paths, labels and colour settings in a new file. \
+                     Existing files are never replaced.",
+                )
+                .on_disabled_hover_text("Compare at least two reports first.")
+                .clicked()
+                && let Some(matrix) = self.matrix.clone()
+                && let Some(path) = rfd::FileDialog::new()
+                    .set_file_name("comparison.gentle-heatmap.json")
+                    .save_file()
+            {
+                let inputs = self.inputs.clone();
+                let (metric, ceiling) = (self.metric, self.ceiling);
+                self.start("Saving comparison...", move || {
+                    let temp = GentleEngine::stage_heatmap_comparison(
+                        &path, &matrix, &inputs, metric, ceiling,
+                    )?;
+                    Ok(Output::Staged(temp, path))
+                });
+            }
+            ui.small(format!("{} / 64 columns", self.inputs.len()));
+        });
+    }
+
     fn start(&mut self, activity: &'static str, work: impl FnOnce() -> Outcome + Send + 'static) {
         match group_worker("gene-set-heatmap", activity, work) {
             Ok(receiver) => {
@@ -73,13 +153,41 @@ impl HeatmapView {
             Err(mpsc::TryRecvError::Disconnected) => Err("Heatmap worker disconnected.".into()),
             Err(mpsc::TryRecvError::Empty) => return,
         };
+        self.finish(ui, outcome);
+    }
+
+    fn finish(&mut self, ui: &mut Ui, outcome: Outcome) {
         self.pending = None;
         self.status.clear();
         match outcome {
-            Ok(Output::Matrix(matrix)) => {
+            Ok(Output::Matrix(matrix, reports)) => {
+                self.clear();
+                self.inputs = reports.into_iter().map(HeatmapSource::Snapshot).collect();
                 self.metric = matrix.metric;
                 self.ceiling = matrix.scale_max;
                 self.matrix = Some(matrix);
+            }
+            Ok(Output::Added(saved)) => {
+                if let Err(message) = GentleEngine::check_heatmap_addition(&self.inputs, &saved) {
+                    self.status = message;
+                } else {
+                    self.clear();
+                    self.status = format!(
+                        "Added {}. Rename the column or add another report.",
+                        saved.input.label
+                    );
+                    self.inputs.push(HeatmapSource::Snapshot(saved));
+                }
+            }
+            Ok(Output::Staged(temp, path)) => {
+                // Only a live receiver may publish. Stopping or changing projects drops the stage.
+                self.status = match temp.persist_noclobber(&path) {
+                    Ok(_) => format!("Saved comparison: {}", path.display()),
+                    Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                        "File already exists. Save under a new name.".into()
+                    }
+                    Err(e) => format!("Could not save comparison: {e}"),
+                };
             }
             Ok(Output::Genes(view)) => self.genes = Some(view),
             Ok(Output::Clipboard(data)) => {
@@ -98,8 +206,12 @@ impl HeatmapView {
             .id_salt("heatmap_files")
             .max_height(122.0)
             .show(ui, |ui| {
-                for (i, input) in self.inputs.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
+                for (i, source) in self.inputs.iter_mut().enumerate() {
+                    let (input, digest) = match source {
+                        HeatmapSource::File(input) => (input, None),
+                        HeatmapSource::Snapshot(saved) => (&mut saved.input, Some(&saved.sha256)),
+                    };
+                    ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(i > 0, egui::Button::new("Up")).clicked() {
                             move_up = Some(i);
                         }
@@ -110,8 +222,15 @@ impl HeatmapView {
                             .add(egui::TextEdit::singleline(&mut input.label).desired_width(140.0))
                             .on_hover_text("Unique label for this column")
                             .changed();
-                        ui.add(egui::Label::new(&input.path).truncate())
-                            .on_hover_text(&input.path);
+                        if let Some(digest) = digest {
+                            ui.small("Snapshot").on_hover_text(format!(
+                                "{}\n{digest}\nRemove and add a file again to reread it.",
+                                input.path
+                            ));
+                        } else {
+                            ui.add(egui::Label::new(&input.path).truncate())
+                                .on_hover_text(&input.path);
+                        }
                     });
                 }
             });
@@ -123,17 +242,26 @@ impl HeatmapView {
             changed = true;
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Add JSON reports...").clicked()
+            if ui
+                .add_enabled(
+                    self.inputs.len() < 64,
+                    egui::Button::new("Add JSON reports..."),
+                )
+                .clicked()
                 && let Some(paths) = rfd::FileDialog::new()
                     .add_filter("Functional groups", &["json"])
                     .pick_files()
             {
+                if paths.len() > 64 - self.inputs.len() {
+                    self.status = "Choose at most 64 reports in total.".into();
+                    return;
+                }
                 for path in paths {
                     let name = path.file_stem().unwrap_or_default().to_string_lossy();
-                    self.inputs.push(HeatmapInput {
+                    self.inputs.push(HeatmapSource::File(HeatmapInput {
                         label: name.into_owned(),
                         path: path.display().to_string(),
-                    });
+                    }));
                     changed = true;
                 }
             }
@@ -147,18 +275,7 @@ impl HeatmapView {
                 )
                 .clicked()
             {
-                self.clear();
-                let request = GeneSetHeatmapRequest {
-                    reports: self.inputs.clone(),
-                    metric: self.metric,
-                    scale_max: (self.ceiling >= 1.0).then_some(self.ceiling),
-                    format: HeatmapFormat::Json,
-                };
-                self.start("Reading saved group reports...", move || {
-                    GentleEngine::inspect_gene_set_heatmap(&request)
-                        .map(|report| Output::Matrix(Arc::new(report)))
-                        .map_err(|e| e.message)
-                });
+                self.compare();
             }
             ui.small("2 to 64 local reports. Each column needs a unique label.");
         });
@@ -171,7 +288,7 @@ impl HeatmapView {
             if ui
                 .button("Stop waiting")
                 .on_hover_text(
-                    "Ignore the result; the read-only worker may finish in the background.",
+                    "Discard the result. A staged comparison will not be published.",
                 )
                 .clicked()
             {
@@ -201,7 +318,8 @@ impl HeatmapView {
         let busy = self.pending.is_some();
         let mut copy = None;
         ui.add_enabled_ui(!busy, |ui| {
-            egui::CollapsingHeader::new(format!("Saved group reports ({})", self.inputs.len()))
+            self.comparison_files(ui);
+            egui::CollapsingHeader::new(format!("Group reports ({})", self.inputs.len()))
                 .id_salt(("heatmap_sources", self.matrix.is_some()))
                 .default_open(self.matrix.is_none())
                 .show(ui, |ui| self.sources(ui));
@@ -264,9 +382,7 @@ impl HeatmapView {
         }
         self.progress(ui);
         let Some(matrix) = self.matrix.as_deref() else {
-            ui.label(
-                "Open saved JSON from Functional groups, one report per contrast or selection.",
-            );
+            ui.label("Choose Add to heatmap in Functional groups or add local JSON reports here.");
             ui.small("The heatmap uses recorded results only. It never reopens the original arrays or catalogs.");
             return;
         };
@@ -283,18 +399,25 @@ impl HeatmapView {
         ui.separator();
         if let Some((r, c)) = self.selection {
             let group = &matrix.rows[r].label;
-            let has_measurements = matrix.columns.iter().zip(&matrix.rows[r].cells)
+            let has_measurements = matrix
+                .columns
+                .iter()
+                .zip(&matrix.rows[r].cells)
                 .any(|(column, cell)| column.limma.is_some() && cell.source.is_some());
-            let open = ui.horizontal_wrapped(|ui| {
-                ui.strong(format!("{} / {}", group, matrix.columns[c].input.label));
-                ui.add_enabled(
-                    self.pending.is_none() && has_measurements,
-                    egui::Button::new("Gene heatmap"),
-                )
-                .on_disabled_hover_text("Requires a saved limma comparison with this group.")
-                .on_hover_text("Inspect group genes across columns, including below-threshold probes.")
-                .clicked()
-            }).inner;
+            let open = ui
+                .horizontal_wrapped(|ui| {
+                    ui.strong(format!("{} / {}", group, matrix.columns[c].input.label));
+                    ui.add_enabled(
+                        self.pending.is_none() && has_measurements,
+                        egui::Button::new("Gene heatmap"),
+                    )
+                    .on_disabled_hover_text("Requires a limma result for this group.")
+                    .on_hover_text(
+                        "Inspect group genes across columns, including below-threshold probes.",
+                    )
+                    .clicked()
+                })
+                .inner;
             if open {
                 self.open_genes(group.clone(), Default::default());
                 ui.ctx().request_repaint();
@@ -512,13 +635,87 @@ fn detail_lines(report: &GeneSetHeatmapReport, (r, c): (usize, usize)) -> Vec<St
 mod tests {
     use super::*;
 
+    fn finish_worker(view: &mut HeatmapView) {
+        let response = view
+            .pending
+            .take()
+            .unwrap()
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap();
+        let context = egui::Context::default();
+        context.begin_pass(Default::default());
+        crate::egui_compat::show_central_panel_for_test_context(
+            &context,
+            egui::CentralPanel::default(),
+            |ui| view.finish(ui, response),
+        );
+        let _ = crate::egui_compat::end_test_pass(&context);
+    }
+
+    #[test]
+    fn heatmap_comparison_inspector_transfers_once_and_keeps_matrix_on_failed_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let request = GentleEngine::synthetic_heatmap_request(dir.path());
+        let report: Arc<GeneSetGroupsReport> =
+            GentleEngine::decode_group_report(&std::fs::read(&request.reports[0].path).unwrap())
+                .unwrap()
+                .into();
+        let mut view = HeatmapView::default();
+        view.add_report(report.clone());
+        finish_worker(&mut view);
+        assert_eq!(view.inputs.len(), 1);
+        assert!(view.matrix.is_none());
+        view.add_report(report);
+        finish_worker(&mut view);
+        assert_eq!(view.inputs.len(), 1);
+        assert!(view.status.contains("already"));
+        view.inputs
+            .push(HeatmapSource::File(request.reports[1].clone()));
+        view.compare();
+        finish_worker(&mut view);
+        let before = view.matrix.clone().unwrap();
+        assert!(
+            view.inputs
+                .iter()
+                .all(|i| matches!(i, HeatmapSource::Snapshot(_)))
+        );
+        let path = PathBuf::from(&request.reports[0].path);
+        view.start("Opening", move || {
+            let (matrix, reports) = GentleEngine::open_heatmap_comparison(&path)?;
+            Ok(Output::Matrix(Arc::new(matrix), reports))
+        });
+        finish_worker(&mut view);
+        assert!(!view.status.is_empty());
+        assert!(Arc::ptr_eq(&before, view.matrix.as_ref().unwrap()));
+    }
+
+    #[test]
+    fn heatmap_comparison_inspector_stale_save_never_publishes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("not published.json");
+        let mut view = HeatmapView::default();
+        view.bind_project(1, 1);
+        let (tx, rx) = mpsc::channel();
+        view.pending = Some(rx);
+        let temp = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        let staging = temp.path().to_owned();
+        tx.send(Ok(Output::Staged(temp, path.clone()))).unwrap();
+        view.bind_project(1, 2);
+        assert!(!staging.exists() && !path.exists());
+        assert!(view.pending.is_none());
+    }
+
     #[test]
     fn gene_set_heatmap_inspector_keeps_hit_measurements_and_zero_distinct_across_widths() {
         let dir = tempfile::tempdir().unwrap();
         let request = GentleEngine::synthetic_heatmap_request(dir.path());
         let matrix = Arc::new(GentleEngine::inspect_gene_set_heatmap(&request).unwrap());
         let mut view = HeatmapView {
-            inputs: request.reports,
+            inputs: request
+                .reports
+                .into_iter()
+                .map(HeatmapSource::File)
+                .collect(),
             matrix: Some(matrix.clone()),
             ceiling: 4.0,
             ..Default::default()
@@ -564,10 +761,10 @@ mod tests {
     fn gene_set_heatmap_inspector_drops_late_results_and_clears_inputs_on_project_change() {
         let mut view = HeatmapView::default();
         view.bind_project(1, 0);
-        view.inputs.push(HeatmapInput {
+        view.inputs.push(HeatmapSource::File(HeatmapInput {
             label: "A".into(),
             path: "a.json".into(),
-        });
+        }));
         let (tx, rx) = mpsc::channel();
         view.pending = Some(rx);
         view.bind_project(1, 1);
