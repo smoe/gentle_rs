@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-31 - Keep Functional Group Results Reachable
+
+- Scroll the form and report together when expanded limma evidence would
+  otherwise push group bars and details out of view. Open group report
+  and Stop waiting stay above the scroll area.
+
 ## 2026-12-31 - Prevent A Gene Set Inspector Stack Overflow
 
 - Give the comparison worker a 16 MiB stack so comparing stored lists outside
@@ -11,7 +17,8 @@
 - G6 derives selection and measured background together from local contrast
   and annotation TSVs. Inspect individual feature decisions, exclusions and
   conflicting genes via CLI, MCP or Gene Set Inspector. Optionally compare
-  named groups without fitting arrays again. Regression and native runs pending.
+  named groups without fitting arrays again. See the [offline regression,
+  CLI/MCP and macOS results](gene_set_retrieval_producers_plan.md#g5-and-g6-offline-acceptance).
 
 ## 2026-12-30 - Clarify Diagnostic Counts In Plasmid Reports
 

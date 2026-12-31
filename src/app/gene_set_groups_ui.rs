@@ -276,14 +276,18 @@ fn catalog_form(
     .inner
 }
 
+fn group_page() -> egui::ScrollArea {
+    egui::ScrollArea::vertical()
+        .id_salt("functional_group_body")
+        .auto_shrink([false, false])
+}
+
 impl GENtleApp {
     pub(super) fn render_functional_groups(&mut self, ui: &mut Ui) {
-        let inspector = &mut self.gene_set_inspector;
-        let view = &mut inspector.groups;
+        let view = &mut self.gene_set_inspector.groups;
         view.poll();
         let running = view.pending.is_some();
         let mut open = None;
-        let mut compare = false;
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(!running, egui::Button::new("Open group report..."))
@@ -305,6 +309,14 @@ impl GENtleApp {
             }
             ui.small("Counts within the supplied background. Statistical testing is optional.");
         });
+        group_page().show(ui, |ui| self.render_group_body(ui, open));
+    }
+
+    fn render_group_body(&mut self, ui: &mut Ui, open: Option<std::path::PathBuf>) {
+        let inspector = &mut self.gene_set_inspector;
+        let view = &mut inspector.groups;
+        let running = view.pending.is_some();
+        let mut compare = false;
         {
             let before = view.inputs.clone();
             egui::CollapsingHeader::new("Compare project lists or inspect a local limma contrast")
@@ -883,6 +895,42 @@ mod tests {
             serde_json::json!(-2);
         std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
         assert!(read_report(&file).is_err());
+    }
+
+    #[test]
+    fn gene_set_groups_inspector_scrolls_past_expanded_inputs_to_details() {
+        let report = example_report();
+        let mut inputs = Inputs::default();
+        inputs.limma.with_catalog = true;
+        let source = GeneSetResolveFormState::default();
+        for size in [egui::vec2(800.0, 600.0), egui::vec2(1280.0, 800.0)] {
+            let ctx = egui::Context::default();
+            let mut offset = 0.0;
+            for at_bottom in [false, true] {
+                ctx.begin_pass(egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                });
+                let page = crate::egui_compat::show_central_panel_for_test_context(
+                    &ctx,
+                    egui::CentralPanel::default(),
+                    |ui| {
+                        ui.add_space(135.0); // Inspector header and toolbar
+                        group_page().vertical_scroll_offset(offset).show(ui, |ui| {
+                            catalog_form(ui, &mut inputs, &[], &source);
+                            ui.add_space(310.0); // Expanded measurement evidence
+                            comparison(ui, &report, &mut 0);
+                            ui.min_rect().bottom()
+                        })
+                    },
+                )
+                .inner;
+                let _ = crate::egui_compat::end_test_pass(&ctx);
+                assert_eq!(page.inner <= page.inner_rect.bottom() + 1.0, at_bottom);
+                offset = page.content_size.y - page.inner_rect.height();
+                assert!(offset > 0.0);
+            }
+        }
     }
 
     #[test]

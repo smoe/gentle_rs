@@ -128,6 +128,145 @@ the native runs was
 No native Windows run, full workspace suite or native G6 limma acceptance
 was performed here.
 
+## G5 and G6 Offline Acceptance
+
+macOS 27.3 (26C62), arm64, 2026-12-31. Detached clean checkout of
+`306c7e319b169addbaa94e0344e05f4feef76e1b` (includes G6 at `36354174`
+and the Inspector worker fix at `e4d1ba40`); private Cargo target.
+
+```sh
+cargo test --locked --offline -p GENtle --lib --bin gentle_cli gene_set_groups_limma_
+cargo build --locked --offline --bin gentle --bin gentle_cli --bin gentle_mcp
+```
+
+All three binaries built. All seven tests passed (six library, one CLI; none ignored):
+
+- `gene_set_groups_limma_refuses_invalid_or_incomplete_requests`
+- `gene_set_groups_limma_reports_unmatched_features_ambiguities_and_raw_source_digests`
+- `gene_set_groups_limma_joins_by_id_and_counts_each_eligible_gene_once`
+- `gene_set_groups_limma_mcp_matches_quoted_shell_and_keeps_project_unchanged`
+- `gene_set_groups_limma_uses_prepared_symbols_and_withholds_ambiguous_evidence`
+- `gene_set_groups_limma_inspector_reopens_without_sources_and_checks_selection`
+- `gene_set_groups_limma_cli_projects_tsv_and_preserves_audit_json`
+
+### Inputs and controls
+
+The local E-MTAB-14704 Clariom D contrast `AdTAp73alpha-AdGFP` had
+138,745 transcript clusters. No arrays were refitted or downloaded.
+The earlier annotation lacked a gene column. For a temporary TSV, keep
+`feature_id` and every original `geneassignment`, adding `gene_symbol`
+with the `first_gene_symbol` rule in `scripts/probe_regions_oligo.R`.
+The first displayed name is not proof of an unambiguous assignment.
+Match against the prepared Human GRCh38 Ensembl 116 gene index.
+Use three technical GMT panels, not curated pathways: take every 100th
+lexicographically sorted distinct eligible ID starting at offsets 0, 1
+and 2, independently of fold change. Provider `local`, version `v1`.
+
+| Local input | SHA-256 |
+|---|---|
+| `transcript_cluster_limma_AdTAp73alpha-AdGFP.tsv` | `033bf43e17f2356136eb95e0c895653793d4111670ffb8aa78148a084cd2e06e` |
+| Original `transcript_cluster_feature_annotation.tsv` | `aec0f4b112afed014efd22a08c4def3328f13e48b1140921d16044e2f1f2272c` |
+| Temporary annotation projection | `a5de2f2e458f96a99ee802b3d1cf3cd2d717bec76d97db7c24de3ee893515651` |
+| Prepared `genes.json` | `f9e89275e647477e3bb8cf227b1f3a91e278f8d1aeec1aa62b045d1ce14c5966` |
+| Technical GMT | `abf3b81460ee6b0a86a54f0e5cde08f7db8d72a67d9eb5508196a0c7ab76bea3` |
+
+The installed manifest pins older FASTA and GTF URLs containing
+`/release-116/vertebrates/`. The current catalog correctly rejected this
+combination ("Installed sequence source conflicts with the catalog").
+For this replay only, export `assets/genomes.json` from `e0071c7b`
+(SHA-256 `3858f8d9ef4b2bdfb330d4bfdab7e005b24f7e338e58316666d9dc8d545d9f6d`).
+Use that catalog and the existing cache directory for both inputs.
+The legacy index lacks a build-time gene-index hash. Matching the URLs
+does not supply the missing evidence: all three real rows stayed
+`id_only` with no p-values.
+
+### CLI and MCP
+
+Use `gene-sets compare-groups --limma @request.json` with
+`--group-catalog`, `--member-kind gene_id`, provider ID/version, the same
+reference options as the request, and `--format json` or `--format tsv`.
+Compare with MCP `op` / `InspectGeneSetGroups` using the same limma object,
+catalog and format. Request `hypergeometric-bh` (`hypergeometric_bh` in
+MCP) except for the counts-only control.
+
+All 16 process comparisons passed (eight cases, two formats each).
+The structured reports matched including provenance and exclusions;
+TSV matched byte for byte. Cross-checked TSV counts, direction, digests
+and withheld p-value cells against JSON. Thresholds: absolute logFC at
+least 1, adjusted p at most 0.05.
+
+- Real contrast, Up and Down: an independent tally matched every feature
+  ID, mapped gene and decision. 1,206 Up calls selected 1,189 genes;
+  312 Down calls selected 311. Both used the same 30,719 distinct genes,
+  including 1,373 with repeated measurements and none with opposing calls.
+  31,349 features were below threshold. Of 105,878 exclusions, 52,584
+  lacked annotation, 45,731 had no exact match, 5,993 had ambiguous
+  annotations and 1,570 matched multiple loci.
+- Synthetic control, Up and Down plus counts-only Up: two Up calls for
+  G01 counted once. G02 had opposing calls and remained in the seven-gene
+  background only. Down selected G08 and G09. One missing measurement,
+  one ambiguous annotation and one annotation-only row were excluded.
+  Counts-only omitted enrichment.
+- Clean control, Up without a reference and Up/Down with the prepared
+  G3Toy reference: the same unambiguous ID mapping gave no tests without
+  reference proof and three of three tested groups with proof. All six
+  sets of numeric results matched between JSON and TSV. Independent
+  enumeration of the hypergeometric upper tail and BH adjustment
+  confirmed both raw and adjusted p-values.
+
+### Native macOS Inspector
+
+The unmodified desktop binary (SHA-256
+`1977e9117b44208aecd3d9b1087395c3d657435dca18089a5426dd5cbbb8bdca`)
+ran outside Cargo without `RUST_MIN_STACK`, using a separate profile.
+
+- In a 1280 x 838 Inspector, loaded local control TSVs and GMT, switched
+  groups and checked the two bars against the side-by-side details. Up
+  selected 1/7. Changing to Down, minimum 0.5 and maximum 0.02 selected
+  3/7. Switching on testing showed 0/3 tested, not invented p-values.
+  Opening the input form and measurement evidence together pushed the
+  results below the window without a way to scroll the page.
+- In an 800 x 600 main window with a hosted Inspector, `Stop waiting`
+  discarded a pending 28 MiB real-report load. No late result appeared.
+  After moving a separate control's source files out of reach, its JSON
+  reopened with Down 2/7 and the three exclusions. Switching to Second
+  updated the details below the list to 2/2 versus 4/7. The evidence
+  retained p01/p02 for G01 and opposing p04/p05 calls for G02.
+
+### Scroll repair and retest
+
+Same base SHA plus the local `src/app/gene_set_groups_ui.rs` change
+(Git blob `13191a3972dda7a618f49c1922e144677d3d33f6`). Rebuilt with
+`cargo build --locked --offline --bin gentle`; desktop binary SHA-256
+`ef1472d639e1fbcf63a1272a5135969191cd61c0a0d6b5bd4a00ca169cac7cc7`.
+The toolbar stays fixed above a scrollable form and report. No statistical
+or file-format change.
+
+`cargo test --locked --offline -p GENtle --lib -- gene_set_groups_inspector_ gene_set_groups_limma_`
+passed all 12 library tests (none ignored), including the six G6 library
+tests above. The new
+`gene_set_groups_inspector_scrolls_past_expanded_inputs_to_details`
+checked the scroll range at 800 x 600 and 1280 x 800 in egui, with
+reserved space for expanded evidence. This was not a native resize test.
+`cargo check --locked --offline -q` also passed.
+
+- At 800 x 600, with both panels expanded, scrolled down and clicked
+  Third. The details below the list changed to 1/1 versus 2/7. Changing
+  direction and thresholds cleared the old result. Switching testing
+  on and back off returned to counts only with the same Down selection.
+- In the separate 1440 x 838 Inspector, reopened the offline JSON and
+  repeated the expanded-form comparison. Scrolling exposed both columns
+  and Second's 3/3 versus 4/7. The feature table showed p09 missing a
+  measurement, p10 ambiguous and p12 absent from the contrast. The
+  nested lists still need separate scrolling when space is tight.
+- Both app runs exited normally. The project remained saved, Undo/Redo
+  0/0, SHA-256 `6796dfc74743f530085ebccba431f53047a832dfb4929b753aa5bd0075df9adf`.
+  Source, reference, control and catalog hashes remained unchanged.
+
+Native sizes are logical points. The exact 1280 x 800 native size was
+not obtained. The display could not fit 1920 x 1080 at native scale.
+No native Windows run or full workspace suite.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution
