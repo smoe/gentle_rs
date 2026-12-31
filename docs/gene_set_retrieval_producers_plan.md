@@ -267,6 +267,104 @@ Native sizes are logical points. The exact 1280 x 800 native size was
 not obtained. The display could not fit 1920 x 1080 at native scale.
 No native Windows run or full workspace suite.
 
+## G7 Offline Acceptance
+
+2026-12-31, macOS 27.3 (26C62), arm64. Clean detached checkout of
+`7396a01f8d57dc9107d4af6ab41abf684503d4c9` on `main`, parent
+`75e95337449bd60aceb9873d83633d8047626d5e`. Private Cargo target.
+
+```sh
+cargo test --locked --offline -p GENtle --lib --bin gentle_cli gene_set_heatmap_
+cargo build --locked --offline --bin gentle --bin gentle_cli --bin gentle_mcp
+cargo check --locked --offline -q
+```
+
+All 11 tests passed (six engine, two GUI, one each for shell, MCP and
+CLI; none ignored). Build and check passed. The macOS linker warned
+about the size of `__eh_frame`.
+
+- `gene_set_heatmap_aligns_by_name_and_partitions_three_columns_without_mutation`
+- `gene_set_heatmap_cli_projects_svg_tsv_or_structured_json_from_saved_results`
+- `gene_set_heatmap_colour_ceiling_never_changes_values_or_turns_underflow_into_zero`
+- `gene_set_heatmap_inspector_drops_late_results_and_clears_inputs_on_project_change`
+- `gene_set_heatmap_inspector_keeps_hit_measurements_and_zero_distinct_across_widths`
+- `gene_set_heatmap_limma_reopens_without_inputs_and_preserves_thresholds_and_id_only_status`
+- `gene_set_heatmap_mcp_matches_quoted_shell_in_all_formats_without_project_edits`
+- `gene_set_heatmap_preserves_tested_zero_missing_and_counts_only_across_exports`
+- `gene_set_heatmap_rejects_bad_partitions_statistics_duplicate_inputs_and_invalid_scale`
+- `gene_set_heatmap_shell_rejects_bad_options_without_opening_reports`
+- `gene_set_heatmap_withholds_shared_claims_for_changed_background_reference_or_definition`
+
+### Heatmap controls
+
+Use the local synthetic G3Toy reference and saved Functional groups JSON.
+For the G6 control, use Up, minimum absolute logFC 1, maximum adjusted
+p 0.05, and the same seven background genes (G01-G05, G08, G09).
+The Focus group contains G01-G05. The three selections are
+A (G01, G02, G03), B (G01, G02, G04) and C (G01, G05).
+G01 has two measurements: p01 (2, 0.01) and p02 (1, 0.05).
+Keep both measurements but count the gene once. For the zero control,
+use the saved G3 Partial/Zero/All/Full report, G3 Full/All subset and
+the corresponding four-group counts-only report.
+
+### Process and export results
+
+```sh
+gentle_cli --state G7.gentle.json gene-sets heatmap --report A three/A.json \
+  --report B three/B.json --report C three/C.json --metric fold --scale-max 4 --format json
+gentle_mcp --state G7.gentle.json
+```
+
+Use the same absolute paths and labels in the MCP `op` tool's
+`InspectGeneSetHeatmap.request.reports`. Repeat with TSV and SVG and
+with CLI `adjusted-p` / MCP `adjusted_p`. The inputs included a bare
+report, a CLI result and a wrapped MCP result.
+
+- CLI and MCP matched in all three formats for eight cases: both metrics
+  for the two controls and four separate Fold counterexamples. Checked
+  332 matrix positions against the saved rows: order, source hashes,
+  statuses, counts, measurements and values in JSON/TSV, plus labels,
+  displayed precision and grey versus quantitative cells in parsed SVG.
+- Independent set intersections and differences confirmed G01 shared by
+  all, G02 shared by A and B only, G03/G04/G05 exclusive to A/B/C.
+  Zero had fold 0 and adjusted p 1 in the full report, was missing in
+  the subset and had counts only in the third. All had no contrast.
+- Removing the G09 measurement (also flagged for review), changing the
+  annotated release from r1 to r2, dropping G05 from Focus, or raising
+  the logFC threshold to 1.1 withheld membership comparisons on affected
+  rows. No shared or exclusive lists were fabricated.
+- No array fitting or downloads. All 25 tracked QA files, including the
+  project, retained their SHA-256 digests after the process and GUI runs.
+
+### Native macOS results and limits
+
+Ran the built executable outside Cargo with `env -u RUST_MIN_STACK`
+and a disposable profile. Binary SHA-256:
+`150d2803705c311c3479b13f6553ee865e50b3ede69d7687865e5e5797fdf8e8`.
+
+- Genome > Gene Set Inspector > Heatmap: loaded three files, reordered
+  B before C, changed A to Alpha and back, and removed a column.
+  Editing inputs cleared the previous matrix. Scrolled to Track20 and
+  back. Focus cell details matched the partitions and both G01 features.
+  Missing, counts-only and tested zero remained distinct on screen.
+- Switched Fold to Adjusted p and increased the colour maximum from 4
+  to 5 without changing the displayed p-values. Pasted all three exports
+  into plain text files. Against CLI/MCP at the same settings, all JSON
+  fields matched, TSV (42,670 bytes) and SVG (13,221 bytes) were byte
+  identical to CLI. Checked all 66 positions again at this scale.
+- Added 100 MiB of leading JSON whitespace to each of two temporary G6
+  reports to keep the reader busy. Stop waiting retained both inputs;
+  starting again and choosing File > New Project during reading cleared
+  them. Neither stale result appeared. Status saved, Undo/Redo 0/0;
+  project SHA-256
+  `6796dfc74743f530085ebccba431f53047a832dfb4929b753aa5bd0075df9adf`.
+- The hosted Inspector and a separate native Inspector were exercised.
+  At 1440 x 838 logical points the four-column warnings wrapped without
+  covering the matrix. Detail values can be verbose (e.g. 1.4000000000000001
+  versus tile 1.4). No functional defect reproduced. Could not establish
+  exactly 1280 x 800; 1920 x 1080 exceeded the available logical desktop.
+  Both exact sizes and native Windows remain open.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

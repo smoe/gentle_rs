@@ -6,7 +6,9 @@
   Inspect saved fold enrichment or adjusted p, click through to hit genes
   and recorded limma features, or export SVG, JSON and TSV. Missing values
   and incompatible inputs remain explicit. No new statistical comparison.
-  Regression runs and native acceptance pending.
+  [G7 acceptance](gene_set_retrieval_producers_plan.md#g7-offline-acceptance):
+  11 regressions passed, CLI/MCP and macOS clipboard exports agreed.
+  Exact target window sizes and native Windows checks remain open.
 
 ## 2026-12-31 - Keep Functional Group Results Reachable
 
