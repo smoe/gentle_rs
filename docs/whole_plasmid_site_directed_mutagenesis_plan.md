@@ -218,8 +218,28 @@ disclosure assertions, native Windows checks or experimental validation.
 The [engine test](../src/engine/analysis/site_directed_mutagenesis.rs)
 `diagnostic_restriction_change_is_optional_and_screening_is_not_verification`
 now checks the limits on the row itself, not just the enclosing report.
-The December 29 runs did not execute this test. No Rust build, test or
-native acceptance was run for this wording change.
+Neither the December 29 runs nor the JSON test below executed this test.
+The new wording has not been verified in a running engine or native UI.
+
+### Diagnostic row JSON verification (2026-12-30, macOS arm64)
+
+Tested `78fe0e5d22e06c12eac5c2c46b06fa312aedf2c0` in a clean worktree
+with private Cargo outputs and an unchanged `Cargo.lock`.
+
+```sh
+cargo test --locked --offline --lib engine::tests::plasmid_report_op_result_json_round_trip -- --exact --test-threads=1
+```
+
+Exit 0: 1 passed, 0 failed, 0 ignored, 5,721 filtered out (0.01 s).
+The macOS linker warned about `__eh_frame` size but linked successfully.
+The [synthetic JSON test](../src/engine/tests.rs) preserved two distinct
+`interpretation` values on their respective rows across the full `OpResult`
+round-trip. Adding the unknown key `interpretaion` to an otherwise complete
+second row was rejected by name. No planner, project or sequence was used.
+
+At `0bbdea62` the test body was unchanged. This is not a test run on the
+merged revision. No broader library, parity, standalone Cargo check or
+native Windows verification ran as part of this check.
 
 ## View boundary
 
