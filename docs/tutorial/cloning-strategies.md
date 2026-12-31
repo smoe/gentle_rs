@@ -1,29 +1,37 @@
 # Cloning strategies in GENtle
 
-These GENtle teaching diagrams use fixed examples, not current project data.
+Native Linux GUI details (33d4001b) accompany fixed GENtle teaching diagrams. The diagrams are not generated from the displayed project.
 
 ## Golden Gate — Select the single-insert routine
 
-**Open the catalogue.** Choose Patterns > Routine Assistant. Enter “Golden Gate” and click Find Candidates. Select Golden Gate Type IIS Single Insert. The exact title matters: this routine covers one vector and one insert, not a series of inserts.
+Open Patterns > Routine Assistant. In query, enter Golden Gate and click Find Candidates. Scroll to Golden Gate Type IIS Single Insert and click Select. The first result in this session was Destination Cleanup, a different task.
 
-**Read the explanation.** Open Explanation. The routine describes a digest and a sticky-end ligation preview. In the drawing, V is the vector and 1 is the insert. Replacing the grey region creates two junctions because both ends of the insert meet the vector.
+![Selected single-insert routine](figures/native-expl.png)
+
+Compare opens on Explanation. Check the primary routine name before continuing. One insert replaces the grey section of the vector, so it meets the backbone at two ends. The cartoon enlarges just one of these junctions.
 
 ![Select the single-insert routine](figures/gate-one.svg)
 
-## Golden Gate — Read the junction before preflight
+## Golden Gate — Identify the two DNA records
 
-**Connect the drawing to the routine.** In Explanation, locate the Type IIS requirement. The enzyme recognises the grey sites but cuts beside them. That separation lets the recognition sites leave while the coloured bases remain. The primer can supply those bases before cutting.
+Click Continue to Parameters. The requirements appear above the input fields. The vector supplies the retained backbone (V); the insert supplies the new segment (1). The fields take project sequence IDs, not the cartoon labels.
 
-**Review the inputs.** Choose Continue to Parameters. Identify the vector and insert records before preflight. Their roles matter because the retained ends must pair at both boundaries. The letters below illustrate one boundary; they are not taken from your project.
+![Sequence ID fields and requirements](figures/native-params.png)
 
-![Read the junction before preflight](figures/gate-origin.svg)
+The Type IIS enzyme recognises a site beside the cut. The grey regions can therefore leave while the coloured bases remain. The illustration explains the junction requirement; the empty form above is not a preflight result.
 
-## Gibson — Review both overlaps in GENtle
+![Identify the two DNA records](figures/gate-origin.svg)
 
-**Load the offline example.** Choose File > Open Tutorial Project > Gibson Specialist Starter Project (offline), then Patterns > Gibson. Select gibson_destination_pgex and gibson_insert_demo. Use the defined opening from tutorial 03.05: it determines which destination ends meet the insert.
+## Gibson — Read both sides of the insert
 
-**Preview and inspect.** Click Preview Gibson Plan. In Review, inspect both Resolved junctions. Each overlap is shared by the two neighbours, so the yellow X occurs only once in the joined product. Export Mechanism SVG saves the plan-specific diagram, unlike the teaching sketch below.
+File > Open Tutorial Project > Cloning & Assembly > 03.04 Gibson Specialist Starter Project (offline) opens the 03.05 guide. Choose Patterns > Gibson… (not Gibson/). Select gibson_destination_pgex and gibson_insert_demo. Use the suggested SmaI opening, leave the design targets at their defaults and click Preview Gibson Plan.
 
-![Review both overlaps in GENtle](figures/gibson-one.svg)
+![Preview status and warning](figures/native-review.png)
 
-Further steps: [Routine Assistant](../gui/routine-assistant.md) · [Gibson opening and review settings](03-05_gibson_specialist_testing_gui.md).
+![Both junction members](figures/native-junction.png)
+
+Review reports 2/2 junctions and one warning. The rows follow destination to insert, then insert back to destination. The warning concerns a priming segment with three matches, not a missing junction. The yellow X occurs once because the two neighbours share it.
+
+![Read both sides of the insert](figures/gibson-one.svg)
+
+Further steps: [Routine Assistant](../gui/routine-assistant.md) · [Gibson specialist with fixed targets rather than the defaults pictured here](03-05_gibson_specialist_testing_gui.md).
