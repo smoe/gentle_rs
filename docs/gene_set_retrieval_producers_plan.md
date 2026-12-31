@@ -41,6 +41,68 @@ The authoritative interface status is generated in
 promoter-cohort command, and ortholog commands are GUI shell-only. By contrast,
 `gene-sets resolve` and `gene-sets create-pool` have prominent GUI affordances.
 
+## G1 Background Inspector and G2 Handoff: Offline Acceptance
+
+On 2026-12-31, macOS 27.3 (26C62), arm64, tested
+`5fc0e7d4ec232c84e1939e1cf455809e53971bb3` on main (rebased equivalent
+of `b5cac6ea`). Used a clean checkout, committed lockfile, private Cargo
+target, and synthetic local inputs. No downloads or enrichment tests.
+
+```sh
+cargo test --locked --offline -p GENtle --lib gene_set_background_inspector_
+cargo build --locked --offline --bin gentle
+cargo check --locked --offline -q
+```
+
+Build and check passed. All seven tests passed individually, none ignored:
+
+- `gene_set_background_inspector_ignores_stopped_or_stale_workers_and_clears_handoff`
+- `gene_set_background_inspector_two_files_report_duplicates_ambiguity_and_missing_ids`
+- `gene_set_background_inspector_refuses_wrong_files_and_unknown_project_ids`
+- `gene_set_background_inspector_distinguishes_matching_zero_incompatible_and_invalid`
+- `gene_set_background_inspector_rejects_replaced_project_resolution_under_same_id`
+- `gene_set_background_inspector_mixed_handoff_keeps_both_inputs_and_project_unchanged`
+- `gene_set_background_inspector_renders_without_project_lists_or_catalog_at_two_widths`
+
+Launched the desktop binary directly without `RUST_MIN_STACK`, using a
+disposable profile and the hosted Gene Set Inspector. Binary SHA-256:
+`532960182a3f48f46366e2026f4e0c38ba3b9d210e5f3abe42dd31e0aa13c61b`.
+
+| Native content size (points) | Result |
+|---|---|
+| 800 x 600 | Project and file pairs, diagnostics, stop/restart and handoff exercised. Nested scroll areas reached the last group and warnings. Namespace wrapped separately from its field; no required action was inaccessible. |
+| 1280 x 800 | Exact size not obtained. At maximized 1440 x 838, the hosted inspector retained its compact width. Mixed inputs, handoff and project switch passed; this was not a wide-panel test. |
+| 1920 x 1080 | Beyond the available logical desktop; not tested. No native Windows or Linux sign-off. The automated 600- and 1100-point panel renders are not native acceptance. |
+
+Use the local G3Toy reference with project lists `op-1` (G01-G03) and
+`op-2` (G01-G10). A matching saved selection JSON plus project background
+gave the same 3/3 common and seven background-only IDs. **Use lists in
+Functional groups** showed both checked sources, did not run G2 and left
+statistics off. Only **Compare groups** produced counts. A missing catalog
+reference against bound lists withheld counts rather than reporting zeros.
+With the matching reference and local gene-ID GMT (lab, v1):
+
+| Group members | Both project and mixed inputs | Two ID-only files |
+|---|---|---|
+| G01, G02, G04 | 2/3 vs 3/10 | 2/2 vs 3/4 |
+| G03, G05, G06 | 1/3 vs 3/10 | 0/2 vs 1/4 |
+| G07, G08, G99 | 0/3 vs 2/10 | 0/2 vs 0/4 |
+
+The two files wrapped a CLI selection (G01 twice, G02, G99, one missing
+ID) and MCP background (G01, G02, G04, G05). The exact-ID-only warning,
+duplicate, missing ID, ambiguous SharedSym (G01/G04) and G99 outside the
+background were distinct. Replacing the selection file with G07/G08 after
+checking preserved the checked copy in G2; rechecking gave 0/2 and disabled
+handoff. Conflicting releases and a matching-reference empty intersection
+also blocked handoff. **Stop waiting** on a whitespace-padded local JSON
+kept both paths, discarded the late answer and allowed a fresh check.
+
+Opening another project with the same list IDs cleared the result and
+requested a new check, which showed G04-G06 in place of G01-G03. In-session
+replacement during dispatch was covered by the regression test. Both project
+files remained byte-identical; original project SHA-256:
+`6796dfc74743f530085ebccba431f53047a832dfb4929b753aa5bd0075df9adf`.
+
 ## G3 Offline Acceptance
 
 On 2026-12-30/31, macOS 27.3 (26C62), Apple silicon, an isolated checkout
