@@ -9,7 +9,10 @@
   local annotation. Inspect exact intervals, individual junction edges and
   overlapping exon segments without editing the project or refitting arrays.
   [Inspector workflow](gui/gene-set-inspector-and-collection-operations.md).
-  Regression runs and native acceptance remain pending.
+  [G9/G10 acceptance](gene_set_retrieval_producers_plan.md#g9-and-g10-offline-acceptance):
+  14 regressions passed. Native macOS checks covered restart without
+  source reports and all eight synthetic DNA targets. Exact native
+  window sizes, Windows and authentic probe navigation remain open.
 
 ## 2026-12-31 - Check The Background Before Comparing Gene Groups
 

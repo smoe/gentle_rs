@@ -552,6 +552,145 @@ All three passed. The matrix matched without regeneration. The registry
 test ran once (one passed, none ignored, 34 filtered out). The full
 workspace suite and a second native run were not part of this retest.
 
+## G9 and G10 Offline Acceptance
+
+Tested `a7b19629f3604d27af1240b12c66342667cf2f54` including G9
+`781945bc573d7fa8d3977f14793427418dced398`, on macOS 27.3 (26C62),
+arm64. The detached checkout used its committed lockfile, default
+desktop features, private target/build directories, offline Cargo and
+`GENTLE_SKIP_REMOTE_TESTS=1`. No downloads, array refit or new statistical
+method. The two test filters ran on 2026-12-31.
+
+```sh
+cargo test --locked --offline --lib heatmap_comparison_
+cargo test --locked --offline --lib gene_probe_navigation_
+cargo check --locked --offline -q
+cargo build --locked --offline --bin gentle
+```
+
+G9: 6 passed, 0 failed, 0 ignored. Each reported `ok`:
+
+- `heatmap_comparison_inspector_stale_save_never_publishes`
+- `heatmap_comparison_requires_unique_labels_bytes_and_a_current_matrix`
+- `heatmap_comparison_matches_file_only_g7_and_never_overwrites`
+- `heatmap_comparison_round_trip_preserves_order_settings_and_gene_evidence_without_files`
+- `heatmap_comparison_inspector_transfers_once_and_keeps_matrix_on_failed_open`
+- `heatmap_comparison_rejects_relabelled_reordered_or_replaced_inputs`
+
+G10: 8 passed, 0 failed, 0 ignored. Each reported `ok`:
+
+- `gene_probe_navigation_inspector_discards_late_location_after_selection_changes`
+- `gene_probe_navigation_refuses_truncation_wrong_reference_and_stale_sequence`
+- `gene_probe_navigation_keeps_all_anchors_and_only_overlapping_exon_segments`
+- `gene_probe_navigation_focus_selects_local_interval_without_changing_project`
+- `gene_probe_navigation_junction_selects_individual_edges_in_both_orientations`
+- `gene_probe_navigation_preserves_original_annotation_bytes_across_g6_to_g9`
+- `gene_probe_navigation_inspector_requires_one_exact_feature_and_column_digest`
+- `gene_probe_navigation_refuses_conflicting_locations_wrong_ids_and_partial_junctions`
+
+Both the check and GUI build passed. The macOS linker warned about
+compact unwind offsets in `__eh_frame`. The app reported the tested
+revision above (build 1798755791852, executable SHA-256
+`babc9873ba05ecc35d6ecb1b18556b3059d9282d6d95cf187ebd701d3baad724`).
+The native session ran outside Cargo with `RUST_MIN_STACK` unset,
+an isolated profile and `GENTLE_MACOS_NATIVE_CHILD_VIEWPORTS=1`,
+2026-12-31 to 2027-01-01 local time.
+
+### G9: native comparison and restart
+
+Used local synthetic G6 controls: G3Toy reference and cache, seven
+measured genes, eight features, gene IDs, Control contrast, absolute
+logFC at least 1, adjusted p at most 0.05, local GMT and the existing
+one-sided BH option. No primary array data were processed.
+
+- **Direct transfer passed.** Compared Up (1/7 selected) and Down (2/7)
+  separately. Each **Add to heatmap** supplied one snapshot without a
+  JSON export. Added a third saved G6 Up report with a different
+  annotation digest. Renamed and moved columns to Down, Up, File.
+  The inspector correctly withheld gene membership comparisons.
+- **Display and save passed.** Switched from fold to adjusted p and
+  changed the colour maximum from 4 to 5. The table gives fold / BH p
+  rounded to three decimals. Independently checked the manifest and
+  all three embedded report SHA-256 values, including byte identity of
+  File with its input. Saved comparison SHA-256:
+  `9071733479ab6627dabea5afc3e1a7e17b58ae93eb24efce47413363c72c5388`
+  (includes local paths).
+
+| Group | Down | Up | File |
+| --- | --- | --- | --- |
+| First | 0 / 1 | 2.333 / 0.643 | 2.333 / 0.643 |
+| Second | 1.750 / 0.786 | 0 / 1 | 0 / 1 |
+| Third | 1.750 / 0.786 | 3.500 / 0.643 | 3.500 / 0.643 |
+
+- **Cold reopen passed.** Quit the process and moved the original
+  report, contrast, annotation and GMT out of their recorded paths.
+  Reopened from zero columns. Order, labels, all nine adjusted values,
+  metric and maximum matched. Reopening First in G8 retained the two
+  G01 probe values (p01: +2, adjusted p 0.01; p02: +1, 0.05).
+  Separate annotation rows still showed dashes, not the measured
+  zeros seen for G02 and G03.
+- **Recovery passed.** An existing destination stayed byte-identical
+  even after confirming Replace in the system dialog. An edited label
+  without a matching manifest was rejected. **Stop waiting** while
+  opening a valid comparison padded with 320 MiB of JSON whitespace
+  did not install its renamed column. The valid matrix and First/Up
+  selection survived each case.
+
+### G10: native probe navigation
+
+Restored only the synthetic CRLF annotation (SHA-256
+`85e9525ce3fe5d8172325723dd09dc2e980f3d908c332bed51e41d3b125e2003`).
+G10 rejected its LF-only copy. The original passed the digest check.
+Confirmed G3Toy explicitly. Two verified opposite-strand windows over
+chr1:1..300 were offered, not the unverified third. Each button opened
+the indicated DNA window. These are 1-based inclusive positions,
+cross-checked against the viewer's zero-based half-open selections;
+reverse maps [a,b] to [301-b,301-a].
+
+| Target | Forward | Reverse | Result |
+| --- | --- | --- | --- |
+| p01 (+) | 14..16 | 285..287 | Pass |
+| Overlapping exon segment only | 11..18 | 283..290 | Pass |
+| p02 (-), first junction edge | 80 | 221 | Pass |
+| p02 (-), second junction edge | 21 | 280 | Pass |
+
+- **Refusals passed.** p04 had conflicting positions (209..214 and
+  209..215); p06 declared WrongToy. Neither offered a target. Switching
+  probes cleared old targets. Switching to another project without
+  anchors cleared the matrix and requested a reload. Stale sequence
+  content and late answers were tested by regression, not by editing
+  a live sequence.
+- **State passed.** No new title asterisk; status saved, Undo 0 / Redo 0.
+  Both project files and all input checksums matched after exit.
+  The original anchored project SHA-256 was
+  `b19b5775585f3708fba1c8ec3616e363e69f22fbca7e98574f027229d8dc37fe`.
+
+### Display and open checks
+
+- **Native macOS:** 980 x 760 and maximized 1440 x 838 content points
+  (980 x 792 and 1440 x 870 including title bar). G9 controls, warning
+  and selected-cell details were readable. At the larger size, expanding
+  all three genes required scrolling. The last reverse junction button
+  was reachable and selected base 280. No inaccessible action or
+  overlapping label observed in these paths.
+- **Supplementary egui layout passed** at 1280 x 800 and 1920 x 1080.
+  A temporary test-only copy of the same revision loaded the native
+  comparison and rendered the inspector with G01 expanded for probe
+  selection. The group detail, file and scale controls, annotation
+  and navigation controls and all eight target labels were inside
+  their clip rectangles. The lowest target text ended at y=753.5.
+  `cargo test --locked --offline --lib qa_g9_g10_layout_two_exact_viewports -- --nocapture`
+  ran 1/1 after recompilation; an initial empty filter was discarded.
+  This separate harness is not part of the 14 regressions or a native
+  window test.
+- **Still open:** exact native 1280 x 800 and 1920 x 1080 windows.
+  The smaller size could not be set reliably; the larger exceeded the
+  desktop. No native Windows or Linux run.
+- **Authentic probe navigation remains open.** The available E-MTAB-14704
+  report-bound mapping has no genomic coordinates. Local transcript
+  cluster and probeset annotations do not match that digest. The
+  synthetic geometry above is not a real-array acceptance result.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

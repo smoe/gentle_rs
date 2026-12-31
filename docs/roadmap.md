@@ -297,7 +297,7 @@ Existing implementations retain their own verification ledgers.
   Compare G4 catalog results across CLI/MCP.
   Check [G5 details](gui/gene-set-inspector-and-collection-operations.md) and [G6 limma](protocol.md#local-limma-selection-g6) on
   [Windows](gene_set_retrieval_producers_plan.md#g5-and-g6-offline-acceptance) at 1280x800 and 1920x1080.
-  Check [G7](gene_set_retrieval_producers_plan.md#g7-offline-acceptance)/[G8](gene_set_retrieval_producers_plan.md#g8-offline-acceptance), [G9 round-trips](protocol.md#heatmap-comparisons-g9)/[G10 navigation](protocol.md#probe-navigation-g10) at exactly 1280x800 and 1920x1080 on macOS/Windows.
+  Native macOS/Windows 1280x800, 1920x1080: [G7](gene_set_retrieval_producers_plan.md#g7-offline-acceptance)/[G8](gene_set_retrieval_producers_plan.md#g8-offline-acceptance), [G9/G10](gene_set_retrieval_producers_plan.md#g9-and-g10-offline-acceptance); verify authentic probe navigation.
   Preserve explicit universe, mapping/context provenance, unresolved counts and multiple-testing correction; no causal claim.
 - Reporter boundary/native-cloning QA with real peaks, controls and cohorts:
   [selector](reporter_fragment_selection.md).
