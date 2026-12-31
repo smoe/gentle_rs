@@ -22297,7 +22297,21 @@ fn gene_set_comparison_descriptor(id: &str) -> Value {
 
 fn gene_set_heatmap_descriptor(id: &str) -> Value {
     let command = id.contains(' ');
-    let args = if command {
+    let genes = matches!(id, "gene-sets gene-heatmap" | "InspectGeneHeatmap");
+    let args = if command && genes {
+        vec![
+            json!({"name":"--report", "required":true, "subject_kind":"other", "detail":"Repeat LABEL PATH for 2 to 64 saved group reports including limma."}),
+            json!({"name":"--group", "required":true, "subject_kind":"other", "detail":"Exact saved group label."}),
+            json!({"name":"--sort", "required":false, "subject_kind":"other", "detail":"gene-id, selected-first or conflicts-first."}),
+            json!({"name":"--filter", "required":false, "subject_kind":"other", "detail":"all, selected, multiple, conflicts or missing."}),
+            json!({"name":"--search", "required":false, "subject_kind":"other", "detail":"Gene or feature ID substring."}),
+            json!({"name":"--scale-max", "required":false, "subject_kind":"other", "detail":"Symmetric logFC colour limit, 0.01 to 1000."}),
+            json!({"name":"--format", "required":false, "subject_kind":"other", "detail":"json (default), svg or tsv."}),
+        ]
+    } else if genes {
+        vec![json!({"name":"request", "required":true, "subject_kind":"other",
+            "detail":"{reports:[{label,path}, ...], group, options?:{sort?,filter?,search?,scale_max?}, format?:json|svg|tsv}. Saved group reports with limma measurements."})]
+    } else if command {
         vec![
             json!({"name":"--report", "required":true, "subject_kind":"other", "detail":"Repeat LABEL PATH for 2 to 64 local gene_set_groups JSON reports."}),
             json!({"name":"--metric", "required":false, "subject_kind":"other", "detail":"fold (default) or adjusted-p."}),
@@ -22312,7 +22326,8 @@ fn gene_set_heatmap_descriptor(id: &str) -> Value {
         "id":id, "kind":if command { "command" } else { "operation" },
         "mutating":"false", "requires_confirmation":false, "args":args,
         "reads":[], "effects":[], "precondition_expr":{"all":[]},
-        "description":"Compare saved group reports side by side. No test between conditions or project changes.",
+        "description":if genes {"Inspect recorded logFC and individual probes for one group without refitting or aggregation."}
+            else {"Compare saved group reports side by side. No test between conditions or project changes."},
         "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
     })
 }
@@ -23041,6 +23056,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         gene_set_comparison_descriptor("InspectGeneSetGroups"),
         gene_set_heatmap_descriptor("gene-sets heatmap"),
         gene_set_heatmap_descriptor("InspectGeneSetHeatmap"),
+        gene_set_heatmap_descriptor("gene-sets gene-heatmap"),
+        gene_set_heatmap_descriptor("InspectGeneHeatmap"),
         negative_design_capability_descriptor("negative-design preview"),
         negative_design_capability_descriptor("PreviewNegativeDesign"),
         sequence_design_capability_descriptor("sequence-design plan", false),
@@ -43249,28 +43266,51 @@ fn parse_display_command(tokens: &[String]) -> Result<ShellCommand, String> {
     Ok(ShellCommand::DisplayVisibility { target, visible })
 }
 
-fn parse_gene_set_heatmap(tokens: &[String]) -> Result<ShellCommand, String> {
+fn parse_gene_set_heatmap(tokens: &[String], genes: bool) -> Result<ShellCommand, String> {
     use gentle_protocol::gene_set_heatmap::*;
-    const USAGE: &str = "gene-sets heatmap --report LABEL PATH --report LABEL PATH ... [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]";
+    use gentle_protocol::gene_heatmap::*;
+    let usage = if genes {
+        "gene-sets gene-heatmap --report LABEL PATH --report LABEL PATH ... --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
+    } else {
+        "gene-sets heatmap --report LABEL PATH --report LABEL PATH ... [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
+    };
+    let (mut group, mut sort, mut filter, mut search) = (None, None, None, None);
     let mut reports = Vec::new();
     let (mut metric, mut scale_max, mut format) = (None, None, None);
     let mut args = tokens.iter().map(String::as_str);
     while let Some(flag) = args.next() {
-        let value = args.next().filter(|v| !v.starts_with("--")).ok_or(USAGE)?;
+        let value = args.next().filter(|v| !v.starts_with("--")).ok_or(usage)?;
         match flag {
             "--report" => {
-                let path = args.next().filter(|p| !p.starts_with("--")).ok_or(USAGE)?;
+                let path = args.next().filter(|p| !p.starts_with("--")).ok_or(usage)?;
                 reports.push(HeatmapInput { label: value.into(), path: path.into() });
             }
-            "--metric" if metric.is_none() => metric = Some(match value {
+            "--group" if genes && group.is_none() && !value.is_empty() => group = Some(value.to_owned()),
+            "--search" if genes && search.is_none() => search = Some(value.to_owned()),
+            "--sort" if genes && sort.is_none() => sort = Some(match value {
+                "gene-id" => GeneHeatmapSort::GeneId,
+                "selected-first" => GeneHeatmapSort::SelectedFirst,
+                "conflicts-first" => GeneHeatmapSort::ConflictsFirst,
+                _ => return Err(usage.into()),
+            }),
+            "--filter" if genes && filter.is_none() => filter = Some(match value {
+                "all" => GeneHeatmapFilter::All,
+                "selected" => GeneHeatmapFilter::Selected,
+                "multiple" => GeneHeatmapFilter::Multiple,
+                "conflicts" => GeneHeatmapFilter::Conflicts,
+                "missing" => GeneHeatmapFilter::Missing,
+                _ => return Err(usage.into()),
+            }),
+            "--metric" if !genes && metric.is_none() => metric = Some(match value {
                 "fold" => HeatmapMetric::Fold,
                 "adjusted-p" => HeatmapMetric::AdjustedP,
-                _ => return Err(USAGE.into()),
+                _ => return Err(usage.into()),
             }),
             "--scale-max" if scale_max.is_none() => {
-                let max = value.parse::<f64>().map_err(|_| USAGE)?;
-                if !(1.0..=1000.0).contains(&max) {
-                    return Err(USAGE.into());
+                let max = value.parse::<f64>().map_err(|_| usage)?;
+                let lower = if genes { 0.01 } else { 1.0 };
+                if !(lower..=1000.0).contains(&max) {
+                    return Err(usage.into());
                 }
                 scale_max = Some(max);
             }
@@ -43278,18 +43318,31 @@ fn parse_gene_set_heatmap(tokens: &[String]) -> Result<ShellCommand, String> {
                 "json" => HeatmapFormat::Json,
                 "tsv" => HeatmapFormat::Tsv,
                 "svg" => HeatmapFormat::Svg,
-                _ => return Err(USAGE.into()),
+                _ => return Err(usage.into()),
             }),
-            _ => return Err(USAGE.into()),
+            _ => return Err(usage.into()),
         }
     }
     if !(2..=64).contains(&reports.len()) {
-        return Err(USAGE.into());
+        return Err(usage.into());
     }
-    let op = Operation::InspectGeneSetHeatmap {
-        request: Box::new(GeneSetHeatmapRequest {
-            reports, metric: metric.unwrap_or_default(), scale_max, format: format.unwrap_or_default(),
-        }),
+    let format = format.unwrap_or_default();
+    let op = if genes {
+        Operation::InspectGeneHeatmap {
+            request: Box::new(GeneHeatmapRequest {
+                reports, group: group.ok_or(usage)?, format,
+                options: GeneHeatmapOptions {
+                    sort: sort.unwrap_or_default(), filter: filter.unwrap_or_default(),
+                    search: search.unwrap_or_default(), scale_max,
+                },
+            }),
+        }
+    } else {
+        Operation::InspectGeneSetHeatmap {
+            request: Box::new(GeneSetHeatmapRequest {
+                reports, metric: metric.unwrap_or_default(), scale_max, format,
+            }),
+        }
     };
     Ok(ShellCommand::Op {
         payload: serde_json::to_string(&op).map_err(|e| e.to_string())?,
@@ -43299,12 +43352,12 @@ fn parse_gene_set_heatmap(tokens: &[String]) -> Result<ShellCommand, String> {
 fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "gene-sets requires a subcommand: resolve, check-background, compare-groups, heatmap, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
+            "gene-sets requires a subcommand: resolve, check-background, compare-groups, heatmap, gene-heatmap, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
                 .to_string(),
         );
     }
     match tokens[1].as_str() {
-        "heatmap" => parse_gene_set_heatmap(&tokens[2..]),
+        "heatmap" | "gene-heatmap" => parse_gene_set_heatmap(&tokens[2..], tokens[1] == "gene-heatmap"),
         "check-background" | "compare-groups" => {
             use gentle_protocol::gene_set_background::GeneSetBackgroundSource;
             use gentle_protocol::gene_set_groups::{GeneSetEnrichmentMethod, GeneSetGroup, GeneSetGroupFormat};
@@ -68152,6 +68205,14 @@ fn execute_op_command(
             return Ok(ShellRunResult {
                 state_changed: false,
                 output: json!({"result":{"gene_set_background":report}}),
+            });
+        }
+        Operation::InspectGeneHeatmap { request } => {
+            let report = GentleEngine::inspect_gene_heatmap(request)
+                .map_err(|e| e.to_string())?;
+            return Ok(ShellRunResult {
+                state_changed: false,
+                output: json!({"result":{"gene_heatmap":report}}),
             });
         }
         Operation::InspectGeneSetHeatmap { request } => {

@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-31 - Inspect Genes Within A Saved Group
+
+- G8 opens a gene heatmap from G7 and exposes the same read-only projection
+  via `gene-sets gene-heatmap` and MCP. Follow selected genes across contrasts,
+  inspect below-threshold logFC and individual probes, and export SVG, JSON or
+  TSV. Conflicts, missing values and unassigned features remain distinct.
+  No new statistics or array analysis. Verification pending.
+
 ## 2026-12-31 - Compare Saved Gene Groups In A Heatmap
 
 - G7 aligns local JSON reports in the Gene Set Inspector, CLI and MCP.

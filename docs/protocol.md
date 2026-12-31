@@ -3738,6 +3738,60 @@ arguments (paths local to the executing host):
   IDs and hit-gene feature rows as JSON fields, with unavailable values blank.
   As in G2, labels are spreadsheet-escaped; resulting collisions refuse TSV.
 
+### Saved gene heatmap G8
+
+`gene-sets gene-heatmap` and `InspectGeneHeatmap` open one exact, case-sensitive
+group label across the **original** G7 inputs. Example MCP `op` arguments:
+
+```json
+{"confirm":true,"operation":{"InspectGeneHeatmap":{"request":{
+  "reports":[{"label":"Early","path":"early.json"},{"label":"Late","path":"late.json"}],
+  "group":"Cell cycle","options":{"filter":"selected","sort":"selected_first",
+    "scale_max":2},"format":"svg"
+}}}}
+```
+
+- The [G7 input, validation and size rules](#saved-group-heatmap-g7) apply.
+  At least one saved G6 comparison must contain the group, and at least one
+  report must provide a membership partition. The inspector uses its loaded
+  snapshot. No project edits, source TSV lookup, new statistics or refitting.
+- `result.gene_heatmap` (`gentle.gene_heatmap.v1`) records the inputs and
+  their SHA-256 values in column order, group status, available G6 request,
+  contrast and annotation digests, view options and G7 limitations. Rows are
+  the union of exact IDs from the group's background hits **and** members
+  outside the background, not just foreground hits. Missing evidence permits
+  only an ID-based display with warnings. Conflicting recorded reference
+  contexts or indexes block alignment. Matching IDs do not establish that
+  experiments, group definitions or selection rules are comparable.
+- Each cell retains `selected` (a recorded hit, marked `*`), `in_background`,
+  status and original feature records. Missing group, no counts, nonmember,
+  no limma, no probe and incomplete measurements are not zeroes. If an empty
+  G6 selection prevents a membership partition, the exact ID can still show
+  measurements from that column with `selected: null` and `?`. This does not
+  assign the gene to the group in that experiment.
+- Complete measurements use the **recorded signed logFC** even below threshold
+  or opposite the selected direction. Grey replaces a numeric summary for
+  multiple probes. `conflict` is the G6 flag for opposing qualifying calls,
+  not simply opposite signs. Probe rows align only by both exact feature ID
+  and annotation digest. No averaging or representative probe selection.
+  Feature-level adjusted p is not a group p-value. Column-wide `unassigned`
+  records retain ambiguous and missing annotations separately, even when
+  filtering; never infer membership from a raw symbol or annotation token.
+- `options` is optional. `sort` is `gene_id` (default), `selected_first` or
+  `conflicts_first`, ties by exact ID. `filter` is `all` (default), `selected`,
+  `conflicts`, `multiple` (multiple feature records in a column), or `missing`
+  (no features or an incomplete measurement). One matching column retains
+  the whole gene. `search` adds a case-insensitive gene/probe ID substring.
+  `scale_max` (0.01 to 1000, default 2) saturates both colours symmetrically;
+  it never clips the stored values. Limit: 100,000 gene cells before filters
+  and 100,000 displayed cells after expanding the filtered probe rows.
+- `format` defaults to `json`. `svg` expands multi-probe rows and omits the
+  unassigned audit. `tsv` contains one `gene` row per feature or an explicit
+  placeholder for an empty cell, plus separate `unassigned` rows with blank
+  gene and group. Missing numbers are blank. Spreadsheet-escaped ID or
+  column collisions are refused. Direct CLI prints the requested projection;
+  the shell and MCP retain the structured report alongside it.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

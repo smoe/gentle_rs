@@ -16,6 +16,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets check-background FOREGROUND BACKGROUND`
     - `gene-sets compare-groups --limma @REQUEST.json` (inspect the selection, optionally add groups as below)
     - `gene-sets heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
+    - `gene-sets gene-heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
@@ -264,6 +265,28 @@ These topic links do not imply identical feature coverage across interfaces.
     Early was selected only there, not necessarily absent later. A difference
     in colour is **not** a test of change over time.
     See [G7 limits and MCP](../protocol.md#saved-group-heatmap-g7).
+
+- `gene-sets gene-heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
+
+    Which genes contributed to a selected group, and what was measured in
+    the other contrasts? Supply the original saved **group comparisons**
+    used for G7, not its exported heatmap. At least one needs G6 measurements.
+
+    ```bash
+    gentle_cli gene-sets gene-heatmap --report Early early.json --report Late late.json \
+      --group "Cell cycle" --sort selected-first > genes.json
+    gentle_cli gene-sets gene-heatmap --report Early early.json --report Late late.json \
+      --group "Cell cycle" --filter selected --scale-max 1.5 --format svg > genes.svg
+    gentle_cli gene-sets gene-heatmap --report Early early.json --report Late late.json \
+      --group "Cell cycle" --filter conflicts --format tsv > conflicts.tsv
+    ```
+
+    `--group` is the exact label (list ID for a catalog). The default includes
+    all recorded members, not just hits. `--filter selected` keeps whole rows
+    selected in at least one column, including below-threshold values elsewhere.
+    `--search` matches part of a gene or probe ID without regard to case.
+    `--scale-max` changes only the symmetric logFC colour limit (default 2).
+    See [G8 evidence and MCP](../protocol.md#saved-gene-heatmap-g8).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

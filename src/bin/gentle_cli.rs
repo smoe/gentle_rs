@@ -718,6 +718,10 @@ fn load_state(path: &str) -> Result<ProjectState, String> {
 }
 
 fn shell_text_projection(value: &serde_json::Value) -> Option<&str> {
+    let genes = &value["result"]["gene_heatmap"];
+    if genes["schema"] == gentle_protocol::gene_heatmap::GENE_HEATMAP_SCHEMA {
+        return genes["tsv"].as_str().or_else(|| genes["svg"].as_str());
+    }
     let heatmap = &value["result"]["gene_set_heatmap"];
     if heatmap["schema"] == gentle_protocol::gene_set_heatmap::GENE_SET_HEATMAP_SCHEMA {
         return heatmap["tsv"].as_str().or_else(|| heatmap["svg"].as_str());
@@ -2836,6 +2840,45 @@ mod tests {
         ];
         let parsed = parse_forwarded_shell_command(&args, 1).expect("parse forwarded");
         assert!(matches!(parsed, Some(ShellCommand::ServicesProvidersList)));
+    }
+
+    #[test]
+    fn gene_heatmap_cli_prints_only_requested_projection_from_saved_reports() {
+        let dir = tempfile::tempdir().unwrap();
+        let fit = dir.path().join("fit.tsv");
+        let map = dir.path().join("map.tsv");
+        let catalog = dir.path().join("groups.gmt");
+        std::fs::write(&fit, "feature_id\tlogFC\tadj.P.Val\np1\t-2\t0.01\np2\t2\t0.02\n").unwrap();
+        std::fs::write(&map, "feature_id\tgene_id\np1\tA\np2\tB\n").unwrap();
+        std::fs::write(&catalog, "Target\tna\tA\tB\n").unwrap();
+        let mut args = vec!["gentle_cli".into(), "gene-sets".into(), "gene-heatmap".into(), "--group".into(), "Target".into()];
+        for direction in ["up", "down"] {
+            let req = serde_json::json!({"contrast_path":fit,"annotation_path":map,
+                "contrast":"T-C","gene_column":"gene_id","direction":direction,
+                "min_abs_logfc":1.0,"max_adj_p":0.05});
+            let source = dir.path().join("request.json");
+            std::fs::write(&source, serde_json::to_vec(&req).unwrap()).unwrap();
+            let (_, group, _) = execute_forwarded_like_cli(ProjectState::default(), vec![
+                "gentle_cli".into(), "gene-sets".into(), "compare-groups".into(),
+                "--limma".into(), format!("@{}", source.display()),
+                "--group-catalog".into(), catalog.display().to_string(), "--member-kind".into(), "gene_id".into(),
+                "--provider-id".into(), "lab".into(), "--provider-version".into(), "1".into(),
+            ]);
+            let path = dir.path().join(format!("Report {direction}.json"));
+            std::fs::write(&path, serde_json::to_vec(&group).unwrap()).unwrap();
+            args.extend(["--report".to_owned(), direction.into(), path.display().to_string()]);
+        }
+        let (changed, json, _) = execute_forwarded_like_cli(ProjectState::default(), args.clone());
+        assert!(!changed && shell_text_projection(&json).is_none());
+        assert_eq!(json["result"]["gene_heatmap"]["rows"][0]["cells"][0]["selected"], false);
+        for (format, prefix) in [("svg", "<svg "), ("tsv", "scope\tgroup\tgene_id\t")] {
+            let mut projected = args.clone();
+            projected.extend(["--format".to_owned(), format.into()]);
+            let (changed, output, _) = execute_forwarded_like_cli(ProjectState::default(), projected);
+            assert!(!changed);
+            assert!(shell_text_projection(&output).unwrap().starts_with(prefix));
+            assert_eq!(output["result"]["gene_heatmap"]["rows"], json["result"]["gene_heatmap"]["rows"]);
+        }
     }
 
     #[test]

@@ -81,6 +81,22 @@ These topic links do not imply identical feature coverage across interfaces.
     columns is tested. **Copy SVG**, **Copy TSV** and **Copy JSON** use the
     loaded results. **Stop waiting** ignores late worker results. See the
     [G7 comparison rules](../protocol.md#saved-group-heatmap-g7).
+  - To see which genes contribute, select a group cell and choose **Gene
+    heatmap**. At least one loaded comparison must include limma measurements.
+    **Back to groups** returns to the same G7 selection. Neither view reloads
+    the original arrays. The colours now show **logFC**, not enrichment:
+    blue is negative, red positive, near-white zero. Read the contrast and
+    direction in each column's tooltip before comparing colours.
+  - An asterisk marks a selected gene. **?** means only an exact ID match,
+    not proven membership. Select a cell for the saved probe call, logFC and
+    feature-level adjusted p. A grey **conflict** indicates opposite qualifying
+    calls. Use **+** beside the gene to see each probe separately. A dash on
+    a probe line is not zero. **Unassigned probes** are a separate audit of
+    the input report, not evidence for the group.
+  - Set **Show**, **Sort**, a gene/probe search or the colour limit, then
+    **Apply view**. Filters keep all columns of matching genes. Copy the
+    applied view as JSON, long-form TSV or SVG (all probe lines expanded).
+    [G8 rules](../protocol.md#saved-gene-heatmap-g8) explain the limitations.
   - `Regulatory partners` accepts anchor and partner motif queries, absolute
     thresholds, promoter geometry, a distance rule, and an optional persisted
     gene-set CUT&RUN support report. It dispatches the shared

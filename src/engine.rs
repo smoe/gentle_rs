@@ -4324,6 +4324,9 @@ pub enum Operation {
     InspectGeneSetHeatmap {
         request: Box<gentle_protocol::gene_set_heatmap::GeneSetHeatmapRequest>,
     },
+    InspectGeneHeatmap {
+        request: Box<gentle_protocol::gene_heatmap::GeneHeatmapRequest>,
+    },
     InspectGeneSetGroups {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         foreground: Option<gentle_protocol::gene_set_background::GeneSetBackgroundSource>,
@@ -11059,6 +11062,7 @@ impl GentleEngine {
                 | Operation::InspectGeneSetBackground { .. }
                 | Operation::InspectGeneSetGroups { .. }
                 | Operation::InspectGeneSetHeatmap { .. }
+                | Operation::InspectGeneHeatmap { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::PlanSynonymousRestriction { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }

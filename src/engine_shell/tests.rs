@@ -2260,6 +2260,7 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
             Some("gene-sets check-background resolution:list resolution:background")
         }
         "gene-sets heatmap" => Some("gene-sets heatmap --report A a.json --report B b.json"),
+        "gene-sets gene-heatmap" => Some("gene-sets gene-heatmap --report A a.json --report B b.json --group Target"),
         "gene-sets compare-groups" => {
             Some("gene-sets compare-groups resolution:list resolution:background --group custom resolution:group")
         }
@@ -22864,6 +22865,24 @@ fn parse_gene_groups_list_show_resolve_and_doctor_commands() {
         }
         other => panic!("unexpected command: {other:?}"),
     }
+}
+
+#[test]
+fn gene_heatmap_shell_requires_one_group_and_rejects_mixed_options() {
+    let base = "gene-sets gene-heatmap --report A a.json --report B b.json";
+    assert!(parse_shell_line(base).is_err());
+    assert!(parse_shell_line("gene-sets gene-heatmap --group A --report A a.json").is_err());
+    let command = format!("{base} --group \"Group 1\"");
+    assert!(parse_shell_line(&command).is_ok());
+    for opts in [
+        "--group A", "--metric fold", "--filter other", "--sort score", "--format png",
+        "--filter all --filter missing", "--scale-max 0", "--scale-max NaN",
+        "--search a --search b", "--enrichment hypergeometric-bh",
+    ] {
+        assert!(parse_shell_line(&format!("{command} {opts}")).is_err(), "{opts}");
+    }
+    assert!(parse_shell_line(&format!("{command} --filter multiple --scale-max 0.1")).is_ok());
+    assert!(parse_shell_line("gene-sets heatmap --report A a --report B b --group name").is_err());
 }
 
 #[test]

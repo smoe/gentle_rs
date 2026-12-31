@@ -22,7 +22,7 @@ fn status(cell: &HeatmapCell) -> &'static str {
     }
 }
 
-fn compact(v: f64) -> String {
+pub(super) fn compact(v: f64) -> String {
     if v == 0.0 {
         return "0".into();
     }
@@ -35,7 +35,7 @@ fn compact(v: f64) -> String {
         .into()
 }
 
-fn escape(s: &str) -> String {
+pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -43,7 +43,7 @@ fn escape(s: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-fn label(s: &str, width: usize) -> String {
+pub(super) fn label(s: &str, width: usize) -> String {
     if s.chars().count() <= width {
         return escape(s);
     }
@@ -53,7 +53,7 @@ fn label(s: &str, width: usize) -> String {
     )
 }
 
-fn rgb([r, g, b]: [u8; 3]) -> String {
+pub(super) fn rgb([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 

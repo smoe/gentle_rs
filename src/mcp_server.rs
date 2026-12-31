@@ -1461,6 +1461,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "gene-sets check-background",
             "gene-sets compare-groups",
             "gene-sets heatmap",
+            "gene-sets gene-heatmap",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -5753,6 +5754,45 @@ mod tests {
         assert!(report["tsv"].as_str().unwrap().contains("\nHit\tid_only\ttrue\t1\t1\t1\t1\t"));
         assert_eq!(fs::read(path).unwrap(), before);
         assert_eq!(fs::read_to_string(catalog).unwrap(), gmt);
+    }
+
+    #[test]
+    fn gene_heatmap_mcp_matches_shell_for_three_formats_and_keeps_project_bytes() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        assert!(tool_command_paths("op").contains(&"gene-sets gene-heatmap"));
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("project.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let mut req = GentleEngine::synthetic_gene_heatmap(dir.path());
+        req.reports[0].label = "Lab's first".into();
+        let mut base = "gene-sets gene-heatmap --group Target --filter multiple --sort conflicts-first --search C2 --scale-max 0.5".to_owned();
+        for input in &req.reports {
+            base.push_str(&format!(" --report {} {}", quote_shell_arg(&input.label), quote_shell_arg(&input.path)));
+        }
+        for format in ["json", "tsv", "svg"] {
+            let command = parse_shell_line(&format!("{base} --format {format}")).unwrap();
+            let run = execute_shell_command(&mut GentleEngine::new(), &command).unwrap();
+            assert!(!run.state_changed);
+            let mut args = json!({"operation":{"InspectGeneHeatmap":{"request":{
+                "reports":req.reports,"group":"Target","format":format,
+                "options":{"filter":"multiple","sort":"conflicts_first","search":"C2","scale_max":0.5}
+            }}}});
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            args["confirm"] = json!(true);
+            let response = op_tool_result(path, &args);
+            assert_ne!(response["isError"], true, "{response}");
+            let report = &response["structuredContent"]["result"]["gene_heatmap"];
+            assert_eq!(report, &run.output["result"]["gene_heatmap"]);
+            assert_eq!(report["rows"][0]["cells"][0]["status"], "conflict");
+            assert_eq!(report["rows"][0]["cells"][0]["features"][1]["log_fc"], -2.0);
+            assert_eq!(report["svg"].is_string(), format == "svg");
+            assert_eq!(report["tsv"].is_string(), format == "tsv");
+        }
+        assert_eq!(fs::read(state).unwrap(), before);
     }
 
     #[test]

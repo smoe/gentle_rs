@@ -3067,6 +3067,14 @@
          "usage": "gene-sets heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
       },
       {
+         "aliases": ["gene_sets gene-heatmap", "genesets gene-heatmap"],
+         "engine_operations": ["InspectGeneHeatmap"],
+         "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "gene-sets gene-heatmap",
+         "summary": "Inspect recorded logFC and individual probes across saved local comparisons for one exact group label. Includes below-threshold values, never refits or averages probes.",
+         "usage": "gene-sets gene-heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
+      },
+      {
          "aliases": [
             "gene_sets promoter-cohort",
             "genesets promoter-cohort",

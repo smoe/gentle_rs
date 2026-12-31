@@ -13,6 +13,8 @@ use std::path::Path;
 
 #[path = "gene_set_heatmap_display.rs"]
 mod display;
+#[path = "gene_heatmap.rs"]
+mod genes;
 #[cfg(test)]
 #[path = "gene_set_heatmap_tests.rs"]
 mod tests;

@@ -6,8 +6,12 @@ use eframe::egui::{self, Color32, RichText, ScrollArea, Ui};
 use gentle_protocol::gene_set_heatmap::*;
 use std::sync::{Arc, mpsc};
 
+#[path = "gene_heatmap_ui.rs"]
+mod genes;
+
 enum Output {
     Matrix(Arc<GeneSetHeatmapReport>),
+    Genes(Box<genes::GeneView>),
     Clipboard(String),
 }
 
@@ -19,6 +23,7 @@ pub(super) struct HeatmapView {
     inputs: Vec<HeatmapInput>,
     pending: Option<mpsc::Receiver<Outcome>>,
     matrix: Option<Arc<GeneSetHeatmapReport>>,
+    genes: Option<Box<genes::GeneView>>,
     selection: Option<(usize, usize)>,
     details: Vec<String>,
     metric: HeatmapMetric,
@@ -45,6 +50,7 @@ impl HeatmapView {
     fn clear(&mut self) {
         self.pending = None;
         self.matrix = None;
+        self.genes = None;
         self.selection = None;
         self.details.clear();
         self.status.clear();
@@ -75,6 +81,7 @@ impl HeatmapView {
                 self.ceiling = matrix.scale_max;
                 self.matrix = Some(matrix);
             }
+            Ok(Output::Genes(view)) => self.genes = Some(view),
             Ok(Output::Clipboard(data)) => {
                 ui.ctx().copy_text(data);
                 self.status = "Copied to clipboard.".into();
@@ -157,8 +164,40 @@ impl HeatmapView {
         });
     }
 
+    fn progress(&mut self, ui: &mut Ui) {
+        if self.pending.is_some() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            if ui
+                .button("Stop waiting")
+                .on_hover_text(
+                    "Ignore the result; the read-only worker may finish in the background.",
+                )
+                .clicked()
+            {
+                self.pending = None;
+                self.status = "Stopped waiting.".into();
+            }
+        }
+        if !self.status.is_empty() {
+            ui.label(&self.status);
+        }
+    }
+
     pub(super) fn render(&mut self, ui: &mut Ui) {
         self.poll(ui);
+        if self.genes.is_some() {
+            self.progress(ui);
+            ScrollArea::vertical()
+                .id_salt("gene_heatmap_page")
+                .auto_shrink([false, false])
+                .show(ui, |ui| self.render_genes(ui));
+            if self.pending.is_some() {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            return;
+        }
         let busy = self.pending.is_some();
         let mut copy = None;
         ui.add_enabled_ui(!busy, |ui| {
@@ -223,23 +262,7 @@ impl HeatmapView {
                 Ok(Output::Clipboard(data))
             });
         }
-        if self.pending.is_some() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
-            if ui
-                .button("Stop waiting")
-                .on_hover_text(
-                    "Ignore the result; the read-only worker may finish in the background.",
-                )
-                .clicked()
-            {
-                self.pending = None;
-                self.status = "Stopped waiting.".into();
-            }
-        }
-        if !self.status.is_empty() {
-            ui.label(&self.status);
-        }
+        self.progress(ui);
         let Some(matrix) = self.matrix.as_deref() else {
             ui.label(
                 "Open saved JSON from Functional groups, one report per contrast or selection.",
@@ -251,16 +274,32 @@ impl HeatmapView {
         if !matrix.limitations.is_empty() {
             ui.colored_label(ui.visuals().warn_fg_color, matrix.limitations.join(" "));
         }
-        if let Some(cell) = grid(ui, matrix, self.metric, self.ceiling, self.selection) {
+        if let Some(cell) = grid(ui, matrix, self.metric, self.ceiling, self.selection)
+            && self.pending.is_none()
+        {
             self.selection = Some(cell);
             self.details = detail_lines(matrix, cell);
         }
         ui.separator();
         if let Some((r, c)) = self.selection {
-            ui.strong(format!(
-                "{} / {}",
-                matrix.rows[r].label, matrix.columns[c].input.label
-            ));
+            let group = &matrix.rows[r].label;
+            let has_measurements = matrix.columns.iter().zip(&matrix.rows[r].cells)
+                .any(|(column, cell)| column.limma.is_some() && cell.source.is_some());
+            let open = ui.horizontal_wrapped(|ui| {
+                ui.strong(format!("{} / {}", group, matrix.columns[c].input.label));
+                ui.add_enabled(
+                    self.pending.is_none() && has_measurements,
+                    egui::Button::new("Gene heatmap"),
+                )
+                .on_disabled_hover_text("Requires a saved limma comparison with this group.")
+                .on_hover_text("Inspect group genes across columns, including below-threshold probes.")
+                .clicked()
+            }).inner;
+            if open {
+                self.open_genes(group.clone(), Default::default());
+                ui.ctx().request_repaint();
+                return;
+            }
             let h = ui.text_style_height(&egui::TextStyle::Body);
             ScrollArea::both()
                 .id_salt(("heatmap_details", r, c))

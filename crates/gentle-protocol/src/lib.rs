@@ -32,6 +32,8 @@ pub mod gene_set_background;
 pub mod gene_set_groups;
 /// Read-only comparison of saved functional group reports.
 pub mod gene_set_heatmap;
+/// Feature-level drill-down from a saved group comparison.
+pub mod gene_heatmap;
 pub mod gene_set_publication;
 pub mod gene_sets;
 /// Strict reference-bound single-nucleotide intent requests and read-only reports.

@@ -1,0 +1,464 @@
+//! Inspect saved probe measurements without leaving the selected G7 group.
+
+use super::{
+    Arc, GentleEngine, HeatmapFormat, HeatmapView, Output, RichText, ScrollArea, Ui, color, egui,
+};
+use gentle_protocol::gene_heatmap::*;
+use std::collections::BTreeSet;
+
+type Line = (usize, Option<usize>);
+
+pub(super) struct GeneView {
+    report: Arc<GeneHeatmapReport>,
+    draft: GeneHeatmapOptions,
+    expanded: BTreeSet<usize>,
+    lines: Vec<Line>,
+    selection: Option<(Line, usize)>,
+    audit_column: usize,
+}
+
+impl HeatmapView {
+    pub(super) fn open_genes(&mut self, group: String, options: GeneHeatmapOptions) {
+        let Some(matrix) = self.matrix.clone() else {
+            return;
+        };
+        self.start("Reading saved gene measurements...", move || {
+            let report = GentleEngine::project_gene_heatmap(&matrix, &group, &options)
+                .map_err(|e| e.message)?;
+            Ok(Output::Genes(Box::new(GeneView::new(report))))
+        });
+    }
+
+    pub(super) fn render_genes(&mut self, ui: &mut Ui) {
+        let Some(view) = self.genes.as_mut() else {
+            return;
+        };
+        let mut back = false;
+        let mut apply = false;
+        let mut export = None;
+        ui.add_enabled_ui(self.pending.is_none(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                back = ui.button("Back to groups").clicked();
+                ui.heading(&view.report.group);
+                ui.label(format!(
+                    "{} of {} genes",
+                    view.report.rows.len(),
+                    view.report.unfiltered_gene_count
+                ));
+            });
+            controls(ui, &mut view.draft);
+            ui.horizontal_wrapped(|ui| {
+                let changed = view.report.options != view.draft;
+                apply = ui
+                    .add_enabled(changed, egui::Button::new("Apply view"))
+                    .clicked();
+                if changed {
+                    ui.small("Showing previous settings until applied.");
+                } else {
+                    for (label, format) in [
+                        ("Copy SVG", HeatmapFormat::Svg),
+                        ("Copy TSV", HeatmapFormat::Tsv),
+                        ("Copy JSON", HeatmapFormat::Json),
+                    ] {
+                        if ui.button(label).clicked() {
+                            export = Some(format);
+                        }
+                    }
+                }
+            });
+        });
+        if back {
+            self.genes = None;
+            self.status.clear();
+        } else if apply {
+            let group = view.report.group.clone();
+            let options = view.draft.clone();
+            self.open_genes(group, options);
+        } else if let Some(format) = export {
+            let report = view.report.clone();
+            self.start("Preparing gene heatmap export...", move || {
+                let text = match format {
+                    HeatmapFormat::Json => {
+                        serde_json::to_string_pretty(report.as_ref()).map_err(|e| e.to_string())?
+                    }
+                    HeatmapFormat::Tsv => {
+                        GentleEngine::gene_heatmap_tsv(&report).map_err(|e| e.message)?
+                    }
+                    HeatmapFormat::Svg => GentleEngine::gene_heatmap_svg(&report),
+                };
+                Ok(Output::Clipboard(text))
+            });
+        } else {
+            view.show(ui);
+        }
+    }
+}
+
+fn choice<T: Copy + PartialEq>(ui: &mut Ui, title: &str, current: &mut T, choices: &[(T, &str)]) {
+    ui.label(title);
+    let name = choices
+        .iter()
+        .find(|(value, _)| *value == *current)
+        .map_or("", |(_, name)| *name);
+    egui::ComboBox::from_id_salt(title)
+        .selected_text(name)
+        .show_ui(ui, |ui| {
+            for &(value, label) in choices {
+                ui.selectable_value(current, value, label);
+            }
+        });
+}
+
+fn controls(ui: &mut Ui, options: &mut GeneHeatmapOptions) {
+    use GeneHeatmapFilter as F;
+    use GeneHeatmapSort as S;
+    ui.horizontal_wrapped(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut options.search)
+                .desired_width(140.0)
+                .hint_text("Gene or probe ID"),
+        );
+        choice(
+            ui,
+            "Show",
+            &mut options.filter,
+            &[
+                (F::All, "All genes"),
+                (F::Selected, "Selected hits"),
+                (F::Conflicts, "Conflicts"),
+                (F::Multiple, "Multiple probes"),
+                (F::Missing, "Missing values"),
+            ],
+        );
+        choice(
+            ui,
+            "Sort",
+            &mut options.sort,
+            &[
+                (S::GeneId, "Gene ID"),
+                (S::SelectedFirst, "Selected first"),
+                (S::ConflictsFirst, "Conflicts first"),
+            ],
+        );
+        ui.label("Colour limit");
+        let mut scale = options.scale_max.unwrap_or(2.0);
+        if ui
+            .add(
+                egui::DragValue::new(&mut scale)
+                    .range(0.01..=1000.0)
+                    .speed(0.05),
+            )
+            .on_hover_text("Symmetric logFC colour limit. Does not change selection or values.")
+            .changed()
+        {
+            options.scale_max = Some(scale);
+        }
+    });
+}
+
+impl GeneView {
+    fn new(report: GeneHeatmapReport) -> Self {
+        Self {
+            lines: (0..report.rows.len()).map(|r| (r, None)).collect(),
+            draft: report.options.clone(),
+            report: Arc::new(report),
+            expanded: BTreeSet::new(),
+            selection: None,
+            audit_column: 0,
+        }
+    }
+
+    fn toggle(&mut self, row: usize) {
+        if self.report.rows[row].probes.len() <= 1 {
+            return;
+        }
+        if !self.expanded.insert(row) {
+            self.expanded.remove(&row);
+            if let Some(((r, Some(_)), c)) = self.selection
+                && r == row
+            {
+                self.selection = Some(((r, None), c));
+            }
+        }
+        self.lines.clear();
+        for (r, gene) in self.report.rows.iter().enumerate() {
+            self.lines.push((r, None));
+            if self.expanded.contains(&r) {
+                self.lines
+                    .extend((0..gene.probes.len()).map(|p| (r, Some(p))));
+            }
+        }
+    }
+
+    fn show(&mut self, ui: &mut Ui) {
+        let report = &self.report;
+        ui.horizontal_wrapped(|ui| {
+            ui.small(format!("logFC  -{}", report.scale_max));
+            let (bar, _) = ui.allocate_exact_size(egui::vec2(123.0, 12.0), egui::Sense::hover());
+            for i in 0..41 {
+                let p = bar.min + egui::vec2(i as f32 * 3.0, 0.0);
+                let fill = GentleEngine::gene_heatmap_color(i as f64 / 20.0 - 1.0);
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_size(p, egui::vec2(3.0, 12.0)),
+                    0.0,
+                    color(fill),
+                );
+            }
+            ui.small(format!(
+                "+{}   |   * selected gene   |   Grey: see label   |   - no matching probe",
+                report.scale_max
+            ));
+        });
+        ui.small(
+            "Recorded values, including below threshold. No averaging or test between columns.",
+        );
+        if !report.limitations.is_empty() {
+            ui.colored_label(ui.visuals().warn_fg_color, report.limitations.join(" "));
+        }
+        if report.rows.is_empty() {
+            ui.label("No genes match this view.");
+        } else {
+            self.grid(ui);
+        }
+        let report = &self.report;
+        if let Some(((r, p), col)) = self.selection {
+            let row = &report.rows[r];
+            let column = &report.columns[col];
+            let tile = GentleEngine::gene_heatmap_tile(
+                column,
+                &row.cells[col],
+                p.map(|i| &row.probes[i]),
+                report.scale_max,
+            );
+            ui.strong(format!("{} / {}", row.gene_id, column.input.label));
+            ui.label(tile.detail);
+        } else {
+            ui.small(
+                "Select a cell for details. Use + beside a gene to inspect individual probes.",
+            );
+        }
+        let count: usize = report.columns.iter().map(|c| c.unassigned.len()).sum();
+        if count > 0 {
+            ui.collapsing(
+                format!("Unassigned probes ({count}, all inputs, membership unknown)"),
+                |ui| {
+                    let columns = &report.columns;
+                    egui::ComboBox::from_id_salt("unassigned_column")
+                        .selected_text(&columns[self.audit_column].input.label)
+                        .show_ui(ui, |ui| {
+                            for (i, c) in columns.iter().enumerate() {
+                                ui.selectable_value(
+                                    &mut self.audit_column,
+                                    i,
+                                    format!("{} ({})", c.input.label, c.unassigned.len()),
+                                );
+                            }
+                        });
+                    let probes = &columns[self.audit_column].unassigned;
+                    let h = ui.text_style_height(&egui::TextStyle::Body);
+                    ScrollArea::both()
+                        .id_salt(("unassigned", self.audit_column))
+                        .max_height(136.0)
+                        .show_rows(ui, h, probes.len(), |ui, range| {
+                            for f in &probes[range] {
+                                ui.add(
+                                    egui::Label::new(format!(
+                                        "{} | {:?} | {}",
+                                        f.feature_id,
+                                        f.status,
+                                        f.annotations.join(", ")
+                                    ))
+                                    .extend(),
+                                );
+                            }
+                        });
+                },
+            );
+        }
+    }
+
+    fn grid(&mut self, ui: &mut Ui) {
+        let report = &self.report;
+        let label_width = (ui.available_width() * 0.32).clamp(138.0, 270.0);
+        let width = 154.0;
+        let h = ui.spacing().interact_size.y.max(28.0);
+        let height = (ui.available_height() - 170.0).clamp(76.0, 620.0);
+        let mut toggle = None;
+        ScrollArea::horizontal()
+            .id_salt("gene_columns")
+            .show(ui, |ui| {
+                ui.set_width(
+                    label_width
+                        + (width + ui.spacing().item_spacing.x) * report.columns.len() as f32
+                        + 22.0,
+                );
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [label_width, h],
+                        egui::Label::new(RichText::new("Gene / probe").strong()),
+                    );
+                    for c in &report.columns {
+                        let info = c
+                            .limma
+                            .as_ref()
+                            .map(|l| {
+                                format!(
+                                    "{} / {:?} | |logFC| >= {} | adjusted p <= {}",
+                                    l.contrast, l.direction, l.min_abs_logfc, l.max_adj_p
+                                )
+                            })
+                            .unwrap_or_else(|| "No saved limma values".into());
+                        ui.add_sized(
+                            [width, h],
+                            egui::Label::new(RichText::new(&c.input.label).strong()).truncate(),
+                        )
+                        .on_hover_text(format!(
+                            "{}\n{}\n{}\n{}",
+                            c.input.label, info, c.input.path, c.sha256
+                        ));
+                    }
+                });
+                ScrollArea::vertical()
+                    .id_salt(("gene_rows", &report.group))
+                    .max_height(height)
+                    .show_rows(ui, h, self.lines.len(), |ui, range| {
+                        for &(r, p) in &self.lines[range] {
+                            let line = (r, p);
+                            let row = &report.rows[r];
+                            let key = p.map(|i| &row.probes[i]);
+                            ui.horizontal(|ui| {
+                                if let Some(probe) = key {
+                                    ui.add_sized(
+                                        [label_width, h],
+                                        egui::Label::new(format!("    {}", probe.feature_id))
+                                            .truncate(),
+                                    )
+                                    .on_hover_text(format!(
+                                        "{} | {}",
+                                        probe.feature_id, probe.annotation_sha256
+                                    ));
+                                } else if row.probes.len() > 1 {
+                                    let glyph = if self.expanded.contains(&r) { "-" } else { "+" };
+                                    if ui
+                                        .add_sized(
+                                            [label_width, h],
+                                            egui::Button::new(format!("{glyph}  {}", row.gene_id))
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(format!(
+                                            "{}: expand or collapse individual probes",
+                                            row.gene_id
+                                        ))
+                                        .clicked()
+                                    {
+                                        toggle = Some(r);
+                                    }
+                                } else {
+                                    ui.add_sized(
+                                        [label_width, h],
+                                        egui::Label::new(&row.gene_id).truncate(),
+                                    )
+                                    .on_hover_text(&row.gene_id);
+                                }
+                                for (i, (c, cell)) in
+                                    report.columns.iter().zip(&row.cells).enumerate()
+                                {
+                                    let tile = GentleEngine::gene_heatmap_tile(
+                                        c,
+                                        cell,
+                                        key,
+                                        report.scale_max,
+                                    );
+                                    let mut button = egui::Button::new(
+                                        RichText::new(tile.caption).color(color(tile.ink)),
+                                    )
+                                    .fill(color(tile.fill))
+                                    .truncate();
+                                    if self.selection == Some((line, i)) {
+                                        button = button.stroke(egui::Stroke::new(
+                                            2.0,
+                                            ui.visuals().selection.stroke.color,
+                                        ));
+                                    }
+                                    if ui
+                                        .add_sized([width, h], button)
+                                        .on_hover_text(format!(
+                                            "{} / {}\n{}",
+                                            row.gene_id, c.input.label, tile.detail
+                                        ))
+                                        .clicked()
+                                    {
+                                        self.selection = Some((line, i));
+                                    }
+                                }
+                            });
+                        }
+                    });
+            });
+        if let Some(r) = toggle {
+            self.toggle(r);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gene_heatmap_expands_both_conflicting_probes_and_preserves_gene_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let req = GentleEngine::synthetic_gene_heatmap(dir.path());
+        let mut view = GeneView::new(GentleEngine::inspect_gene_heatmap(&req).unwrap());
+        view.toggle(0);
+        assert_eq!(view.lines.len(), 6);
+        view.toggle(2);
+        assert_eq!(&view.lines[2..5], &[(2, None), (2, Some(0)), (2, Some(1))]);
+        view.selection = Some(((2, Some(1)), 1));
+        view.toggle(2);
+        assert_eq!(view.selection, Some(((2, None), 1)));
+        assert_eq!(view.lines.len(), 6);
+    }
+
+    #[test]
+    fn gene_heatmap_inspector_shows_saved_probe_at_two_widths_and_drops_stale_worker() {
+        let dir = tempfile::tempdir().unwrap();
+        let req = GentleEngine::synthetic_gene_heatmap(dir.path());
+        let report = GentleEngine::inspect_gene_heatmap(&req).unwrap();
+        let mut genes = GeneView::new(report);
+        genes.toggle(2);
+        genes.selection = Some(((2, Some(1)), 1));
+        let mut view = HeatmapView::default();
+        view.bind_project(1, 0);
+        view.genes = Some(Box::new(genes));
+        for width in [600.0, 1100.0] {
+            let ctx = egui::Context::default();
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, 720.0),
+                )),
+                ..Default::default()
+            });
+            crate::egui_compat::show_central_panel_for_test_context(
+                &ctx,
+                egui::CentralPanel::default(),
+                |ui| view.render(ui),
+            );
+            let mut texts = vec![];
+            for shape in crate::egui_compat::end_test_pass(&ctx).shapes {
+                crate::app::tests::collect_rendered_text_from_shape(&shape.shape, &mut texts);
+            }
+            assert!(texts.iter().any(|s| s == "C / Sample 1"), "{texts:?}");
+            assert!(
+                texts.iter().any(|s| s.contains("c2 | Down | logFC -2")),
+                "{texts:?}"
+            );
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        view.pending = Some(rx);
+        view.bind_project(1, 1);
+        assert!(view.genes.is_none());
+        assert!(tx.send(Ok(Output::Clipboard("stale".into()))).is_err());
+    }
+}
