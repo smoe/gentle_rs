@@ -1,9 +1,13 @@
 //! Print one conceptual SVG to stdout. Page numbers start at 1.
 use gentle_render::assembly_story::{Strategy, page};
 fn main() -> Result<(), String> {
-    let usage = "usage: assembly_story gibson|golden-gate INSERT_COUNT [PAGE]";
+    let usage = "usage: assembly_story gibson|golden-gate INSERT_COUNT [PAGE] or assembly_story golden-gate-closeup";
     let mut args = std::env::args().skip(1);
     let m = match args.next().as_deref() {
+        Some("golden-gate-closeup") if args.len() == 0 => {
+            println!("{}", gentle_render::assembly_story::golden_gate_closeup());
+            return Ok(());
+        }
         Some("gibson") => Strategy::Gibson,
         Some("golden-gate") => Strategy::GoldenGate,
         _ => return Err(usage.into()),

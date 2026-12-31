@@ -58,6 +58,132 @@ fn target(s: &mut String, n: usize, start: usize, last: usize) {
     label(s, 980., 398., &format!("V + {n}"), BLUE);
     s.push_str("</g>");
 }
+// Fixed teaching letters, not a design or a compatibility prediction.
+fn pairs(s: &mut String, x: i32, y: i32, top: &str, bottom: &str, mismatch: bool) {
+    let low = "TGAC";
+    let high = if mismatch { "ACCG" } else { "ACTG" };
+    for (i, (a, b)) in high.chars().zip(low.chars()).enumerate() {
+        let u = x - 54 + 36 * i as i32;
+        label(s, u as f64, y as f64, &a.to_string(), top);
+        label(s, u as f64, (y + 48) as f64, &b.to_string(), bottom);
+        if mismatch && i == 2 {
+            label(s, u as f64, (y + 24) as f64, "×", "#b13835");
+        } else {
+            write!(
+                s,
+                r##"<path d="M{u} {}v20" stroke="#71948b" stroke-width="2"/>"##,
+                y + 5
+            )
+            .unwrap();
+        }
+    }
+}
+
+/// A fixed close-up to read before the paged maps.
+pub fn golden_gate_closeup() -> String {
+    let mut s = String::from(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" font-family="DejaVu Sans" fill="#193955">
+<title>Golden Gate: where do the matching ends come from?</title>
+<rect width="1200" height="800" fill="#f3f5f2"/>
+<text x="44" y="46" font-weight="bold" font-size="18" fill="#11776c">GENtle   /   GOLDEN GATE                                    ONE JUNCTION   /   ILLUSTRATIVE BASES</text>
+<text x="42" y="103" font-weight="bold" font-size="43">Where do the matching ends come from?</text>
+<g font-size="20"><text x="44" y="145">The matching regions are present before cutting. They can come from an existing vector and from</text>
+<text x="44" y="174">extra bases carried by a PCR primer. Copying the DNA makes the added region double-stranded.</text></g>
+<rect x="38" y="198" width="1124" height="291" rx="18" fill="white"/>
+<rect x="38" y="508" width="1124" height="226" rx="18" fill="white"/>"##,
+    );
+    let red = colour(1);
+    let grey = "#788591";
+    label(
+        &mut s,
+        600.,
+        232.,
+        "1   Before cutting   /   vertical marks show the two cuts on each duplex",
+        BLUE,
+    );
+    for (x, is_left) in [(306, true), (894, false)] {
+        let (top, bot) = if is_left { (grey, BLUE) } else { (red, grey) };
+        let (l, r) = if is_left { (BLUE, grey) } else { (grey, red) };
+        for (dy, lend, rend) in [(0, "5′", "3′"), (48, "3′", "5′")] {
+            let y = 281 + dy;
+            label(&mut s, (x - 220) as f64, y as f64, lend, l);
+            label(&mut s, (x + 220) as f64, y as f64, rend, r);
+            write!(s,r##"<path d="M{} {}h116" stroke="{l}" stroke-width="6"/><path d="M{} {}h116" stroke="{r}" stroke-width="6"/><path d="M{} {}v30" stroke="#c37a12" stroke-width="4"/>"##,x-194,y-6,x+78,y-6,x+if dy==0{-72}else{72},y-21).unwrap();
+        }
+        pairs(&mut s, x, 281, top, bot, false);
+        let y = 411;
+        let site = x + if is_left { 136 } else { -136 };
+        label(&mut s, site as f64, 306., "BsaI site", grey);
+        let (dx, color, letters, row) = if is_left {
+            (1, BLUE, "TGAC", 459.)
+        } else {
+            (-1, red, "ACTG", 411.)
+        };
+        for dy in [0, 48] {
+            write!(
+                s,
+                r#"<path d="M{} {}h116" stroke="{color}" stroke-width="6"/>"#,
+                x + if is_left { -194 } else { 78 },
+                y + dy - 6
+            )
+            .unwrap();
+        }
+        for (i, base) in letters.chars().enumerate() {
+            label(
+                &mut s,
+                (x - 54 + 36 * i as i32) as f64,
+                row,
+                &base.to_string(),
+                color,
+            );
+        }
+        label(&mut s, (x + dx * 90) as f64, row, "5′", color);
+        label(
+            &mut s,
+            (x + if is_left { -53 } else { 53 }) as f64,
+            if is_left { 411. } else { 459. },
+            "3′",
+            color,
+        );
+    }
+    label(
+        &mut s,
+        600.,
+        373.,
+        "2   BsaI cuts outside its recognition site. Grey leaves; the coloured 5′ ends remain.",
+        BLUE,
+    );
+    for (x, bad, title, note) in [
+        (
+            306,
+            false,
+            "3   Pair the exposed strands",
+            "A pairs with T. C pairs with G.",
+        ),
+        (
+            894,
+            true,
+            "What if one letter changes?",
+            "Same length and polarity, but C faces A.",
+        ),
+    ] {
+        label(&mut s, x as f64, 552., title, BLUE);
+        pairs(&mut s, x, 604, red, BLUE, bad);
+        label(&mut s, (x - 102) as f64, 604., "5′", red);
+        label(&mut s, (x + 102) as f64, 652., "5′", BLUE);
+        label(&mut s, x as f64, 697., note, BLUE);
+    }
+    label(
+        &mut s,
+        600.,
+        773.,
+        "Pairing aligns the strands. Ligase seals the backbone. The cut exposes the match; it does not create it.",
+        BLUE,
+    );
+    s.push_str("</svg>");
+    s
+}
+
 /// Render one zero-based page. The vector is additional to the insert count.
 /// Streaming pages bounds the SVG size even for a large symbolic inventory.
 pub fn page(method: Strategy, n: usize, p: usize) -> Option<String> {
@@ -76,9 +202,9 @@ pub fn page(method: Strategy, n: usize, p: usize) -> Option<String> {
         ),
         Strategy::GoldenGate => (
             "Golden Gate assembly",
-            "Matching ends",
-            "Complementary ends fit together.",
-            "Type IIS enzymes recognise one region and cut outside it. The recognition site can be left out of the product.",
+            "Reading the ends",
+            "Ligase seals the paired join.",
+            "A Type IIS cut exposes bases already present in the DNA. Pairing depends on their order, not the outline.",
         ),
     };
     let slide = p + 1;
@@ -130,11 +256,18 @@ pub fn page(method: Strategy, n: usize, p: usize) -> Option<String> {
             label(&mut s, 569., 409., "One shared region", BLUE);
         }
         Strategy::GoldenGate => {
-            write!(s,r#"<path fill="{left}" d="M396 280h116v22h29v28h-29v22H396z"/><path fill="{c}" d="M598 280h145v72H598v-22h29v-28h-29z"/>
- <path fill="{left}" d="M434 424h116v22h29v28h-29v22H434z"/><path fill="{c}" d="M550 424h145v72H550v-22h29v-28h-29z"/>"#).unwrap();
-            label(&mut s, 456., 323., &k, "white");
-            label(&mut s, 684., 323., &rhs, "white");
-            label(&mut s, 569., 397., "Ligase seals the join", BLUE);
+            label(
+                &mut s,
+                570.,
+                259.,
+                &format!("{k}  →  {rhs}    /    illustrative junction"),
+                BLUE,
+            );
+            label(&mut s, 570., 299., "Two exposed 5′ ends", BLUE);
+            label(&mut s, 570., 339., "5′   A C T G   →", c);
+            label(&mut s, 570., 375., "←   T G A C   5′", left);
+            label(&mut s, 570., 418., "Read down each column", BLUE);
+            pairs(&mut s, 570, 454, c, left, false);
         }
     }
     s.push_str("</g>");
@@ -161,6 +294,22 @@ pub fn page(method: Strategy, n: usize, p: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_deliberate_mismatch_and_two_recognition_sites() {
+        let svg = golden_gate_closeup();
+        assert_eq!(svg.matches(">×</text>").count(), 1);
+        assert_eq!(svg.matches(">BsaI site</text>").count(), 2);
+        for (x, expected) in [(306, "ACTGTGAC"), (894, "ACCGTGAC")] {
+            for (i, ch) in expected.chars().enumerate() {
+                let column = x - 54 + 36 * (i % 4) as i32;
+                let row = if i < 4 { 604 } else { 652 };
+                assert!(svg.lines().flat_map(|line| line.split("<text ")).any(|t| {
+                    t.starts_with(&format!("x=\"{column}.00\" y=\"{row}.00\""))
+                        && t.contains(&format!(">{ch}</text>"))
+                }));
+            }
+        }
+    }
     #[test]
     fn equal_targets_distinct_explanations() {
         for n in [1usize, 2, 3, 6, 7, 12, 13, 100] {

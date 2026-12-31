@@ -5,8 +5,13 @@
 Open the two GENtle teaching cartoons at the same insert count. Cover the
 titles and middle panels. Can you distinguish the rings? Now uncover the
 middle panels. For Gibson, look for the repeated X that appears once in the
-combined view. For Golden Gate, follow the two shapes that meet. These
-are visual analogies: neither puzzle shapes nor X are DNA sequence data.
+combined view. For Golden Gate, open the close-up first. Cover the bottom panel.
+Follow the coloured letters through the two cuts on each duplex.
+The grey regions bearing the recognition sites leave. Which strand
+projects on each side? Read down the columns, not left to right on both
+strands: their polarities are opposite. Uncover the comparison. Changing
+one base breaks a pair even though both ends still have the same length.
+The bottom example is a pairing diagram, not a ligated molecule.
 The blue backbone V is present from the start. Grey on the starting vector
 marks the replaced section. The coloured numbers identify the intended
 inserts, not the order of laboratory operations.
@@ -20,6 +25,7 @@ independent measurements.
 
 From the repository root, using the headless Rust renderer:
 ```sh
+cargo run --locked -q -p gentle-render --example assembly_story -- golden-gate-closeup > closeup.svg
 cargo run --locked -q -p gentle-render --example assembly_story -- gibson 3 > gibson.svg
 cargo run --locked -q -p gentle-render --example assembly_story -- golden-gate 3 > golden-gate.svg
 ```
@@ -34,6 +40,6 @@ muted. Narrow segments eventually become visually indistinguishable;
 the tile numbers and page ranges are the index, not arc widths.
 
 These are native gentle-render SVGs with a didactic, illustrative layout.
-They are **not** populated from an engine assembly plan. No sequences,
+They are **not** populated from an engine assembly plan. The fixed letters are illustrative; no project sequences,
 compatibility checks, inferred order, execution records, or GUI integration.
 The existing fixed protocol templates and their snapshots remain untouched.
