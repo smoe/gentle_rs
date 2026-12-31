@@ -6,7 +6,11 @@
   via `gene-sets gene-heatmap` and MCP. Follow selected genes across contrasts,
   inspect below-threshold logFC and individual probes, and export SVG, JSON or
   TSV. Conflicts, missing values and unassigned features remain distinct.
-  No new statistics or array analysis. Verification pending.
+  No new statistics or array analysis.
+  [G8 acceptance](gene_set_retrieval_producers_plan.md#g8-offline-acceptance):
+  12 regressions passed. CLI, MCP and macOS clipboard exports agreed.
+  Added the missing `InspectGeneHeatmap` public operation name.
+  Exact target window sizes and native Windows remain open.
 
 ## 2026-12-31 - Compare Saved Gene Groups In A Heatmap
 

@@ -365,6 +365,131 @@ and a disposable profile. Binary SHA-256:
   exactly 1280 x 800; 1920 x 1080 exceeded the available logical desktop.
   Both exact sizes and native Windows remain open.
 
+## G8 Offline Acceptance
+
+2026-12-31, macOS 27.3 (26C62), arm64. Tested the merged main revision
+`ecc60c603fd3e4281b001086d218e801aa001c68` in a clean detached checkout
+with private Cargo outputs. Compared with `5e8cc1ea`, only the G1/G2
+task document differed. The tests, binaries and native results below
+refer to this revision **before** the registry correction.
+
+```sh
+cargo test --locked --offline -p GENtle --lib --bin gentle_cli gene_heatmap_
+cargo check --locked --offline --bin gentle
+cargo run --locked --offline --bin gentle_examples_docs -- parity-matrix-check
+cargo build --locked --offline --bin gentle --bin gentle_cli --bin gentle_mcp
+```
+
+All 12 named tests passed (11 library, one CLI; no failures or ignores).
+Seven exercised the engine, two the GUI, one each the shell, MCP and CLI.
+Desktop check and build passed; the linker warned about `__eh_frame` size.
+The initial parity check failed; see the isolated correction below.
+
+- `gene_heatmap_cli_prints_only_requested_projection_from_saved_reports`
+- `gene_heatmap_conflict_has_no_summary_value_and_ambiguous_probes_are_not_members`
+- `gene_heatmap_expands_both_conflicting_probes_and_preserves_gene_selection`
+- `gene_heatmap_exports_escape_labels_and_preserve_unrounded_long_form_evidence`
+- `gene_heatmap_filters_keep_whole_rows_and_sort_without_changing_values`
+- `gene_heatmap_inspector_shows_saved_probe_at_two_widths_and_drops_stale_worker`
+- `gene_heatmap_mcp_matches_shell_for_three_formats_and_keeps_project_bytes`
+- `gene_heatmap_refuses_known_reference_conflicts_even_with_a_third_unbound_column`
+- `gene_heatmap_refuses_missing_group_bad_scale_and_inconsistent_annotations`
+- `gene_heatmap_retains_unselected_zero_and_empty_selection_without_mutation`
+- `gene_heatmap_scopes_feature_keys_to_annotation_and_preserves_missing_columns`
+- `gene_heatmap_shell_requires_one_group_and_rejects_mixed_options`
+
+### Saved reports and process exports
+
+Reused the local G6 synthetic Up, Down and counts-only Up reports as
+`samples/A.json`, `B.json` and `C.json`. Also used the G7 Focus controls
+(bare, CLI and MCP wrappers), missing-measurement and release-mismatch
+reports. No downloads, array refitting or new statistical tests.
+
+```sh
+gentle_cli --state G8.gentle.json gene-sets gene-heatmap \
+  --report A "$PWD/samples/A.json" --report B "$PWD/samples/B.json" \
+  --report C "$PWD/samples/C.json" --group First --format json
+gentle_mcp --state G8.gentle.json
+```
+
+Used MCP stdio `tools/call`, tool `op`, `confirm: true`, operation
+`InspectGeneHeatmap` with the same ordered label/path pairs, group,
+options and format in `request`. Compared CLI `result.gene_heatmap`
+with MCP `structuredContent.result.gene_heatmap` and compared the
+separate TSV and SVG payloads byte for byte.
+
+- All 18 comparisons passed: JSON, TSV and SVG for First, Second, Focus,
+  First filtered to conflicts with search P05, First filtered to multiple
+  probes, and Silent filtered to missing values. Both First filters used
+  `--sort conflicts-first --scale-max 1.5`. Checked column hashes, selection,
+  probe records and unassigned features against the saved inputs, the
+  long-form TSV against the records and 84 parsed SVG tiles against the
+  values, labels and colours.
+- G04/A retained logFC 0.7 below threshold. G03/p06 had a measured zero;
+  G09/p11 in the missing control was annotation-only with no logFC.
+  G01 retained both 2 and 1, not their mean. G02 retained the conflict
+  (+1.1 and -1.1), not zero. Ambiguous p10 (G06/G10) stayed unassigned.
+- Replacing C with the conflicting reference release made both processes
+  reject all three formats with `InvalidInput` (references or indexes conflict).
+
+### Native Inspector on macOS
+
+Launched `gentle` outside Cargo with `env -u RUST_MIN_STACK` and an isolated
+profile. Binary SHA-256:
+`301ea0e69603b58549b06b86f7e585eff193720c553004a2513a1b5316c3f6c1`.
+
+- Genome > Gene Set Inspector > Heatmap: loaded and ordered A/B/C,
+  opened Gene heatmap from First / A. Expanded the multiple and conflict
+  rows. Positive probes were red, negative blue, zero neutral, and the
+  summaries grey. Collapsing G01 kept the G02/p05 detail selected.
+  The separate unassigned section showed both p10 annotations.
+- Search P05 plus Conflicts narrowed the view to G02. Multiple probes
+  with Conflicts first put G02 before G01. The legend followed the
+  colour limit from 2 to 1.5. Copy actions disappeared while changes
+  were pending. After Apply view, clipboard JSON matched all fields;
+  TSV (9,113 bytes) and SVG (8,664 bytes) matched CLI/MCP byte for byte.
+  Back to groups retained the original First / A cell.
+- With saved G6 Up and Down reports for E-MTAB-14704 (138,745 clusters
+  each), Stop waiting during load retained both inputs without a late
+  matrix. Restarted, opened Panel1 / Up and scrolled through multiple
+  pages of 308 genes. The selection and detail stayed visible. The 0.241
+  tile for ENSG00000000003 showed logFC 0.241114214871995 in detail.
+  Selected hits left 11 genes. Stopping a second G8 JSON copy kept
+  those 11 genes and no late completion replaced the stopped status.
+  The egui test separately discarded a pending result on project change.
+- Status saved, Undo/Redo 0/0. All ten source reports retained their
+  hashes. Project SHA-256 before and after the processes and native run:
+  `6796dfc74743f530085ebccba431f53047a832dfb4929b753aa5bd0075df9adf`.
+
+Native Inspector content measured 980 x 760 initially and 1440 x 838
+maximized (logical points). At the larger size warnings wrapped and
+controls and details remained readable without clipping. Exact native
+1280 x 800 could not be set; 1920 x 1080 exceeded the available desktop.
+Both sizes remain open. The egui regression used 600 x 720 and 1100 x 720,
+not native windows. No native Windows or Linux run.
+
+### Registry correction and retest
+
+The original matrix check failed because `PUBLIC_ENGINE_OPERATION_NAMES`
+omitted `InspectGeneHeatmap`. Generating a comparison file dropped that
+one row and reduced five shell-only totals by one. The CLI and MCP routes
+already worked. Added the name in `crates/gentle-protocol/src/lib.rs`
+rather than removing the row from the committed matrix.
+
+Retested `ecc60c60` plus only this one-line change (Git blob
+`de9dab103346e028ce009f485f59638179d8ed1d`):
+
+```sh
+cargo run --locked --offline --bin gentle_examples_docs -- parity-matrix-check
+cargo test --locked --offline -p GENtle --test capability_registry_parity -- \
+  shell_annotated_operation_variants_are_in_the_public_engine_registry --exact
+cargo check --locked --offline -q
+```
+
+All three passed. The matrix matched without regeneration. The registry
+test ran once (one passed, none ignored, 34 filtered out). The full
+workspace suite and a second native run were not part of this retest.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution
