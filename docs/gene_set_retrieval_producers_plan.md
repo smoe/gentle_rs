@@ -32,7 +32,7 @@ the existing gene-set resolver.
 | Explicit local cache import routes | Landed |
 | Typed `GeneSet` lineage artifacts | Landed |
 | Prominent GUI producer authoring | Not implemented; GUI shell access only |
-| Statistical gene-set enrichment | Optional G3 upper-tail comparison; acceptance pending |
+| Statistical gene-set enrichment | Optional G3 upper-tail comparison; [offline acceptance](#g3-offline-acceptance) |
 | Live GO download/indexing | Deferred explicit importer |
 | Live Ensembl ortholog/paralog sync | Deferred; offline ortholog workflows exist |
 
@@ -40,6 +40,93 @@ The authoritative interface status is generated in
 [`gui_cli_mcp_parity.md`](gui_cli_mcp_parity.md). The producer commands,
 promoter-cohort command, and ortholog commands are GUI shell-only. By contrast,
 `gene-sets resolve` and `gene-sets create-pool` have prominent GUI affordances.
+
+## G3 Offline Acceptance
+
+On 2026-12-30/31, macOS 27.3 (26C62), Apple silicon, an isolated checkout
+with its own Cargo target and committed lockfile was used for:
+
+```sh
+cargo test --locked --offline -p GENtle --lib --bin gentle_cli gene_set_groups_
+cargo build --locked --offline --bin gentle --bin gentle_cli --bin gentle_mcp
+```
+
+At `90b6b3c0947bd367fbec524a937217f69b1162f5` the build succeeded. All
+23 library and 2 CLI tests passed, none ignored. The six new G3 tests
+individually reported `ok`:
+
+- `gene_set_groups_enrichment_upper_tail_matches_subset_enumeration`
+- `gene_set_groups_enrichment_retains_small_and_underflowing_tails`
+- `gene_set_groups_enrichment_corrects_the_declared_family_and_keeps_request_order`
+- `gene_set_groups_enrichment_withholds_results_without_a_clean_contrast`
+- `gene_set_groups_enrichment_mcp_matches_shell_for_a_complete_reference`
+- `gene_set_groups_inspector_reopens_enrichment_and_rejects_changed_probabilities`
+
+The local synthetic control used ten IDs G01 through G10, selection G01-G03,
+and four sets: Full (G01-G03), All (the universe), Zero (G04-G06) and
+Partial (G01, G05, G07). The reference, reports and GMT were created locally.
+For each family below, compare explicit reports and a local gene-ID GMT
+(`local`, version `v1`), each with and without statistics. Use
+`gene-sets compare-groups --enrichment hypergeometric-bh` and MCP
+`InspectGeneSetGroups` with `"enrichment":"hypergeometric_bh"`.
+
+| Requested family | Checked outcome |
+|---|---|
+| Full, All | Full: 3/3 vs 3/10, expected 0.9, fold 10/3, upper tail 1/120, BH 2/120. All: no contrast, no statistics, still counted in the family. |
+| Zero | 0/3 vs 3/10, expected 0.9, fold 0, raw and adjusted p = 1. |
+| Partial, Zero, All, Full | Order preserved, three tests, four groups in the correction. |
+
+All 12 combinations matched across the CLI and MCP processes: parsed JSON
+reports and byte-identical TSV, including counts, expected hits, folds,
+raw and corrected probabilities and their logarithms. An independent
+enumeration of all 120 three-ID subsets reproduced the statistics.
+Withheld statistics were null in JSON and blank in TSV. With testing off,
+the reports and 23-column TSV matched the pre-G3 CLI at `0bbdea62`.
+The project SHA-256 stayed unchanged after every invocation.
+
+Native exception at `90b6b3c0`: in Genome > Gene Set Inspector > Functional
+groups, comparing the two stored lists with the local GMT **without**
+statistics aborted the application. The macOS trace showed a stack guard
+fault in `GroupView::start` via read-only snapshot dispatch into
+`GentleEngine::apply_with_progress`. The worker had no explicit stack size.
+The project file was unchanged. This was not a statistical failure.
+
+### Post-merge retest
+
+On 2026-12-31 the isolated checkout was at
+`36354174a4115e1648b17b46e0ea5cd26c6cd7a6` **plus** the local fix in
+`src/app/gene_set_groups_ui.rs` (Git blob
+`683799a0e26e5be9de486a75ae961b12a624b032`). The worker now requests a
+16 MiB stack and reports a failure to start. Both commands above and
+`cargo check --locked --offline -q` passed. All 30 library and 3 CLI tests
+passed, none ignored, including the six named above and
+`gene_set_groups_inspector_worker_dispatches_on_a_read_only_snapshot`.
+The latter checks the actual worker against a direct comparison and verifies
+that the live engine revision is unchanged. All 12 CLI/MCP comparisons
+passed again and matched the original JSON and TSV results.
+
+The same debug binary (SHA-256
+`5acf69afb7984dbf2cf337a117f891f59e24c61a3f0372195b592eab6ad3c304`)
+ran natively outside Cargo without `RUST_MIN_STACK`:
+
+- In a separate 980 x 760 Inspector, comparing the stored lists no longer
+  aborted. Toggling testing cleared the old result. Counts alone appeared
+  with testing off. With testing on, the summary identified three tests
+  and a family of four. The group named `All` showed the no-variation
+  warning, not a p-value.
+- Reopening the two-group JSON showed Full's adjusted p as 0.0167.
+  Changing the raw p to 0.5 in a copy caused the Inspector to reject it
+  as inconsistent without retaining the previous details.
+- In an 800 x 600 main window with `GENTLE_MACOS_HOSTED_CHILD_VIEWPORTS=1`,
+  the reopened four-group report stacked details below the scrollable list.
+  Switching from Partial to Zero to Full updated the details. Zero showed
+  p = 1; Full showed 0.9 expected, 3.3333-fold, p = 0.0083 and BH = 0.0333.
+
+The project remained saved with Undo/Redo 0/0. Its SHA-256 before and after
+the native runs was
+`6796dfc74743f530085ebccba431f53047a832dfb4929b753aa5bd0075df9adf`.
+No native Windows run, full workspace suite or native G6 limma acceptance
+was performed here.
 
 ## Accepted Design
 

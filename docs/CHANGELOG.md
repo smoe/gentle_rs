@@ -1,5 +1,11 @@
 # GENtle Changelog
 
+## 2026-12-31 - Prevent A Gene Set Inspector Stack Overflow
+
+- Give the comparison worker a 16 MiB stack so comparing stored lists outside
+  Cargo no longer aborts the macOS app. Report worker startup errors in the
+  Inspector. Counts and statistical results are unchanged.
+
 ## 2026-12-30 - Inspect Existing limma Contrasts As Gene Sets
 
 - G6 derives selection and measured background together from local contrast
@@ -18,10 +24,11 @@
 - G3: Add opt-in one-sided hypergeometric overrepresentation and
   Benjamini-Hochberg correction across all requested groups to the shared
   CLI/MCP and Inspector comparison. Keep counts available when tests are
-  withheld. Regression runs and native acceptance remain pending.
+  withheld. See [offline regressions and macOS acceptance](gene_set_retrieval_producers_plan.md#g3-offline-acceptance).
 - G5: Explore group counts, individual genes, exclusions and reference
   warnings in the Gene Set Inspector. Reopen saved JSON without rereading
-  the catalog. Wide and narrow window acceptance is pending.
+  the catalog. Group switching and report details were checked in wide
+  and narrow windows on macOS.
 - G4: Compare groups from a local GMT, CSV, TSV or JSON catalog in one
   read-only CLI/MCP request. Preserve source, version and unresolved
   entries without downloads or significance tests.

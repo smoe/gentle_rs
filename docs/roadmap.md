@@ -293,9 +293,9 @@ Existing implementations retain their own verification ledgers.
 - More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
 - Verify [G2 group counts and G2.1 reference evidence](cli/gene-sets.md).
-  Check [G3 overrepresentation](protocol.md#gene-group-overrepresentation-g3), withheld rows and family correction.
+  Check [G3 overrepresentation](gene_set_retrieval_producers_plan.md#g3-offline-acceptance), withheld rows and family correction on Windows.
   Compare G4 catalog results across CLI/MCP.
-  Check [G5 group details](gui/gene-set-inspector-and-collection-operations.md) in wide and narrow windows.
+  Check [G5 group details](gui/gene-set-inspector-and-collection-operations.md) in wide and narrow Windows views.
   Verify [G6 limma inputs](protocol.md#local-limma-selection-g6), conflicts and CLI/MCP/Inspector parity.
   Keep explicit universe, mapping and context provenance, unresolved counts
   and multiple-testing correction; no causal claim.

@@ -62,14 +62,35 @@ impl GroupView {
     fn start(&mut self, work: impl FnOnce() -> Outcome + Send + 'static) {
         self.reset("Loading group comparison...");
         let (sender, receiver) = mpsc::channel();
-        self.pending = Some(receiver);
-        std::thread::spawn(move || {
-            let _frame = runtime_status_registry().push_with_detail(
-                RuntimeStatusFrameKind::BackgroundJob,
-                "Compare gene groups",
-                None,
-            );
-            let _ = sender.send(work());
+        // Native launches do not inherit Cargo's stack setting for engine dispatch.
+        match std::thread::Builder::new()
+            .name("gene-set-group-comparison".into())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || {
+                let _frame = runtime_status_registry().push_with_detail(
+                    RuntimeStatusFrameKind::BackgroundJob,
+                    "Compare gene groups",
+                    None,
+                );
+                let _ = sender.send(work());
+            }) {
+            Ok(_) => self.pending = Some(receiver),
+            Err(error) => self.status = format!("Could not start group comparison: {error}"),
+        }
+    }
+
+    fn start_comparison(
+        &mut self,
+        engine: Arc<RwLock<GentleEngine>>,
+        build: impl FnOnce() -> Operation + Send + 'static,
+    ) {
+        self.start(move || {
+            crate::background_engine::execute_read_only_operation_on_engine_snapshot(
+                &engine, build(),
+            )
+            .map_err(|error| error.message)?
+            .gene_set_groups
+            .ok_or_else(|| "No comparison returned".to_owned())
         });
     }
 
@@ -336,9 +357,8 @@ impl GENtleApp {
                     list_ids: vec![],
                 })
             });
-            let engine = self.engine.clone();
-            view.start(move || {
-                let operation = Operation::InspectGeneSetGroups {
+            view.start_comparison(self.engine.clone(), move || {
+                Operation::InspectGeneSetGroups {
                     foreground: limma
                         .is_none()
                         .then(|| Source::ResolutionId(form.foreground)),
@@ -355,13 +375,7 @@ impl GENtleApp {
                     } else {
                         GeneSetGroupFormat::Json
                     },
-                };
-                crate::background_engine::execute_read_only_operation_on_engine_snapshot(
-                    &engine, operation,
-                )
-                .map_err(|error| error.message)?
-                .gene_set_groups
-                .ok_or_else(|| "No comparison returned".to_owned())
+                }
             });
         }
         if view.pending.is_some() {
@@ -677,7 +691,7 @@ mod tests {
     use super::*;
     use gentle_protocol::gene_set_groups::GeneSetGroup;
 
-    fn example_report() -> GeneSetGroupsReport {
+    fn example_inputs() -> (Source, Vec<GeneSetGroup>) {
         let operand = |id: Option<&str>| {
             serde_json::from_value::<Source>(serde_json::json!({"report":{
                 "schema":"gentle.gene_set_resolution.v1",
@@ -695,10 +709,42 @@ mod tests {
                 source: operand(id),
             })
             .collect::<Vec<_>>();
-        let source = operand(Some("G"));
+        (operand(Some("G")), groups)
+    }
+
+    fn example_report() -> GeneSetGroupsReport {
+        let (source, groups) = example_inputs();
         crate::engine::GentleEngine::new()
             .inspect_gene_set_groups(&source, &source, &groups, GeneSetGroupFormat::Tsv)
             .unwrap()
+    }
+
+    #[test]
+    fn gene_set_groups_inspector_worker_dispatches_on_a_read_only_snapshot() {
+        let engine = Arc::new(RwLock::new(GentleEngine::new()));
+        let revision = engine.read().unwrap().execution_revision();
+        let mut view = GroupView::default();
+        view.start_comparison(engine.clone(), || {
+            let (source, groups) = example_inputs();
+            Operation::InspectGeneSetGroups {
+                foreground: Some(source.clone()),
+                background: Some(source),
+                groups,
+                catalog: None,
+                limma: None,
+                enrichment: None,
+                format: GeneSetGroupFormat::Tsv,
+            }
+        });
+        let report = view
+            .pending
+            .take()
+            .expect("comparison worker")
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("worker response")
+            .expect("group comparison");
+        assert_eq!(*report, example_report());
+        assert_eq!(engine.read().unwrap().execution_revision(), revision);
     }
 
     #[test]
