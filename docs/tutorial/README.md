@@ -4,6 +4,8 @@ This is the canonical entry page for GENtle tutorials.
 
 ## Choose a Task
 
+- [Cloning strategies in GENtle](./cloning-strategies.md): review a Golden Gate routine and a Gibson preview with illustrated junctions.
+
 - **Screen custom-primed FASTQ across several genes:** start with
   [10.04: targeted cDNA FASTQ panel](./10-04_targeted_nanopore_fastq_panel.md).
   Rehearse on five artificial loci, then one completed barcode13/14 chunk;

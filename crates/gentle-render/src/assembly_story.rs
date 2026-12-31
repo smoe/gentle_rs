@@ -83,10 +83,10 @@ fn pairs(s: &mut String, x: i32, y: i32, top: &str, bottom: &str, mismatch: bool
 pub fn golden_gate_closeup() -> String {
     let mut s = String::from(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" font-family="DejaVu Sans" fill="#193955">
-<title>Golden Gate: where do the matching ends come from?</title>
+<title>Golden Gate: origin of matching ends</title>
 <rect width="1200" height="800" fill="#f3f5f2"/>
 <text x="44" y="46" font-weight="bold" font-size="18" fill="#11776c">GENtle   /   GOLDEN GATE                                    ONE JUNCTION   /   ILLUSTRATIVE BASES</text>
-<text x="42" y="103" font-weight="bold" font-size="43">Where do the matching ends come from?</text>
+<text x="42" y="103" font-weight="bold" font-size="43">Cutting exposes an existing match</text>
 <g font-size="20"><text x="44" y="145">The matching regions are present before cutting. They can come from an existing vector and from</text>
 <text x="44" y="174">extra bases carried by a PCR primer. Copying the DNA makes the added region double-stranded.</text></g>
 <rect x="38" y="198" width="1124" height="291" rx="18" fill="white"/>
@@ -163,7 +163,7 @@ pub fn golden_gate_closeup() -> String {
         (
             894,
             true,
-            "What if one letter changes?",
+            "One changed base breaks a pair",
             "Same length and polarity, but C faces A.",
         ),
     ] {
@@ -214,7 +214,7 @@ pub fn page(method: Strategy, n: usize, p: usize) -> Option<String> {
 <rect width="1200" height="800" fill="#f3f5f2"/>
 <g font-weight="bold"><text x="44" y="46" font-size="18" fill="#11776c">GENtle    /    ASSEMBLY STORIES</text><text x="1154" y="46" font-size="18" text-anchor="end">{slide} / {pages}</text>
 <text x="42" y="108" font-size="49">{name}</text></g>
-<text x="45" y="144" font-size="21">Same intended ring, different explanation. What tells us how the pieces came together?</text>
+<text x="45" y="144" font-size="21">Follow the vector and insert colours. The centre panel enlarges one junction.</text>
 <rect x="38" y="173" width="310" height="415" rx="18" fill="white"/><rect x="365" y="173" width="410" height="415" rx="18" fill="white"/><rect x="792" y="173" width="370" height="415" rx="18" fill="white"/>
 <g font-size="21" font-weight="bold"><text x="60" y="213">1   Starting pieces</text><text x="387" y="213">2   {tag}</text><text x="814" y="213">3   Intended ring</text></g>
 <circle cx="193" cy="301" r="52" fill="none" stroke="#193955" stroke-width="17"/><path d="M153 268 A52 52 0 0 1 233 268" stroke="#c9d3dc" stroke-width="18" fill="none"/>
@@ -285,8 +285,8 @@ pub fn page(method: Strategy, n: usize, p: usize) -> Option<String> {
     );
     target(&mut s, n, first, last);
     write!(s,r##"<text x="44" y="636" font-size="20">{summary}</text>
-<text x="44" y="687" font-size="22" font-weight="bold">Can the ring alone tell us which method was used?</text>
-<text x="44" y="720" font-size="20">No. The map shows an intended arrangement, not the history or success of an experiment.</text>
+<text x="44" y="687" font-size="22" font-weight="bold">The map records order, not the assembly method.</text>
+<text x="44" y="720" font-size="20">Different methods can produce the same arrangement. Use the saved plan to identify the intended route.</text>
 <text x="44" y="770" font-size="16" fill="#536676">GENtle  /  Teaching schematic · One junction enlarged · Not to scale · Numbers indicate intended order, not DNA sequences</text></svg>"##).unwrap();
     Some(s)
 }
