@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-31 - Check The Background Before Comparing Gene Groups
+
+- The Gene Set Inspector now runs G1 without a group catalog. Combine project
+  resolutions and local JSON reports, inspect exact IDs and mapping problems,
+  then explicitly reuse both inputs for G2. File contents stay bound to the
+  check and changed inputs invalidate the comparison. No automatic testing
+  for enrichment, project edits or downloads. Native verification pending.
+
 ## 2026-12-31 - Inspect Genes Within A Saved Group
 
 - G8 opens a gene heatmap from G7 and exposes the same read-only projection

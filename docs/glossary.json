@@ -3045,7 +3045,7 @@
       {
          "aliases": ["gene_sets check-background", "genesets check-background"],
          "engine_operations": ["InspectGeneSetBackground"],
-         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
          "path": "gene-sets check-background",
          "summary": "Check exact gene IDs, mapping problems and reference context against an explicit background. Each operand is a stored resolution ID or @path to a gene-set resolution JSON report. No enrichment statistics.",
          "usage": "gene-sets check-background FOREGROUND BACKGROUND"

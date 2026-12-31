@@ -22,7 +22,7 @@ These topic links do not imply identical feature coverage across interfaces.
   the GUI should collect the collection operand, show per-member and aggregate
   readiness/errors/results, and call the same named operation or shell route
   that CLI/MCP/agent surfaces can invoke.
-- `Genome > Gene Set Inspector...` has five shared-engine modes:
+- `Genome > Gene Set Inspector...` has six shared-engine modes:
   - `Resolve new set` authors catalog-group, explicit-member, local external
     mapping, genomic-neighbor, or deterministic-random sources
   - source-specific validation and shared genome/catalog/cache gates construct
@@ -33,6 +33,28 @@ These topic links do not imply identical feature coverage across interfaces.
   - `Inspect & run` shows report-level review state, resolved and unresolved
     members, member-owned status/confidence metadata, warnings, provenance, and
     portable JSON copy/export
+  - **Check background** answers a question before counting groups: could
+    each gene on my shortlist have been selected from this experiment?
+    For example, choose the differentially expressed genes as **Selection**
+    and all genes eligible for selection in the same experiment as
+    **Background**. Choose each list independently from the project or use
+    **Resolution JSON...** for a saved gene-set resolution. Two files also
+    work in an empty project. No group catalog is needed.
+  - Choose **Check background**. Expand the IDs outside the background,
+    shared IDs, mapping problems and references. Counts use distinct exact
+    gene IDs, not matching symbols. Incomplete references permit an ID-only
+    comparison. Conflicting or invalid references withhold overlap, which
+    is different from finding zero shared IDs. A matching declaration does
+    not establish that the experiment used the right background.
+    **Copy check JSON** copies the [G1 report](../cli/gene-sets.md), not a
+    resolution to load as a new list.
+  - With at least one shared ID, **Use lists in Functional groups** carries
+    both original inputs into the comparison form. It does not start G2.
+    File inputs are the copies already checked. To use a changed file,
+    check again. Changing either input or the project invalidates the
+    handoff. **Change lists** leaves the checked pair. Choose a catalog
+    and **Compare groups** to count hits within the background. The
+    overrepresentation test starts unchecked and requires separate opt-in.
   - `Functional groups` opens a saved G2 JSON report even without project
     lists. Alternatively select two stored resolutions (selection and
     background), a [local GMT, CSV, TSV or JSON catalog](../cli/gene-sets.md),
@@ -41,7 +63,8 @@ These topic links do not imply identical feature coverage across interfaces.
     from `Resolve new set`. The comparison runs in the background. `Stop waiting`
     discards its result without cancelling the worker or writing to the project.
   - For a completed array analysis choose **Functional groups → Local limma
-    contrast** (automatic if there are no project lists). Open the full
+    contrast** (automatic unless a project list or a checked pair is available).
+    Open the full
     [contrast and annotation TSVs](../cli/gene-sets.md), name the contrast,
     choose the gene column, Up or Down, minimum absolute logFC and maximum
     adjusted p-value. Provide a locally prepared genome for symbols.

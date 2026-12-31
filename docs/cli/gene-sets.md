@@ -91,6 +91,8 @@ These topic links do not imply identical feature coverage across interfaces.
     `gentle.pool.v1` artifact. Use `collections run export-pool` on the created
     container for that later handoff.
 - `gene-sets check-background FOREGROUND BACKGROUND`
+  - The [Gene Set Inspector](../gui/gene-set-inspector-and-collection-operations.md)
+    offers the same check and can reuse both inputs in **Functional groups**.
   - For example, compare genes selected from an expression study with
     **all genes eligible for selection in that study**, not every gene in
     the genome. Supply both lists explicitly, each as a stored resolution ID

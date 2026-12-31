@@ -60,6 +60,7 @@ enum GeneSetInspectorMode {
     Resolve,
     #[default]
     Inspect,
+    Background,
     FunctionalGroups,
     Heatmap,
     RegulatoryPartners,
@@ -4801,6 +4802,12 @@ impl GENtleApp {
             .on_hover_text("Inspect persisted resolutions and bind them to collection operations");
             ui.selectable_value(
                 &mut self.gene_set_inspector.mode,
+                GeneSetInspectorMode::Background,
+                "Check background",
+            )
+            .on_hover_text("Which selected gene IDs were eligible for selection? Check both lists and their references without a group catalog.");
+            ui.selectable_value(
+                &mut self.gene_set_inspector.mode,
                 GeneSetInspectorMode::FunctionalGroups,
                 "Functional groups",
             )
@@ -4821,6 +4828,10 @@ impl GENtleApp {
             );
         });
         ui.separator();
+        if self.gene_set_inspector.mode == GeneSetInspectorMode::Background {
+            self.render_gene_set_background(ui);
+            return;
+        }
         if self.gene_set_inspector.mode == GeneSetInspectorMode::FunctionalGroups {
             self.render_functional_groups(ui);
             return;

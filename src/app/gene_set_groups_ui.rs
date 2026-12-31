@@ -10,6 +10,8 @@ use gentle_protocol::gene_set_groups::{
 
 type Outcome = Result<Box<GeneSetGroupsReport>, String>;
 
+#[path = "gene_set_background_ui.rs"]
+mod background;
 #[path = "gene_set_limma_ui.rs"]
 mod limma;
 
@@ -18,6 +20,7 @@ struct Inputs {
     limma: limma::Form,
     foreground: String,
     background: String,
+    checked: Option<Arc<background::CheckedPair>>,
     path: String,
     provider: String,
     version: String,
@@ -30,6 +33,7 @@ struct Inputs {
 #[derive(Default)]
 pub(super) struct GroupView {
     project: Option<(u64, u64)>,
+    check: Box<background::CheckView>,
     inputs: Inputs,
     pending: Option<mpsc::Receiver<Outcome>>,
     report: Option<Box<GeneSetGroupsReport>>,
@@ -63,10 +67,14 @@ impl GroupView {
         if let Some((previous, old_revision)) = self.project
             && (previous, old_revision) != (instance, revision)
         {
+            self.check.invalidate(previous != instance);
+            let was_checked = self.inputs.checked.take().is_some();
             if previous != instance {
                 self.inputs = Inputs::default();
             }
-            if self.pending.is_some() || self.report.is_some() {
+            if was_checked {
+                self.reset("Project changed. Check both lists again.");
+            } else if self.pending.is_some() || self.report.is_some() {
                 self.reset("Project changed. Reopen the report or compare again.");
             }
         }
@@ -93,13 +101,79 @@ impl GroupView {
         engine: Arc<RwLock<GentleEngine>>,
         build: impl FnOnce() -> Operation + Send + 'static,
     ) {
+        let checked = self.inputs.checked.clone();
         self.start(move || {
-            crate::background_engine::execute_read_only_operation_on_engine_snapshot(
+            let report = crate::background_engine::execute_read_only_operation_on_engine_snapshot(
                 &engine, build(),
             )
             .map_err(|error| error.message)?
             .gene_set_groups
-            .ok_or_else(|| "No comparison returned".to_owned())
+            .ok_or_else(|| "No comparison returned".to_owned())?;
+            if let Some(pair) = checked {
+                pair.verify(&report.background_check)?;
+            }
+            Ok(report)
+        });
+    }
+
+    fn start_from_form(
+        &mut self,
+        engine: Arc<RwLock<GentleEngine>>,
+        resolve: &GeneSetResolveFormState,
+    ) {
+        let form = self.inputs.clone();
+        let limma = if form.limma.active {
+            let Some(request) = limma::request(&form, resolve) else {
+                return;
+            };
+            Some(Box::new(request))
+        } else {
+            None
+        };
+        let with_catalog = !form.limma.active || form.limma.with_catalog;
+        let genome_id = optional_trimmed(&form.genome);
+        let catalog = with_catalog.then(|| {
+            Box::new(GeneSetGroupCatalog {
+                path: form.path,
+                provider_id: form.provider,
+                provider_version: form.version,
+                member_kind: form.kind.expect("validated catalog member kind"),
+                genome_catalog_path: genome_id.as_ref().and_then(|_| {
+                    optional_trimmed(&resolve.genome_catalog_path)
+                }),
+                cache_dir: genome_id
+                    .as_ref()
+                    .and_then(|_| optional_trimmed(&resolve.cache_dir)),
+                genome_id,
+                organism: None,
+                taxon_id: None,
+                symbol_namespace: optional_trimmed(&form.namespace),
+                list_ids: vec![],
+            })
+        });
+        self.start_comparison(engine, move || {
+            let (foreground, background) = if let Some(pair) = form.checked {
+                pair.operands()
+            } else {
+                (
+                    limma.is_none().then(|| Source::ResolutionId(form.foreground)),
+                    limma.is_none().then(|| Source::ResolutionId(form.background)),
+                )
+            };
+            Operation::InspectGeneSetGroups {
+                foreground,
+                background,
+                limma,
+                groups: vec![],
+                catalog,
+                enrichment: (with_catalog && form.enrichment)
+                    .then_some(GeneSetEnrichmentMethod::HypergeometricBh),
+                format: if with_catalog {
+                    GeneSetGroupFormat::Tsv
+                } else {
+                    GeneSetGroupFormat::Json
+                },
+            }
         });
     }
 
@@ -157,7 +231,13 @@ fn catalog_form(
     resolutions: &[GeneSetResolutionChoice],
     source: &GeneSetResolveFormState,
 ) -> bool {
-    if resolutions.is_empty() {
+    if let Some(pair) = &form.checked {
+        pair.summary(ui);
+        if ui.button("Change lists").clicked() {
+            form.checked = None;
+            return false;
+        }
+    } else if resolutions.is_empty() {
         form.limma.active = true;
     } else {
         ui.horizontal_wrapped(|ui| {
@@ -167,7 +247,7 @@ fn catalog_form(
     }
     if form.limma.active {
         limma::inputs(ui, &mut form.limma);
-    } else {
+    } else if form.checked.is_none() {
         ui.horizontal_wrapped(|ui| {
             resolution_picker(ui, "Selection", &mut form.foreground, resolutions);
             resolution_picker(ui, "Background", &mut form.background, resolutions);
@@ -216,7 +296,8 @@ fn catalog_form(
     let sources_ready = if form.limma.active {
         limma::request(form, source).is_some()
     } else {
-        !form.foreground.trim().is_empty() && !form.background.trim().is_empty()
+        form.checked.is_some()
+            || (!form.foreground.trim().is_empty() && !form.background.trim().is_empty())
     };
     let ready = sources_ready
         && (!catalog
@@ -254,6 +335,16 @@ fn group_page() -> egui::ScrollArea {
 }
 
 impl GENtleApp {
+    pub(super) fn render_gene_set_background(&mut self, ui: &mut Ui) {
+        let inspector = &mut self.gene_set_inspector;
+        let view = &mut inspector.groups;
+        // A comparison started on the other tab may have finished while it was hidden.
+        view.poll();
+        if view.background_page(ui, &inspector.resolutions, &self.engine) {
+            inspector.mode = GeneSetInspectorMode::FunctionalGroups;
+        }
+    }
+
     pub(super) fn render_functional_groups(&mut self, ui: &mut Ui) {
         let view = &mut self.gene_set_inspector.groups;
         view.poll();
@@ -290,8 +381,12 @@ impl GENtleApp {
         let mut compare = false;
         {
             let before = view.inputs.clone();
-            egui::CollapsingHeader::new("Compare project lists or inspect a local limma contrast")
-                .id_salt(("group_catalog_form", view.report.is_some()))
+            egui::CollapsingHeader::new("Compare gene lists or inspect a local limma contrast")
+                .id_salt((
+                    "group_catalog_form",
+                    view.report.is_some(),
+                    view.inputs.checked.is_some(),
+                ))
                 .default_open(view.report.is_none())
                 .show(ui, |ui| {
                     ui.add_enabled_ui(!running, |ui| {
@@ -308,58 +403,10 @@ impl GENtleApp {
             }
         }
         if let Some(path) = open {
+            view.inputs.checked = None;
             view.start(move || read_report(&path));
         } else if compare {
-            let form = view.inputs.clone();
-            let limma = if form.limma.active {
-                let Some(request) = limma::request(&form, &inspector.resolve_form) else {
-                    return;
-                };
-                Some(Box::new(request))
-            } else {
-                None
-            };
-            let with_catalog = !form.limma.active || form.limma.with_catalog;
-            let genome_id = optional_trimmed(&form.genome);
-            let catalog = with_catalog.then(|| {
-                Box::new(GeneSetGroupCatalog {
-                    path: form.path,
-                    provider_id: form.provider,
-                    provider_version: form.version,
-                    member_kind: form.kind.expect("validated catalog member kind"),
-                    genome_catalog_path: genome_id.as_ref().and_then(|_| {
-                        optional_trimmed(&inspector.resolve_form.genome_catalog_path)
-                    }),
-                    cache_dir: genome_id
-                        .as_ref()
-                        .and_then(|_| optional_trimmed(&inspector.resolve_form.cache_dir)),
-                    genome_id,
-                    organism: None,
-                    taxon_id: None,
-                    symbol_namespace: optional_trimmed(&form.namespace),
-                    list_ids: vec![],
-                })
-            });
-            view.start_comparison(self.engine.clone(), move || {
-                Operation::InspectGeneSetGroups {
-                    foreground: limma
-                        .is_none()
-                        .then(|| Source::ResolutionId(form.foreground)),
-                    background: limma
-                        .is_none()
-                        .then(|| Source::ResolutionId(form.background)),
-                    limma,
-                    groups: vec![],
-                    catalog,
-                    enrichment: (with_catalog && form.enrichment)
-                        .then_some(GeneSetEnrichmentMethod::HypergeometricBh),
-                    format: if with_catalog {
-                        GeneSetGroupFormat::Tsv
-                    } else {
-                        GeneSetGroupFormat::Json
-                    },
-                }
-            });
+            view.start_from_form(self.engine.clone(), &inspector.resolve_form);
         }
         if view.pending.is_some() {
             ui.ctx()

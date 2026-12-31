@@ -292,7 +292,7 @@ Existing implementations retain their own verification ledgers.
 - Local server/browser ownership; WebAssembly later.
 - More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
-- Verify [G2 group counts and G2.1 reference evidence](cli/gene-sets.md).
+- Verify [G1-to-G2 handoff](gui/gene-set-inspector-and-collection-operations.md), [G2 counts and G2.1 references](cli/gene-sets.md).
   Check [G3 overrepresentation](gene_set_retrieval_producers_plan.md#g3-offline-acceptance), withheld rows and family correction on Windows.
   Compare G4 catalog results across CLI/MCP.
   Check [G5 details](gui/gene-set-inspector-and-collection-operations.md) and [G6 limma](protocol.md#local-limma-selection-g6) on
