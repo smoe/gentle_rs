@@ -5,6 +5,8 @@
 
 /// Allele-aware RNA-read hash screen over transcript-coordinate variants.
 pub mod allele_hash_screen;
+/// Shared consequence terms for already translated substitutions.
+pub mod coding_substitution;
 pub mod iupac_code;
 /// Standalone streaming RNA target-rescue screen.
 pub mod target_rescue;

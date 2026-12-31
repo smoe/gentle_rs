@@ -221,6 +221,25 @@ now checks the limits on the row itself, not just the enclosing report.
 The December 29 runs did not execute this test. No Rust build, test or
 native acceptance was run for this wording change.
 
+### CDS report vocabulary (2026-12-31, M4 and M8.1)
+
+Starting from `20c45216`, the plasmid and cDNA reports share the
+[substitution terms](../crates/gentle-engine/src/coding_substitution.rs).
+Only the cDNA path formats protein HGVS. The plasmid report still uses
+translation table 1. Its start check recognizes ATG only, unlike the
+assumption in the December 20 review. An internal ATG or the first whole
+codon after a partial codon is not treated as an initiator. Invalid frames
+and unknown residues do not support a consequence call.
+
+Regression coverage added: both strands for all six terms, offset and
+unresolved CDS cases, existing cDNA notation paired with its terms, and
+lossless v1 JSON for both historical and current spellings. No new schema,
+GUI, candidate ranking or change to saved reports.
+
+Source review only (macOS arm64). No Cargo build, library `mutagenesis`,
+cDNA, protocol, registry parity, matrix freshness or `cargo check` run for
+this change. No native or CI acceptance claimed.
+
 ## View boundary
 
 Opening, previewing or rendering a report must not invoke the mutating

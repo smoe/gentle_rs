@@ -2,6 +2,7 @@
 //! No intronic numbering, inferred initiation, full-length RNA or clinical classification.
 
 use super::*;
+use crate::coding_substitution::CodingSubstitution;
 
 fn accession(value: Option<&str>) -> Option<&str> {
     value.filter(|v| {
@@ -270,55 +271,43 @@ pub(super) fn consequence(
                 .ok_or_else(|| fail("codon_not_assessable"))?;
             let old_name = amino(old).ok_or_else(|| fail("genetic_code"))?;
             let new_name = amino(new).ok_or_else(|| fail("genetic_code"))?;
-            let (term, body) = if old == new {
-                (
-                    if old == '*' {
-                        "stop_retained_variant"
-                    } else {
-                        "synonymous_variant"
-                    },
-                    format!("{old_name}{}=", index + 1),
-                )
-            } else if index == 0 {
-                ("start_lost", "Met1?".into())
-            } else if new == '*' {
-                ("stop_gained", format!("{old_name}{}Ter", index + 1))
-            } else if old == '*' {
-                let mut extension = None;
-                for (i, codon) in model.sequence.as_bytes()[end..].chunks_exact(3).enumerate() {
-                    meter.charge(changes.len() + 1)?;
-                    let a = end + i * 3;
-                    let mut triplet = codon.to_vec();
-                    for c in changes
-                        .iter()
-                        .filter(|c| a <= c.cdna_position_0based && c.cdna_position_0based < a + 3)
-                    {
-                        triplet[c.cdna_position_0based - a] = c.alternate_base as u8;
-                    }
-                    let codon = std::str::from_utf8(&triplet).unwrap();
-                    match code.get(codon) {
-                        Some('*') => {
-                            // The former stop, now an amino acid, starts the added sequence at 1.
-                            extension = Some(i + 2);
-                            break;
-                        }
-                        Some(_) => (),
-                        None => break,
-                    }
+            let effect = CodingSubstitution::classify(old, new, index == 0);
+            let term = effect.term();
+            let body = match effect {
+                CodingSubstitution::Synonymous | CodingSubstitution::StopRetained => {
+                    format!("{old_name}{}=", index + 1)
                 }
-                (
-                    "stop_lost",
+                CodingSubstitution::StartLost => "Met1?".into(),
+                CodingSubstitution::StopGained => format!("{old_name}{}Ter", index + 1),
+                CodingSubstitution::StopLost => {
+                    let mut extension = None;
+                    for (i, codon) in model.sequence.as_bytes()[end..].chunks_exact(3).enumerate() {
+                        meter.charge(changes.len() + 1)?;
+                        let a = end + i * 3;
+                        let mut triplet = codon.to_vec();
+                        for c in changes.iter().filter(|c| {
+                            a <= c.cdna_position_0based && c.cdna_position_0based < a + 3
+                        }) {
+                            triplet[c.cdna_position_0based - a] = c.alternate_base as u8;
+                        }
+                        let codon = std::str::from_utf8(&triplet).unwrap();
+                        match code.get(codon) {
+                            Some('*') => {
+                                // The former stop, now an amino acid, starts the added sequence at 1.
+                                extension = Some(i + 2);
+                                break;
+                            }
+                            Some(_) => (),
+                            None => break,
+                        }
+                    }
                     format!(
                         "Ter{}{new_name}extTer{}",
                         index + 1,
                         extension.map_or_else(|| "?".into(), |n| n.to_string())
-                    ),
-                )
-            } else {
-                (
-                    "missense_variant",
-                    format!("{old_name}{}{new_name}", index + 1),
-                )
+                    )
+                }
+                CodingSubstitution::Missense => format!("{old_name}{}{new_name}", index + 1),
             };
             let protein_hgvs = accession(model.protein_accession.as_deref())
                 .filter(|_| accession(model.accession.as_deref()).is_some())

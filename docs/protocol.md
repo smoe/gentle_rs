@@ -13574,9 +13574,17 @@ Simple PCR constraint handoff:
     estimate assumes an exact match to the predicted sequence. It does not
     measure binding to the original template or predict first-cycle binding
     or reaction yield;
-  - reports bounded strand-aware CDS codon/amino-acid consequences. Overlapping
-    fuzzy spans and joins across the circular origin are listed in
-    `unresolved_cds_features` without a codon call;
+  - reports strand-aware CDS substitutions under translation table 1.
+    New `cds_consequences[].consequence` values use `synonymous_variant`,
+    `missense_variant`, `start_lost`, `stop_gained`, `stop_lost` or
+    `stop_retained_variant`. The v1 reader preserves historical `synonymous`
+    and `missense` strings as recorded. `start_lost` requires a changed
+    reference ATG at the first CDS codon in translation order, without a
+    frame offset. This does not establish actual initiation, recognize
+    alternative starts or produce a protein HGVS assertion. Overlapping
+    fuzzy spans, joins across the circular origin, invalid `codon_start`
+    values and unresolved residues are listed in `unresolved_cds_features`
+    without a codon call;
   - models DpnI parental-template removal with methylation applicability
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
     parent/mutant susceptibility is inferred without methylation provenance;

@@ -408,10 +408,10 @@ fn cdna_interpretation_start_stop_retained_lost_and_bounded_extension() {
         progress: &mut progress,
         remaining_output: 10000,
     };
-    for (p, alt, text) in [
-        (102, 'C', "SYN_P.3:p.(Met1?)"),
-        (124, 'G', "SYN_P.3:p.(Ter3=)"),
-        (122, 'C', "SYN_P.3:p.(Ter3GlnextTer?)"),
+    for (p, alt, text, term) in [
+        (102, 'C', "SYN_P.3:p.(Met1?)", "start_lost"),
+        (124, 'G', "SYN_P.3:p.(Ter3=)", "stop_retained_variant"),
+        (122, 'C', "SYN_P.3:p.(Ter3GlnextTer?)", "stop_lost"),
     ] {
         let result = hgvs::consequence(
             model,
@@ -421,6 +421,8 @@ fn cdna_interpretation_start_stop_retained_lost_and_bounded_extension() {
         )
         .unwrap();
         assert_eq!(result.protein_hgvs.as_deref(), Some(text));
+        assert_eq!(result.coding_changes.len(), 1);
+        assert_eq!(result.coding_changes[0].consequence_term, term);
     }
     let mut extended = model.clone();
     extended.sequence.push_str("ATAA");
