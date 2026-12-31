@@ -508,8 +508,9 @@ These entry points retain older bookmarks. Follow the link to the full topic.
 
 In **Boundary constraints**, add a rule to an adjacent pair, optionally
 set its overlap in bp, edit its note and select user-fixed or planner-flexible
-authority. Reordering preserves the rule; restore adjacency or explicitly
-retire the rule before saving. Removing a component lists discarded rules.
+authority. Add again for another rule on the same pair. Reordering
+preserves each rule. A displaced flexible rule warns without blocking save;
+restore adjacency or explicitly retire a displaced fixed rule before saving. Removing a component lists discarded rules.
 The Gibson warnings identify which junctions use the 20 bp default.
 
 Open **Desired Construct Cartoon** from the command palette. This specialist is

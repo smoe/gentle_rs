@@ -129,15 +129,7 @@ impl DesiredConstructUiState {
     fn edit_boundaries(&mut self, ui: &mut egui::Ui) {
         let mut add = None;
         for (left, right) in self.draft.boundary_pairs() {
-            if !self
-                .draft
-                .junctions
-                .iter()
-                .any(|j| j.left_component_id == left && j.right_component_id == right)
-                && ui
-                    .button(format!("Add constraint: {left} → {right}"))
-                    .clicked()
-            {
+            if ui.button(format!("Add constraint: {left} → {right}")).clicked() {
                 add = Some((left.to_owned(), right.to_owned()));
             }
         }
@@ -158,7 +150,7 @@ impl DesiredConstructUiState {
         }
         let mut retire = None;
         for (i, j) in self.draft.junctions.iter_mut().enumerate() {
-            ui.push_id(("boundary", i), |ui| {
+            ui.push_id(("boundary", j.id.clone()), |ui| {
                 ui.label(format!(
                     "{}: {} → {}",
                     j.id, j.left_component_id, j.right_component_id
@@ -957,10 +949,7 @@ mod tests {
         panel.reorder_component(1, 2);
         assert_eq!(panel.draft.junctions, vec![rule]);
         assert!(
-            !panel
-                .draft
-                .validate(GentleEngine::new().state())
-                .satisfiable
+            panel.draft.validate(GentleEngine::new().state()).satisfiable
         );
     }
 

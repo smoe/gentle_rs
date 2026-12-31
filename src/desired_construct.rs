@@ -355,7 +355,8 @@ impl DesiredConstructTarget {
             }
         }
         let adjacent = self.boundary_pairs().collect::<BTreeSet<_>>();
-        let mut constrained = BTreeSet::new();
+        let mut rule_ids = BTreeSet::new();
+        let mut lengths = BTreeMap::new();
         for junction in &self.junctions {
             if junction.id.trim().is_empty()
                 || !ids.contains(&junction.left_component_id)
@@ -374,22 +375,51 @@ impl DesiredConstructTarget {
             }
             let left = junction.left_component_id.as_str();
             let right = junction.right_component_id.as_str();
-            if !constrained.insert((left, right)) {
+            if !rule_ids.insert(&junction.id) {
                 push_error(
                     &mut findings,
-                    "junction_boundary_duplicated",
-                    format!("More than one constraint names {left} → {right}"),
+                    "junction_id_duplicated",
+                    format!("Repeated constraint ID '{}'", junction.id),
                     Some(junction.id.clone()),
                 );
             }
-            // Both authorities fail closed: flexibility does not permit retargeting.
             if !adjacent.contains(&(left, right)) {
-                push_error(
-                    &mut findings,
-                    "junction_adjacency_absent",
-                    format!("Junction '{}': {left} → {right} names existing components that are no longer adjacent in this order", junction.id),
-                    Some(junction.id.clone()),
-                );
+                let flexible = junction.authority == ChoiceAuthority::PlannerFlexible;
+                findings.push(TargetFinding {
+                    code: "junction_adjacency_absent".into(),
+                    severity: if flexible {
+                        FindingSeverity::Warning
+                    } else {
+                        FindingSeverity::Error
+                    },
+                    message: format!(
+                        "Junction '{}': {left} → {right} are no longer adjacent. {}",
+                        junction.id,
+                        if flexible {
+                            "Flexible rule retained but inactive."
+                        } else {
+                            "Restore adjacency or retire this fixed rule before saving."
+                        }
+                    ),
+                    subject_id: Some(junction.id.clone()),
+                });
+                continue;
+            }
+            if let Some(bp) = junction.required_overlap_bp {
+                let (prior, id) = *lengths
+                    .entry((left, right))
+                    .or_insert((bp, junction.id.as_str()));
+                if prior != bp {
+                    push_error(
+                        &mut findings,
+                        "junction_overlap_conflict",
+                        format!(
+                            "{left} → {right}: '{id}' requires {prior} bp but '{}' requires {bp} bp",
+                            junction.id
+                        ),
+                        Some(junction.id.clone()),
+                    );
+                }
             }
         }
         let exact = self.exact_sequence(state);
@@ -703,11 +733,11 @@ fn build_gibson_plan(
             let required_overlap_bp = target
                 .junctions
                 .iter()
-                .find(|constraint| {
+                .filter(|constraint| {
                     constraint.left_component_id == component_left.id
                         && constraint.right_component_id == component_right.id
                 })
-                .and_then(|constraint| constraint.required_overlap_bp)
+                .find_map(|constraint| constraint.required_overlap_bp)
                 .unwrap_or(20);
             let left_partition_bp = if terminal_left {
                 required_overlap_bp
@@ -1271,13 +1301,29 @@ mod tests {
             t.junctions.push(rule.clone());
             t.components.swap(1, 2);
             let v = t.validate(&ProjectState::default());
-            assert!(!v.satisfiable);
+            assert_eq!(v.satisfiable, authority == ChoiceAuthority::PlannerFlexible);
             let absent = v
                 .findings
                 .iter()
                 .filter(|f| f.code == "junction_adjacency_absent")
                 .collect::<Vec<_>>();
             assert_eq!(absent.len(), 1);
+            if authority == ChoiceAuthority::PlannerFlexible {
+                assert_eq!(absent[0].severity, FindingSeverity::Warning);
+                let mut engine = GentleEngine::new();
+                engine
+                    .apply(Operation::SaveDesiredConstructTarget {
+                        target_json: serde_json::to_string(&t).unwrap(),
+                        expected_existing_fingerprint: None,
+                    })
+                    .unwrap();
+                assert_eq!(
+                    engine.desired_construct_targets().unwrap().targets["ring"],
+                    t
+                );
+            } else {
+                assert_eq!(absent[0].severity, FindingSeverity::Error);
+            }
             assert!(absent[0].message.contains("a → b"));
             assert!(!v.findings.iter().any(|f| f.message.contains("a → c")));
             assert_eq!(t.junctions, vec![rule]);
@@ -1290,7 +1336,40 @@ mod tests {
     }
 
     #[test]
-    fn duplicated_boundary_blocks_an_otherwise_executable_plan() {
+    fn multiple_rules_share_one_boundary_without_list_precedence() {
+        let mut t = ring(&["a", "b"]);
+        let mut note = edge("a", "b", 24);
+        note.id = "note".into();
+        note.required_overlap_bp = None;
+        note.note = "first".into();
+        let mut length = edge("a", "b", 24);
+        length.note = "second".into();
+        t.junctions = vec![note, length];
+        let hint = GibsonAssemblyHint {
+            destination_component_id: "a".into(),
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            assert!(t.validate(&ProjectState::default()).satisfiable);
+            let plan = build_gibson_plan(&t, &hint, "a", &[&t.components[1]]);
+            assert_eq!(plan.junctions[0].required_overlap_bp, Some(24));
+            let spec = crate::desired_construct_cartoon::desired_construct_cartoon_spec(&t);
+            assert_eq!(spec.boundaries.len(), 1);
+            assert!(spec.boundaries[0].label.contains("first"));
+            assert!(spec.boundaries[0].label.contains("second"));
+            t.junctions.reverse();
+        }
+        t.junctions[0].id = t.junctions[1].id.clone();
+        assert!(
+            t.validate(&ProjectState::default())
+                .findings
+                .iter()
+                .any(|f| f.code == "junction_id_duplicated")
+        );
+    }
+
+    #[test]
+    fn conflicting_lengths_block_an_otherwise_executable_plan() {
         let (engine, mut t) = executable_target_engine();
         let (a, b) = t.boundary_pairs().next().unwrap();
         let first = edge(a, b, 24);
@@ -1303,7 +1382,7 @@ mod tests {
             plan.validation
                 .findings
                 .iter()
-                .any(|f| f.code == "junction_boundary_duplicated")
+                .any(|f| f.code == "junction_overlap_conflict")
         );
         assert!(plan.strategies.iter().all(|s| s.operation_input.is_none()));
     }

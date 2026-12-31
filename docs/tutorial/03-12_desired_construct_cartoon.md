@@ -96,7 +96,9 @@ overlap (bp)** to set a length, choose the authority and add a note. Leave
 the box clear for a note without a length requirement.
 
 If you put C between A and B, the A → B requirement stays on A → B.
-Saving is blocked even for a planner-flexible rule. Restore the order or
+A planner-flexible rule becomes inactive with a warning and can be saved.
+A user-fixed rule blocks saving. Add separate notes or compatible requirements
+to the same pair; two different required lengths conflict. Restore the order or
 choose **Retire constraint** if that requirement no longer applies. Removing
 a component removes only its own boundary rules and lists them in the status.
 

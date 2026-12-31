@@ -18067,8 +18067,10 @@ Junction constraints are sparse and keyed by ordered component ID pair,
 not array position. Circular closure is eligible without padding. MCP, CLI,
 JS and Lua consumers should replace the retired finding
 `contradictory_junction_order` with `junction_adjacency_absent` for existing
-but nonadjacent endpoints. Repeated pairs produce `junction_boundary_duplicated`.
-Both are errors for both authorities. Missing endpoints retain
+but nonadjacent endpoints. This is a warning for planner-flexible rules
+(retained but inactive), an error for fixed rules. Multiple rules may name
+one pair. Duplicate rule IDs (`junction_id_duplicated`) and incompatible
+active lengths (`junction_overlap_conflict`) are errors. Missing endpoints retain
 `invalid_junction_reference`. No v1 wire fields changed. Gibson strategy
 warnings identify unspecified overlaps using its unchanged 20 bp default.
 

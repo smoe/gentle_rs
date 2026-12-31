@@ -22,7 +22,8 @@
 
 - Accept sparse directed constraints including circular closure. An existing
   assertion was inverted because it incorrectly rejected a valid closing pair.
-  Report absent or duplicate pairs, retain requirements across reorder, name
+  Allow multiple rules per pair, flag conflicting active lengths and repeated
+  rule IDs, warn on displaced flexible rules, retain rules across reorder, name
   rules removed with a component and disclose Gibson defaults. Regression
   cases were authored but not run; build and execution are delegated.
 
