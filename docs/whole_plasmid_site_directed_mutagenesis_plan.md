@@ -223,7 +223,7 @@ native acceptance was run for this wording change.
 
 ### CDS report vocabulary (2026-12-31, M4 and M8.1)
 
-Starting from `20c45216`, the plasmid and cDNA reports share the
+In `01ae8666` (base `20c45216`), the plasmid and cDNA reports share the
 [substitution terms](../crates/gentle-engine/src/coding_substitution.rs).
 Only the cDNA path formats protein HGVS. The plasmid report still uses
 translation table 1. Its start check recognizes ATG only, unlike the
@@ -242,9 +242,33 @@ existing cDNA notation paired with its terms, and
 lossless v1 JSON for both historical and current spellings. No new schema,
 GUI, candidate ranking or change to saved reports.
 
-Source review only (macOS arm64). No Cargo build, library `mutagenesis`,
-cDNA, protocol, registry parity, matrix freshness or `cargo check` run for
-this change. No native or CI acceptance claimed.
+#### M4 and M8.1 offline verification
+
+2026-12-31, macOS 27.3 arm64. Tested `21d89f9bb437ba6873388be6c0e2f17a8b79870e`
+in a clean worktree with private Cargo outputs. Both runs left `Cargo.lock`
+unchanged (SHA-256 `bc026a386fd2c9037a6ffdffba5e83359e691e3506f9bdb61a562857b95927a5`).
+
+```sh
+cargo test --locked --offline -p gentle-protocol --lib -- --exact \
+  site_directed_mutagenesis::tests::v1_report_preserves_original_cds_consequence_spellings --test-threads=1
+cargo test --locked --offline -p GENtle --lib -- --exact \
+  engine::site_directed_mutagenesis::tests::cds_consequences_use_shared_terms_in_translation_order_on_both_strands \
+  engine::site_directed_mutagenesis::tests::cds_consequences_do_not_guess_initiation_frame_or_unresolved_residues \
+  engine::site_directed_mutagenesis::tests::cds_consequences_withhold_only_rows_with_unsupported_or_conflicting_declarations \
+  --test-threads=1
+```
+
+All four named tests passed. The protocol run preserved both old and new
+v1 spellings (1 passed, 154 filtered out). The engine run checked all six
+terms on both strands, withheld unsupported calls, and kept the valid row
+beside conflicting declarations (3 passed, 5,756 filtered out). Both
+exited 0 with no failures or ignores.
+
+The initial engine build stopped before tests: the sandbox blocked Swift
+while building `apple-metal`. The same offline command succeeded with
+local Swift access, with a macOS linker warning about `__eh_frame` size.
+Only newly added tests ran. The extended existing cDNA test, wider filters,
+parity checks, standalone `cargo check`, native GUI and Windows were not run.
 
 ## View boundary
 
