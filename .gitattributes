@@ -126,6 +126,14 @@ docs/tutorial/sources/08-04_vkorc1_warfarin_promoter_luciferase_gui.json text eo
 docs/examples/workflows/vkorc1_rs9923231_promoter_luciferase_assay_planning.json text eol=lf
 docs/tutorial/generated/README.md text eol=lf
 
+# Offline promoter cohorts bind the sequence and annotation bytes, and the ledger binds both reports.
+docs/examples/assets/promoter_cohort_tutorial_human.fa text eol=lf
+docs/examples/assets/promoter_cohort_tutorial_human.gtf text eol=lf
+docs/examples/assets/promoter_cohort_ortholog_demo/human_toy.fa text eol=lf
+docs/examples/assets/promoter_cohort_ortholog_demo/human_toy.gtf text eol=lf
+docs/tutorial/generated/artifacts/gene_set_ortholog_promoter_cohorts_offline/artifacts/promoter_cohort_tutorial.gene_set_promoter_cohort.json text eol=lf
+docs/tutorial/generated/artifacts/promoter_gene_set_ortholog_cohort_offline/artifacts/promoter_cohort_ortholog_demo/gene_set_promoter_cohort.json text eol=lf
+
 # Historical panel baselines keep their original generator identity and raw hashes.
 docs/tutorial/generated/artifacts/patz1_transcript_assay_panels_cli/artifacts/patz1_endpoint_end_matrix.report.json text eol=lf
 docs/tutorial/generated/artifacts/patz1_transcript_assay_panels_cli/artifacts/patz1_routine_common_region_screen.report.json text eol=lf

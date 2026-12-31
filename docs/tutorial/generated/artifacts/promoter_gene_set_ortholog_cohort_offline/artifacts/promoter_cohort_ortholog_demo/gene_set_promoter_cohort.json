@@ -25,10 +25,19 @@
     "contexts": [
       {
         "context_id": "default",
-        "genome_id": "HumanPromoterToy"
+        "genome_id": "HumanPromoterToy",
+        "annotation_source": "./docs/examples/assets/promoter_cohort_ortholog_demo/human_toy.gtf"
       }
     ],
     "default_context_id": "default",
+    "index_evidence": {
+      "requested_genome_id": "HumanPromoterToy",
+      "genome_id": "HumanPromoterToy",
+      "gene_index_sha256": "sha256:8940dafc6f85a7bac6d1c68e270a359f01e2bde56275c1322b2de8ab801fc202",
+      "build_gene_index_sha256": "sha256:8940dafc6f85a7bac6d1c68e270a359f01e2bde56275c1322b2de8ab801fc202",
+      "sequence_sha1": "6843d58ed1da8f1f3a4a4adf781e1b6184663656",
+      "annotation_sha1": "8744038ef312c4718e91fa1dd1e5d1bb9ba1fbb1"
+    },
     "genome_catalog_label": "./docs/examples/assets/promoter_cohort_ortholog_demo/genomes.json",
     "contributing_group_ids": [],
     "requested_member_count": 3,
@@ -179,7 +188,8 @@
     "contexts": [
       {
         "context_id": "default",
-        "genome_id": "HumanPromoterToy"
+        "genome_id": "HumanPromoterToy",
+        "annotation_source": "./docs/examples/assets/promoter_cohort_ortholog_demo/human_toy.gtf"
       }
     ],
     "default_context_id": "default",

@@ -21,10 +21,19 @@
     "contexts": [
       {
         "context_id": "default",
-        "genome_id": "TutorialHumanPromoterToy"
+        "genome_id": "TutorialHumanPromoterToy",
+        "annotation_source": "./docs/examples/assets/promoter_cohort_tutorial_human.gtf"
       }
     ],
     "default_context_id": "default",
+    "index_evidence": {
+      "requested_genome_id": "TutorialHumanPromoterToy",
+      "genome_id": "TutorialHumanPromoterToy",
+      "gene_index_sha256": "sha256:a3091ee1ea43afc0c4e7e240e65904ea416df8aed0decf6118f58943591f4ba4",
+      "build_gene_index_sha256": "sha256:a3091ee1ea43afc0c4e7e240e65904ea416df8aed0decf6118f58943591f4ba4",
+      "sequence_sha1": "bdd477e3217069ea2a1833594dc2be1a300300a4",
+      "annotation_sha1": "34c50273a8f532529cad92681c805546ce0ea033"
+    },
     "gene_group_catalog_label": "./docs/examples/assets/promoter_cohort_tutorial_gene_groups.json",
     "genome_catalog_label": "./docs/examples/assets/promoter_cohort_tutorial_genomes.json",
     "contributing_group_ids": [
@@ -156,7 +165,8 @@
     "contexts": [
       {
         "context_id": "default",
-        "genome_id": "TutorialHumanPromoterToy"
+        "genome_id": "TutorialHumanPromoterToy",
+        "annotation_source": "./docs/examples/assets/promoter_cohort_tutorial_human.gtf"
       }
     ],
     "default_context_id": "default",

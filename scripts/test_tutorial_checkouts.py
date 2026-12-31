@@ -1986,6 +1986,53 @@ class TutorialCheckoutTests(unittest.TestCase):
                                      f"{relative.as_posix()} text eol=lf is required")
                     self.assertEqual(hashlib.sha256(retained).hexdigest(), digest)
 
+    def test_promoter_cohort_index_evidence_survives_both_checkout_modes(self):
+        generated = Path("docs/tutorial/generated")
+        ledger = json.loads((checker.ROOT / generated / "report.json").read_bytes())
+        cases = {
+            "artifacts/gene_set_ortholog_promoter_cohorts_offline/artifacts/"
+            "promoter_cohort_tutorial.gene_set_promoter_cohort.json":
+                "docs/examples/assets/promoter_cohort_tutorial_human",
+            "artifacts/promoter_gene_set_ortholog_cohort_offline/artifacts/"
+            "promoter_cohort_ortholog_demo/gene_set_promoter_cohort.json":
+                "docs/examples/assets/promoter_cohort_ortholog_demo/human_toy",
+        }
+        attributes = (checker.ROOT / ".gitattributes").read_bytes()
+        (self.root / ".gitattributes").write_bytes(attributes)
+        paths = []
+        for artifact, stem in cases.items():
+            paths.extend([generated / artifact, Path(stem + ".fa"), Path(stem + ".gtf")])
+        for path in paths:
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((checker.ROOT / path).read_bytes())
+        checker.git(self.root, "add", "--all")
+        checker.git(self.root, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "-m", "synthetic promoter cohort evidence")
+        for mode in checker.MODES:
+            checkout = Path(self.tmp.name) / f"promoter-cohorts-{mode[0]}"
+            checker.prepare_checkout(self.root, checkout, mode)
+            for artifact, stem in cases.items():
+                with self.subTest(mode=mode[0], artifact=artifact):
+                    raw = (checkout / generated / artifact).read_bytes()
+                    self.assertEqual(hashlib.sha256(raw).hexdigest(), ledger["file_checksums"][artifact])
+                    report = json.loads(raw)
+                    for section in ("gene_set_resolution", "collection_operation"):
+                        self.assertEqual(report[section]["contexts"][0]["annotation_source"],
+                                         f"./{stem}.gtf")
+                    evidence = report["gene_set_resolution"]["index_evidence"]
+                    for suffix, key in ((".fa", "sequence_sha1"), (".gtf", "annotation_sha1")):
+                        data = (checkout / (stem + suffix)).read_bytes()
+                        self.assertEqual(hashlib.sha1(data).hexdigest(), evidence[key])
+
+        rules = tuple((path.as_posix() + " ").encode() for path in paths)
+        unprotected = b"\n".join(line for line in attributes.split(b"\n")
+                                   if not line.startswith(rules))
+        broken = Path(self.tmp.name) / "promoter-cohorts-unprotected"
+        prepare_unprotected_checkout(self.root, broken, unprotected)
+        for path in paths:
+            self.assertNotEqual((broken / path).read_bytes(), (checker.ROOT / path).read_bytes(), path)
+
     def test_historical_panel_baselines_keep_raw_hashes_in_both_checkout_modes(self):
         generated = Path("docs/tutorial/generated")
         ledger = json.loads((checker.ROOT / generated / "report.json").read_bytes())

@@ -4223,7 +4223,23 @@ fn validate_relative_output_path(path: &str) -> Result<PathBuf, String> {
     Ok(as_path.to_path_buf())
 }
 
-fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
+// The engine records canonical local paths. Publish only declared tutorial
+// annotations relative to the checkout, without reserializing the whole report.
+fn tutorial_annotation_paths(repo_root: &Path, required: &[String]) -> Vec<(String, String)> {
+    let field = |path: String| format!("\"annotation_source\": {}", Value::String(path));
+    required
+        .iter()
+        .filter(|file| file.ends_with(".gtf"))
+        .filter_map(|file| {
+            let relative = validate_relative_output_path(file).ok()?;
+            let source = fs::canonicalize(repo_root.join(&relative)).ok()?;
+            let portable = Path::new(".").join(&relative);
+            Some((field(source.to_str()?.to_owned()), field(display_path(&portable))))
+        })
+        .collect()
+}
+
+fn copy_file(src: &Path, dst: &Path, annotations: &[(String, String)]) -> Result<(), String> {
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Could not create '{}': {e}", display_path(parent)))?;
@@ -4231,7 +4247,12 @@ fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
     let bytes =
         fs::read(src).map_err(|e| format!("Could not read '{}': {e}", display_path(src)))?;
     if let Ok(text) = std::str::from_utf8(&bytes) {
-        let normalized = normalize_retained_tutorial_artifact_text(text);
+        let mut normalized = normalize_retained_tutorial_artifact_text(text);
+        if src.extension().is_some_and(|ext| ext == "json") {
+            for (source, portable) in annotations {
+                normalized = normalized.replace(source, portable);
+            }
+        }
         fs::write(dst, normalized).map_err(|e| {
             format!(
                 "Could not write normalized retained artifact '{}' to '{}': {e}",
@@ -4300,7 +4321,11 @@ fn normalize_retained_tutorial_artifact_line(line: &str) -> String {
     line.to_string()
 }
 
-fn copy_directory_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+fn copy_directory_recursive(
+    src: &Path,
+    dst: &Path,
+    annotations: &[(String, String)],
+) -> Result<(), String> {
     fs::create_dir_all(dst)
         .map_err(|e| format!("Could not create '{}': {e}", display_path(dst)))?;
     let mut entries = vec![];
@@ -4320,9 +4345,9 @@ fn copy_directory_recursive(src: &Path, dst: &Path) -> Result<(), String> {
         })?;
         let target = dst.join(name);
         if path.is_dir() {
-            copy_directory_recursive(&path, &target)?;
+            copy_directory_recursive(&path, &target, annotations)?;
         } else if path.is_file() {
-            copy_file(&path, &target)?;
+            copy_file(&path, &target, annotations)?;
         }
     }
     Ok(())
@@ -4333,6 +4358,7 @@ fn copy_retained_output(
     run_dir: &Path,
     output_dir: &Path,
     retain_output: &str,
+    annotations: &[(String, String)],
 ) -> Result<String, String> {
     let relative = validate_relative_output_path(retain_output)?;
     let source = run_dir.join(&relative);
@@ -4346,9 +4372,9 @@ fn copy_retained_output(
     let destination_relative = Path::new("artifacts").join(chapter_slug).join(&relative);
     let destination = output_dir.join(&destination_relative);
     if source.is_dir() {
-        copy_directory_recursive(&source, &destination)?;
+        copy_directory_recursive(&source, &destination, annotations)?;
     } else {
-        copy_file(&source, &destination)?;
+        copy_file(&source, &destination, annotations)?;
     }
     Ok(display_path(&destination_relative))
 }
@@ -6523,9 +6549,15 @@ pub fn generate_tutorial_docs(
         }
         let mut retained_artifacts = vec![];
         if executed {
+            let annotations = tutorial_annotation_paths(repo_root, &loaded.example.required_files);
             for retain_output in &chapter.retain_outputs {
-                let retained =
-                    copy_retained_output(chapter, run_dir.path(), output_dir, retain_output)?;
+                let retained = copy_retained_output(
+                    chapter,
+                    run_dir.path(),
+                    output_dir,
+                    retain_output,
+                    &annotations,
+                )?;
                 retained_artifacts.push(retained);
             }
         }

@@ -71,7 +71,7 @@
   ],
   "file_checksums": {
     "README.md": "7e0f636ab2b20385eab27964b1f073b1c840f4bdb8f2947161370683600ba6da",
-    "artifacts/gene_set_ortholog_promoter_cohorts_offline/artifacts/promoter_cohort_tutorial.gene_set_promoter_cohort.json": "a3a9093760934082e5e9ea8c06b2528978908de49e59a6142766d90f8baad5a5",
+    "artifacts/gene_set_ortholog_promoter_cohorts_offline/artifacts/promoter_cohort_tutorial.gene_set_promoter_cohort.json": "3e36cf651a4573315f4731b594ebaac6d326d3e2568f66831ea10e521777ea9d",
     "artifacts/gene_set_ortholog_promoter_cohorts_offline/artifacts/promoter_cohort_tutorial.gene_set_promoter_comparison.json": "501f94bfbccec23266de94815be2dadefbd5a945764e3ce3a7317d6a73234230",
     "artifacts/gene_set_ortholog_promoter_cohorts_offline/artifacts/promoter_cohort_tutorial.ortholog_promoter_cohort.json": "e415893e3a32ed0ed4fc75d5e637bb7f19ac0552d0f671d5a5d0421db17f079d",
     "artifacts/gene_set_ortholog_promoter_cohorts_offline/artifacts/promoter_cohort_tutorial.ortholog_promoter_comparison.json": "3c3f38d2ca847550ac3dfbc0b42365bce00731076c52266450b38ba444e7cd15",
@@ -95,7 +95,7 @@
     "artifacts/promoter_design_artifact_slice_offline/artifacts/tp73_promoter_artifact_demo.promoter_expression_evidence.json": "156c17628fc41a44a1ac79f26b4c5a543926fc75f2dcd96c45ef5b70f1927534",
     "artifacts/promoter_design_artifact_slice_offline/artifacts/tp73_promoter_artifact_demo.tfbs_score_tracks.svg": "473bd58f7fa330978109a66b8b47848d0f3217cec9bc18bf67c741e3b28f8d14",
     "artifacts/promoter_design_artifact_slice_offline/artifacts/tp73_promoter_artifact_demo.tfbs_similarity.json": "d4cd84964ea606f4f3d56754aaa4c52b77a2363e7dc5b11d59f9c07edeb8ba9a",
-    "artifacts/promoter_gene_set_ortholog_cohort_offline/artifacts/promoter_cohort_ortholog_demo/gene_set_promoter_cohort.json": "f3b94bad1daab3494305bdf5cc4ace737c381acbf7c877343d1b27417f2022e8",
+    "artifacts/promoter_gene_set_ortholog_cohort_offline/artifacts/promoter_cohort_ortholog_demo/gene_set_promoter_cohort.json": "71b39a32d986e046f3530b38bed4f5e37fae2b0c55805eba36650f7a771da4eb",
     "artifacts/promoter_gene_set_ortholog_cohort_offline/artifacts/promoter_cohort_ortholog_demo/gene_set_promoter_cohort_comparison.json": "b0b783b2a8554d97cd8ba6ffa0ec6fffbdfcca6da0edb528e50eae2a133b3241",
     "artifacts/promoter_gene_set_ortholog_cohort_offline/artifacts/promoter_cohort_ortholog_demo/ortholog_promoter_cohort.json": "00a42a06ba81c4a2992c7f8726b6401084e168e40805e3ebcb513b367428b142",
     "artifacts/promoter_gene_set_ortholog_cohort_offline/artifacts/promoter_cohort_ortholog_demo/ortholog_promoter_comparison.json": "43c335e296be2c4ccba39d4bbcd52fd4a97835906d3874da42b019bf989c38ac",
