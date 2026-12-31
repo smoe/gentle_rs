@@ -46169,10 +46169,10 @@ impl GentleEngine {
                     result.gene_set_groups = Some(Box::new(report));
                 }
                 Operation::InspectGeneSetHeatmap { request } => {
-                    result.gene_set_heatmap = Some(Box::new(GentleEngine::inspect_gene_set_heatmap(&request)?));
+                    result.gene_set_heatmap = Some(Box::new(GentleEngine::inspect_gene_set_heatmap_query(&request)?));
                 }
                 Operation::InspectGeneHeatmap { request } => {
-                    result.gene_heatmap = Some(Box::new(GentleEngine::inspect_gene_heatmap(&request)?));
+                    result.gene_heatmap = Some(Box::new(GentleEngine::inspect_gene_heatmap_query(&request)?));
                 }
                 Operation::ResolveGeneSet {
                     source,

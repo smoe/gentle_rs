@@ -71,16 +71,55 @@ pub enum HeatmapFormat {
     Svg,
 }
 
+/// Optional alternative projection of the same validated inputs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupHeatmapView {
+    #[default]
+    Groups,
+    SharedGenes,
+}
+
+impl GroupHeatmapView {
+    fn is_groups(&self) -> bool {
+        *self == Self::Groups
+    }
+}
+
 /// The ceiling affects colour only, never the displayed or exported values.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct GeneSetHeatmapRequest {
     pub reports: Vec<HeatmapInput>,
+    #[serde(default, skip_serializing_if = "GroupHeatmapView::is_groups")]
+    pub view: GroupHeatmapView,
     #[serde(default)]
     pub metric: HeatmapMetric,
     pub scale_max: Option<f64>,
     #[serde(default)]
     pub format: HeatmapFormat,
+}
+
+/// Exactly one source. A comparison inherits its saved colours unless overridden.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "Invalid group heatmap request: use either reports (label/path pairs) or comparison (one saved comparison path)"
+)]
+pub enum GeneSetHeatmapQuery {
+    Reports(GeneSetHeatmapRequest),
+    Comparison {
+        comparison: String,
+        #[serde(default, skip_serializing_if = "GroupHeatmapView::is_groups")]
+        view: GroupHeatmapView,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        metric: Option<HeatmapMetric>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        scale_max: Option<f64>,
+        #[serde(default)]
+        format: HeatmapFormat,
+    },
 }
 
 /// Shared evidence for one column, including feature-level measurements when available.
@@ -122,7 +161,63 @@ pub struct GeneSetHeatmapReport {
     pub rows: Vec<HeatmapRow>,
     pub limitations: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_genes: Option<Box<SharedGeneOverview>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tsv: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub svg: Option<String>,
+}
+
+pub const SHARED_GENES_SCHEMA: &str = "gentle.shared_genes.v1";
+
+/// Per-column evidence. An absent group, a withheld partition and zero hits differ.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SharedGeneColumn {
+    pub input: HeatmapInput,
+    pub sha256: String,
+    pub contrast_sha256: Option<String>,
+    pub annotation_sha256: Option<String>,
+    pub limma: Option<crate::gene_set_groups::GeneSetLimmaRequest>,
+    pub missing_groups: Vec<String>,
+    pub uncounted_groups: Vec<String>,
+    pub id_only_groups: Vec<String>,
+    pub review_groups: Vec<String>,
+    pub conflicts_without_group: Vec<String>,
+}
+
+/// One gene in one input; probes are never counted as additional group hits.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SharedGeneCell {
+    pub in_background: bool,
+    pub member_groups: Vec<String>,
+    pub hit_groups: Vec<String>,
+    pub recorded_conflict: Option<bool>,
+    pub opposing_probes: Vec<crate::gene_set_groups::LimmaFeature>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SharedGeneRow {
+    pub gene_id: String,
+    pub hit_columns: usize,
+    pub max_hit_groups: usize,
+    pub cells: Vec<SharedGeneCell>,
+}
+
+/// Sparse intersection of two foreground hit lists in a single column.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SharedGenePair {
+    pub column: String,
+    pub left: String,
+    pub right: String,
+    pub gene_ids: Vec<String>,
+}
+
+/// Observed recurrence and conflicts, not an enrichment or replication test.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SharedGeneOverview {
+    pub schema: String,
+    pub columns: Vec<SharedGeneColumn>,
+    pub rows: Vec<SharedGeneRow>,
+    pub pairs: Vec<SharedGenePair>,
+    pub limitations: Vec<String>,
 }

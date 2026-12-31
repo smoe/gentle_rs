@@ -3741,7 +3741,8 @@ arguments (paths local to the executing host):
 ### Saved gene heatmap G8
 
 `gene-sets gene-heatmap` and `InspectGeneHeatmap` open one exact, case-sensitive
-group label across the **original** G7 inputs. Example MCP `op` arguments:
+group label across G7 inputs, either supplied individually or embedded in
+a [saved comparison](#saved-comparison-replay-g11). Example MCP `op` arguments:
 
 ```json
 {"confirm":true,"operation":{"InspectGeneHeatmap":{"request":{
@@ -3845,6 +3846,85 @@ repaired by looking up a gene symbol.
   is geometric, not strand, transcript or expression evidence. The DNA
   window checks project revision, sequence identity and, for an exon,
   the feature fingerprint before selecting and centring the local interval.
+
+### Saved comparison replay G11
+
+In either G7 or G8, replace the entire `reports` array with `comparison`,
+a single local path to a [G9 file](#heatmap-comparisons-g9) created by
+**Save comparison...**. The CLI equivalent is `--comparison PATH` instead
+of all `--report LABEL PATH` pairs. These are alternatives, even if the
+array is empty. A projected heatmap from **Copy JSON** is not a G9 file.
+
+Example MCP `op` arguments for the two views:
+
+```json
+{"confirm":true,"operation":{"InspectGeneSetHeatmap":{"request":{
+  "comparison":"experiment.gentle-heatmap.json","format":"svg"
+}}}}
+```
+
+```json
+{"confirm":true,"operation":{"InspectGeneHeatmap":{"request":{
+  "comparison":"experiment.gentle-heatmap.json","group":"Cell cycle",
+  "options":{"filter":"conflicts","sort":"conflicts_first"},"format":"tsv"
+}}}}
+```
+
+- The engine checks the G9 manifest and embedded report digests and applies
+  G7 validation. There is no fallback to individual files or fitting step.
+  Invalid inputs fail the whole request. Neither project nor comparison is edited.
+- G7 inherits the saved `metric` and `scale_max` unless individually overridden.
+  G8 takes its own `options`, including the symmetric logFC ceiling (default 2).
+  Existing filters and missing-value rules apply, not a new test across groups.
+- Both views retain their existing JSON, TSV and SVG schemas and source
+  digests. The CLI prints the requested projection; MCP returns the same
+  structured result as the corresponding report-based operation.
+- Rust callers constructing `Operation` directly now wrap the existing
+  request in `GeneSetHeatmapQuery::Reports` or `GeneHeatmapQuery::Reports`.
+  The file-based inspection methods and existing JSON requests are unchanged.
+
+### Shared genes G12
+
+Use `gene-sets heatmap --view shared-genes` with either [G11 source](#saved-comparison-replay-g11).
+The MCP `op` equivalent, for example, is:
+
+```json
+{"confirm":true,"operation":{"InspectGeneSetHeatmap":{"request":{
+  "comparison":"experiment.gentle-heatmap.json","view":"shared_genes","format":"json"
+}}}}
+```
+
+The usual G7 matrix gains `result.gene_set_heatmap.shared_genes`
+(`gentle.shared_genes.v1`). The Inspector copies that inner object as JSON.
+Omitting `view` or choosing `groups` preserves the old wire shape. Direct
+Rust request literals use `view: Default::default()` for that behaviour.
+The saved comparison file is unchanged. No refitting, new enrichment test,
+project edit or inference of independent replication takes place.
+
+- Use exact IDs from validated membership partitions. Include foreground
+  hits and genes with a recorded G6 conflict in a known background group.
+  Rows are ordered by decreasing `max_hit_groups` **in one column**, then
+  decreasing `hit_columns`, then exact ID. Per cell `member_groups` can
+  include memberships outside the background; only `hit_groups` counts.
+  Each gene counts once per group, regardless of the number of probes.
+- `recorded_conflict` is null without G6 measurements. Otherwise it denotes
+  opposing qualifying calls in that column, not disagreement between
+  contrasts. `opposing_probes` retains both directions and their saved values.
+  Conflicts are not hits. `conflicts_without_group` preserves IDs even when
+  no counted partition links them to a group in that column.
+- `pairs` lists only nonempty intersections of two hit lists **within one
+  column**, in input order, then by decreasing size and exact group labels.
+  Missing and uncounted groups are listed separately, not read as zero.
+  Labels need not mean the same membership in other columns. Inspect the
+  G7 cells and source digests. Incomplete reference evidence is marked
+  ID-only; conflicting known references or indexes block this overview.
+- `tsv` and `svg` hold the requested G12 export instead of G7 artwork.
+  The TSV uses `overview`, `column`, `gene` (one per gene and column) and
+  `pair` scopes, with JSON for lists and source details. SVG uses discrete
+  counts, not fold or adjusted-p colours. The G7 metric and ceiling do
+  not affect this overview. In addition to G7 limits, refuse more than
+  100,000 gene cells, 100,000 membership links or 100,000 gene/pair links,
+  or more than 64 MiB of repeated names in the projection. Never truncate.
 
 ### Sequence collection subjects
 

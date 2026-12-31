@@ -18,12 +18,26 @@ mod comparison;
 mod display;
 #[path = "gene_heatmap.rs"]
 mod genes;
+#[path = "gene_set_shared_genes.rs"]
+mod shared_genes;
+#[cfg(test)]
+#[path = "gene_set_heatmap_replay_tests.rs"]
+mod replay_tests;
 #[cfg(test)]
 #[path = "gene_set_heatmap_tests.rs"]
 mod tests;
 
 fn valid_label(label: &str) -> bool {
     !label.is_empty() && label.trim() == label && !label.chars().any(char::is_control)
+}
+
+fn checked_scale(value: f64) -> Result<f64, EngineError> {
+    if !(1.0..=1000.0).contains(&value) {
+        return Err(EngineError::invalid_input(
+            "Heatmap scale maximum must be between 1 and 1000",
+        ));
+    }
+    Ok(value)
 }
 
 fn ordered(ids: &[String]) -> bool {
@@ -147,6 +161,38 @@ impl GentleEngine {
         Ok(report)
     }
 
+    // Drop the embedded bytes once the G9 loader has checked them and reconstructed G7.
+    fn comparison_matrix(path: &str) -> Result<GeneSetHeatmapReport, EngineError> {
+        if path.trim().is_empty() {
+            return Err(EngineError::invalid_input("Expected a comparison file path"));
+        }
+        Self::open_heatmap_comparison(Path::new(path))
+            .map(|(matrix, _)| matrix)
+            .map_err(EngineError::invalid_input)
+    }
+
+    /// Read either independent group files or the frozen inputs of a G9 comparison.
+    pub fn inspect_gene_set_heatmap_query(
+        query: &GeneSetHeatmapQuery,
+    ) -> Result<GeneSetHeatmapReport, EngineError> {
+        match query {
+            GeneSetHeatmapQuery::Reports(request) => Self::inspect_gene_set_heatmap(request),
+            GeneSetHeatmapQuery::Comparison {
+                comparison,
+                view,
+                metric,
+                scale_max,
+                format,
+            } => {
+                let ceiling = scale_max.map(checked_scale).transpose()?;
+                let mut matrix = Self::comparison_matrix(comparison)?;
+                matrix.metric = metric.unwrap_or(matrix.metric);
+                matrix.scale_max = ceiling.unwrap_or(matrix.scale_max);
+                Self::format_group_matrix(matrix, *view, *format)
+            }
+        }
+    }
+
     /// Build a descriptive matrix from the exact bytes selected by the caller.
     pub fn inspect_gene_set_heatmap(
         request: &GeneSetHeatmapRequest,
@@ -160,12 +206,7 @@ impl GentleEngine {
         request: &GeneSetHeatmapRequest,
         mut load: impl FnMut(usize, &HeatmapInput, u64) -> Result<Arc<String>, String>,
     ) -> Result<GeneSetHeatmapReport, EngineError> {
-        let scale_max = request.scale_max.unwrap_or(4.0);
-        if !scale_max.is_finite() || !(1.0..=1000.0).contains(&scale_max) {
-            return Err(EngineError::invalid_input(
-                "Heatmap scale maximum must be between 1 and 1000",
-            ));
-        }
+        let scale_max = checked_scale(request.scale_max.unwrap_or(4.0))?;
         let n = request.reports.len();
         if !(2..=64).contains(&n) {
             return Err(EngineError::invalid_input(
@@ -253,17 +294,36 @@ impl GentleEngine {
                     .into(),
             );
         }
-        let mut report = GeneSetHeatmapReport {
+        let report = GeneSetHeatmapReport {
             schema: GENE_SET_HEATMAP_SCHEMA.into(),
             metric: request.metric,
             scale_max,
             columns,
             rows,
             limitations,
+            shared_genes: None,
             tsv: None,
             svg: None,
         };
-        match request.format {
+        Self::format_group_matrix(report, request.view, request.format)
+    }
+
+    fn format_group_matrix(
+        mut report: GeneSetHeatmapReport,
+        view: GroupHeatmapView,
+        format: HeatmapFormat,
+    ) -> Result<GeneSetHeatmapReport, EngineError> {
+        if view == GroupHeatmapView::SharedGenes {
+            let overview = Self::project_shared_genes(&report)?;
+            match format {
+                HeatmapFormat::Json => {}
+                HeatmapFormat::Tsv => report.tsv = Some(Self::shared_genes_tsv(&overview)?),
+                HeatmapFormat::Svg => report.svg = Some(Self::shared_genes_svg(&overview)),
+            }
+            report.shared_genes = Some(Box::new(overview));
+            return Ok(report);
+        }
+        match format {
             HeatmapFormat::Json => {}
             HeatmapFormat::Tsv => report.tsv = Some(Self::gene_set_heatmap_tsv(&report)?),
             HeatmapFormat::Svg => report.svg = Some(Self::gene_set_heatmap_svg(&report)),

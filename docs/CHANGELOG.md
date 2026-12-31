@@ -1,5 +1,23 @@
 # GENtle Changelog
 
+## 2026-12-31 - Inspect Genes Shared By Functional Groups
+
+- [G12](protocol.md#shared-genes-g12) shows which groups share selected
+  genes within each report and which genes have conflicting probe calls.
+  Open **Shared genes** in the Inspector, follow a pair to the gene heatmap,
+  or use `gene-sets heatmap --view shared-genes` and the same MCP operation.
+  JSON, TSV and SVG use saved evidence only. No new statistics or project
+  changes. Regression runs and native acceptance pending.
+
+## 2026-12-31 - Replay Saved Heatmap Comparisons From CLI And MCP
+
+- [G11](protocol.md#saved-comparison-replay-g11) adds `--comparison PATH`
+  to both heatmap commands and `request.comparison` to their MCP operations.
+  Use the Inspector's saved comparison without the original reports.
+  Group colours are preserved unless overridden; gene filters and logFC
+  colours remain independent. JSON, TSV and SVG reuse the existing exporters.
+  No new statistics or project writes. Regression runs and acceptance pending.
+
 ## 2026-12-31 - Keep Heatmap Comparisons And Locate Individual Probes
 
 - G9 transfers named Functional groups results directly to the heatmap.

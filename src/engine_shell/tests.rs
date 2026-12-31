@@ -22868,6 +22868,90 @@ fn parse_gene_groups_list_show_resolve_and_doctor_commands() {
 }
 
 #[test]
+fn g12_shell_view_is_optional_and_exclusive_to_the_group_heatmap() {
+    for source in ["--report A a --report B b", "--comparison 'saved groups.json'"] {
+        for flag in ["", "--view groups", "--view shared-genes"] {
+            let line = format!("gene-sets heatmap {source} {flag}");
+            let command = parse_shell_line(&line).unwrap();
+            assert!(!command.is_state_mutating());
+            let ShellCommand::Op { payload } = command else { panic!("expected operation") };
+            let wire = serde_json::from_str::<Value>(&payload).unwrap();
+            let request = &wire["InspectGeneSetHeatmap"]["request"];
+            if flag == "--view shared-genes" {
+                assert_eq!(request["view"], "shared_genes");
+            } else {
+                assert!(request.get("view").is_none());
+            }
+        }
+    }
+    for line in [
+        "gene-sets heatmap --comparison a --view unknown",
+        "gene-sets heatmap --comparison a --view groups --view shared-genes",
+        "gene-sets gene-heatmap --comparison a --group G --view shared-genes",
+    ] {
+        assert!(parse_shell_line(line).is_err(), "{line}");
+    }
+}
+
+#[test]
+fn g11_shell_round_trips_comparison_paths_without_opening_them() {
+    for (command, operation) in [
+        ("heatmap", "InspectGeneSetHeatmap"),
+        ("gene-heatmap --group 'Cell cycle'", "InspectGeneHeatmap"),
+    ] {
+        for path in [
+            "lab's comparison.json",
+            r"C:\Lab Results\G9.json",
+            r"\\server\team\G9.json",
+            r"\\?\C:\Lab's Results\G9.json",
+        ] {
+            let line = format!("gene-sets {command} --comparison {}", quote_shell_arg(path));
+            let parsed = parse_shell_line(&line).unwrap();
+            assert!(!parsed.is_state_mutating());
+            let ShellCommand::Op { payload } = parsed else { panic!("expected operation") };
+            let wire = serde_json::from_str::<Value>(&payload).unwrap();
+            let request = &wire[operation]["request"];
+            assert_eq!(request["comparison"], path);
+            assert!(request.get("reports").is_none());
+            assert!(request.get("metric").is_none());
+        }
+    }
+}
+
+#[test]
+fn g11_shell_requires_one_source_and_exposes_both_alternatives() {
+    for (command, group) in [("heatmap", ""), ("gene-heatmap", " --group Target")] {
+        let base = format!("gene-sets {command}");
+        let descriptor = gene_set_heatmap_descriptor(&base);
+        for flag in ["--report", "--comparison"] {
+            assert!(descriptor["args"].as_array().unwrap().iter().any(|a| {
+                a["name"] == flag && a["required"] == false
+            }));
+        }
+        for params in [
+            "",
+            "--comparison",
+            "--comparison '   '",
+            "--comparison a --comparison b",
+            "--report A a --report B b --comparison c",
+            "--comparison c --report A a --report B b",
+            "--comparison a --format png",
+            "--comparison a --scale-max 0",
+        ] {
+            let line = format!("{base}{group} {params}");
+            assert!(parse_shell_line(&line).is_err(), "{line}");
+        }
+    }
+    for line in [
+        "gene-sets heatmap --comparison a --filter missing",
+        "gene-sets gene-heatmap --comparison a",
+        "gene-sets gene-heatmap --comparison a --group G --metric fold",
+    ] {
+        assert!(parse_shell_line(line).is_err(), "{line}");
+    }
+}
+
+#[test]
 fn gene_heatmap_shell_requires_one_group_and_rejects_mixed_options() {
     let base = "gene-sets gene-heatmap --report A a.json --report B b.json";
     assert!(parse_shell_line(base).is_err());
