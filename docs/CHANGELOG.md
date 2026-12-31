@@ -52,6 +52,14 @@
   Added the missing `InspectGeneHeatmap` public operation name.
   Exact target window sizes and native Windows remain open.
 
+## 2026-12-31 - Align CDS Consequence Labels Across Reports
+
+- New plasmid reports use the same six substitution terms as cDNA reports,
+  distinguishing loss of a recognized start and retention of a stop.
+  Conflicting frames and unsupported translation rules leave the affected
+  CDS unresolved. The v1 reader retains historical labels as recorded.
+  [Scope and verification](whole_plasmid_site_directed_mutagenesis_plan.md#cds-report-vocabulary-2026-12-31-m4-and-m81).
+
 ## 2026-12-31 - Compare Saved Gene Groups In A Heatmap
 
 - G7 aligns local JSON reports in the Gene Set Inspector, CLI and MCP.
