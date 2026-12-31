@@ -83,6 +83,26 @@ pub struct GeneSetHeatmapRequest {
     pub format: HeatmapFormat,
 }
 
+/// Exactly one source. A comparison inherits its saved colours unless overridden.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "Invalid group heatmap request: use either reports (label/path pairs) or comparison (one saved comparison path)"
+)]
+pub enum GeneSetHeatmapQuery {
+    Reports(GeneSetHeatmapRequest),
+    Comparison {
+        comparison: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        metric: Option<HeatmapMetric>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        scale_max: Option<f64>,
+        #[serde(default)]
+        format: HeatmapFormat,
+    },
+}
+
 /// Shared evidence for one column, including feature-level measurements when available.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct HeatmapColumn {

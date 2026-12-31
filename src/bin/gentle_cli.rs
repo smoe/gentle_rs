@@ -2842,16 +2842,16 @@ mod tests {
         assert!(matches!(parsed, Some(ShellCommand::ServicesProvidersList)));
     }
 
-    #[test]
-    fn gene_heatmap_cli_prints_only_requested_projection_from_saved_reports() {
-        let dir = tempfile::tempdir().unwrap();
+    fn synthetic_gene_heatmap_reports(
+        dir: &tempfile::TempDir,
+    ) -> Vec<gentle_protocol::gene_set_heatmap::HeatmapInput> {
         let fit = dir.path().join("fit.tsv");
         let map = dir.path().join("map.tsv");
         let catalog = dir.path().join("groups.gmt");
         std::fs::write(&fit, "feature_id\tlogFC\tadj.P.Val\np1\t-2\t0.01\np2\t2\t0.02\n").unwrap();
         std::fs::write(&map, "feature_id\tgene_id\np1\tA\np2\tB\n").unwrap();
         std::fs::write(&catalog, "Target\tna\tA\tB\n").unwrap();
-        let mut args = vec!["gentle_cli".into(), "gene-sets".into(), "gene-heatmap".into(), "--group".into(), "Target".into()];
+        let mut inputs = Vec::new();
         for direction in ["up", "down"] {
             let req = serde_json::json!({"contrast_path":fit,"annotation_path":map,
                 "contrast":"T-C","gene_column":"gene_id","direction":direction,
@@ -2866,7 +2866,70 @@ mod tests {
             ]);
             let path = dir.path().join(format!("Report {direction}.json"));
             std::fs::write(&path, serde_json::to_vec(&group).unwrap()).unwrap();
-            args.extend(["--report".to_owned(), direction.into(), path.display().to_string()]);
+            inputs.push(gentle_protocol::gene_set_heatmap::HeatmapInput {
+                label: direction.into(),
+                path: path.display().to_string(),
+            });
+        }
+        inputs
+    }
+
+    #[test]
+    fn g11_cli_replays_comparison_as_structured_json_or_plain_tsv_and_svg() {
+        use gentle_protocol::gene_set_heatmap::{HeatmapMetric, HeatmapSource};
+
+        let dir = tempfile::tempdir().unwrap();
+        let files = synthetic_gene_heatmap_reports(&dir);
+        let sources = files.iter().cloned().map(HeatmapSource::File).collect::<Vec<_>>();
+        let (matrix, reports) =
+            GentleEngine::compare_heatmap_sources(&sources, HeatmapMetric::Fold, Some(7.0)).unwrap();
+        let snapshots = reports.into_iter().map(HeatmapSource::Snapshot).collect::<Vec<_>>();
+        let path = dir.path().join("Lab's G9 comparison.json");
+        GentleEngine::stage_heatmap_comparison(
+            &path, &matrix, &snapshots, matrix.metric, matrix.scale_max,
+        )
+        .unwrap()
+        .persist_noclobber(&path)
+        .unwrap();
+        for file in files {
+            fs::remove_file(file.path).unwrap();
+        }
+        let before = fs::read(&path).unwrap();
+        for (command, key, header) in [
+            ("heatmap", "gene_set_heatmap", "group\tcolumn\t"),
+            ("gene-heatmap", "gene_heatmap", "scope\tgroup\tgene_id\t"),
+        ] {
+            for format in ["json", "tsv", "svg"] {
+                let mut args = vec![
+                    "gentle_cli".into(), "gene-sets".into(), command.into(),
+                    "--comparison".into(), path.display().to_string(),
+                    "--format".into(), format.into(),
+                ];
+                if command == "gene-heatmap" {
+                    args.extend(["--group".to_owned(), "Target".into(), "--search".into(), "p1".into()]);
+                }
+                let (changed, output, _) = execute_forwarded_like_cli(ProjectState::default(), args);
+                assert!(!changed);
+                let result = &output["result"][key];
+                assert_eq!(result["columns"][0]["sha256"], matrix.columns[0].sha256);
+                assert_eq!(result["rows"].as_array().unwrap().len(), 1);
+                let projection = shell_text_projection(&output);
+                match format {
+                    "json" => assert!(projection.is_none()),
+                    "tsv" => assert!(projection.unwrap().starts_with(header)),
+                    _ => assert!(projection.unwrap().starts_with("<svg ")),
+                }
+            }
+        }
+        assert_eq!(fs::read(path).unwrap(), before);
+    }
+
+    #[test]
+    fn gene_heatmap_cli_prints_only_requested_projection_from_saved_reports() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut args = vec!["gentle_cli".into(), "gene-sets".into(), "gene-heatmap".into(), "--group".into(), "Target".into()];
+        for input in synthetic_gene_heatmap_reports(&dir) {
+            args.extend(["--report".to_owned(), input.label, input.path]);
         }
         let (changed, json, _) = execute_forwarded_like_cli(ProjectState::default(), args.clone());
         assert!(!changed && shell_text_projection(&json).is_none());

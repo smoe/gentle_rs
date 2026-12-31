@@ -5757,6 +5757,94 @@ mod tests {
     }
 
     #[test]
+    fn g11_mcp_replays_both_heatmaps_like_the_shell_in_all_formats() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("unchanged project.json");
+        let state_path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(state_path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let sources = GentleEngine::synthetic_gene_heatmap(dir.path());
+        let file = GentleEngine::freeze_test_heatmap(dir.path(), &sources.reports);
+        let saved = fs::read(&file).unwrap();
+        let quoted = quote_shell_arg(file.to_str().unwrap());
+        for format in ["json", "tsv", "svg"] {
+            for (command, key, operation) in [
+                (
+                    "heatmap",
+                    "gene_set_heatmap",
+                    json!({"InspectGeneSetHeatmap":{"request":{
+                        "comparison":file,"format":format
+                    }}}),
+                ),
+                (
+                    "gene-heatmap --group Target --filter conflicts --search C2 --sort conflicts-first",
+                    "gene_heatmap",
+                    json!({"InspectGeneHeatmap":{"request":{
+                        "comparison":file,"group":"Target","format":format,
+                        "options":{"filter":"conflicts","search":"C2","sort":"conflicts_first"}
+                    }}}),
+                ),
+            ] {
+                let line = format!("gene-sets {command} --comparison {quoted} --format {format}");
+                let shell = parse_shell_line(&line).unwrap();
+                let run = execute_shell_command(&mut GentleEngine::new(), &shell).unwrap();
+                assert!(!run.state_changed);
+                let mut args = json!({"operation":operation});
+                assert_eq!(op_tool_result(state_path, &args)["isError"], true);
+                args["confirm"] = json!(true);
+                let response = op_tool_result(state_path, &args);
+                assert_ne!(response["isError"], true, "{response}");
+                let report = &response["structuredContent"]["result"][key];
+                assert_eq!(report, &run.output["result"][key]);
+                assert_eq!(report["svg"].is_string(), format == "svg");
+                assert_eq!(report["tsv"].is_string(), format == "tsv");
+                let digest = report["columns"][0]["sha256"].as_str().unwrap();
+                if format != "json" {
+                    assert!(report[format].as_str().unwrap().contains(digest));
+                }
+                if key == "gene_heatmap" {
+                    assert_eq!(report["rows"].as_array().unwrap().len(), 1);
+                    assert_eq!(report["rows"][0]["gene_id"], "C");
+                    assert_eq!(report["rows"][0]["cells"][0]["status"], "conflict");
+                    assert_eq!(report["scale_max"], 2.0);
+                } else {
+                    assert_eq!(report["metric"], "adjusted_p");
+                    assert_eq!(report["scale_max"], 5.5);
+                }
+            }
+        }
+        assert_eq!(before, fs::read(state).unwrap());
+        assert_eq!(saved, fs::read(file).unwrap());
+    }
+
+    #[test]
+    fn g11_mcp_refuses_mixed_or_modified_inputs_without_creating_state() {
+        use crate::engine::GentleEngine;
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("absent.json");
+        let request = GentleEngine::synthetic_heatmap_request(dir.path());
+        let path = GentleEngine::freeze_test_heatmap(dir.path(), &request.reports);
+        let call = |request: &Value| {
+            op_tool_result(state.to_str().unwrap(), &json!({
+                "confirm":true,"operation":{"InspectGeneSetHeatmap":{"request":request}}
+            }))
+        };
+        let valid = json!({"comparison":path});
+        assert_ne!(call(&valid)["isError"], true);
+        assert_eq!(call(&json!({"comparison":path,"reports":[]}))["isError"], true);
+        let mut saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        saved["reports"][0]["input"]["label"] = json!("Edited");
+        fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+        let refused = call(&valid);
+        assert_eq!(refused["isError"], true);
+        assert!(refused.to_string().contains("manifest checksum"));
+        assert!(!state.exists());
+    }
+
+    #[test]
     fn gene_heatmap_mcp_matches_shell_for_three_formats_and_keeps_project_bytes() {
         use crate::engine::GentleEngine;
         use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};

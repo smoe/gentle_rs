@@ -75,7 +75,7 @@ fn gene_set_heatmap_aligns_by_name_and_partitions_three_columns_without_mutation
     let revision = engine.mutation_revision();
     let result = engine
         .apply(Operation::InspectGeneSetHeatmap {
-            request: Box::new(request.clone()),
+            request: Box::new(GeneSetHeatmapQuery::Reports(request.clone())),
         })
         .unwrap()
         .gene_set_heatmap

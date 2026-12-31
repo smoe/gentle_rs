@@ -3741,7 +3741,8 @@ arguments (paths local to the executing host):
 ### Saved gene heatmap G8
 
 `gene-sets gene-heatmap` and `InspectGeneHeatmap` open one exact, case-sensitive
-group label across the **original** G7 inputs. Example MCP `op` arguments:
+group label across G7 inputs, either supplied individually or embedded in
+a [saved comparison](#saved-comparison-replay-g11). Example MCP `op` arguments:
 
 ```json
 {"confirm":true,"operation":{"InspectGeneHeatmap":{"request":{
@@ -3845,6 +3846,42 @@ repaired by looking up a gene symbol.
   is geometric, not strand, transcript or expression evidence. The DNA
   window checks project revision, sequence identity and, for an exon,
   the feature fingerprint before selecting and centring the local interval.
+
+### Saved comparison replay G11
+
+In either G7 or G8, replace the entire `reports` array with `comparison`,
+a single local path to a [G9 file](#heatmap-comparisons-g9) created by
+**Save comparison...**. The CLI equivalent is `--comparison PATH` instead
+of all `--report LABEL PATH` pairs. These are alternatives, even if the
+array is empty. A projected heatmap from **Copy JSON** is not a G9 file.
+
+Example MCP `op` arguments for the two views:
+
+```json
+{"confirm":true,"operation":{"InspectGeneSetHeatmap":{"request":{
+  "comparison":"experiment.gentle-heatmap.json","format":"svg"
+}}}}
+```
+
+```json
+{"confirm":true,"operation":{"InspectGeneHeatmap":{"request":{
+  "comparison":"experiment.gentle-heatmap.json","group":"Cell cycle",
+  "options":{"filter":"conflicts","sort":"conflicts_first"},"format":"tsv"
+}}}}
+```
+
+- The engine checks the G9 manifest and embedded report digests and applies
+  G7 validation. There is no fallback to individual files or fitting step.
+  Invalid inputs fail the whole request. Neither project nor comparison is edited.
+- G7 inherits the saved `metric` and `scale_max` unless individually overridden.
+  G8 takes its own `options`, including the symmetric logFC ceiling (default 2).
+  Existing filters and missing-value rules apply, not a new test across groups.
+- Both views retain their existing JSON, TSV and SVG schemas and source
+  digests. The CLI prints the requested projection; MCP returns the same
+  structured result as the corresponding report-based operation.
+- Rust callers constructing `Operation` directly now wrap the existing
+  request in `GeneSetHeatmapQuery::Reports` or `GeneHeatmapQuery::Reports`.
+  The file-based inspection methods and existing JSON requests are unchanged.
 
 ### Sequence collection subjects
 

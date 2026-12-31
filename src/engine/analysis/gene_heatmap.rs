@@ -158,6 +158,24 @@ fn collect_column(
 }
 
 impl GentleEngine {
+    /// Project the selected group from file reports or a validated comparison.
+    pub fn inspect_gene_heatmap_query(
+        query: &GeneHeatmapQuery,
+    ) -> Result<GeneHeatmapReport, EngineError> {
+        match query {
+            GeneHeatmapQuery::Reports(request) => Self::inspect_gene_heatmap(request),
+            GeneHeatmapQuery::Comparison {
+                comparison,
+                group,
+                options,
+                format,
+            } => {
+                let matrix = Self::comparison_matrix(comparison)?;
+                Self::project_gene_heatmap_for_export(&matrix, group, options, *format)
+            }
+        }
+    }
+
     /// Load the same validated local reports as the group view.
     pub fn inspect_gene_heatmap(
         request: &GeneHeatmapRequest,
@@ -168,8 +186,22 @@ impl GentleEngine {
             scale_max: None,
             format: HeatmapFormat::Json,
         })?;
-        let mut report = Self::project_gene_heatmap(&matrix, &request.group, &request.options)?;
-        match request.format {
+        Self::project_gene_heatmap_for_export(
+            &matrix,
+            &request.group,
+            &request.options,
+            request.format,
+        )
+    }
+
+    fn project_gene_heatmap_for_export(
+        matrix: &GeneSetHeatmapReport,
+        group: &str,
+        options: &GeneHeatmapOptions,
+        format: HeatmapFormat,
+    ) -> Result<GeneHeatmapReport, EngineError> {
+        let mut report = Self::project_gene_heatmap(matrix, group, options)?;
+        match format {
             HeatmapFormat::Json => {}
             HeatmapFormat::Tsv => report.tsv = Some(Self::gene_heatmap_tsv(&report)?),
             HeatmapFormat::Svg => report.svg = Some(Self::gene_heatmap_svg(&report)),

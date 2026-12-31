@@ -4325,10 +4325,10 @@ pub enum Operation {
         background: gentle_protocol::gene_set_background::GeneSetBackgroundSource,
     },
     InspectGeneSetHeatmap {
-        request: Box<gentle_protocol::gene_set_heatmap::GeneSetHeatmapRequest>,
+        request: Box<gentle_protocol::gene_set_heatmap::GeneSetHeatmapQuery>,
     },
     InspectGeneHeatmap {
-        request: Box<gentle_protocol::gene_heatmap::GeneHeatmapRequest>,
+        request: Box<gentle_protocol::gene_heatmap::GeneHeatmapQuery>,
     },
     InspectGeneSetGroups {
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -47,6 +47,25 @@ pub struct GeneHeatmapRequest {
     pub format: HeatmapFormat,
 }
 
+/// Gene projections have their own logFC scale, independent of the saved group view.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "Invalid gene heatmap request: supply group and either reports (label/path pairs) or comparison (one saved comparison path)"
+)]
+pub enum GeneHeatmapQuery {
+    Reports(GeneHeatmapRequest),
+    Comparison {
+        comparison: String,
+        group: String,
+        #[serde(default)]
+        options: GeneHeatmapOptions,
+        #[serde(default)]
+        format: HeatmapFormat,
+    },
+}
+
 /// Unassigned features belong to the input report, never to a particular group or gene.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GeneHeatmapColumn {

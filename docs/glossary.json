@@ -3063,16 +3063,16 @@
          "engine_operations": ["InspectGeneSetHeatmap"],
          "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
          "path": "gene-sets heatmap",
-         "summary": "Compare saved local gene group JSON reports. Repeat --report with a unique column label and file path. Display recorded fold enrichment or adjusted p-values, not a test between conditions.",
-         "usage": "gene-sets heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
+         "summary": "Open one local comparison saved by the Inspector with --comparison or compare 2 to 64 group reports with --report. Display recorded fold enrichment or adjusted p-values, not a test between conditions.",
+         "usage": "gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
       },
       {
          "aliases": ["gene_sets gene-heatmap", "genesets gene-heatmap"],
          "engine_operations": ["InspectGeneHeatmap"],
          "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
          "path": "gene-sets gene-heatmap",
-         "summary": "Inspect recorded logFC and individual probes across saved local comparisons for one exact group label. Includes below-threshold values, never refits or averages probes.",
-         "usage": "gene-sets gene-heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
+         "summary": "Inspect logFC and individual probes for one exact group label. Use --comparison for a saved Inspector comparison or repeat --report for local reports. Includes below-threshold values, never refits or averages probes.",
+         "usage": "gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
       },
       {
          "aliases": [

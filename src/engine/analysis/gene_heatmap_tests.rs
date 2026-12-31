@@ -69,7 +69,7 @@ fn gene_heatmap_retains_unselected_zero_and_empty_selection_without_mutation() {
     let rev = engine.mutation_revision();
     let r = engine
         .apply(Operation::InspectGeneHeatmap {
-            request: Box::new(req.clone()),
+            request: Box::new(GeneHeatmapQuery::Reports(req.clone())),
         })
         .unwrap()
         .gene_heatmap
