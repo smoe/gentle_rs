@@ -1808,6 +1808,9 @@ fn option_value_for_following_token(flag: &str, raw_next: &str) -> Option<String
 }
 
 fn sample_value_for_usage_token(flag: &str, token: &str) -> String {
+    if flag == "--scale-max" {
+        return "4".into();
+    }
     if flag == "--limma" {
         return json!({"contrast_path":"fit.tsv","annotation_path":"features.tsv",
             "contrast":"A-B","gene_column":"gene_id","direction":"up",
@@ -2256,6 +2259,7 @@ fn smoke_command_override(path: &str) -> Option<&'static str> {
         "gene-sets check-background" => {
             Some("gene-sets check-background resolution:list resolution:background")
         }
+        "gene-sets heatmap" => Some("gene-sets heatmap --report A a.json --report B b.json"),
         "gene-sets compare-groups" => {
             Some("gene-sets compare-groups resolution:list resolution:background --group custom resolution:group")
         }
@@ -22859,6 +22863,20 @@ fn parse_gene_groups_list_show_resolve_and_doctor_commands() {
             assert_eq!(output.as_deref(), Some("splicing_group.json"));
         }
         other => panic!("unexpected command: {other:?}"),
+    }
+}
+
+#[test]
+fn gene_set_heatmap_shell_rejects_bad_options_without_opening_reports() {
+    let base = "gene-sets heatmap --report A a.json --report B b.json";
+    assert!(parse_shell_line("gene-sets heatmap --report A a.json").is_err());
+    assert!(parse_shell_line(base).is_ok());
+    for opts in [
+        "--report Missing", "--metric p", "--metric fold --metric adjusted-p",
+        "--format csv", "--format svg --format tsv", "--scale-max NaN",
+        "--scale-max 0", "--scale-max 4 --scale-max 3", "--enrichment hypergeometric-bh",
+    ] {
+        assert!(parse_shell_line(&format!("{base} {opts}")).is_err(), "{opts}");
     }
 }
 

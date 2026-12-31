@@ -1460,6 +1460,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "negative-design preview",
             "gene-sets check-background",
             "gene-sets compare-groups",
+            "gene-sets heatmap",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -5752,6 +5753,45 @@ mod tests {
         assert!(report["tsv"].as_str().unwrap().contains("\nHit\tid_only\ttrue\t1\t1\t1\t1\t"));
         assert_eq!(fs::read(path).unwrap(), before);
         assert_eq!(fs::read_to_string(catalog).unwrap(), gmt);
+    }
+
+    #[test]
+    fn gene_set_heatmap_mcp_matches_quoted_shell_in_all_formats_without_project_edits() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        assert!(tool_command_paths("op").contains(&"gene-sets heatmap"));
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("project.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let mut request = GentleEngine::synthetic_heatmap_request(dir.path());
+        request.reports[0].label = "Lab's first".into();
+        request.metric = gentle_protocol::gene_set_heatmap::HeatmapMetric::AdjustedP;
+        request.scale_max = Some(3.0);
+        let mut base = "gene-sets heatmap --metric adjusted-p --scale-max 3".to_owned();
+        for input in &request.reports {
+            base.push_str(&format!(" --report {} {}", quote_shell_arg(&input.label), quote_shell_arg(&input.path)));
+        }
+        for format in ["json", "tsv", "svg"] {
+            let command = parse_shell_line(&format!("{base} --format {format}")).unwrap();
+            let run = execute_shell_command(&mut GentleEngine::new(), &command).unwrap();
+            assert!(!run.state_changed);
+            let mut args = json!({"operation":{"InspectGeneSetHeatmap":{"request":request}}});
+            args["operation"]["InspectGeneSetHeatmap"]["request"]["format"] = json!(format);
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            args["confirm"] = json!(true);
+            let response = op_tool_result(path, &args);
+            assert_ne!(response["isError"], true, "{response}");
+            let report = &response["structuredContent"]["result"]["gene_set_heatmap"];
+            assert_eq!(report, &run.output["result"]["gene_set_heatmap"]);
+            assert_eq!(report["metric"], "adjusted_p");
+            assert_eq!(report["rows"][0]["cells"][0]["source"]["overlap"]["foreground_hits"], 1);
+            assert_eq!(report["svg"].is_string(), format == "svg");
+            assert_eq!(report["tsv"].is_string(), format == "tsv");
+        }
+        assert_eq!(fs::read(state).unwrap(), before);
     }
 
     #[test]

@@ -20,6 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 mod group_tests;
 #[path = "gene_set_groups.rs"]
 mod groups;
+#[path = "gene_set_heatmap.rs"]
+mod heatmap;
 
 type Symbols = BTreeMap<String, BTreeSet<String>>;
 
@@ -37,13 +39,16 @@ struct AuditedBackground {
 
 impl AuditedSet {
     fn needs_review(&self) -> bool {
-        let a = &self.audit;
-        !a.issues.is_empty()
-            || !a.unresolved_members.is_empty()
-            || !a.duplicate_gene_ids.is_empty()
-            || !a.duplicate_queries.is_empty()
-            || !a.warnings.is_empty()
+        audit_needs_review(&self.audit)
     }
+}
+
+fn audit_needs_review(a: &GeneSetInputAudit) -> bool {
+    !a.issues.is_empty()
+        || !a.unresolved_members.is_empty()
+        || !a.duplicate_gene_ids.is_empty()
+        || !a.duplicate_queries.is_empty()
+        || !a.warnings.is_empty()
 }
 
 fn same_context(a: Option<&BiologicalContext>, b: Option<&BiologicalContext>) -> bool {

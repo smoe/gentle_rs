@@ -3,7 +3,7 @@
 use super::*;
 use gentle_protocol::gene_set_background::{GeneSetBackgroundSource as Source, GeneSetInputAudit};
 use gentle_protocol::gene_set_groups::{
-    GENE_SET_GROUPS_SCHEMA, GeneSetEnrichmentMethod, GeneSetEnrichmentRow, GeneSetEnrichmentStatus,
+    GeneSetEnrichmentMethod, GeneSetEnrichmentRow, GeneSetEnrichmentStatus,
     GeneSetGroupCatalog, GeneSetGroupFormat, GeneSetGroupRow, GeneSetGroupStatus as Status,
     GeneSetGroupsReport, GeneSetMemberKind,
 };
@@ -37,6 +37,27 @@ pub(super) struct GroupView {
     status: String,
 }
 
+pub(super) fn group_worker<T: Send + 'static>(
+    name: &'static str,
+    activity: &'static str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> std::io::Result<mpsc::Receiver<T>> {
+    let (sender, receiver) = mpsc::channel();
+    // Native launches do not inherit Cargo's stack setting for engine dispatch.
+    std::thread::Builder::new()
+        .name(name.into())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            let _frame = runtime_status_registry().push_with_detail(
+                RuntimeStatusFrameKind::BackgroundJob,
+                activity,
+                None,
+            );
+            let _ = sender.send(work());
+        })?;
+    Ok(receiver)
+}
+
 impl GroupView {
     pub(super) fn bind_project(&mut self, instance: u64, revision: u64) {
         if let Some((previous, old_revision)) = self.project
@@ -61,20 +82,8 @@ impl GroupView {
 
     fn start(&mut self, work: impl FnOnce() -> Outcome + Send + 'static) {
         self.reset("Loading group comparison...");
-        let (sender, receiver) = mpsc::channel();
-        // Native launches do not inherit Cargo's stack setting for engine dispatch.
-        match std::thread::Builder::new()
-            .name("gene-set-group-comparison".into())
-            .stack_size(16 * 1024 * 1024)
-            .spawn(move || {
-                let _frame = runtime_status_registry().push_with_detail(
-                    RuntimeStatusFrameKind::BackgroundJob,
-                    "Compare gene groups",
-                    None,
-                );
-                let _ = sender.send(work());
-            }) {
-            Ok(_) => self.pending = Some(receiver),
+        match group_worker("gene-set-group-comparison", "Compare gene groups", work) {
+            Ok(receiver) => self.pending = Some(receiver),
             Err(error) => self.status = format!("Could not start group comparison: {error}"),
         }
     }
@@ -111,45 +120,7 @@ impl GroupView {
 
 fn read_report(path: &std::path::Path) -> Outcome {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let mut json: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    let payload = json
-        .pointer_mut("/result/gene_set_groups")
-        .map(serde_json::Value::take)
-        .unwrap_or(json);
-    let report: Box<GeneSetGroupsReport> =
-        serde_json::from_value(payload).map_err(|e| e.to_string())?;
-    if report.schema != GENE_SET_GROUPS_SCHEMA
-        || report.background_check.schema
-            != gentle_protocol::gene_set_background::GENE_SET_BACKGROUND_SCHEMA
-        || !crate::engine::GentleEngine::consistent_limma_evidence(&report)
-        || report
-            .groups
-            .iter()
-            .any(|row| match (&row.status, &row.overlap) {
-                (Status::Compared | Status::IdOnly, Some(o)) => {
-                    o.foreground_total == 0
-                        || o.background_total == 0
-                        || o.foreground_hits > o.foreground_total
-                        || o.background_hits > o.background_total
-                        || o.foreground_hits != o.foreground_hit_gene_ids.len()
-                        || o.background_hits != o.background_hit_gene_ids.len()
-                        || o.foreground_total - o.foreground_hits
-                            != o.foreground_non_hit_gene_ids.len()
-                        || o.background_total != report.background_gene_ids.len()
-                        || report
-                            .background_check
-                            .id_overlap
-                            .as_ref()
-                            .is_none_or(|a| a.shared_gene_ids.len() != o.foreground_total)
-                }
-                (Status::Compared | Status::IdOnly, None) | (_, Some(_)) => true,
-                (_, None) => false,
-            })
-        || !crate::engine::GentleEngine::consistent_group_enrichment(&report)
-    {
-        return Err("Expected a consistent gentle.gene_set_groups.v1 report".into());
-    }
-    Ok(report)
+    GentleEngine::decode_group_report(&bytes)
 }
 
 fn resolution_picker(

@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2026-12-31 - Compare Saved Gene Groups In A Heatmap
+
+- G7 aligns local JSON reports in the Gene Set Inspector, CLI and MCP.
+  Inspect saved fold enrichment or adjusted p, click through to hit genes
+  and recorded limma features, or export SVG, JSON and TSV. Missing values
+  and incompatible inputs remain explicit. No new statistical comparison.
+  Regression runs and native acceptance pending.
+
 ## 2026-12-31 - Keep Functional Group Results Reachable
 
 - Scroll the form and report together when expanded limma evidence would

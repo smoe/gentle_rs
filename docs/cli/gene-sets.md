@@ -15,6 +15,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--output OUTPUT.json]`
     - `gene-sets check-background FOREGROUND BACKGROUND`
     - `gene-sets compare-groups --limma @REQUEST.json` (inspect the selection, optionally add groups as below)
+    - `gene-sets heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
@@ -238,6 +239,31 @@ These topic links do not imply identical feature coverage across interfaces.
     `--enrichment hypergeometric-bh`. The adjusted p-values from limma
     filter features; the separate G3 correction concerns groups, not genes.
     See [G6 rules and MCP](../protocol.md#local-limma-selection-g6).
+- `gene-sets heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
+  - Use saved **JSON** from `compare-groups`, not the original array tables,
+    a selection audit without groups or the TSV projection. Give each of
+    2 to 64 reports a unique column label and a local path without `@`.
+    For example, compare two independently saved selections:
+
+    ```bash
+    gentle_cli gene-sets heatmap --report Early early.json --report Late late.json > comparison.json
+    gentle_cli gene-sets heatmap --report Early early.json --report Late late.json \
+      --metric adjusted-p --scale-max 5 --format svg > comparison.svg
+    gentle_cli gene-sets heatmap --report Early early.json --report Late late.json \
+      --format tsv > comparison.tsv
+    ```
+
+  - JSON retains the source evidence, IDs, SHA-256 digests and limitations.
+    TSV has one row per group and column. The SVG shows fold enrichment
+    by default. For `adjusted-p` it prints the original BH-adjusted p-value
+    and colours by its recorded negative log10 value. A maximum of 5 means
+    a p-value of 0.00001 or smaller has the darkest colour. Changing the
+    maximum changes neither the numbers nor which genes were selected.
+  - Grey cells explain missing or untested values. An exclamation mark
+    means GENtle cannot reliably compare membership. A gene seen only in
+    Early was selected only there, not necessarily absent later. A difference
+    in colour is **not** a test of change over time.
+    See [G7 limits and MCP](../protocol.md#saved-group-heatmap-g7).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

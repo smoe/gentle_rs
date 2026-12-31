@@ -22,7 +22,7 @@ These topic links do not imply identical feature coverage across interfaces.
   the GUI should collect the collection operand, show per-member and aggregate
   readiness/errors/results, and call the same named operation or shell route
   that CLI/MCP/agent surfaces can invoke.
-- `Genome > Gene Set Inspector...` has four shared-engine modes:
+- `Genome > Gene Set Inspector...` has five shared-engine modes:
   - `Resolve new set` authors catalog-group, explicit-member, local external
     mapping, genomic-neighbor, or deterministic-random sources
   - source-specific validation and shared genome/catalog/cache gates construct
@@ -68,6 +68,19 @@ These topic links do not imply identical feature coverage across interfaces.
     the correction, not just the visible rows. Opening a saved report
     does not add a test to an earlier count-only analysis. See the
     [G3 assumptions and limitations](../protocol.md#gene-group-overrepresentation-g3).
+  - **Heatmap** compares saved Functional groups JSON reports. Choose
+    **Add JSON reports...**, give each column a unique label, reorder with
+    **Up** and choose **Compare reports**. Hover over a column for its file,
+    digest and any recorded limma thresholds. Switch between fold enrichment
+    and adjusted p or change the colour maximum without reopening the files.
+    Grey cells show why no test value is available, with hit counts if known.
+  - Select a cell to inspect counts, the hit genes and any stored feature
+    measurements. **Only here** refers to membership of this selection,
+    not expression exclusively in this condition. **!** withholds gene
+    comparisons; select the row's cell to see why. No difference between
+    columns is tested. **Copy SVG**, **Copy TSV** and **Copy JSON** use the
+    loaded results. **Stop waiting** ignores late worker results. See the
+    [G7 comparison rules](../protocol.md#saved-group-heatmap-g7).
   - `Regulatory partners` accepts anchor and partner motif queries, absolute
     thresholds, promoter geometry, a distance rule, and an optional persisted
     gene-set CUT&RUN support report. It dispatches the shared

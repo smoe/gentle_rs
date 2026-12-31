@@ -5833,6 +5833,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_set_groups: Option<Box<gentle_protocol::gene_set_groups::GeneSetGroupsReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gene_set_heatmap: Option<Box<gentle_protocol::gene_set_heatmap::GeneSetHeatmapReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_set_promoter_cohort: Option<GeneSetPromoterCohortReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_locus_evidence_preparation: Option<Box<GeneLocusEvidencePreparationReceipt>>,

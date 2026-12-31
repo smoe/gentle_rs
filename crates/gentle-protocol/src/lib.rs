@@ -30,6 +30,8 @@ pub mod gene_groups;
 pub mod gene_set_background;
 /// Descriptive membership in explicitly named groups, relative to a supplied background.
 pub mod gene_set_groups;
+/// Read-only comparison of saved functional group reports.
+pub mod gene_set_heatmap;
 pub mod gene_set_publication;
 pub mod gene_sets;
 /// Strict reference-bound single-nucleotide intent requests and read-only reports.
@@ -6211,6 +6213,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "BuildGeneSetPromoterCohort",
     "InspectGeneSetBackground",
     "InspectGeneSetGroups",
+    "InspectGeneSetHeatmap",
     "InspectRegulatoryPartnerScreen",
     "CreateGeneSetPool",
     "CreateGeneSetArrangement",

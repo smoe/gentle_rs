@@ -22295,6 +22295,28 @@ fn gene_set_comparison_descriptor(id: &str) -> Value {
     })
 }
 
+fn gene_set_heatmap_descriptor(id: &str) -> Value {
+    let command = id.contains(' ');
+    let args = if command {
+        vec![
+            json!({"name":"--report", "required":true, "subject_kind":"other", "detail":"Repeat LABEL PATH for 2 to 64 local gene_set_groups JSON reports."}),
+            json!({"name":"--metric", "required":false, "subject_kind":"other", "detail":"fold (default) or adjusted-p."}),
+            json!({"name":"--scale-max", "required":false, "subject_kind":"other", "detail":"Colour ceiling in fold or -log10 adjusted p units, 1 to 1000."}),
+            json!({"name":"--format", "required":false, "subject_kind":"other", "detail":"json (default), svg or tsv."}),
+        ]
+    } else {
+        vec![json!({"name":"request", "required":true, "subject_kind":"other",
+            "detail":"{reports:[{label,path}, ...], metric?:fold|adjusted_p, scale_max?:number, format?:json|svg|tsv}. Local saved group reports only."})]
+    };
+    json!({
+        "id":id, "kind":if command { "command" } else { "operation" },
+        "mutating":"false", "requires_confirmation":false, "args":args,
+        "reads":[], "effects":[], "precondition_expr":{"all":[]},
+        "description":"Compare saved group reports side by side. No test between conditions or project changes.",
+        "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
+    })
+}
+
 fn negative_design_capability_descriptor(id: &str) -> Value {
     json!({
         "id": id,
@@ -23017,6 +23039,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         gene_set_comparison_descriptor("InspectGeneSetBackground"),
         gene_set_comparison_descriptor("gene-sets compare-groups"),
         gene_set_comparison_descriptor("InspectGeneSetGroups"),
+        gene_set_heatmap_descriptor("gene-sets heatmap"),
+        gene_set_heatmap_descriptor("InspectGeneSetHeatmap"),
         negative_design_capability_descriptor("negative-design preview"),
         negative_design_capability_descriptor("PreviewNegativeDesign"),
         sequence_design_capability_descriptor("sequence-design plan", false),
@@ -43225,14 +43249,62 @@ fn parse_display_command(tokens: &[String]) -> Result<ShellCommand, String> {
     Ok(ShellCommand::DisplayVisibility { target, visible })
 }
 
+fn parse_gene_set_heatmap(tokens: &[String]) -> Result<ShellCommand, String> {
+    use gentle_protocol::gene_set_heatmap::*;
+    const USAGE: &str = "gene-sets heatmap --report LABEL PATH --report LABEL PATH ... [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]";
+    let mut reports = Vec::new();
+    let (mut metric, mut scale_max, mut format) = (None, None, None);
+    let mut args = tokens.iter().map(String::as_str);
+    while let Some(flag) = args.next() {
+        let value = args.next().filter(|v| !v.starts_with("--")).ok_or(USAGE)?;
+        match flag {
+            "--report" => {
+                let path = args.next().filter(|p| !p.starts_with("--")).ok_or(USAGE)?;
+                reports.push(HeatmapInput { label: value.into(), path: path.into() });
+            }
+            "--metric" if metric.is_none() => metric = Some(match value {
+                "fold" => HeatmapMetric::Fold,
+                "adjusted-p" => HeatmapMetric::AdjustedP,
+                _ => return Err(USAGE.into()),
+            }),
+            "--scale-max" if scale_max.is_none() => {
+                let max = value.parse::<f64>().map_err(|_| USAGE)?;
+                if !(1.0..=1000.0).contains(&max) {
+                    return Err(USAGE.into());
+                }
+                scale_max = Some(max);
+            }
+            "--format" if format.is_none() => format = Some(match value {
+                "json" => HeatmapFormat::Json,
+                "tsv" => HeatmapFormat::Tsv,
+                "svg" => HeatmapFormat::Svg,
+                _ => return Err(USAGE.into()),
+            }),
+            _ => return Err(USAGE.into()),
+        }
+    }
+    if !(2..=64).contains(&reports.len()) {
+        return Err(USAGE.into());
+    }
+    let op = Operation::InspectGeneSetHeatmap {
+        request: Box::new(GeneSetHeatmapRequest {
+            reports, metric: metric.unwrap_or_default(), scale_max, format: format.unwrap_or_default(),
+        }),
+    };
+    Ok(ShellCommand::Op {
+        payload: serde_json::to_string(&op).map_err(|e| e.to_string())?,
+    })
+}
+
 fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "gene-sets requires a subcommand: resolve, check-background, compare-groups, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
+            "gene-sets requires a subcommand: resolve, check-background, compare-groups, heatmap, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
                 .to_string(),
         );
     }
     match tokens[1].as_str() {
+        "heatmap" => parse_gene_set_heatmap(&tokens[2..]),
         "check-background" | "compare-groups" => {
             use gentle_protocol::gene_set_background::GeneSetBackgroundSource;
             use gentle_protocol::gene_set_groups::{GeneSetEnrichmentMethod, GeneSetGroup, GeneSetGroupFormat};
@@ -68080,6 +68152,14 @@ fn execute_op_command(
             return Ok(ShellRunResult {
                 state_changed: false,
                 output: json!({"result":{"gene_set_background":report}}),
+            });
+        }
+        Operation::InspectGeneSetHeatmap { request } => {
+            let report = GentleEngine::inspect_gene_set_heatmap(request)
+                .map_err(|e| e.to_string())?;
+            return Ok(ShellRunResult {
+                state_changed: false,
+                output: json!({"result":{"gene_set_heatmap":report}}),
             });
         }
         Operation::InspectGeneSetGroups { .. } => {

@@ -12,6 +12,8 @@ use super::collection_operations_ui::{
 use super::*;
 #[path = "gene_set_groups_ui.rs"]
 mod functional_groups;
+#[path = "gene_set_heatmap_ui.rs"]
+mod heatmap;
 use crate::{
     engine::{
         CollectionContextRequirement, CollectionDigestReport, CollectionLiftRejectionReason,
@@ -59,6 +61,7 @@ enum GeneSetInspectorMode {
     #[default]
     Inspect,
     FunctionalGroups,
+    Heatmap,
     RegulatoryPartners,
 }
 
@@ -664,6 +667,7 @@ pub(super) struct GeneSetInspectorUiState {
     pub(super) show_panel: bool,
     mode: GeneSetInspectorMode,
     groups: functional_groups::GroupView,
+    heatmap: Box<heatmap::HeatmapView>,
     catalog_engine_identity: usize,
     catalog_execution_revision: Option<u64>,
     resolutions: Vec<GeneSetResolutionChoice>,
@@ -696,6 +700,7 @@ impl Default for GeneSetInspectorUiState {
             show_panel: false,
             mode: GeneSetInspectorMode::Inspect,
             groups: Default::default(),
+            heatmap: Default::default(),
             catalog_engine_identity: 0,
             catalog_execution_revision: None,
             resolutions: vec![],
@@ -774,6 +779,7 @@ impl GENtleApp {
         };
         let execution_revision = engine.execution_revision();
         self.gene_set_inspector.groups.bind_project(engine.instance_id(), execution_revision);
+        self.gene_set_inspector.heatmap.bind_project(engine.instance_id(), execution_revision);
         if !force
             && self.gene_set_inspector.catalog_engine_identity == engine_identity
             && self.gene_set_inspector.catalog_execution_revision == Some(execution_revision)
@@ -4801,6 +4807,12 @@ impl GENtleApp {
             .on_hover_text("Inspect a local limma contrast, compare gene groups, optionally test for overrepresentation, or reopen a saved JSON report.");
             ui.selectable_value(
                 &mut self.gene_set_inspector.mode,
+                GeneSetInspectorMode::Heatmap,
+                "Heatmap",
+            )
+            .on_hover_text("Compare saved group reports and inspect the genes behind each cell.");
+            ui.selectable_value(
+                &mut self.gene_set_inspector.mode,
                 GeneSetInspectorMode::RegulatoryPartners,
                 "Regulatory partners",
             )
@@ -4811,6 +4823,10 @@ impl GENtleApp {
         ui.separator();
         if self.gene_set_inspector.mode == GeneSetInspectorMode::FunctionalGroups {
             self.render_functional_groups(ui);
+            return;
+        }
+        if self.gene_set_inspector.mode == GeneSetInspectorMode::Heatmap {
+            self.gene_set_inspector.heatmap.render(ui);
             return;
         }
         if self.gene_set_inspector.mode == GeneSetInspectorMode::Resolve {

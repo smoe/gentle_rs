@@ -47,6 +47,7 @@ fn preserves_operation_project_content(op: &Operation) -> bool {
             | Operation::PreviewNegativeDesign { .. }
             | Operation::InspectGeneSetBackground { .. }
             | Operation::InspectGeneSetGroups { .. }
+            | Operation::InspectGeneSetHeatmap { .. }
             | Operation::PreviewRestrictionDigestGel { .. }
             | Operation::PlanSynonymousRestriction { .. }
             | Operation::PlanDnaSequenceDesign { .. }
@@ -120,6 +121,7 @@ pub(crate) fn operation_approval_policy(op: &Operation) -> Option<OperationAppro
         | Operation::PreviewNegativeDesign { .. }
         | Operation::InspectGeneSetBackground { .. }
         | Operation::InspectGeneSetGroups { .. }
+        | Operation::InspectGeneSetHeatmap { .. }
         | Operation::InspectProductPrimerPair { .. }
         | Operation::InspectSequenceMapComparison { .. }
         | Operation::PreviewRestrictionDigestGel { .. } => {

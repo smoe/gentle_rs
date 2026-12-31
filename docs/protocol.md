@@ -3689,6 +3689,55 @@ MCP `op` example (paths on the executing host):
   genes measured by more probes may have more opportunities for selection.
   Review these limitations before interpreting any group test.
 
+### Saved group heatmap G7
+
+`gene-sets heatmap` and `InspectGeneSetHeatmap` compare saved reports,
+not project resolutions. MCP uses the existing confirmed `op` tool. Example
+arguments (paths local to the executing host):
+
+```json
+{"confirm":true,"operation":{"InspectGeneSetHeatmap":{"request":{
+  "reports":[{"label":"Early","path":"early.json"},{"label":"Late","path":"late.json"}],
+  "metric":"adjusted_p","scale_max":5,"format":"svg"
+}}}}
+```
+
+- Supply 2 to 64 distinct local `gentle.gene_set_groups.v1` JSON reports
+  with groups, raw, under `result.gene_set_groups` or in MCP `structuredContent`.
+  Use unique, nonempty, unpadded labels without control characters.
+  Identical file bytes are refused, not proof that other inputs are independent.
+  Limits: 256 MiB combined input, 100,000 matrix cells. No network, project
+  mutation, source-file replay or refitting. Report decoding checks membership
+  partitions, G6 decisions and G3 results for internal consistency. It cannot
+  authenticate the original experiments or detect an incomplete source catalog.
+- `result.gene_set_heatmap` (`gentle.gene_set_heatmap.v1`) stores `columns` in
+  request order with input SHA-256, background audit and IDs, catalog, test
+  family and available limma evidence. `rows` follow first appearance of each
+  exact, case-sensitive group label. A cell's `source` is the original group
+  row, or null if not requested. Missing, withheld and counts-only cells
+  are not tested zeroes. A label aligns rows but cannot prove identity.
+- `limitations` explain differences in references or index evidence, exact
+  background IDs, review requirements, catalog declarations, limma thresholds,
+  gene column and annotation digest. Mixed limma and non-limma reports cannot
+  establish shared membership. For plain lists there are no recorded feature
+  thresholds; compare selected IDs only. Different contrasts and directions
+  remain visible. Missing groups, review flags, IDs-only evidence, differing
+  group members (including outside the background) or producer/query evidence
+  prevent a membership comparison for the affected row.
+- Where comparable, `common_to_all`, each cell's `only_here` and
+  `shared_with_some` partition selected hit IDs across the supplied columns.
+  Empty lists mean no such IDs; null means withheld. Neither exclusive
+  expression nor a difference between conditions follows from this display.
+  Each BH correction belongs to its original family; no new tests or
+  correction across reports. Feature-level adjusted p is distinct from G3 p.
+- `metric` is `fold` (default) or `adjusted_p`; `scale_max` is a colour ceiling
+  from 1 through 1000 (default 4). Adjusted p uses the saved negative log10
+  magnitude for colour, retaining the logged value on probability underflow.
+  `format` defaults to `json`. `svg` or `tsv` adds that projection to the report;
+  direct CLI prints just the projection. Long-form TSV includes explicit status,
+  IDs and hit-gene feature rows as JSON fields, with unavailable values blank.
+  As in G2, labels are spreadsheet-escaped; resulting collisions refuse TSV.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

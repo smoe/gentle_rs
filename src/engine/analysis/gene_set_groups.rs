@@ -308,7 +308,7 @@ struct TsvRow<'a> {
     conflicting_gene_count: Option<usize>,
 }
 
-fn text(raw: &str) -> String {
+pub(super) fn text(raw: &str) -> String {
     let mut field = raw.replace(['\r', '\n', '\t'], " ");
     if field.trim_start().starts_with(['=', '+', '-', '@']) {
         field.insert(0, '\'');

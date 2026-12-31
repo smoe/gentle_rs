@@ -295,10 +295,10 @@ Existing implementations retain their own verification ledgers.
 - Verify [G2 group counts and G2.1 reference evidence](cli/gene-sets.md).
   Check [G3 overrepresentation](gene_set_retrieval_producers_plan.md#g3-offline-acceptance), withheld rows and family correction on Windows.
   Compare G4 catalog results across CLI/MCP.
-  Check [G5 details](gui/gene-set-inspector-and-collection-operations.md) and [G6 limma](protocol.md#local-limma-selection-g6) on Windows.
-  [Native follow-up](gene_set_retrieval_producers_plan.md#g5-and-g6-offline-acceptance): 1280 x 800 and 1920 x 1080.
-  Keep explicit universe, mapping and context provenance, unresolved counts
-  and multiple-testing correction; no causal claim.
+  Check [G5 details](gui/gene-set-inspector-and-collection-operations.md) and [G6 limma](protocol.md#local-limma-selection-g6) on
+  [Windows](gene_set_retrieval_producers_plan.md#g5-and-g6-offline-acceptance) at 1280x800 and 1920x1080.
+  Verify [G7 heatmap](protocol.md#saved-group-heatmap-g7) exports across CLI/MCP/Inspector.
+  Preserve explicit universe, mapping/context provenance, unresolved counts and multiple-testing correction; no causal claim.
 - Reporter boundary/native-cloning QA with real peaks, controls and cohorts:
   [selector](reporter_fragment_selection.md).
 - Regulatory-partner calibration, background cohorts, ontology and distal

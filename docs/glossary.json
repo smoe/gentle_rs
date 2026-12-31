@@ -3059,6 +3059,14 @@
          "usage": "gene-sets compare-groups (FOREGROUND BACKGROUND | --limma JSON_OR_@FILE) [--group LABEL SOURCE [--group LABEL SOURCE ...] | --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--genome-catalog PATH] [--cache-dir DIR] [--organism NAME] [--taxon-id N] [--namespace NAMESPACE]] [--enrichment hypergeometric-bh] [--format json|tsv]"
       },
       {
+         "aliases": ["gene_sets heatmap", "genesets heatmap"],
+         "engine_operations": ["InspectGeneSetHeatmap"],
+         "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "gene-sets heatmap",
+         "summary": "Compare saved local gene group JSON reports. Repeat --report with a unique column label and file path. Display recorded fold enrichment or adjusted p-values, not a test between conditions.",
+         "usage": "gene-sets heatmap --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
+      },
+      {
          "aliases": [
             "gene_sets promoter-cohort",
             "genesets promoter-cohort",
