@@ -48,6 +48,7 @@ fn files(dir: &Path, sources: &[GeneSetGroupsReport]) -> GeneSetHeatmapRequest {
         .collect();
     GeneSetHeatmapRequest {
         reports,
+        view: GroupHeatmapView::Groups,
         metric: HeatmapMetric::Fold,
         scale_max: None,
         format: HeatmapFormat::Json,
@@ -190,6 +191,38 @@ fn gene_set_heatmap_colour_ceiling_never_changes_values_or_turns_underflow_into_
     let (p, underflow, _) = GentleEngine::heatmap_tile(cell, HeatmapMetric::AdjustedP, 4.0);
     assert_eq!(p, "10^(-401.0)");
     assert_ne!(colour, underflow);
+}
+
+#[test]
+fn g12_distinguishes_absent_probe_data_from_no_conflict_and_refuses_mixed_releases() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = report(&["A"], BACKGROUND, GROUPS);
+    let mut b = report(&["B"], BACKGROUND, GROUPS);
+    let mut request = files(dir.path(), &[a.clone(), b.clone()]);
+    request.view = GroupHeatmapView::SharedGenes;
+    let shared = GentleEngine::inspect_gene_set_heatmap(&request)
+        .unwrap()
+        .shared_genes
+        .unwrap();
+    let cell = &shared.rows[0].cells[1];
+    assert_eq!(cell.member_groups, ["Z <&>"]);
+    assert!(cell.hit_groups.is_empty() && cell.recorded_conflict.is_none());
+    assert!(shared.pairs.is_empty());
+
+    for audit in [
+        &mut b.background_check.foreground,
+        &mut b.background_check.background,
+    ] {
+        audit.context.as_mut().unwrap().annotation_release = Some("other".into());
+    }
+    for row in &mut b.groups {
+        row.group.context.as_mut().unwrap().annotation_release = Some("other".into());
+    }
+    let mut request = files(dir.path(), &[a, b]);
+    assert!(GentleEngine::inspect_gene_set_heatmap(&request).is_ok());
+    request.view = GroupHeatmapView::SharedGenes;
+    let error = GentleEngine::inspect_gene_set_heatmap(&request).unwrap_err();
+    assert!(error.message.contains("references or indexes conflict"));
 }
 
 #[test]

@@ -95,6 +95,7 @@ impl GentleEngine {
     ) -> Result<(GeneSetHeatmapReport, Vec<SavedHeatmapInput>), String> {
         let request = GeneSetHeatmapRequest {
             reports: sources.iter().map(|s| s.input().clone()).collect(),
+            view: GroupHeatmapView::Groups,
             metric,
             scale_max,
             format: HeatmapFormat::Json,

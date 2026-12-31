@@ -15,7 +15,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets resolve [GROUP_ID|--group GROUP_ID|--members A,B|--go GO:NNNNNNN|--neighbors GENE --flank-genes N|--random-size N --seed N] [--genome GENOME_ID] [--output OUTPUT.json]`
     - `gene-sets check-background FOREGROUND BACKGROUND`
     - `gene-sets compare-groups --limma @REQUEST.json` (inspect the selection, optionally add groups as below)
-    - `gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
+    - `gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--view groups|shared-genes] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
@@ -242,7 +242,7 @@ These topic links do not imply identical feature coverage across interfaces.
     `--enrichment hypergeometric-bh`. The adjusted p-values from limma
     filter features; the separate G3 correction concerns groups, not genes.
     See [G6 rules and MCP](../protocol.md#local-limma-selection-g6).
-- `gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
+- `gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--view groups|shared-genes] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
   - If you used **Save comparison...** in the Gene Set Inspector, supply
     just that file. No individual reports or array files are needed:
 
@@ -269,7 +269,22 @@ These topic links do not imply identical feature coverage across interfaces.
       --format tsv > comparison.tsv
     ```
 
-  - JSON retains the source evidence, IDs, SHA-256 digests and limitations.
+  - To find genes shared by several groups **in the same column**, choose
+    [shared genes](../protocol.md#shared-genes-g12) with either input form:
+
+    ```bash
+    gentle_cli gene-sets heatmap --comparison experiment.gentle-heatmap.json \
+      --view shared-genes --format svg > shared.svg
+    gentle_cli gene-sets heatmap --report Early early.json --report Late late.json \
+      --view shared-genes --format tsv > shared.tsv
+    ```
+
+    Look under `result.gene_set_heatmap.shared_genes` in JSON. The TSV
+    separates overview, column, gene and pair rows. In the SVG, numbers
+    count hit groups, `!` marks opposing qualifying probes and `-` means
+    no recorded membership. A gene hitting group A early and B late does
+    not by itself give an A/B pair. No new test is run.
+  - In the default `groups` view, JSON retains source evidence, IDs, SHA-256 digests and limitations.
     TSV has one row per group and column. The SVG shows fold enrichment
     by default. For `adjusted-p` it prints the original BH-adjusted p-value
     and colours by its recorded negative log10 value. A maximum of 5 means

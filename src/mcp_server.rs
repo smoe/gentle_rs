@@ -5757,6 +5757,43 @@ mod tests {
     }
 
     #[test]
+    fn g12_mcp_shared_genes_matches_shell_from_comparison_in_all_formats() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("unchanged project.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let request = GentleEngine::synthetic_shared_genes(dir.path());
+        let file = GentleEngine::freeze_test_heatmap(dir.path(), &request.reports);
+        let saved = fs::read(&file).unwrap();
+        let quoted = quote_shell_arg(file.to_str().unwrap());
+        for format in ["json", "tsv", "svg"] {
+            let command = parse_shell_line(&format!(
+                "gene-sets heatmap --view shared-genes --comparison {quoted} --format {format}"
+            )).unwrap();
+            let run = execute_shell_command(&mut GentleEngine::new(), &command).unwrap();
+            assert!(!run.state_changed);
+            let mut args = json!({"operation":{"InspectGeneSetHeatmap":{"request":{
+                "view":"shared_genes","comparison":file,"format":format
+            }}}});
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            args["confirm"] = json!(true);
+            let response = op_tool_result(path, &args);
+            assert_ne!(response["isError"], true, "{response}");
+            let report = &response["structuredContent"]["result"]["gene_set_heatmap"];
+            assert_eq!(report, &run.output["result"]["gene_set_heatmap"]);
+            assert_eq!(report["shared_genes"]["pairs"][0]["gene_ids"], json!(["A"]));
+            assert_eq!(report["tsv"].is_string(), format == "tsv");
+            assert_eq!(report["svg"].is_string(), format == "svg");
+        }
+        assert_eq!(fs::read(state).unwrap(), before);
+        assert_eq!(fs::read(file).unwrap(), saved);
+    }
+
+    #[test]
     fn g11_mcp_replays_both_heatmaps_like_the_shell_in_all_formats() {
         use crate::engine::GentleEngine;
         use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};

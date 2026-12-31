@@ -10,12 +10,15 @@ use std::sync::{Arc, RwLock, mpsc};
 
 #[path = "gene_heatmap_ui.rs"]
 mod genes;
+#[path = "gene_set_shared_genes_ui.rs"]
+mod shared;
 
 enum Output {
     Matrix(Arc<GeneSetHeatmapReport>, Vec<SavedHeatmapInput>),
     Added(SavedHeatmapInput),
     Staged(tempfile::NamedTempFile, PathBuf),
     Genes(Box<genes::GeneView>),
+    Shared(Box<shared::SharedView>),
     Clipboard(String),
 }
 
@@ -29,6 +32,7 @@ pub(super) struct HeatmapView {
     pending: Option<mpsc::Receiver<Outcome>>,
     matrix: Option<Arc<GeneSetHeatmapReport>>,
     genes: Option<Box<genes::GeneView>>,
+    shared: Option<Box<shared::SharedView>>,
     selection: Option<(usize, usize)>,
     details: Vec<String>,
     metric: HeatmapMetric,
@@ -57,6 +61,7 @@ impl HeatmapView {
         self.pending = None;
         self.matrix = None;
         self.genes = None;
+        self.shared = None;
         self.selection = None;
         self.details.clear();
         self.status.clear();
@@ -192,6 +197,7 @@ impl HeatmapView {
                 };
             }
             Ok(Output::Genes(view)) => self.genes = Some(view),
+            Ok(Output::Shared(view)) => self.shared = Some(view),
             Ok(Output::Clipboard(data)) => {
                 ui.ctx().copy_text(data);
                 self.status = "Copied to clipboard.".into();
@@ -317,6 +323,18 @@ impl HeatmapView {
             }
             return;
         }
+        if self.shared.is_some() {
+            self.progress(ui);
+            ScrollArea::vertical()
+                .id_salt("shared_gene_page")
+                .auto_shrink([false, false])
+                .show(ui, |ui| self.render_shared(ui));
+            if self.pending.is_some() {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            return;
+        }
         let busy = self.pending.is_some();
         let mut copy = None;
         ui.add_enabled_ui(!busy, |ui| {
@@ -327,6 +345,13 @@ impl HeatmapView {
                 .show(ui, |ui| self.sources(ui));
             if self.matrix.is_some() {
                 ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button("Shared genes")
+                        .on_hover_text("Inspect recurring hits, overlapping groups and opposing probe calls.")
+                        .clicked()
+                    {
+                        self.open_shared();
+                    }
                     ui.selectable_value(&mut self.metric, HeatmapMetric::Fold, "Fold enrichment");
                     ui.selectable_value(&mut self.metric, HeatmapMetric::AdjustedP, "Adjusted p");
                     ui.label("Colour maximum");
@@ -637,7 +662,7 @@ fn detail_lines(report: &GeneSetHeatmapReport, (r, c): (usize, usize)) -> Vec<St
 mod tests {
     use super::*;
 
-    fn finish_worker(view: &mut HeatmapView) {
+    pub(super) fn finish_worker(view: &mut HeatmapView) {
         let response = view
             .pending
             .take()

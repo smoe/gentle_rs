@@ -22868,6 +22868,32 @@ fn parse_gene_groups_list_show_resolve_and_doctor_commands() {
 }
 
 #[test]
+fn g12_shell_view_is_optional_and_exclusive_to_the_group_heatmap() {
+    for source in ["--report A a --report B b", "--comparison 'saved groups.json'"] {
+        for flag in ["", "--view groups", "--view shared-genes"] {
+            let line = format!("gene-sets heatmap {source} {flag}");
+            let command = parse_shell_line(&line).unwrap();
+            assert!(!command.is_state_mutating());
+            let ShellCommand::Op { payload } = command else { panic!("expected operation") };
+            let wire = serde_json::from_str::<Value>(&payload).unwrap();
+            let request = &wire["InspectGeneSetHeatmap"]["request"];
+            if flag == "--view shared-genes" {
+                assert_eq!(request["view"], "shared_genes");
+            } else {
+                assert!(request.get("view").is_none());
+            }
+        }
+    }
+    for line in [
+        "gene-sets heatmap --comparison a --view unknown",
+        "gene-sets heatmap --comparison a --view groups --view shared-genes",
+        "gene-sets gene-heatmap --comparison a --group G --view shared-genes",
+    ] {
+        assert!(parse_shell_line(line).is_err(), "{line}");
+    }
+}
+
+#[test]
 fn g11_shell_round_trips_comparison_paths_without_opening_them() {
     for (command, operation) in [
         ("heatmap", "InspectGeneSetHeatmap"),

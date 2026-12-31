@@ -18,6 +18,8 @@ mod comparison;
 mod display;
 #[path = "gene_heatmap.rs"]
 mod genes;
+#[path = "gene_set_shared_genes.rs"]
+mod shared_genes;
 #[cfg(test)]
 #[path = "gene_set_heatmap_replay_tests.rs"]
 mod replay_tests;
@@ -177,6 +179,7 @@ impl GentleEngine {
             GeneSetHeatmapQuery::Reports(request) => Self::inspect_gene_set_heatmap(request),
             GeneSetHeatmapQuery::Comparison {
                 comparison,
+                view,
                 metric,
                 scale_max,
                 format,
@@ -185,7 +188,7 @@ impl GentleEngine {
                 let mut matrix = Self::comparison_matrix(comparison)?;
                 matrix.metric = metric.unwrap_or(matrix.metric);
                 matrix.scale_max = ceiling.unwrap_or(matrix.scale_max);
-                Self::format_group_matrix(matrix, *format)
+                Self::format_group_matrix(matrix, *view, *format)
             }
         }
     }
@@ -298,16 +301,28 @@ impl GentleEngine {
             columns,
             rows,
             limitations,
+            shared_genes: None,
             tsv: None,
             svg: None,
         };
-        Self::format_group_matrix(report, request.format)
+        Self::format_group_matrix(report, request.view, request.format)
     }
 
     fn format_group_matrix(
         mut report: GeneSetHeatmapReport,
+        view: GroupHeatmapView,
         format: HeatmapFormat,
     ) -> Result<GeneSetHeatmapReport, EngineError> {
+        if view == GroupHeatmapView::SharedGenes {
+            let overview = Self::project_shared_genes(&report)?;
+            match format {
+                HeatmapFormat::Json => {}
+                HeatmapFormat::Tsv => report.tsv = Some(Self::shared_genes_tsv(&overview)?),
+                HeatmapFormat::Svg => report.svg = Some(Self::shared_genes_svg(&overview)),
+            }
+            report.shared_genes = Some(Box::new(overview));
+            return Ok(report);
+        }
         match format {
             HeatmapFormat::Json => {}
             HeatmapFormat::Tsv => report.tsv = Some(Self::gene_set_heatmap_tsv(&report)?),

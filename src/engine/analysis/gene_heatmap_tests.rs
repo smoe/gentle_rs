@@ -53,6 +53,7 @@ impl GentleEngine {
 fn matrix(req: &GeneHeatmapRequest) -> GeneSetHeatmapReport {
     GentleEngine::inspect_gene_set_heatmap(&GeneSetHeatmapRequest {
         reports: req.reports.clone(),
+        view: Default::default(),
         metric: HeatmapMetric::Fold,
         scale_max: None,
         format: HeatmapFormat::Json,

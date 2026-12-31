@@ -294,7 +294,7 @@ Existing implementations retain their own verification ledgers.
   [collection plan](gui_gene_set_collection_operations_plan.md).
 - Verify [G1-to-G2 handoff](gui/gene-set-inspector-and-collection-operations.md), [G2 counts and G2.1 references](cli/gene-sets.md).
   Check [G3 overrepresentation](gene_set_retrieval_producers_plan.md#g3-offline-acceptance), withheld rows and family correction on Windows.
-  Check CLI/MCP parity: G4 catalogs, [G11](protocol.md#saved-comparison-replay-g11).
+  Check CLI/MCP parity: G4 catalogs, [G11](protocol.md#saved-comparison-replay-g11)/[G12](protocol.md#shared-genes-g12).
   Check [G5 details](gui/gene-set-inspector-and-collection-operations.md) and [G6 limma](protocol.md#local-limma-selection-g6) on
   [Windows](gene_set_retrieval_producers_plan.md#g5-and-g6-offline-acceptance) at 1280x800 and 1920x1080.
   Check [G7](gene_set_retrieval_producers_plan.md#g7-offline-acceptance)/[G8](gene_set_retrieval_producers_plan.md#g8-offline-acceptance), [G9 round-trips](protocol.md#heatmap-comparisons-g9)/[G10 navigation](protocol.md#probe-navigation-g10) at exactly 1280x800 and 1920x1080 on macOS/Windows.

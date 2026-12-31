@@ -3063,8 +3063,8 @@
          "engine_operations": ["InspectGeneSetHeatmap"],
          "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
          "path": "gene-sets heatmap",
-         "summary": "Open one local comparison saved by the Inspector with --comparison or compare 2 to 64 group reports with --report. Display recorded fold enrichment or adjusted p-values, not a test between conditions.",
-         "usage": "gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
+         "summary": "Open one saved comparison or compare 2 to 64 group reports. Display recorded enrichment or use --view shared-genes for within-column hit overlaps and opposing probe calls. No test between conditions.",
+         "usage": "gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--view groups|shared-genes] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
       },
       {
          "aliases": ["gene_sets gene-heatmap", "genesets gene-heatmap"],

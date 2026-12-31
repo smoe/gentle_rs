@@ -116,6 +116,20 @@ These topic links do not imply identical feature coverage across interfaces.
     file again. This [G9 file](../protocol.md#heatmap-comparisons-g9)
     contains measurements and source paths. Review before sharing.
     **Copy JSON** exports the current projection, not a reopenable comparison.
+  - Choose **Shared genes** for a [read-only overview](../protocol.md#shared-genes-g12)
+    of the loaded reports. **Multiple hit groups** finds genes that hit
+    at least two groups in a single column. **Group pairs** lists only
+    nonempty intersections. Click a gene in a pair to inspect that column.
+    Change columns to distinguish a known member from a selected hit (*).
+    Review the limitations and expand **Source and excluded groups** for
+    missing groups, reference gaps and conflicts without known membership.
+  - **Probe conflicts** shows opposing calls that both passed the saved
+    thresholds, not just two logFC values with different signs. Where the
+    column has limma data, choose a group to open its gene heatmap with
+    the exact gene and column selected. The search field also contains the ID.
+    **Back to shared genes** keeps your selection.
+    Copy buttons export the **full** overview, not just the filtered list.
+    A repeated hit is not independent confirmation.
   - To see which genes contribute, select a group cell and choose **Gene
     heatmap**. At least one loaded comparison must include limma measurements.
     **Back to groups** returns to the same G7 selection. Neither view reloads

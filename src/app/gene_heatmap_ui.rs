@@ -24,13 +24,35 @@ pub(super) struct GeneView {
 
 impl HeatmapView {
     pub(super) fn open_genes(&mut self, group: String, options: GeneHeatmapOptions) {
+        self.open_genes_at(group, options, None);
+    }
+
+    pub(super) fn open_genes_at(
+        &mut self,
+        group: String,
+        options: GeneHeatmapOptions,
+        focus_column: Option<usize>,
+    ) {
         let Some(matrix) = self.matrix.clone() else {
             return;
         };
         self.start("Reading saved gene measurements...", move || {
             let report = GentleEngine::project_gene_heatmap(&matrix, &group, &options)
                 .map_err(|e| e.message)?;
-            Ok(Output::Genes(Box::new(GeneView::new(report))))
+            let mut view = GeneView::new(report);
+            if let Some(column) = focus_column {
+                // The normal filter also matches probe IDs and substrings.
+                let row = view
+                    .report
+                    .rows
+                    .iter()
+                    .position(|r| r.gene_id == options.search)
+                    .filter(|_| column < view.report.columns.len())
+                    .ok_or("Selected gene or column not found in the group")?;
+                view.selection = Some(((row, None), column));
+                view.audit_column = column;
+            }
+            Ok(Output::Genes(Box::new(view)))
         });
     }
 
@@ -41,9 +63,14 @@ impl HeatmapView {
         let mut back = false;
         let mut apply = false;
         let mut export = None;
+        let back_label = if self.shared.is_some() {
+            "Back to shared genes"
+        } else {
+            "Back to groups"
+        };
         ui.add_enabled_ui(self.pending.is_none(), |ui| {
             ui.horizontal_wrapped(|ui| {
-                back = ui.button("Back to groups").clicked();
+                back = ui.button(back_label).clicked();
                 ui.heading(&view.report.group);
                 ui.label(format!(
                     "{} of {} genes",
@@ -413,6 +440,47 @@ impl GeneView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn g12_inspector_keeps_overview_across_drilldown_and_drops_stale_work() {
+        use super::super::tests::finish_worker;
+        use gentle_protocol::gene_set_heatmap::GroupHeatmapView;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut request = GentleEngine::synthetic_shared_genes(dir.path());
+        request.view = GroupHeatmapView::Groups;
+        let matrix = Arc::new(GentleEngine::inspect_gene_set_heatmap(&request).unwrap());
+        let mut view = HeatmapView::default();
+        view.bind_project(1, 1);
+        view.matrix = Some(matrix.clone());
+        view.open_shared();
+        finish_worker(&mut view);
+        assert!(view.shared.is_some());
+        view.open_genes_at(
+            "Alpha".into(),
+            GeneHeatmapOptions {
+                search: "A".into(),
+                ..Default::default()
+            },
+            Some(1),
+        );
+        finish_worker(&mut view);
+        let genes = view.genes.as_ref().unwrap();
+        let ((index, probe), col) = genes.selection.unwrap();
+        assert_eq!(genes.report.rows[index].gene_id, "A");
+        assert_eq!((probe, col, genes.audit_column), (None, 1, 1));
+        view.genes = None;
+        assert!(view.shared.is_some());
+        assert!(Arc::ptr_eq(&matrix, view.matrix.as_ref().unwrap()));
+        view.bind_project(1, 2);
+        assert!(view.shared.is_none() && view.matrix.is_none());
+
+        view.matrix = Some(matrix);
+        view.open_shared();
+        assert!(view.pending.is_some());
+        view.bind_project(2, 1);
+        assert!(view.pending.is_none() && view.shared.is_none() && view.matrix.is_none());
+    }
 
     #[test]
     fn gene_heatmap_expands_both_conflicting_probes_and_preserves_gene_selection() {

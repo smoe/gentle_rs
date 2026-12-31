@@ -2875,6 +2875,34 @@ mod tests {
     }
 
     #[test]
+    fn g12_cli_shared_genes_projects_only_the_requested_export() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut args = vec![
+            "gentle_cli".into(), "gene-sets".into(), "heatmap".into(),
+            "--view".into(), "shared-genes".into(),
+        ];
+        for input in synthetic_gene_heatmap_reports(&dir) {
+            args.extend(["--report".to_owned(), input.label, input.path]);
+        }
+        for format in ["json", "tsv", "svg"] {
+            let mut projected = args.clone();
+            projected.extend(["--format".to_owned(), format.into()]);
+            let (changed, output, _) = execute_forwarded_like_cli(ProjectState::default(), projected);
+            assert!(!changed);
+            let shared = &output["result"]["gene_set_heatmap"]["shared_genes"];
+            assert_eq!(shared["schema"], "gentle.shared_genes.v1");
+            assert_eq!(shared["rows"].as_array().unwrap().len(), 2);
+            assert_eq!(shared["pairs"], serde_json::json!([]));
+            let text = shell_text_projection(&output);
+            match format {
+                "json" => assert!(text.is_none()),
+                "tsv" => assert!(text.unwrap().starts_with("scope\tcolumn\tsource_sha256\t")),
+                _ => assert!(text.unwrap().starts_with("<svg ")),
+            }
+        }
+    }
+
+    #[test]
     fn g11_cli_replays_comparison_as_structured_json_or_plain_tsv_and_svg() {
         use gentle_protocol::gene_set_heatmap::{HeatmapMetric, HeatmapSource};
 

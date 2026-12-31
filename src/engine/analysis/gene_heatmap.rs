@@ -3,7 +3,7 @@
 use super::{EngineError, GeneSetContextComparison, GentleEngine, compare_contexts, valid_label};
 use gentle_protocol::gene_heatmap::*;
 use gentle_protocol::gene_set_groups::{
-    GeneSetGroupRow, GeneSetGroupStatus, LimmaFeature, LimmaGeneColumn,
+    GeneSetGroupRow, GeneSetGroupStatus, GeneSetLimmaEvidence, LimmaFeature, LimmaGeneColumn,
 };
 use gentle_protocol::gene_set_heatmap::{
     GeneSetHeatmapReport, GeneSetHeatmapRequest, HeatmapColumn, HeatmapFormat, HeatmapMetric,
@@ -108,6 +108,29 @@ fn valid_digest(value: &str) -> bool {
     })
 }
 
+pub(super) fn visit_features(
+    evidence: &GeneSetLimmaEvidence,
+    mut visit: impl FnMut(&LimmaFeature),
+) -> Result<(), EngineError> {
+    if !valid_digest(&evidence.annotation_sha256) || !valid_digest(&evidence.contrast_sha256) {
+        return Err(EngineError::invalid_input("Invalid annotation or contrast digest"));
+    }
+    for f in &evidence.features {
+        if !valid_label(&f.feature_id) {
+            return Err(EngineError::invalid_input("Invalid saved feature ID"));
+        }
+        if let Some(gene) = &f.gene_id
+            && (f.annotations.len() != 1
+                || (evidence.request.gene_column == LimmaGeneColumn::GeneId
+                    && f.annotations[0] != *gene))
+        {
+            return Err(EngineError::invalid_input("Inconsistent saved feature assignment"));
+        }
+        visit(f);
+    }
+    Ok(())
+}
+
 fn collect_column(
     column: &HeatmapColumn,
     group: Option<&GeneSetGroupRow>,
@@ -117,31 +140,15 @@ fn collect_column(
     let mut features = Features::new();
     let mut unassigned = Vec::new();
     if let Some(l) = data {
-        if !valid_digest(&l.annotation_sha256) || !valid_digest(&l.contrast_sha256) {
-            return Err(EngineError::invalid_input(
-                "Invalid annotation or contrast digest",
-            ));
-        }
-        for f in &l.features {
-            if !valid_label(&f.feature_id) {
-                return Err(EngineError::invalid_input("Invalid saved feature ID"));
-            }
+        visit_features(l, |f| {
             if let Some(gene) = &f.gene_id {
-                if f.annotations.len() != 1
-                    || (l.request.gene_column == LimmaGeneColumn::GeneId
-                        && f.annotations[0] != *gene)
-                {
-                    return Err(EngineError::invalid_input(
-                        "Inconsistent saved feature assignment",
-                    ));
-                }
                 if ids.contains(gene) {
                     features.entry(gene.clone()).or_default().push(f.clone());
                 }
             } else {
                 unassigned.push(f.clone());
             }
-        }
+        })?;
     }
     Ok((
         GeneHeatmapColumn {
@@ -182,6 +189,7 @@ impl GentleEngine {
     ) -> Result<GeneHeatmapReport, EngineError> {
         let matrix = Self::inspect_gene_set_heatmap(&GeneSetHeatmapRequest {
             reports: request.reports.clone(),
+            view: Default::default(),
             metric: HeatmapMetric::Fold,
             scale_max: None,
             format: HeatmapFormat::Json,

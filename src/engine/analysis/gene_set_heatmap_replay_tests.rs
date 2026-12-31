@@ -50,6 +50,7 @@ fn g11_group_replay_preserves_all_formats_and_overrides_only_requested_colours()
     let bytes = fs::read(&path).unwrap();
     let query = |metric, scale_max, format| GeneSetHeatmapQuery::Comparison {
         comparison: path.to_str().unwrap().into(),
+        view: GroupHeatmapView::Groups,
         metric,
         scale_max,
         format,
@@ -139,6 +140,7 @@ fn g11_replay_rejects_projection_unknown_group_and_tampered_snapshot() {
     let groups = || {
         GentleEngine::inspect_gene_set_heatmap_query(&GeneSetHeatmapQuery::Comparison {
             comparison: path.to_str().unwrap().into(),
+            view: GroupHeatmapView::Groups,
             metric: None,
             scale_max: None,
             format: HeatmapFormat::Json,
