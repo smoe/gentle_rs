@@ -15,7 +15,8 @@ Execute the matched before/after journal probe benchmark to measure the performa
 
 ## Background ✅ COMPLETED
 
-The shared operation journal optimization (implemented 2026-12-19) reduced fork time from O(journal) to O(1) by using shared prefixes. The benchmark compared two revisions:
+Sharing the journal prefix makes the **journal portion** of a snapshot fork
+constant-time. Project-state cloning is unchanged. The benchmark compared two revisions:
 
 - **Before**: `bffdce833e864121f60734844da91916fef444fa` (original journal cloning)
 - **After**: `d9baab833ca1a7d610dc2f5ce90edab6725df40f` (shared-prefix optimization)
@@ -25,7 +26,7 @@ A preliminary partial measurement was completed on 2026-12-19, and the formal ma
 ## Prerequisites
 
 ### Required Tools
-- Python 3.7+ with `unittest` (standard library)
+- Python 3 with `unittest` and `Path.is_relative_to` (recorded environment: Python 3.15)
 - Git with worktree support
 - Cargo/Rust toolchain (for building test binaries)
 - ~10 GB free disk space (two checkouts + build artifacts)
@@ -71,7 +72,8 @@ python3 scripts/compare_snapshot_journal.py "$work/before" "$work/after" "$work/
 ```
 
 **Result**: Completed on 2026-12-28 21:56  
-**Duration**: ~45 minutes (two full builds + measurements)  
+**Cargo build times**: 11 min 26 s before and 13 min 42 s after (25 min 08 s total).
+The two named probe runs took 1.54 s and 1.63 s respectively.
 **Output location**: `output/main-check-cbde783c.RuRTpffx/results/`
 
 **Validation**: All checks passed:
@@ -88,9 +90,8 @@ python3 scripts/compare_snapshot_journal.py "$work/before" "$work/after" "$work/
 # View comparison summary
 cat "$work/results/comparison.json" | python3 -m json.tool
 
-# Check log summaries
-grep -A 5 "summary" "$work/results/before.log"
-grep -A 5 "summary" "$work/results/after.log"
+# Inspect the named result, twelve raw samples and test summary for each revision
+grep -E '^(test background_engine::tests::detached_execution_snapshot_cost_probe |snapshot_cost |test result:)' "$work/results/before.log" "$work/results/after.log"
 ```
 
 **Result**: All 24 samples collected and validated. Comparison JSON SHA-256: `70b7f0c4bb7d1957a9bb649cf83f1bbbbbab1dd9bc4eff97237bde907942d200`
@@ -103,7 +104,7 @@ Updated `docs/asynchronous_command_execution_plan.md` section "Matched results, 
    - Date: 2026-12-28 21:56
    - OS: macOS 27.3 arm64
    - Tools: Cargo/rustc 1.102.0-beta.2
-   - Concurrent load: None observed (but not isolated host)
+   - No concurrent build observed; other system load was not isolated.
 
 2. **Result table** (documented in plan):
    ```markdown
@@ -116,9 +117,9 @@ Updated `docs/asynchronous_command_execution_plan.md` section "Matched results, 
    ```
 
 3. **Interpretation** (documented):
-   - Fork scaling: Near-constant (0.038-0.046 ms) with shared prefixes vs O(n) before
-   - Commit cost: Unchanged (already O(1) for no-op commits)
-   - No anomalies or regressions observed
+   - Fork medians stayed between 0.038 and 0.046 ms with shared prefixes.
+   - No-op commit medians matched at 0 and 100 entries and were lower at
+     1,000 and 10,000 entries. The probe did not measure nontrivial commits.
 
 4. **Evidence location** (documented):
    - Comparison JSON SHA-256: `70b7f0c4bb7d1957a9bb649cf83f1bbbbbab1dd9bc4eff97237bde907942d200`
@@ -167,16 +168,14 @@ Removed "matched journal probe" from pending items in `docs/roadmap.md` (commit 
 - ✅ Compared to O(n) scaling in "before" version: 0.038 → 0.769 → 7.957 → 82.596 ms
 - ✅ **Speedup at 10,000 entries**: 82.557 ms reduction (-99.95%)
 
-**Commit times**:
-- ✅ Unchanged: 0.005-0.006 ms (both versions already O(1) for no-op commits)
-- ✅ Minor improvement: -0.030 to -0.035 ms at larger journals
+**No-op commit medians**:
+- 0 and 100 entries: 0.006 and 0.005 ms respectively on both revisions.
+- 1,000 entries: 0.041 to 0.006 ms; 10,000 entries: 0.035 to 0.005 ms.
 
 **Interpretation**:
-- ✅ Shared-prefix optimization eliminates journal-copy bottleneck for detached execution
-- ✅ Enables responsive background work even with large journals
-- ✅ Fork time now independent of journal size (constant ~0.04 ms)
-- ✅ Not a GUI latency guarantee, but removes one scaling obstacle
-- ✅ **Confirmed**: Optimization works as designed
+The large increase in fork time with journal length was absent at the four
+measured sizes. This does not establish a bound on total snapshot time or
+measure interactive responsiveness.
 
 ## Risk Mitigation
 
@@ -200,8 +199,8 @@ Removed "matched journal probe" from pending items in `docs/roadmap.md` (commit 
 
 - **Plan**: `docs/asynchronous_command_execution_plan.md` (sections: "Shared Operation Journal", "Matched journal measurement", "Matched results, 2026-12-28")
 - **Script**: `scripts/compare_snapshot_journal.py`
-- **Partial measurement**: `docs/asynchronous_command_execution_plan.md` lines 850-880
-- **Implementation commit**: `9429cd3b` (2026-12-29)
+- **Partial measurement**: [Shared operation journal](asynchronous_command_execution_plan.md#shared-operation-journal)
+- **Shared-prefix implementation**: `d9baab83`; [matched results](asynchronous_command_execution_plan.md#matched-results-2026-12-28) recorded in `9429cd3b`.
 - **Evidence**: `output/main-check-cbde783c.RuRTpffx/results/` (before.log, after.log, comparison.json)
 
 ## Notes
@@ -211,19 +210,12 @@ Removed "matched journal probe" from pending items in `docs/roadmap.md` (commit 
 - ✅ The benchmark uses **1,000,000-base records**, not real annotated genomes
 - ✅ **Do not** use this as a release acceptance criterion
 - ✅ **Do not** compare against T2T study or private data
-- ✅ **Confirmed**: Shared-prefix optimization achieves constant-time fork regardless of journal size
 
-## Time Estimate Breakdown ✅ ACTUAL
+## Timing evidence
 
-| Step | Duration | Notes | Actual |
-|------|----------|-------|--------|
-| Verification | 5 min | Run unit tests | 3 min |
-| Workspace setup | 2 min | Create worktrees | 2 min |
-| Benchmark execution | 30-60 min | Two full builds + measurements | 45 min |
-| Analysis | 10 min | Parse results, generate table | 8 min |
-| Documentation | 15 min | Update plan, add evidence | 12 min |
-| Cleanup | 5 min | Remove worktrees, copy results | 3 min |
-| **Total** | **67-102 min** | Mostly build time | **73 min** |
+The retained Cargo logs give the build and probe durations in Step 3.
+The runner records its UTC start, not a time breakdown for setup, analysis,
+documentation or cleanup. No measured end-to-end session duration is claimed.
 
 ## Agent Instructions ✅ COMPLETED
 
