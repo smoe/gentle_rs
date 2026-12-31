@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32, RichText, ScrollArea, Ui};
 use gentle_protocol::gene_set_groups::GeneSetGroupsReport;
 use gentle_protocol::gene_set_heatmap::*;
 use std::path::PathBuf;
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, RwLock, mpsc};
 
 #[path = "gene_heatmap_ui.rs"]
 mod genes;
@@ -23,6 +23,7 @@ type Outcome = Result<Output, String>;
 
 #[derive(Default)]
 pub(super) struct HeatmapView {
+    pub(super) focus: Option<crate::engine::gene_probe_navigation::ProbeFocus>,
     project: Option<(u64, u64)>,
     inputs: Vec<HeatmapSource>,
     pending: Option<mpsc::Receiver<Outcome>>,
@@ -52,6 +53,7 @@ impl HeatmapView {
     }
 
     fn clear(&mut self) {
+        self.focus = None;
         self.pending = None;
         self.matrix = None;
         self.genes = None;
@@ -301,14 +303,14 @@ impl HeatmapView {
         }
     }
 
-    pub(super) fn render(&mut self, ui: &mut Ui) {
+    pub(super) fn render(&mut self, ui: &mut Ui, engine: &Arc<RwLock<GentleEngine>>) {
         self.poll(ui);
         if self.genes.is_some() {
             self.progress(ui);
             ScrollArea::vertical()
                 .id_salt("gene_heatmap_page")
                 .auto_shrink([false, false])
-                .show(ui, |ui| self.render_genes(ui));
+                .show(ui, |ui| self.render_genes(ui, engine));
             if self.pending.is_some() {
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(100));
@@ -720,6 +722,7 @@ mod tests {
             ceiling: 4.0,
             ..Default::default()
         };
+        let engine = Arc::new(RwLock::new(GentleEngine::new()));
         for width in [600.0, 1100.0] {
             let ctx = egui::Context::default();
             for col in [0, 1, 0] {
@@ -739,7 +742,7 @@ mod tests {
                 crate::egui_compat::show_central_panel_for_test_context(
                     &ctx,
                     egui::CentralPanel::default(),
-                    |ui| view.render(ui),
+                    |ui| view.render(ui, &engine),
                 );
                 let mut texts = Vec::new();
                 for shape in crate::egui_compat::end_test_pass(&ctx).shapes {

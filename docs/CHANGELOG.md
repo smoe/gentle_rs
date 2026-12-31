@@ -1,10 +1,13 @@
 # GENtle Changelog
 
-## 2026-12-31 - Keep Heatmap Comparisons
+## 2026-12-31 - Keep Heatmap Comparisons And Locate Individual Probes
 
 - G9 transfers named Functional groups results directly to the heatmap.
   Save or reopen a self-contained comparison with ordered labels, colour
   settings and checksummed reports, without reopening the original files.
+- G10 links one assigned probe to verified project DNA using the matching
+  local annotation. Inspect exact intervals, individual junction edges and
+  overlapping exon segments without editing the project or refitting arrays.
   [Inspector workflow](gui/gene-set-inspector-and-collection-operations.md).
   Regression runs and native acceptance remain pending.
 

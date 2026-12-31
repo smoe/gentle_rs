@@ -5,6 +5,10 @@ use super::{
 };
 use gentle_protocol::gene_heatmap::*;
 use std::collections::BTreeSet;
+use std::sync::RwLock;
+
+#[path = "gene_probe_navigation_ui.rs"]
+mod navigation;
 
 type Line = (usize, Option<usize>);
 
@@ -15,6 +19,7 @@ pub(super) struct GeneView {
     lines: Vec<Line>,
     selection: Option<(Line, usize)>,
     audit_column: usize,
+    locator: navigation::Locator,
 }
 
 impl HeatmapView {
@@ -29,7 +34,7 @@ impl HeatmapView {
         });
     }
 
-    pub(super) fn render_genes(&mut self, ui: &mut Ui) {
+    pub(super) fn render_genes(&mut self, ui: &mut Ui, engine: &Arc<RwLock<GentleEngine>>) {
         let Some(view) = self.genes.as_mut() else {
             return;
         };
@@ -90,6 +95,9 @@ impl HeatmapView {
             });
         } else {
             view.show(ui);
+            if view.draft == view.report.options && self.pending.is_none() {
+                self.focus = view.locator.show(ui, engine, &view.report, view.selection);
+            }
         }
     }
 }
@@ -165,6 +173,7 @@ impl GeneView {
             expanded: BTreeSet::new(),
             selection: None,
             audit_column: 0,
+            locator: Default::default(),
         }
     }
 
@@ -431,6 +440,7 @@ mod tests {
         let mut view = HeatmapView::default();
         view.bind_project(1, 0);
         view.genes = Some(Box::new(genes));
+        let engine = Arc::new(RwLock::new(GentleEngine::new()));
         for width in [600.0, 1100.0] {
             let ctx = egui::Context::default();
             ctx.begin_pass(egui::RawInput {
@@ -443,7 +453,7 @@ mod tests {
             crate::egui_compat::show_central_panel_for_test_context(
                 &ctx,
                 egui::CentralPanel::default(),
-                |ui| view.render(ui),
+                |ui| view.render(ui, &engine),
             );
             let mut texts = vec![];
             for shape in crate::egui_compat::end_test_pass(&ctx).shapes {

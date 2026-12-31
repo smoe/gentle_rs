@@ -4837,7 +4837,21 @@ impl GENtleApp {
             return;
         }
         if self.gene_set_inspector.mode == GeneSetInspectorMode::Heatmap {
-            self.gene_set_inspector.heatmap.render(ui);
+            let heatmap = &mut self.gene_set_inspector.heatmap;
+            heatmap.render(ui, &self.engine);
+            if let Some(target) = heatmap.focus.take() {
+                let seq_id = target.seq_id.clone();
+                self.open_sequence_window(&seq_id);
+                if let Some(viewport) = self.find_open_sequence_viewport_id(&seq_id) {
+                    if let Some(window) = self.windows.get(&viewport)
+                        && let Ok(mut window) = window.write()
+                    {
+                        window.focus_heatmap_probe(target);
+                    }
+                } else if let Some(window) = self.find_pending_sequence_window_mut(&seq_id) {
+                    window.focus_heatmap_probe(target);
+                }
+            }
             return;
         }
         if self.gene_set_inspector.mode == GeneSetInspectorMode::Resolve {

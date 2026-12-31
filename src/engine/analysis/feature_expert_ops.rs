@@ -12783,7 +12783,7 @@ impl GentleEngine {
         }
     }
 
-    fn gene_locus_probe_genomic_to_local(
+    pub(super) fn gene_locus_probe_genomic_to_local(
         anchor: &SequenceGenomeAnchorSummary,
         genomic_1based: usize,
     ) -> Option<usize> {

@@ -15350,6 +15350,37 @@ impl MainAreaDna {
         self.focus_feature_in_view(feature_id, true);
     }
 
+    pub(crate) fn focus_heatmap_probe(
+        &mut self,
+        target: &crate::engine::gene_probe_navigation::ProbeFocus,
+    ) -> Result<(), String> {
+        let current = self
+            .engine
+            .as_ref()
+            .and_then(|engine| engine.read().ok())
+            .is_some_and(|engine| {
+                self.dna.read().is_ok_and(|dna| {
+                    target.matches(&engine, self.sequence_id().unwrap_or_default(), &dna)
+                })
+            });
+        if !current {
+            self.op_status = "The probe target changed. Locate it again in the heatmap.".into();
+            return Err(self.op_status.clone());
+        }
+        self.sync_from_engine_display();
+        self.clear_feature_focus();
+        self.set_selection_range_0based(target.start, target.end_exclusive)?;
+        self.center_linear_viewport_on_feature(target.start, target.end_exclusive, false);
+        self.sync_linear_view_input_fields_to_viewport();
+        self.op_status = format!(
+            "{}: {}..{} (local, 1-based inclusive)",
+            target.description,
+            target.start + 1,
+            target.end_exclusive
+        );
+        Ok(())
+    }
+
     pub(crate) fn focus_project_search_feature(
         &mut self,
         feature_id: usize,

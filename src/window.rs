@@ -126,6 +126,15 @@ impl Window {
         }
     }
 
+    pub(crate) fn focus_heatmap_probe(
+        &mut self,
+        target: crate::engine::gene_probe_navigation::ProbeFocus,
+    ) {
+        match self {
+            Self::Dna(window) => window.focus_heatmap_probe(target),
+        }
+    }
+
     pub(crate) fn focus_project_search_feature(&mut self, index: usize, sha256: String) {
         match self {
             Self::Dna(window) => window.focus_project_search_feature(index, sha256),

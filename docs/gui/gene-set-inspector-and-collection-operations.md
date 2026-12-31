@@ -132,6 +132,22 @@ These topic links do not imply identical feature coverage across interfaces.
     **Apply view**. Filters keep all columns of matching genes. Copy the
     applied view as JSON, long-form TSV or SVG (all probe lines expanded).
     [G8 rules](../protocol.md#saved-gene-heatmap-g8) explain the limitations.
+  - To locate a feature, select a single assigned probe in the gene heatmap.
+    Expand a multi-probe gene first. Use **Choose original annotation TSV...**
+    and supply the feature annotation used for that contrast, not the limma
+    values or a CEL file. **Reuse annotation TSV** is available for the same
+    annotation in this view. The file is checked again on every use. The
+    comparison itself does not include this separate coordinate table.
+  - Check the chromosome, interval or junction edges, strand and any exon
+    identifier. A transcript-cluster interval describes that cluster, not
+    the precise footprint of an individual oligo. Only proceed if the table
+    uses 1-based inclusive positions on the indicated genome. Supply its
+    exact GENtle genome ID if absent, then **Confirm and find in project**.
+    Choose a matching DNA window and interval. The selection is local to
+    that window; no feature is added. Junction edges are separate targets,
+    never a continuous measurement across the intervening sequence.
+    [G10 navigation](../protocol.md#probe-navigation-g10) offers overlapping
+    exon segments for inspection, not proof of transcript use or splicing.
   - `Regulatory partners` accepts anchor and partner motif queries, absolute
     thresholds, promoter geometry, a distance rule, and an optional persisted
     gene-set CUT&RUN support report. It dispatches the shared

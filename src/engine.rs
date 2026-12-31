@@ -1303,6 +1303,9 @@ mod gel_images;
 mod gel_workbench;
 #[path = "engine/analysis/gene_set_background.rs"]
 mod gene_set_background;
+/// Read-only, annotation-bound navigation from saved probe measurements.
+#[path = "engine/analysis/gene_probe_navigation.rs"]
+pub mod gene_probe_navigation;
 #[path = "engine/analysis/gene_sets.rs"]
 mod gene_sets;
 #[path = "engine/io/genome_tracks.rs"]

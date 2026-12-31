@@ -3820,6 +3820,32 @@ document. Unlike `gentle.gene_set_heatmap.v1` it carries no derived matrix:
   cannot publish its temporary file. No project mutation, new correction,
   array analysis, catalog refresh or download occurs.
 
+### Probe navigation G10
+
+In the G8 inspector an assigned feature is identified by its exact
+`feature_id` and annotation SHA-256 in the selected column. A multi-feature
+cell requires an explicit probe line. A separate local TSV chosen by the
+user (maximum 256 MiB) must match the saved G6 byte digest, gene token and
+any recorded gene ID. No report path is followed automatically. Repeated
+rows must agree on the location. Missing or conflicting evidence is not
+repaired by looking up a gene symbol.
+
+- Use `chrom`, `chromosome` or `seqname` (a leading `chr` is optional),
+  `start` / `start_1based` and `stop` / `end` / `end_1based`. The locus
+  probe classification also recognizes junctions; they require two distinct
+  `junction_start_edge` and `junction_stop_edge` positions. They are shown
+  in source order without inferring donor/acceptor or an observed junction.
+- The user confirms 1-based inclusive coordinates and an exact genome ID.
+  A TSV `genome_id` and the saved lookup genome, when both present, must
+  agree. A lookup ID alone does not verify the annotation assembly.
+  Only loaded DNA with a verified, oriented, length-consistent anchor
+  containing the whole feature or both edges is offered. No liftover.
+- Local reverse anchors invert positions once. All matching windows and
+  overlapping exact local exon segments are offered separately. Overlap
+  is geometric, not strand, transcript or expression evidence. The DNA
+  window checks project revision, sequence identity and, for an exon,
+  the feature fingerprint before selecting and centring the local interval.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection
