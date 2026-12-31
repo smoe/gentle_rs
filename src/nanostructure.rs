@@ -71,6 +71,10 @@ pub fn inspect_with_project_scaffold(
     Ok(report)
 }
 
+pub(crate) fn design_file_digest(path: &str) -> Result<String, String> {
+    read_bounded_file(Path::new(path)).map(|bytes| sha256_prefixed_bytes(&bytes))
+}
+
 fn read_bounded_file(path: &Path) -> Result<Vec<u8>, String> {
     let mut options = OpenOptions::new();
     options.read(true);

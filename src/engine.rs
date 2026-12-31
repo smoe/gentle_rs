@@ -32029,7 +32029,51 @@ impl GentleEngine {
         Ok(())
     }
 
-    fn nanostructure_scaffold_association_report(
+    pub(crate) fn check_reviewed_sources(
+        &self,
+        record: &gentle_protocol::nanostructure::NanostructureScaffoldAssociation,
+    ) -> Result<bool, String> {
+        use gentle_protocol::nanostructure::*;
+        let design = &record.design_report;
+        let binding = design.scaffold_binding_preview.as_ref()
+            .ok_or("Missing historical preview")?;
+        if binding.report_sha256 != record.approved_preview_sha256 {
+            return Err("Inconsistent historical preview".into());
+        }
+        let id = &binding.source.project_sequence_id;
+        let sequence = self.state.sequences.get(id).ok_or("Scaffold not found")?;
+        if sequence.is_circular() != binding.source.circular {
+            return Ok(false);
+        }
+        let request = NanostructureInspectionRequest {
+            path: design.source.path.clone(),
+            format: match design.source.format {
+                NanostructureSourceFormat::Scadnano => NanostructureFormatHint::Scadnano,
+                NanostructureSourceFormat::CadnanoV2 => NanostructureFormatHint::CadnanoV2,
+            },
+            scaffold_binding: Some(NanostructureScaffoldBindingRequest {
+                project_sequence_id: id.clone(),
+                orientation: binding.orientation,
+                start_offset_0based: binding.source.circular.then_some(binding.start_offset_0based),
+            }),
+        };
+        match self.inspect_nanostructure_design_request(&request) {
+            Ok(report) => report.scaffold_binding_preview
+                .map(|p| p.report_sha256 == record.approved_preview_sha256)
+                .ok_or_else(|| "No comparison preview".into()),
+            Err(error) => {
+                // A changed file may no longer parse. Use the same bounded reader.
+                let digest = crate::nanostructure::design_file_digest(&request.path)?;
+                if digest != design.source.raw_sha256 {
+                    Ok(false)
+                } else {
+                    Err(error.message)
+                }
+            }
+        }
+    }
+
+    pub(crate) fn nanostructure_scaffold_association_report(
         &self,
         association_id: Option<&str>,
     ) -> Result<gentle_protocol::nanostructure::NanostructureScaffoldAssociationReport, EngineError>

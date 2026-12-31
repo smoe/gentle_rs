@@ -31,9 +31,28 @@ After reviewing that exact preview, enter an explicit association ID and tick
 the approval control to store it. GENtle repeats the inspection and accepts the
 approval only when the current preview checksum is identical. A changed or
 missing design/scaffold reference is rejected without project changes. Stored
-associations can be refreshed and inspected in stable ID order; persistence is
+associations follow Undo and Redo in stable ID order without a refresh; persistence is
 undoable and survives save/reopen. The inspector never chooses M13 or another
 sequence implicitly, and it does not silently replace an existing ID.
+
+### One approval, three possible answers
+
+Reopen the project and look above the file controls. **Reviewed** describes
+a historical decision, not a live check. Compare the approved preview digest
+with the stored record digest: the latter also reflects storage history.
+Check the listed design path before pressing **Check sources**. The button
+reads that file and uses the recorded sequence ID, orientation and offset.
+It does not approve, update or replace the stored association.
+
+- **Match:** the engine reproduced the approved preview at check time.
+- **Stale:** a difference was established. Even a newline changes the raw
+  design identity. This does not imply a different physical structure.
+- **Not verifiable:** comparison could not be completed, for example because
+  the file or project scaffold was missing. This is not proof of a change.
+
+**Last check** is a point-in-time comparison, not a file monitor. Check again
+after editing a source. The view retains only the most recent comparison.
+None of these results establishes experimental assembly.
 
 The drawing is a topology view. It is not a molecular rendering or a prediction
 of folding, stability, yield, kinetics or safety. A bridge says that a strand
