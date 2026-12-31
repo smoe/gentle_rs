@@ -231,8 +231,14 @@ assumption in the December 20 review. An internal ATG or the first whole
 codon after a partial codon is not treated as an initiator. Invalid frames
 and unknown residues do not support a consequence call.
 
+The follow-up to `01ae8666` checks all frame and table declarations before
+assigning a term. It withholds only the affected CDS when the frame is
+conflicting, the declared table is invalid or unsupported, or a translation
+exception is present. It does not interpret additional tables or exceptions.
+
 Regression coverage added: both strands for all six terms, offset and
-unresolved CDS cases, existing cDNA notation paired with its terms, and
+unresolved CDS cases, mixed annotations in both declaration orders,
+existing cDNA notation paired with its terms, and
 lossless v1 JSON for both historical and current spellings. No new schema,
 GUI, candidate ranking or change to saved reports.
 

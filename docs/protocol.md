@@ -13582,9 +13582,11 @@ Simple PCR constraint handoff:
     reference ATG at the first CDS codon in translation order, without a
     frame offset. This does not establish actual initiation, recognize
     alternative starts or produce a protein HGVS assertion. Overlapping
-    fuzzy spans, joins across the circular origin, invalid `codon_start`
-    values and unresolved residues are listed in `unresolved_cds_features`
-    without a codon call;
+    fuzzy spans, joins across the circular origin, invalid or conflicting
+    `codon_start` values and unresolved residues are listed in
+    `unresolved_cds_features` without a codon call. This also applies to a
+    malformed or non-1 `transl_table` or any `transl_except` qualifier.
+    Other overlapping features are assessed independently;
   - models DpnI parental-template removal with methylation applicability
     defaulting to `unknown`; DpnI is not simulated as an ordinary digest and no
     parent/mutant susceptibility is inferred without methylation provenance;

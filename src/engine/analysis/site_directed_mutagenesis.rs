@@ -71,6 +71,27 @@ fn aa_display(aa: char) -> String {
     aa_symbol(aa).to_string()
 }
 
+// This report uses table 1 without translation exceptions. Inspect all
+// declarations so their order cannot turn conflicting evidence into a call.
+fn cds_report_frame_offset(feature: &gb_io::seq::Feature) -> Option<usize> {
+    let mut frame = None;
+    for (name, value) in &feature.qualifiers {
+        let number = || value.as_deref()?.trim().parse::<usize>().ok();
+        if name.eq_ignore_ascii_case("codon_start") {
+            let declared = number()?;
+            if !(1..=3).contains(&declared) || frame.is_some_and(|prior| prior != declared) {
+                return None;
+            }
+            frame = Some(declared);
+        } else if name.eq_ignore_ascii_case("transl_except")
+            || (name.eq_ignore_ascii_case("transl_table") && number()? != 1)
+        {
+            return None;
+        }
+    }
+    Some(frame.unwrap_or(1) - 1)
+}
+
 fn cds_consequences(
     dna: &DNAsequence,
     parent: &[u8],
@@ -122,13 +143,9 @@ fn cds_consequences(
         } else {
             position - start
         };
-        let frame_offset = match qualifier_usize(feature, "codon_start") {
-            Ok(None) => 0,
-            Ok(Some(frame @ 1..=3)) => frame - 1,
-            _ => {
-                unresolved.push(label);
-                continue;
-            }
+        let Some(frame_offset) = cds_report_frame_offset(feature) else {
+            unresolved.push(label);
+            continue;
         };
         if local < frame_offset {
             unresolved.push(label);
@@ -925,6 +942,41 @@ mod tests {
             assert!(calls.is_empty());
             assert_eq!(unresolved, ["unresolved"]);
         }
+    }
+
+    #[test]
+    fn cds_consequences_withhold_only_rows_with_unsupported_or_conflicting_declarations() {
+        // Synthetic overlapping annotations on the same short test fragment.
+        let mut dna = DNAsequence::from_sequence("AAA").unwrap();
+        let mut add = |label: &str, fields: &[(&'static str, &str)]| {
+            let mut feature = cds(label, 0, 3, false);
+            for &(key, value) in fields {
+                feature.qualifiers.push((key.into(), Some(value.into())));
+            }
+            dna.features_mut().push(feature);
+        };
+        add("conflict", &[("codon_start", "1"), ("CODON_START", "2")]);
+        add("reversed", &[("codon_start", "2"), ("codon_start", "1")]);
+        add("valid", &[("transl_table", "1"), ("codon_start", "1")]);
+        add("other", &[("transl_table", "2")]);
+        add("mixed", &[("transl_table", "1"), ("TRANSL_TABLE", "2")]);
+        add("invalid", &[("transl_table", "unknown")]);
+        add("exception", &[("transl_except", "unsupported")]);
+
+        let (calls, unresolved) = cds_consequences(&dna, b"AAA", b"AAG", 2);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].feature_label, "valid");
+        assert_eq!(
+            unresolved,
+            [
+                "conflict",
+                "reversed",
+                "other",
+                "mixed",
+                "invalid",
+                "exception"
+            ]
+        );
     }
 
     #[test]
