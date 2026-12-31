@@ -30,7 +30,7 @@ impl Default for DesiredConstructUiState {
             authority: ChoiceAuthority::ExactUserChoice,
             ..Default::default()
         };
-        let mut state = Self {
+        Self {
             open: false,
             draft: DesiredConstructTarget {
                 id: "desired.construct.1".into(),
@@ -51,9 +51,7 @@ impl Default for DesiredConstructUiState {
             status: "Draft only — no project state has changed.".into(),
             preview: None,
             applied_fingerprint: None,
-        };
-        state.rebuild_junctions();
-        state
+        }
     }
 }
 
@@ -98,25 +96,105 @@ fn render_constraint_rows(
 }
 
 impl DesiredConstructUiState {
-    fn rebuild_junctions(&mut self) {
-        self.draft.junctions = if self.draft.components.len() < 2 {
-            vec![]
-        } else {
-            (0..self.draft.components.len())
-                .map(|index| {
-                    let left = &self.draft.components[index].id;
-                    let right =
-                        &self.draft.components[(index + 1) % self.draft.components.len()].id;
-                    JunctionConstraint {
-                        id: format!("junction:{left}:{right}"),
-                        left_component_id: left.clone(),
-                        right_component_id: right.clone(),
-                        authority: ChoiceAuthority::ExactUserChoice,
-                        ..Default::default()
+    fn reorder_component(&mut self, from: usize, to: usize) {
+        self.draft.components.swap(from, to);
+    }
+
+    fn remove_component(&mut self, index: usize) {
+        let removed = self.draft.components.remove(index);
+        if self.preview.as_ref().is_some_and(|p| p.id == removed.id) {
+            self.preview = None;
+        }
+        let mut dropped = Vec::new();
+        self.draft.junctions.retain(|j| {
+            if j.left_component_id == removed.id || j.right_component_id == removed.id {
+                dropped.push(format!(
+                    "{} ({} → {})",
+                    j.id, j.left_component_id, j.right_component_id
+                ));
+                false
+            } else {
+                true
+            }
+        });
+        self.status = format!("Removed component {}.", removed.id);
+        if !dropped.is_empty() {
+            self.status.push_str(&format!(
+                " Dropped constraints naming it: {}",
+                dropped.join(", ")
+            ));
+        }
+    }
+
+    fn edit_boundaries(&mut self, ui: &mut egui::Ui) {
+        let mut add = None;
+        for (left, right) in self.draft.boundary_pairs() {
+            if !self
+                .draft
+                .junctions
+                .iter()
+                .any(|j| j.left_component_id == left && j.right_component_id == right)
+                && ui
+                    .button(format!("Add constraint: {left} → {right}"))
+                    .clicked()
+            {
+                add = Some((left.to_owned(), right.to_owned()));
+            }
+        }
+        if let Some((left, right)) = add {
+            let base = format!("junction:{left}:{right}");
+            let mut id = base.clone();
+            let mut suffix = 1;
+            while self.draft.junctions.iter().any(|j| j.id == id) {
+                id = format!("{base}:{suffix}");
+                suffix += 1;
+            }
+            self.draft.junctions.push(JunctionConstraint {
+                id,
+                left_component_id: left,
+                right_component_id: right,
+                ..Default::default()
+            });
+        }
+        let mut retire = None;
+        for (i, j) in self.draft.junctions.iter_mut().enumerate() {
+            ui.push_id(("boundary", i), |ui| {
+                ui.label(format!(
+                    "{}: {} → {}",
+                    j.id, j.left_component_id, j.right_component_id
+                ));
+                ui.horizontal_wrapped(|ui| {
+                    let mut specified = j.required_overlap_bp.is_some();
+                    if ui
+                        .checkbox(&mut specified, "Require overlap (bp)")
+                        .changed()
+                    {
+                        j.required_overlap_bp = specified.then_some(20);
                     }
-                })
-                .collect()
-        };
+                    if let Some(bp) = &mut j.required_overlap_bp {
+                        ui.add(egui::DragValue::new(bp).range(1..=usize::MAX));
+                    }
+                    ui.selectable_value(
+                        &mut j.authority,
+                        ChoiceAuthority::ExactUserChoice,
+                        "User-fixed",
+                    );
+                    ui.selectable_value(
+                        &mut j.authority,
+                        ChoiceAuthority::PlannerFlexible,
+                        "Planner-flexible",
+                    );
+                    if ui.button("Retire constraint").clicked() {
+                        retire = Some(i);
+                    }
+                });
+                ui.label("Note");
+                ui.text_edit_singleline(&mut j.note);
+            });
+        }
+        if let Some(i) = retire {
+            self.draft.junctions.remove(i);
+        }
     }
 
     fn knowledge_label(knowledge: &ComponentKnowledge) -> &'static str {
@@ -361,19 +439,13 @@ impl DesiredConstructUiState {
             });
         }
         if let Some(index) = move_up.filter(|index| *index > 0) {
-            self.draft.components.swap(index, index - 1);
-            self.rebuild_junctions();
+            self.reorder_component(index, index - 1);
         }
         if let Some(index) = move_down.filter(|index| index + 1 < self.draft.components.len()) {
-            self.draft.components.swap(index, index + 1);
-            self.rebuild_junctions();
+            self.reorder_component(index, index + 1);
         }
         if let Some(index) = remove {
-            let removed = self.draft.components.remove(index);
-            if self.preview.as_ref().is_some_and(|p| p.id == removed.id) {
-                self.preview = None;
-            }
-            self.rebuild_junctions();
+            self.remove_component(index);
         }
         if ui.button("Add component").clicked() {
             let mut suffix = self.draft.components.len() + 1;
@@ -395,9 +467,9 @@ impl DesiredConstructUiState {
                 feature_kind: "misc_feature".into(),
                 ..Default::default()
             });
-            self.rebuild_junctions();
         }
 
+        ui.collapsing("Boundary constraints", |ui| self.edit_boundaries(ui));
         ui.separator();
         render_constraint_rows(
             ui,
@@ -469,6 +541,9 @@ impl DesiredConstructUiState {
                     ui.label(&strategy.summary);
                     for missing in &strategy.required_bindings {
                         ui.label(format!("Missing: {missing}"));
+                    }
+                    for warning in &strategy.warnings {
+                        ui.label(format!("Warning: {warning}"));
                     }
                     for nonclaim in &strategy.nonclaims {
                         ui.small(format!("Nonclaim: {nonclaim}"));
@@ -867,6 +942,63 @@ mod tests {
     }
 
     #[test]
+    fn reorder_keeps_overlap_note_and_authority() {
+        let mut panel = DesiredConstructUiState::default();
+        assert!(panel.draft.junctions.is_empty());
+        let rule = JunctionConstraint {
+            id: "keep".into(),
+            left_component_id: "promoter".into(),
+            right_component_id: "cds".into(),
+            required_overlap_bp: Some(24),
+            note: "review me".into(),
+            authority: ChoiceAuthority::PlannerFlexible,
+        };
+        panel.draft.junctions.push(rule.clone());
+        panel.reorder_component(1, 2);
+        assert_eq!(panel.draft.junctions, vec![rule]);
+        assert!(
+            !panel
+                .draft
+                .validate(GentleEngine::new().state())
+                .satisfiable
+        );
+    }
+
+    #[test]
+    fn removal_reports_only_incident_rules_in_rendered_text() {
+        let mut panel = DesiredConstructUiState::default();
+        let rule = |a: &str, b: &str| JunctionConstraint {
+            id: format!("{a}-{b}"),
+            left_component_id: a.into(),
+            right_component_id: b.into(),
+            ..Default::default()
+        };
+        let keep = rule("terminator", "marker_origin");
+        panel.draft.junctions = vec![
+            rule("promoter", "cds"),
+            rule("cds", "terminator"),
+            keep.clone(),
+        ];
+        panel.remove_component(1);
+        assert_eq!(panel.draft.junctions, vec![keep]);
+        let engine = Arc::new(RwLock::new(GentleEngine::default()));
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1500., 3000.),
+                )),
+                ..Default::default()
+            },
+            |ui| panel.render(ui, &engine),
+        );
+        assert!(output.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Text(t)
+            if t.galley.text().contains("Removed component cds. Dropped constraints naming it: promoter-cds (promoter → cds), cds-terminator (cds → terminator)"))));
+        output.drop_without_applying_deltas();
+    }
+
+    #[test]
     fn draft_edit_and_native_render_are_project_read_only_at_compact_and_large_sizes() {
         let engine = Arc::new(RwLock::new(GentleEngine::default()));
         let before_state = serde_json::to_value(engine.read().unwrap().state()).unwrap();
@@ -875,7 +1007,6 @@ mod tests {
         let mut state = DesiredConstructUiState::default();
         state.draft.components.swap(0, 1);
         state.draft.components[0].orientation = ComponentOrientation::Reverse;
-        state.rebuild_junctions();
         for index in 0..8 {
             state.draft.components.push(DesiredComponent {
                 id: format!("extra.{index}"),
@@ -884,7 +1015,6 @@ mod tests {
                 ..Default::default()
             });
         }
-        state.rebuild_junctions();
 
         for size in [[800.0, 600.0], [1280.0, 900.0]] {
             let context = egui::Context::default();

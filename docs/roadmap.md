@@ -125,7 +125,7 @@ Scope routine preflight, replayable macros and protocol packs to selected workfl
 Keep portable records, auditable candidates and engine-owned biology; never
 silently optimize constructs.
 [PCR navigation](glen_molecular_navigation_prompt.md): [verify strand hits, restored scrolling and remaining links](glen_next_verification_handoff.md#macos-designer-return-on-2026-12-20).
-Check sizing/tabs on macOS; verify cartoon-instance fingerprints before following saved links.
+Check macOS sizing/tabs, pre-navigation cartoon-instance fingerprints and junction-identity regressions.
 Later combine intent and evidence.
 Preserve selection across [collapsed recipes](cloning_routine_catalog_plan.md)
 and expanded sequential/parallel branches.

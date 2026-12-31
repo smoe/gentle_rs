@@ -80,9 +80,12 @@ pub fn desired_construct_cartoon_spec(
             }
         })
         .collect();
+    // A left-only glyph must not misrepresent a stale A → B as A → C.
+    let mut available = target.boundary_pairs().collect::<std::collections::BTreeSet<_>>();
     let boundaries = target
         .junctions
         .iter()
+        .filter(|j| available.remove(&(j.left_component_id.as_str(), j.right_component_id.as_str())))
         .map(|junction| DesiredConstructCartoonBoundary {
             id: junction.id.clone(),
             after_segment_id: junction.left_component_id.clone(),

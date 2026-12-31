@@ -75,6 +75,20 @@ success. Draft authoring is UI-local and read-only. Saving and applying are
 separate explicit actions; save is journaled and undoable, and apply requires
 the exact saved fingerprint.
 
+A desired-construct boundary is the ordered pair of component IDs it joins.
+Order and topology determine adjacency, including circular closure. The stored
+list contains authored constraints, not a mandatory boundary inventory. Read
+legacy entries as supplied; never infer permission to discard them. An existing
+pair that loses adjacency is reported, never migrated or silently retired.
+Both authorities block save until resolved. Removing a component drops only
+rules naming it, with a visible notice.
+
+Implementation: [adjacency](../src/desired_construct.rs#L250-L256),
+[validation](../src/desired_construct.rs#L357-L394),
+[Gibson lookup](../src/desired_construct.rs#L703-L711),
+[cartoon projection](../src/desired_construct_cartoon.rs#L83-L95) and
+[editor changes](../src/app/desired_construct_ui.rs#L99-L129).
+
 Exact target bases may be copied explicitly into the shared transient
 `SequenceScanTarget::InlineSequence` inspection operand for dotplot or composition
 preview. The operand is not embedded in the persisted target schema: its

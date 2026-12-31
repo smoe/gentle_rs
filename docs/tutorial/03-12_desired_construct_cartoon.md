@@ -90,6 +90,16 @@ for semantic/unknown components, construct function or experimental success.
 
 ## 3. Separate fixed requirements from flexible choices
 
+Open **Boundary constraints** and choose **Add constraint** for the pair
+you mean, including the last component followed by the first. Tick **Require
+overlap (bp)** to set a length, choose the authority and add a note. Leave
+the box clear for a note without a length requirement.
+
+If you put C between A and B, the A → B requirement stays on A → B.
+Saving is blocked even for a planner-flexible rule. Restore the order or
+choose **Retire constraint** if that requirement no longer applies. Removing
+a component removes only its own boundary rules and lists them in the status.
+
 Mark user-fixed requirements as fixed. Leave only genuinely negotiable choices
 planner-flexible. Add motif or feature constraints where they belong, and keep
 assumptions and nonclaims visible.
@@ -106,6 +116,9 @@ bindings. A warning or unresolved component is useful information, not a reason
 to fill the gap heuristically.
 
 ## 4. Read planning readiness without overclaiming
+
+For each unspecified overlap, the Gibson strategy reports its 20 bp
+default. This is a planner assumption, not a requirement you set on the target.
 
 Inspect the candidate strategies:
 

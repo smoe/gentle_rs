@@ -18063,6 +18063,15 @@ ontology in this stage.
 
 ## Desired-construct intent contract
 
+Junction constraints are sparse and keyed by ordered component ID pair,
+not array position. Circular closure is eligible without padding. MCP, CLI,
+JS and Lua consumers should replace the retired finding
+`contradictory_junction_order` with `junction_adjacency_absent` for existing
+but nonadjacent endpoints. Repeated pairs produce `junction_boundary_duplicated`.
+Both are errors for both authorities. Missing endpoints retain
+`invalid_junction_reference`. No v1 wire fields changed. Gibson strategy
+warnings identify unspecified overlaps using its unchanged 20 bp default.
+
 `gentle.desired_construct_target.v1` is a versioned intent artifact for a desired
 circular DNA construct. It carries stable component and junction IDs, order,
 orientation, knowledge state (`exact_sequence`, `project_sequence`,

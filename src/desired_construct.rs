@@ -246,6 +246,15 @@ impl DesiredConstructTarget {
         Some(output)
     }
 
+    /// Directed boundaries in display order, independent of stored requirements.
+    pub(crate) fn boundary_pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        let ids = self.components.iter().map(|c| c.id.as_str());
+        let closure = self.components.first()
+            .filter(|_| self.topology == TargetTopology::Circular)
+            .map(|c| c.id.as_str());
+        ids.clone().zip(ids.skip(1).chain(closure))
+    }
+
     pub fn validate(&self, state: &ProjectState) -> TargetValidation {
         let mut findings = vec![];
         if self.schema != TARGET_CONTRACT_SCHEMA {
@@ -345,7 +354,9 @@ impl DesiredConstructTarget {
                 _ => {}
             }
         }
-        for (index, junction) in self.junctions.iter().enumerate() {
+        let adjacent = self.boundary_pairs().collect::<BTreeSet<_>>();
+        let mut constrained = BTreeSet::new();
+        for junction in &self.junctions {
             if junction.id.trim().is_empty()
                 || !ids.contains(&junction.left_component_id)
                 || !ids.contains(&junction.right_component_id)
@@ -361,16 +372,22 @@ impl DesiredConstructTarget {
                 );
                 continue;
             }
-            let left = &self.components[index % self.components.len()].id;
-            let right = &self.components[(index + 1) % self.components.len()].id;
-            if &junction.left_component_id != left || &junction.right_component_id != right {
+            let left = junction.left_component_id.as_str();
+            let right = junction.right_component_id.as_str();
+            if !constrained.insert((left, right)) {
                 push_error(
                     &mut findings,
-                    "contradictory_junction_order",
-                    format!(
-                        "Junction '{}' contradicts component order; expected '{} -> {}'",
-                        junction.id, left, right
-                    ),
+                    "junction_boundary_duplicated",
+                    format!("More than one constraint names {left} → {right}"),
+                    Some(junction.id.clone()),
+                );
+            }
+            // Both authorities fail closed: flexibility does not permit retargeting.
+            if !adjacent.contains(&(left, right)) {
+                push_error(
+                    &mut findings,
+                    "junction_adjacency_absent",
+                    format!("Junction '{}': {left} → {right} names existing components that are no longer adjacent in this order", junction.id),
                     Some(junction.id.clone()),
                 );
             }
@@ -508,7 +525,20 @@ impl GentleEngine {
                 nonclaims: vec!["No synthesis protocol, provider acceptance, delivery, or material availability is inferred.".into()], operation: None, operation_input: None,
             });
         }
-        strategies.push(self.compile_gibson_strategy(target, &validation));
+        let mut gibson = self.compile_gibson_strategy(target, &validation);
+        if validation.satisfiable && target.components.len() >= 2 {
+            for (left, right) in target.boundary_pairs() {
+                if !target.junctions.iter().any(|j| {
+                    j.left_component_id == left && j.right_component_id == right
+                        && j.required_overlap_bp.is_some()
+                }) {
+                    gibson.warnings.push(format!(
+                        "{left} → {right}: overlap unspecified; 20 bp is the Gibson planner default, not a target requirement."
+                    ));
+                }
+            }
+        }
+        strategies.push(gibson);
         Ok(DesiredConstructPlan {
             schema: TARGET_PLAN_SCHEMA.into(),
             target_id: target.id.clone(),
@@ -1129,6 +1159,250 @@ mod tests {
         );
     }
 
+
+    fn ring(ids: &[&str]) -> DesiredConstructTarget {
+        DesiredConstructTarget {
+            id: "ring".into(),
+            title: "Ring".into(),
+            components: ids
+                .iter()
+                .map(|&id| {
+                    component(
+                        id,
+                        "part",
+                        ComponentKnowledge::ProjectSequence { seq_id: id.into() },
+                    )
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    fn edge(a: &str, b: &str, bp: usize) -> JunctionConstraint {
+        JunctionConstraint {
+            id: format!("junction:{a}:{b}"),
+            left_component_id: a.into(),
+            right_component_id: b.into(),
+            required_overlap_bp: Some(bp),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn closure_only_saves_through_serialized_operation() {
+        let mut engine = GentleEngine::new();
+        let mut target = ring(&["a", "b"]);
+        target.junctions.push(edge("b", "a", 24));
+        assert!(target.validate(engine.state()).satisfiable);
+        let op = Operation::SaveDesiredConstructTarget {
+            target_json: serde_json::to_string(&target).unwrap(),
+            expected_existing_fingerprint: None,
+        };
+        engine
+            .apply(serde_json::from_value(serde_json::to_value(op).unwrap()).unwrap())
+            .unwrap();
+        assert_eq!(
+            engine.desired_construct_targets().unwrap().targets["ring"],
+            target
+        );
+        target.topology = TargetTopology::Linear;
+        let v = target.validate(engine.state());
+        assert!(v.findings.iter().any(|f| f.code == "unsupported_topology"));
+        assert!(
+            v.findings
+                .iter()
+                .any(|f| f.code == "junction_adjacency_absent")
+        );
+    }
+
+    #[test]
+    fn sparse_and_shuffled_rules_agree_with_gibson_by_directed_pair() {
+        let mut target = ring(&["a", "b", "c"]);
+        let hint = GibsonAssemblyHint {
+            destination_component_id: "a".into(),
+            ..Default::default()
+        };
+        for rules in [
+            vec![edge("b", "c", 24)],
+            vec![edge("c", "a", 21), edge("a", "b", 22), edge("b", "c", 23)],
+        ] {
+            target.junctions = rules;
+            assert!(target.validate(&ProjectState::default()).satisfiable);
+            let plan = build_gibson_plan(
+                &target,
+                &hint,
+                "a",
+                &[&target.components[1], &target.components[2]],
+            );
+            assert_eq!(plan.junctions.len(), 3);
+            let mut matched = 0;
+            for j in &plan.junctions {
+                let member = |id: &str| match id {
+                    "ring:destination_left" | "ring:destination_right" => "a",
+                    "b:fragment" => "b",
+                    "c:fragment" => "c",
+                    _ => panic!("unexpected member {id}"),
+                };
+                let pair = (member(&j.left_member.id), member(&j.right_member.id));
+                let rule = target.junctions.iter().find(|r| {
+                    (r.left_component_id.as_str(), r.right_component_id.as_str()) == pair
+                });
+                if rule.is_some() {
+                    matched += 1;
+                }
+                assert_eq!(
+                    j.required_overlap_bp,
+                    Some(rule.and_then(|r| r.required_overlap_bp).unwrap_or(20))
+                );
+            }
+            assert_eq!(matched, target.junctions.len());
+        }
+    }
+
+    #[test]
+    fn stale_pair_is_named_not_migrated_or_drawn() {
+        for authority in [
+            ChoiceAuthority::ExactUserChoice,
+            ChoiceAuthority::PlannerFlexible,
+        ] {
+            let mut t = ring(&["a", "b", "c"]);
+            let mut rule = edge("a", "b", 24);
+            rule.authority = authority;
+            t.junctions.push(rule.clone());
+            t.components.swap(1, 2);
+            let v = t.validate(&ProjectState::default());
+            assert!(!v.satisfiable);
+            let absent = v
+                .findings
+                .iter()
+                .filter(|f| f.code == "junction_adjacency_absent")
+                .collect::<Vec<_>>();
+            assert_eq!(absent.len(), 1);
+            assert!(absent[0].message.contains("a → b"));
+            assert!(!v.findings.iter().any(|f| f.message.contains("a → c")));
+            assert_eq!(t.junctions, vec![rule]);
+            assert!(
+                crate::desired_construct_cartoon::desired_construct_cartoon_spec(&t)
+                    .boundaries
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn duplicated_boundary_blocks_an_otherwise_executable_plan() {
+        let (engine, mut t) = executable_target_engine();
+        let (a, b) = t.boundary_pairs().next().unwrap();
+        let first = edge(a, b, 24);
+        let mut second = edge(a, b, 25);
+        second.id = "second".into();
+        t.junctions = vec![first, second];
+        let plan = engine.plan_desired_construct(&t).unwrap();
+        assert!(!plan.validation.satisfiable);
+        assert!(
+            plan.validation
+                .findings
+                .iter()
+                .any(|f| f.code == "junction_boundary_duplicated")
+        );
+        assert!(plan.strategies.iter().all(|s| s.operation_input.is_none()));
+    }
+
+    #[test]
+    fn overlap_default_warning_is_not_a_target_requirement() {
+        let mut t = ring(&["a", "b"]);
+        let warnings = |t: &DesiredConstructTarget| {
+            GentleEngine::new()
+                .plan_desired_construct(t)
+                .unwrap()
+                .strategies
+                .into_iter()
+                .find(|s| s.strategy_class == "gibson_assembly")
+                .unwrap()
+                .warnings
+        };
+        assert_eq!(
+            warnings(&t),
+            vec![
+                "a → b: overlap unspecified; 20 bp is the Gibson planner default, not a target requirement.",
+                "b → a: overlap unspecified; 20 bp is the Gibson planner default, not a target requirement."
+            ]
+        );
+        t.junctions = vec![edge("a", "b", 20), edge("b", "a", 24)];
+        assert!(warnings(&t).is_empty());
+    }
+
+    #[test]
+    fn legacy_full_junction_list_preserves_v1_fingerprint() {
+        // Synthetic legacy wire input, independent of current struct defaults.
+        let t: DesiredConstructTarget = serde_json::from_str(
+            r#"{
+  "schema": "gentle.desired_construct_target.v1",
+  "id": "legacy",
+  "title": "Legacy",
+  "topology": "circular",
+  "components": [
+    {
+      "id": "a",
+      "label": "a",
+      "feature_kind": "part",
+      "orientation": "forward",
+      "knowledge": {
+        "state": "project_sequence",
+        "seq_id": "a"
+      },
+      "authority": "exact_user_choice",
+      "provenance": [],
+      "nonclaims": []
+    },
+    {
+      "id": "b",
+      "label": "b",
+      "feature_kind": "part",
+      "orientation": "forward",
+      "knowledge": {
+        "state": "project_sequence",
+        "seq_id": "b"
+      },
+      "authority": "exact_user_choice",
+      "provenance": [],
+      "nonclaims": []
+    }
+  ],
+  "junctions": [
+    {
+      "id": "junction:a:b",
+      "left_component_id": "a",
+      "right_component_id": "b",
+      "authority": "exact_user_choice",
+      "required_overlap_bp": null,
+      "note": ""
+    },
+    {
+      "id": "junction:b:a",
+      "left_component_id": "b",
+      "right_component_id": "a",
+      "authority": "exact_user_choice",
+      "required_overlap_bp": null,
+      "note": ""
+    }
+  ],
+  "required": [],
+  "forbidden": [],
+  "gibson": null,
+  "assumptions": [],
+  "provenance": [],
+  "nonclaims": []
+}"#,
+        )
+        .unwrap();
+        assert!(t.validate(&ProjectState::default()).satisfiable);
+        assert_eq!(
+            t.fingerprint().unwrap(),
+            "sha256:747161cc4375606ae866bfa2aba7b0aeb3a6660cbb57b78cf4c74e92e671417e"
+        );
+    }
+
     #[test]
     fn order_orientation_junction_and_motif_contradictions_fail_closed() {
         let engine = GentleEngine::default();
@@ -1178,7 +1452,7 @@ mod tests {
             .iter()
             .map(|f| f.code.as_str())
             .collect::<BTreeSet<_>>();
-        assert!(codes.contains("contradictory_junction_order"));
+        assert!(!codes.contains("junction_adjacency_absent"));
         assert!(codes.contains("required_motif_missing"));
         assert!(codes.contains("forbidden_motif_present"));
         let mut clean = target;

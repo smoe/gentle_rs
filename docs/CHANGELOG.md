@@ -18,6 +18,14 @@
   colours remain independent. JSON, TSV and SVG reuse the existing exporters.
   No new statistics or project writes. Regression runs and acceptance pending.
 
+## 2026-12-31 - Preserve desired-construct boundary requirements
+
+- Accept sparse directed constraints including circular closure. An existing
+  assertion was inverted because it incorrectly rejected a valid closing pair.
+  Report absent or duplicate pairs, retain requirements across reorder, name
+  rules removed with a component and disclose Gibson defaults. Regression
+  cases were authored but not run; build and execution are delegated.
+
 ## 2026-12-31 - Keep Heatmap Comparisons And Locate Individual Probes
 
 - G9 transfers named Functional groups results directly to the heatmap.
