@@ -73,7 +73,9 @@ operation inputs. `executable` means only that engine preconditions are met; it
 does not claim primer procurement, material availability or experimental
 success. Draft authoring is UI-local and read-only. Saving and applying are
 separate explicit actions; save is journaled and undoable, and apply requires
-the exact saved fingerprint.
+the exact saved fingerprint. To update a target, the editor uses the project
+instance, exact target ID and fingerprint it loaded or last saved. It must
+not obtain a newer fingerprint at submission time to authorize an overwrite.
 
 A desired-construct boundary is the ordered pair of component IDs it joins.
 Order and topology determine adjacency, including circular closure. The stored
@@ -89,7 +91,7 @@ Implementation: [adjacency](../src/desired_construct.rs#L250-L256),
 [validation](../src/desired_construct.rs#L357-L424),
 [Gibson lookup](../src/desired_construct.rs#L733-L741),
 [cartoon projection](../src/desired_construct_cartoon.rs#L83-L107) and
-[editor changes](../src/app/desired_construct_ui.rs#L99-L129).
+[editor changes](../src/app/desired_construct_ui.rs#L148-L178).
 
 Exact target bases may be copied explicitly into the shared transient
 `SequenceScanTarget::InlineSequence` inspection operand for dotplot or composition

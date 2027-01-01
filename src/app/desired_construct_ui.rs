@@ -13,6 +13,8 @@ mod preview;
 pub(super) struct DesiredConstructUiState {
     pub(super) open: bool,
     draft: DesiredConstructTarget,
+    project_instance: Option<u64>,
+    loaded_target: Option<(String, String)>,
     preview: Option<preview::ComponentPreview>,
     status: String,
     applied_fingerprint: Option<String>,
@@ -49,6 +51,8 @@ impl Default for DesiredConstructUiState {
                 ..Default::default()
             },
             status: "Draft only — no project state has changed.".into(),
+            project_instance: None,
+            loaded_target: None,
             preview: None,
             applied_fingerprint: None,
         }
@@ -96,6 +100,51 @@ fn render_constraint_rows(
 }
 
 impl DesiredConstructUiState {
+    fn bind_project(&mut self, engine: &GentleEngine) {
+        if self.project_instance == Some(engine.instance_id()) {
+            return;
+        }
+        *self = Self {
+            open: self.open,
+            project_instance: Some(engine.instance_id()),
+            ..Self::default()
+        };
+        self.load_target(engine, false);
+    }
+
+    fn load_target(&mut self, engine: &GentleEngine, explicit: bool) {
+        let id = &self.draft.id;
+        let mut store = match engine.desired_construct_targets() {
+            Ok(store) => store,
+            Err(error) => {
+                self.status = format!("Load blocked: {}", error.message);
+                return;
+            }
+        };
+        let Some(target) = store.targets.remove(id) else {
+            if explicit {
+                self.status = format!("No saved target '{id}'. Draft unchanged.");
+            }
+            return;
+        };
+        if target.id != *id {
+            self.status = "Load blocked: saved target ID does not match its key.".into();
+            return;
+        }
+        let fingerprint = match target.fingerprint() {
+            Ok(value) => value,
+            Err(error) => {
+                self.status = format!("Load blocked: {}", error.message);
+                return;
+            }
+        };
+        self.status = format!("Loaded saved target '{id}' at {fingerprint}.");
+        self.loaded_target = Some((id.clone(), fingerprint));
+        self.draft = target;
+        self.preview = None;
+        self.applied_fingerprint = None;
+    }
+
     fn reorder_component(&mut self, from: usize, to: usize) {
         self.draft.components.swap(from, to);
     }
@@ -216,14 +265,19 @@ impl DesiredConstructUiState {
                 return;
             }
         };
-        let expected = engine
-            .read()
-            .ok()
-            .and_then(|guard| Self::saved_fingerprint(&guard, &self.draft.id));
+        // Only the revision actually reviewed in this draft may be replaced.
+        let expected = self
+            .loaded_target
+            .as_ref()
+            .filter(|(id, _)| id == &self.draft.id)
+            .map(|(_, fingerprint)| fingerprint.clone());
         let outcome = engine
             .write()
             .map_err(|_| "Engine lock poisoned".to_string())
             .and_then(|mut guard| {
+                if self.project_instance != Some(guard.instance_id()) {
+                    return Err("Project changed; reopen the target.".to_string());
+                }
                 guard
                     .apply(Operation::SaveDesiredConstructTarget {
                         target_json,
@@ -232,7 +286,10 @@ impl DesiredConstructUiState {
                     .map_err(|error| error.message)
             });
         self.status = match outcome {
-            Ok(_) => format!("Saved one target artifact at {fingerprint}."),
+            Ok(_) => {
+                self.loaded_target = Some((self.draft.id.clone(), fingerprint.to_owned()));
+                format!("Saved one target artifact at {fingerprint}.")
+            }
             Err(error) => format!("Save blocked: {error}"),
         };
     }
@@ -283,9 +340,17 @@ impl DesiredConstructUiState {
         ui.heading("Desired Construct Cartoon");
         ui.label("Intent cartoon → constraint contract → candidate plan. A complete-looking cartoon is not evidence or execution readiness.");
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Target id");
             ui.text_edit_singleline(&mut self.draft.id);
+            if ui
+                .button("Load saved target")
+                .on_hover_text("Replace this draft with the saved target for this exact ID.")
+                .clicked()
+                && let Ok(guard) = engine.read()
+            {
+                self.load_target(&guard, true);
+            }
             ui.label("Title");
             ui.text_edit_singleline(&mut self.draft.title);
         });
@@ -582,6 +647,9 @@ impl GENtleApp {
         }
         let engine = Arc::clone(&self.engine);
         let state = &mut self.desired_construct_ui;
+        if let Ok(guard) = engine.read() {
+            state.bind_project(&guard);
+        }
         let mut open = state.open;
         let spec = crate::egui_compat::HostedWindowSpec::new(
             "Desired Construct Cartoon",
@@ -931,6 +999,55 @@ mod tests {
             format!("{}\n", m13_reference_module_svg()),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn saved_rules_reopen_in_fresh_editor_and_stale_draft_cannot_replace_them() {
+        let engine = Arc::new(RwLock::new(GentleEngine::new()));
+        let mut panel = DesiredConstructUiState::default();
+        panel.bind_project(&engine.read().unwrap());
+        for n in 1..=2 {
+            panel.draft.junctions.push(JunctionConstraint {
+                id: format!("note{n}"),
+                left_component_id: "promoter".into(),
+                right_component_id: "cds".into(),
+                note: format!("comment {n}"),
+                authority: ChoiceAuthority::PlannerFlexible,
+                ..Default::default()
+            });
+        }
+        panel.reorder_component(1, 2);
+        panel.save(&engine, &panel.draft.fingerprint().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("target.gentle.json");
+        let path = path.to_str().unwrap();
+        engine.read().unwrap().state().save_to_path(path).unwrap();
+        let state = crate::engine::ProjectState::load_from_path(path).unwrap();
+        let reopened = Arc::new(RwLock::new(GentleEngine::from_state(state)));
+        let revision = reopened.read().unwrap().mutation_revision();
+        let mut editor = DesiredConstructUiState::default();
+        editor.bind_project(&reopened.read().unwrap());
+        assert_eq!(editor.draft, panel.draft);
+        assert_eq!(reopened.read().unwrap().mutation_revision(), revision);
+
+        let mut stale = DesiredConstructUiState::default();
+        stale.bind_project(&reopened.read().unwrap());
+        editor.reorder_component(1, 2);
+        editor.bind_project(&reopened.read().unwrap());
+        assert_eq!(editor.draft.components[1].id, "cds");
+        assert_eq!(editor.draft.junctions, panel.draft.junctions);
+        editor.save(&reopened, &editor.draft.fingerprint().unwrap());
+        assert!(editor.status.starts_with("Saved"), "{}", editor.status);
+        let revision = reopened.read().unwrap().mutation_revision();
+        stale.draft.junctions.clear();
+        stale.save(&reopened, &stale.draft.fingerprint().unwrap());
+        assert!(stale.status.contains("stale"), "{}", stale.status);
+        assert_eq!(reopened.read().unwrap().mutation_revision(), revision);
+        stale.load_target(&reopened.read().unwrap(), true);
+        assert_eq!(stale.draft, editor.draft);
+
+        editor.bind_project(&engine.read().unwrap());
+        assert_eq!(editor.draft, panel.draft);
     }
 
     #[test]

@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2027-01-01 - Protect saved targets on editor restart
+
+- The Desired Construct editor restores the saved default target rather
+  than opening an empty draft under the same ID. **Load saved target**
+  reads an explicit ID. Saving a stale draft can no longer replace a
+  newer target. [Restart checks](junction-identity-handoff.md#editor-restart).
+
 ## 2026-12-31 - Inspect Genes Shared By Functional Groups
 
 - [G12](protocol.md#shared-genes-g12) shows which groups share selected
@@ -24,8 +31,8 @@
   assertion was inverted because it incorrectly rejected a valid closing pair.
   Allow multiple rules per pair, flag conflicting active lengths and repeated
   rule IDs, warn on displaced flexible rules, retain rules across reorder, name
-  rules removed with a component and disclose Gibson defaults. Regression
-  cases were authored but not run; build and execution are delegated.
+  rules removed with a component and disclose Gibson defaults. See the
+  [offline results](junction-identity-handoff.md#editor-restart) for restart coverage.
 
 ## 2026-12-31 - Keep Heatmap Comparisons And Locate Individual Probes
 

@@ -561,6 +561,13 @@ the request and any pasted DNA, to the clipboard. No hits means only that
 the supplied checks found none. It neither establishes biological neutrality
 nor changes the plan's readiness.
 
+When you first open the editor in a project, GENtle loads the saved
+`desired.construct.1` target if present. To open another target, enter its
+exact **Target id** and choose **Load saved target**. This replaces the
+current draft, including unsaved edits. Typing an ID alone does not give
+permission to overwrite an existing target. If a save reports a stale
+target, keep any edits you need before loading the current version.
+
 Opening, editing, validation and planning are draft-only and do not alter project
 bytes, dirty state, journal or undo history. **Save target contract** persists one
 versioned target artifact through the shared engine operation. **Apply executable
