@@ -62,6 +62,34 @@ limitations rather than adding JSON keys.
 The contract tests cover serialization, detection of omitted rows and
 isolation of list notices. They do not validate the engine or the biology.
 
+### Review handoff: 2027-01-01 (macOS arm64)
+
+The dated records below describe their own revisions. The local integration
+at `43522d19` combines `07be8d19`, the JSON evidence in `1eb8d243` and the
+report terminology work through `3e9facb7`. All six Rust files from the
+terminology branch match `21d89f9b` byte for byte. The earlier 100-line
+`plasmid_report_op_result_json_round_trip` function matched `78fe0e5d`,
+notwithstanding unrelated gene-set changes elsewhere in the test file.
+Source identity is not a test run on the combined revision.
+
+| Review | Status on this branch |
+| --- | --- |
+| M1, M2 | Already in the base: public registry, shell descriptor guard, parity row and changelog. [D1 and D2](#decision-status) retain the names and distinguish the separate GUI work. |
+| M3 | Partial. The existing refusal and per-row limitation are present. [D3](#decision-status) does not settle the proposed classification rules or representation. |
+| M4, M8.1 | Integrated. [Four exact tests](#m4-and-m81-offline-verification) passed on the earlier branch. The existing cDNA regression was extended but not run there. |
+| M5, M9, M10 | Disclosure only. The report states limits on interpretation, placement and the estimated quantity. No new heuristics or score decomposition. No M10a range was measured; reachability is unverified. |
+| M6, M7 | Strict portable records, named field errors and engine re-exports are present. The request schema constant is not a new required input key. |
+| M8.2 through M8.6 | The [rank and digest checks](#m82-and-m84-offline-verification-2026-12-29-macos-273-arm64) passed on `d220e7bb`. List-local omissions, unresolved annotations and five state-neutral refusal cases have dedicated coverage in source. |
+| M11 | Input digest check, design-only container label and [decision record](decisions.md#methylation-markers-are-not-cleavage-evidence) present. No general marker or digest change. |
+
+`694828ca` extends the synthetic [outer JSON test](../src/engine/tests.rs)
+with both old and current CDS labels, two unresolved entries in non-sorted
+order and a misspelled field on the second otherwise complete row. This
+uses wire placeholders, not a planner or project. **Not run on this branch:**
+the extended JSON test, the library `mutagenesis` filter, registry parity,
+matrix freshness, `cargo check`, native GUI and Windows checks. A concurrent
+Nextest run in the main checkout does not exercise this branch.
+
 ### Verification record: 2026-12-23 (macOS, arm64)
 
 **Partial.** Source review of `main` at
