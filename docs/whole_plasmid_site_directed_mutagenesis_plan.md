@@ -85,10 +85,26 @@ Source identity is not a test run on the combined revision.
 `694828ca` extends the synthetic [outer JSON test](../src/engine/tests.rs)
 with both old and current CDS labels, two unresolved entries in non-sorted
 order and a misspelled field on the second otherwise complete row. This
-uses wire placeholders, not a planner or project. **Not run on this branch:**
-the extended JSON test, the library `mutagenesis` filter, registry parity,
-matrix freshness, `cargo check`, native GUI and Windows checks. A concurrent
-Nextest run in the main checkout does not exercise this branch.
+uses wire placeholders, not a planner or project.
+
+#### Extended OpResult JSON verification (2027-01-01, macOS 27.3 arm64)
+
+Tested clean revision `4e4283bc2a2df2ab16d63090446092fdc7ae4bb3` in a
+separate checkout with private Cargo target and build directories:
+
+```sh
+cargo test --locked --offline --lib engine::tests::plasmid_report_op_result_json_round_trip -- --exact --test-threads=1
+```
+
+**1 passed, 0 failed, 0 ignored, 5,809 filtered out.** The named test
+confirmed that the JSON round-trip preserves both labels and list order
+and rejects the unknown nested field. The first build stopped before
+test execution because Swift could not write its Clang module cache.
+With cache access, the same offline command exited 0; the macOS linker
+warning about `__eh_frame` was nonfatal. `Cargo.lock` stayed unchanged.
+
+**Not run on this branch:** the library `mutagenesis` filter, registry
+parity, matrix freshness, `cargo check`, native GUI and Windows checks.
 
 #### Archived main-checkout evidence, not a branch pass
 
