@@ -107,3 +107,15 @@ rather than mere presentation.
 
 [GUI Manual](../gui.md) | [Previous: Sequencing Confirmation](sequencing-confirmation.md) | [Next: Promoter Cofactors](promoter-cofactors.md)
 <!-- manual-page-nav:end -->
+
+### Read a historical strand inventory
+
+Expand **Reviewed strand inventory** under a specific approval. This reads its
+stored design report, not the file currently open. Inspect completeness and
+expand provenance for losses, unsupported features and warnings. **Check
+sources** is a separate action. A missing file does not erase the old rows.
+
+In the two-helix scadnano fixture the report contains one scaffold and two
+staples (staple-left and staple-right). Assigned means sequence information
+in the design, not material in stock or an observed assembly. This view
+reuses the strand table; it is not a per-domain resolution report.
