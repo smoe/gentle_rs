@@ -4,10 +4,9 @@ use super::*;
 use gentle_protocol::nanostructure::{
     NanostructureCompleteness, NanostructureDesignReport, NanostructureDomain,
     NanostructureFormatHint, NanostructureInspectionRequest, NanostructureScaffoldBindingRequest,
-    NanostructureScaffoldAssociationReport, NanostructureScaffoldBindingStatus,
+    NanostructureScaffoldBindingStatus,
     NanostructureScaffoldOrientation, NanostructureScaffoldSegmentStatus,
     NanostructureStrandRole, PersistNanostructureScaffoldAssociationRequest,
-    InspectNanostructureScaffoldAssociationsRequest,
 };
 
 #[derive(Clone)]
@@ -25,7 +24,7 @@ pub(super) struct NanostructureInspectorState {
     scaffold_start_offset_0based: String,
     association_id: String,
     approve_current_preview: bool,
-    association_report: Option<NanostructureScaffoldAssociationReport>,
+    last_check: Option<(String, String)>,
 }
 
 impl Default for NanostructureInspectorState {
@@ -44,7 +43,7 @@ impl Default for NanostructureInspectorState {
             scaffold_start_offset_0based: String::new(),
             association_id: String::new(),
             approve_current_preview: false,
-            association_report: None,
+            last_check: None,
         }
     }
 }
@@ -115,6 +114,7 @@ impl GENtleApp {
             "Inspect routing and format losses. This view does not predict folding, stability, yield, kinetics, or experimental safety.",
         );
         ui.separator();
+        self.render_review_history(ui);
         self.render_nanostructure_file_controls(ui);
         self.render_nanostructure_scaffold_controls(ui);
 
@@ -435,22 +435,6 @@ impl GENtleApp {
             {
                 self.persist_nanostructure_scaffold_association(preview.report_sha256.clone());
             }
-            if ui.button("Refresh stored associations").clicked() {
-                self.inspect_stored_nanostructure_scaffold_associations();
-            }
-            if let Some(stored) = &self.nanostructure_inspector.association_report {
-                if stored.associations.is_empty() {
-                    ui.small("No scaffold associations are stored in this project.");
-                } else {
-                    ui.small(format!("Stored associations: {}", stored.associations.len()));
-                    for association in &stored.associations {
-                        ui.monospace(format!(
-                            "{} · {}",
-                            association.association_id, association.association_sha256
-                        ));
-                    }
-                }
-            }
         });
     }
 
@@ -481,9 +465,6 @@ impl GENtleApp {
                     .first()
                     .cloned()
                     .unwrap_or_else(|| "Stored reviewed scaffold association.".into());
-                self.nanostructure_inspector.association_report = result
-                    .nanostructure_scaffold_associations
-                    .map(|report| *report);
                 self.nanostructure_inspector.approve_current_preview = false;
                     self.nanostructure_inspector.error = None;
             }
@@ -493,27 +474,53 @@ impl GENtleApp {
         }
     }
 
-    fn inspect_stored_nanostructure_scaffold_associations(&mut self) {
-        let result = self
-            .engine
-            .write()
-            .map_err(|_| "Nanostructure engine unavailable".to_string())
-            .and_then(|mut engine| {
-                engine
-                    .apply(Operation::InspectNanostructureScaffoldAssociations {
-                        request: Box::new(InspectNanostructureScaffoldAssociationsRequest::default()),
-                    })
-                    .map_err(|error| error.message)
-            });
-        match result {
-            Ok(result) => {
-                self.nanostructure_inspector.association_report = result
-                    .nanostructure_scaffold_associations
-                    .map(|report| *report);
-                self.nanostructure_inspector.error = None;
+    fn render_review_history(&mut self, ui: &mut Ui) {
+        let Ok(engine) = self.engine.read() else {
+            ui.label("Approval history unavailable");
+            return;
+        };
+        let stored = match engine.nanostructure_scaffold_association_report(None) {
+            Ok(report) => report.associations,
+            Err(error) => {
+                ui.label(error.message);
+                return;
             }
-            Err(error) => self.nanostructure_inspector.error = Some(error),
+        };
+        let last = &mut self.nanostructure_inspector.last_check;
+        if last
+            .as_ref()
+            .is_some_and(|(key, _)| !stored.iter().any(|r| r.association_sha256 == *key))
+        {
+            *last = None;
         }
+        ui.label(format!("Stored associations: {}", stored.len()));
+        egui::ScrollArea::vertical().id_salt("review_history").max_height(240.0).show(ui, |ui| {
+        for record in stored {
+            ui.push_id(&record.association_id, |ui| {
+                ui.group(|ui| {
+                    ui.label(format!("Reviewed: {}", record.association_id));
+                    ui.monospace(format!("Approved preview: {}", record.approved_preview_sha256));
+                    ui.monospace(format!("Stored record: {}", record.association_sha256));
+                    if let Some(p) = &record.design_report.scaffold_binding_preview {
+                        ui.label(format!("Scaffold: {} · {:?} · start {} (0-based)",
+                            p.source.project_sequence_id, p.orientation, p.start_offset_0based));
+                    }
+                    ui.label(format!("Design: {}", record.design_report.source.path));
+                    if ui.button("Check sources").on_hover_text("Read the listed file and compare the project scaffold. Does not renew approval.").clicked() {
+                        let outcome = match engine.check_reviewed_sources(&record) {
+                            Ok(true) => "Match — same reviewed preview".to_string(),
+                            Ok(false) => "Stale — sources changed".to_string(),
+                            Err(reason) => format!("Not verifiable — {reason}"),
+                        };
+                        *last = Some((record.association_sha256.clone(), outcome));
+                    }
+                    let message = last.as_ref().filter(|(key, _)| key == &record.association_sha256)
+                        .map_or("Not checked", |(_, result)| result.as_str());
+                    ui.label(egui::RichText::new(format!("Last check: {message}")).strong().color(egui::Color32::BLACK).background_color(egui::Color32::from_rgb(255, 239, 177)));
+                });
+            });
+        }
+        });
     }
 
     fn render_nanostructure_summary(&self, ui: &mut Ui, report: &NanostructureDesignReport) {
@@ -1058,6 +1065,82 @@ mod tests {
         );
         assert!(!output.shapes.is_empty());
         output.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn review_history_tracks_undo_redo_and_source_checks() {
+        fn labels(app: &mut GENtleApp) -> String {
+            let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+                app.render_review_history(ui)
+            });
+            let text = output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            output.drop_without_applying_deltas();
+            text
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("review source.sc");
+        let bytes =
+            include_bytes!("../../test_files/fixtures/nanostructures/two_helix/two-helix.sc");
+        std::fs::write(&path, bytes).unwrap();
+        let mut app = GENtleApp::default();
+        app.engine.write().unwrap().state_mut().sequences.insert(
+            "selected".into(),
+            crate::dna_sequence::DNAsequence::from_sequence(
+                "ACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGTTGCAAGTCACGT",
+            )
+            .unwrap(),
+        );
+        let panel = &mut app.nanostructure_inspector;
+        panel.path = path.to_str().unwrap().into();
+        panel.preview_scaffold_binding = true;
+        panel.scaffold_sequence_id = "selected".into();
+        panel.scaffold_orientation = NanostructureScaffoldOrientation::Forward;
+        panel.association_id = "review-test".into();
+        app.inspect_nanostructure_from_panel();
+        let hash = app
+            .nanostructure_inspector
+            .report
+            .as_ref()
+            .unwrap()
+            .scaffold_binding_preview
+            .as_ref()
+            .unwrap()
+            .report_sha256
+            .clone();
+        app.nanostructure_inspector.approve_current_preview = true;
+        app.persist_nanostructure_scaffold_association(hash.clone());
+        assert!(labels(&mut app).contains(&hash));
+        assert!(app.undo_last_operation());
+        let undone = labels(&mut app);
+        assert!(undone.contains("Stored associations: 0") && !undone.contains(&hash));
+        assert!(app.redo_last_operation());
+        assert!(labels(&mut app).contains(&hash));
+        let record = app
+            .engine
+            .read()
+            .unwrap()
+            .nanostructure_scaffold_association_report(None)
+            .unwrap()
+            .associations
+            .remove(0);
+        let check = || app.engine.read().unwrap().check_reviewed_sources(&record);
+        assert_eq!(check(), Ok(true));
+        std::fs::write(&path, [&bytes[..], b"\n"].concat()).unwrap();
+        assert_eq!(check(), Ok(false));
+        std::fs::write(&path, b"invalid").unwrap();
+        assert_eq!(check(), Ok(false));
+        std::fs::rename(&path, dir.path().join("away")).unwrap();
+        assert!(check().is_err());
+        app.inspect_nanostructure_from_panel();
+        assert!(labels(&mut app).contains(&hash));
     }
 
     #[test]
