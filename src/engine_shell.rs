@@ -22303,6 +22303,7 @@ fn gene_set_heatmap_descriptor(id: &str) -> Value {
             json!({"name":"--report", "required":false, "subject_kind":"other", "detail":"Repeat LABEL PATH for 2 to 64 saved group reports including limma, instead of --comparison."}),
             json!({"name":"--comparison", "required":false, "subject_kind":"other", "detail":"One local G9 comparison containing limma evidence, instead of --report."}),
             json!({"name":"--group", "required":true, "subject_kind":"other", "detail":"Exact saved group label."}),
+            json!({"name":"--probe-audit", "required":false, "subject_kind":"other", "detail":"JSON or @file: column, gene_id, original_path, coordinates_path, genome_id, coordinate_system=one_based_inclusive, optional expected_coordinates_sha256. Read-only, JSON output only."}),
             json!({"name":"--sort", "required":false, "subject_kind":"other", "detail":"gene-id, selected-first or conflicts-first."}),
             json!({"name":"--filter", "required":false, "subject_kind":"other", "detail":"all, selected, multiple, conflicts or missing."}),
             json!({"name":"--search", "required":false, "subject_kind":"other", "detail":"Gene or feature ID substring."}),
@@ -22311,7 +22312,7 @@ fn gene_set_heatmap_descriptor(id: &str) -> Value {
         ]
     } else if genes {
         vec![json!({"name":"request", "required":true, "subject_kind":"other",
-            "detail":"{group, options?:{sort?,filter?,search?,scale_max?}, format?:json|svg|tsv} plus exactly one source: reports:[{label,path}, ...] or comparison:PATH to a saved G9 comparison. Requires limma measurements."})]
+            "detail":"{group, options?:{sort?,filter?,search?,scale_max?}, format?:json|svg|tsv, probe_audit?:{column,gene_id,original_path,coordinates_path,genome_id,coordinate_system:one_based_inclusive,expected_coordinates_sha256?}} plus exactly one source: reports:[{label,path}, ...] or comparison:PATH to a saved G9 comparison. Requires limma measurements. Audit requires JSON output."})]
     } else if command {
         vec![
             json!({"name":"--report", "required":false, "subject_kind":"other", "detail":"Repeat LABEL PATH for 2 to 64 local gene_set_groups JSON reports, instead of --comparison."}),
@@ -43273,11 +43274,12 @@ fn parse_gene_set_heatmap(tokens: &[String], genes: bool) -> Result<ShellCommand
     use gentle_protocol::gene_set_heatmap::*;
     use gentle_protocol::gene_heatmap::*;
     let usage = if genes {
-        "gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH ...) --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
+        "gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH ...) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
     } else {
         "gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH ...) [--view groups|shared-genes] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]"
     };
     let (mut group, mut sort, mut filter, mut search) = (None, None, None, None);
+    let mut probe_audit = None;
     let mut reports = Vec::new();
     let mut comparison = None;
     let mut view = None;
@@ -43294,6 +43296,9 @@ fn parse_gene_set_heatmap(tokens: &[String], genes: bool) -> Result<ShellCommand
                 reports.push(HeatmapInput { label: value.into(), path: path.into() });
             }
             "--group" if genes && group.is_none() && !value.is_empty() => group = Some(value.to_owned()),
+            "--probe-audit" if genes && probe_audit.is_none() => {
+                probe_audit = Some(parse_required_json_payload(value, "probe annotation audit")?);
+            }
             "--search" if genes && search.is_none() => search = Some(value.to_owned()),
             "--sort" if genes && sort.is_none() => sort = Some(match value {
                 "gene-id" => GeneHeatmapSort::GeneId,
@@ -43341,6 +43346,9 @@ fn parse_gene_set_heatmap(tokens: &[String], genes: bool) -> Result<ShellCommand
     }
     let format = format.unwrap_or_default();
     let op = if genes {
+        if probe_audit.is_some() && format != HeatmapFormat::Json {
+            return Err("Probe annotation audits require JSON".into());
+        }
         let group = group.ok_or(usage)?;
         let options = GeneHeatmapOptions {
             sort: sort.unwrap_or_default(),
@@ -43349,8 +43357,8 @@ fn parse_gene_set_heatmap(tokens: &[String], genes: bool) -> Result<ShellCommand
             scale_max,
         };
         let request = match comparison {
-            Some(comparison) => GeneHeatmapQuery::Comparison { comparison, group, options, format },
-            None => GeneHeatmapQuery::Reports(GeneHeatmapRequest { reports, group, options, format }),
+            Some(comparison) => GeneHeatmapQuery::Comparison { comparison, group, probe_audit, options, format },
+            None => GeneHeatmapQuery::Reports(GeneHeatmapRequest { reports, group, probe_audit, options, format }),
         };
         Operation::InspectGeneHeatmap {
             request: Box::new(request),

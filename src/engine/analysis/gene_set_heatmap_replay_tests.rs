@@ -103,6 +103,7 @@ fn g11_gene_replay_retains_filters_missingness_and_independent_logfc_scale() {
         let query = GeneHeatmapQuery::Comparison {
             comparison: path.to_str().unwrap().into(),
             group: req.group.clone(),
+            probe_audit: None,
             options: GeneHeatmapOptions {
                 filter,
                 ..Default::default()
@@ -133,6 +134,7 @@ fn g11_replay_rejects_projection_unknown_group_and_tampered_snapshot() {
         GentleEngine::inspect_gene_heatmap_query(&GeneHeatmapQuery::Comparison {
             comparison: path.to_str().unwrap().into(),
             group: group.into(),
+            probe_audit: None,
             options: Default::default(),
             format: HeatmapFormat::Json,
         })

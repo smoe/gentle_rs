@@ -2875,6 +2875,35 @@ mod tests {
     }
 
     #[test]
+    fn g13_cli_audits_exact_gene_and_column_from_local_group_reports() {
+        let dir = tempfile::tempdir().unwrap();
+        let inputs = synthetic_gene_heatmap_reports(&dir);
+        let locations = dir.path().join("additional positions.tsv");
+        fs::write(&locations, "feature_id\tgene_id\tchrom\tstart\tstop\np1\tA\tchr2\t10\t19\n").unwrap();
+        let spec = serde_json::json!({
+            "column": "down", "gene_id": "A", "original_path": dir.path().join("map.tsv"),
+            "coordinates_path": locations, "genome_id":"assembly.1",
+            "coordinate_system":"one_based_inclusive"
+        });
+        let file = dir.path().join("audit request.json");
+        fs::write(&file, serde_json::to_vec(&spec).unwrap()).unwrap();
+        let mut args = vec![
+            "gentle_cli".into(), "gene-sets".into(), "gene-heatmap".into(), "--group".into(),
+            "Target".into(), "--probe-audit".into(), format!("@{}", file.display()),
+        ];
+        for input in inputs {
+            args.extend(["--report".to_owned(), input.label, input.path]);
+        }
+        let (changed, result, _) = execute_forwarded_like_cli(ProjectState::default(), args);
+        assert!(!changed && shell_text_projection(&result).is_none());
+        let audit = &result["result"]["gene_heatmap"]["probe_audit"];
+        assert_eq!(audit["schema"], "gentle.probe_annotation_audit.v1");
+        assert_eq!(audit["rows"][0]["feature_id"], "p1");
+        assert_eq!(audit["rows"][0]["status"], "matched");
+        assert_eq!(audit["rows"][0]["coordinates"]["geometry"]["interval"], serde_json::json!([10,19]));
+    }
+
+    #[test]
     fn g12_cli_shared_genes_projects_only_the_requested_export() {
         let dir = tempfile::tempdir().unwrap();
         let mut args = vec![

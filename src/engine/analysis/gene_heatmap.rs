@@ -174,11 +174,14 @@ impl GentleEngine {
             GeneHeatmapQuery::Comparison {
                 comparison,
                 group,
+                probe_audit,
                 options,
                 format,
             } => {
                 let matrix = Self::comparison_matrix(comparison)?;
-                Self::project_gene_heatmap_for_export(&matrix, group, options, *format)
+                Self::project_gene_heatmap_for_export(
+                    &matrix, group, options, *format, probe_audit.as_deref(),
+                )
             }
         }
     }
@@ -199,6 +202,7 @@ impl GentleEngine {
             &request.group,
             &request.options,
             request.format,
+            request.probe_audit.as_deref(),
         )
     }
 
@@ -207,8 +211,16 @@ impl GentleEngine {
         group: &str,
         options: &GeneHeatmapOptions,
         format: HeatmapFormat,
+        probe_audit: Option<&ProbeAnnotationRequest>,
     ) -> Result<GeneHeatmapReport, EngineError> {
         let mut report = Self::project_gene_heatmap(matrix, group, options)?;
+        if let Some(request) = probe_audit {
+            if format != HeatmapFormat::Json {
+                return Err(EngineError::invalid_input("Probe annotation audits require JSON"));
+            }
+            let audit = Self::audit_gene_probes(&report, request).map_err(EngineError::invalid_input)?;
+            report.probe_audit = Some(Box::new(audit));
+        }
         match format {
             HeatmapFormat::Json => {}
             HeatmapFormat::Tsv => report.tsv = Some(Self::gene_heatmap_tsv(&report)?),
@@ -372,6 +384,7 @@ impl GentleEngine {
             unfiltered_gene_count,
             rows,
             limitations,
+            probe_audit: None,
             tsv: None,
             svg: None,
         })

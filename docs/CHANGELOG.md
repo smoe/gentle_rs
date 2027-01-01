@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2027-01-01 - Check Additional Probe Coordinates Without Replacing The Mapping
+
+- [G13](protocol.md#additional-probe-annotation-g13) checks a second local
+  TSV against the exact saved gene mapping for one gene and column. The
+  Inspector, CLI and MCP distinguish corroborated assignments from feature
+  ID matches alone. Conflicting positions are withheld. No project edits,
+  new map targets or array fitting. Regression runs and acceptance pending.
+
 ## 2027-01-01 - Protect saved targets on editor restart
 
 - The Desired Construct editor restores the saved default target rather

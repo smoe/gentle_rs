@@ -123,11 +123,7 @@ impl Join {
         // The helper's first_gene_symbol() discards later NetAffx assignments.
         // Never promote that display shortcut to an unambiguous mapping.
         if let Some(raw) = original.filter(|s| !matches!(*s, "" | "NA" | "---")) {
-            let mut symbols = BTreeSet::new();
-            for entry in raw.split("///") {
-                let name = entry.split("//").nth(1).unwrap_or(entry).trim();
-                symbols.insert(name);
-            }
+            let symbols = GentleEngine::netaffx_assignment_symbols(raw);
             self.multiple |= symbols.len() > 1;
             if column == LimmaGeneColumn::GeneSymbol {
                 self.tokens.extend(symbols.into_iter().map(str::to_owned));
@@ -325,6 +321,13 @@ fn input_digest(data: &GeneSetLimmaEvidence) -> Result<String, EngineError> {
 }
 
 impl GentleEngine {
+    /// Keep every NetAffx assignment when checking a displayed gene symbol.
+    pub(crate) fn netaffx_assignment_symbols(raw: &str) -> BTreeSet<&str> {
+        raw.split("///")
+            .map(|entry| entry.split("//").nth(1).unwrap_or(entry).trim())
+            .collect()
+    }
+
     pub(crate) fn limma_operands(
         r: &GeneSetLimmaRequest,
     ) -> Result<(Source, Source, Box<GeneSetLimmaEvidence>), EngineError> {

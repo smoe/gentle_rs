@@ -1,6 +1,8 @@
 //! Read-only feature measurements for one named group across saved comparisons.
 
-use crate::gene_set_groups::{GeneSetGroupStatus, GeneSetLimmaRequest, LimmaFeature};
+use crate::gene_set_groups::{
+    GeneSetGroupStatus, GeneSetLimmaRequest, LimmaFeature, LimmaFeatureStatus, LimmaGeneColumn,
+};
 use crate::gene_set_heatmap::{HeatmapFormat, HeatmapInput};
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +43,8 @@ pub struct GeneHeatmapOptions {
 pub struct GeneHeatmapRequest {
     pub reports: Vec<HeatmapInput>,
     pub group: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_audit: Option<Box<ProbeAnnotationRequest>>,
     #[serde(default)]
     pub options: GeneHeatmapOptions,
     #[serde(default)]
@@ -59,6 +63,8 @@ pub enum GeneHeatmapQuery {
     Comparison {
         comparison: String,
         group: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        probe_audit: Option<Box<ProbeAnnotationRequest>>,
         #[serde(default)]
         options: GeneHeatmapOptions,
         #[serde(default)]
@@ -127,7 +133,87 @@ pub struct GeneHeatmapReport {
     pub rows: Vec<GeneHeatmapRow>,
     pub limitations: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_audit: Option<Box<ProbeAnnotationAudit>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tsv: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub svg: Option<String>,
+}
+
+pub const PROBE_ANNOTATION_SCHEMA: &str = "gentle.probe_annotation_audit.v1";
+
+/// Both files must be supplied explicitly. Saved contrast paths are never followed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProbeAnnotationRequest {
+    pub column: String,
+    pub gene_id: String,
+    pub original_path: String,
+    pub coordinates_path: String,
+    pub genome_id: String,
+    pub coordinate_system: ProbeCoordinateSystem,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_coordinates_sha256: Option<String>,
+}
+
+/// A caller declaration, not independent assembly verification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeCoordinateSystem {
+    OneBasedInclusive,
+}
+
+/// Interval ends are inclusive. Junction positions retain source order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeGeometry {
+    Interval(usize, usize),
+    Junction(usize, usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeCoordinates {
+    pub chromosome: String,
+    pub geometry: ProbeGeometry,
+    pub strand: Option<String>,
+    pub exon_id: Option<String>,
+}
+
+/// A unique feature alone does not corroborate its assignment to the gene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeAnnotationStatus {
+    Matched,
+    FeatureIdOnly,
+    Missing,
+    Ambiguous,
+    Conflict,
+    Invalid,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeAnnotationRow {
+    pub feature_id: String,
+    pub original_token: String,
+    pub saved_call: LimmaFeatureStatus,
+    pub original_rows: usize,
+    pub coordinate_rows: usize,
+    pub status: ProbeAnnotationStatus,
+    pub reason: String,
+    pub coordinates: Option<ProbeCoordinates>,
+}
+
+/// Independent provenance for the saved report, contrast, original mapping and supplement.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeAnnotationAudit {
+    pub schema: String,
+    pub group: String,
+    pub request: ProbeAnnotationRequest,
+    pub contrast: String,
+    pub gene_column: LimmaGeneColumn,
+    pub report_sha256: String,
+    pub contrast_sha256: String,
+    pub original_sha256: String,
+    pub coordinates_sha256: String,
+    pub rows: Vec<ProbeAnnotationRow>,
 }

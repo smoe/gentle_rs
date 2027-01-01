@@ -8,6 +8,9 @@ use serde_json::json;
 use std::{fs, path::Path};
 
 impl GentleEngine {
+    pub(crate) const SYNTHETIC_GENE_MAP: &str =
+        "feature_id\tgene_id\np1\tA\np2\tB\nc1\tC\nc2\tC\nd\tD\ne\tE\namb\tA\namb\tB\nother\tX\n";
+
     pub(crate) fn synthetic_gene_heatmap(dir: &Path) -> GeneHeatmapRequest {
         Self::synthetic_gene_heatmap_with_outside_log_fc(dir, 2)
     }
@@ -20,7 +23,7 @@ impl GentleEngine {
         let map = dir.join("annotations.tsv");
         let catalog = dir.join("lists.gmt");
         fs::write(&catalog, "Target\tna\tA\tB\tC\tD\tE\tF\n").unwrap();
-        fs::write(&map,"feature_id\tgene_id\np1\tA\np2\tB\nc1\tC\nc2\tC\nd\tD\ne\tE\namb\tA\namb\tB\nother\tX\n").unwrap();
+        fs::write(&map, Self::SYNTHETIC_GENE_MAP).unwrap();
         let mut reports = Vec::new();
         for (i, (a, b, threshold)) in [("2", "-3", 1), ("0.125", "0", 1), ("0.25", "-0.1", 9)]
             .into_iter()
@@ -51,6 +54,7 @@ impl GentleEngine {
         GeneHeatmapRequest {
             reports,
             group: "Target".into(),
+            probe_audit: None,
             options: Default::default(),
             format: HeatmapFormat::Json,
         }

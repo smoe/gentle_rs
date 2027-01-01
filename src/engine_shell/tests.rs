@@ -1811,6 +1811,11 @@ fn sample_value_for_usage_token(flag: &str, token: &str) -> String {
     if flag == "--scale-max" {
         return "4".into();
     }
+    if flag == "--probe-audit" {
+        return json!({"column":"A","gene_id":"A","original_path":"map.tsv",
+            "coordinates_path":"locations.tsv","genome_id":"assembly.1",
+            "coordinate_system":"one_based_inclusive"}).to_string();
+    }
     if flag == "--limma" {
         return json!({"contrast_path":"fit.tsv","annotation_path":"features.tsv",
             "contrast":"A-B","gene_column":"gene_id","direction":"up",
@@ -22866,6 +22871,32 @@ fn parse_gene_groups_list_show_resolve_and_doctor_commands() {
             assert_eq!(output.as_deref(), Some("splicing_group.json"));
         }
         other => panic!("unexpected command: {other:?}"),
+    }
+}
+
+#[test]
+fn g13_shell_audit_requires_a_declared_coordinate_system_and_json() {
+    let spec = json!({
+        "column": "Sample 0", "gene_id": "C", "original_path": "map.tsv",
+        "coordinates_path": r"C:\Lab's Results\features.tsv",
+        "genome_id": "assembly.1", "coordinate_system": "one_based_inclusive"
+    });
+    let arg = quote_shell_arg(&spec.to_string());
+    let base = "gene-sets gene-heatmap --comparison study.json --group Target";
+    let line = format!("{base} --probe-audit {arg}");
+    let command = parse_shell_line(&line).unwrap();
+    assert!(!command.is_state_mutating());
+    let ShellCommand::Op { payload } = command else { panic!("expected operation") };
+    let wire = serde_json::from_str::<Value>(&payload).unwrap();
+    assert_eq!(wire["InspectGeneHeatmap"]["request"]["probe_audit"], spec);
+    for bad in [
+        format!("gene-sets heatmap --comparison study.json --probe-audit {arg}"),
+        format!("{line} --probe-audit {arg}"),
+        format!("{line} --format tsv"),
+        format!("{line} --format svg"),
+        line.replace("one_based_inclusive", "zero_based"),
+    ] {
+        assert!(parse_shell_line(&bad).is_err(), "{bad}");
     }
 }
 

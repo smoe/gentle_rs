@@ -146,6 +146,19 @@ These topic links do not imply identical feature coverage across interfaces.
     **Apply view**. Filters keep all columns of matching genes. Copy the
     applied view as JSON, long-form TSV or SVG (all probe lines expanded).
     [G8 rules](../protocol.md#saved-gene-heatmap-g8) explain the limitations.
+  - If the original mapping lacks positions, select a gene cell and expand
+    **Check additional probe annotation**. Choose **Original G6 mapping...**
+    (the exact TSV used for the contrast), then **Additional coordinates...**.
+    Enter the genome ID and confirm 1-based inclusive positions only if
+    documented by the source. **Check assignments** checks **all** assigned
+    features for that gene and column, even from an expanded probe line.
+  - **Matched** means the second file agrees on the feature and gene.
+    **Feature ID only** means the position is linked by feature ID alone.
+    Missing, conflicting, ambiguous or invalid rows have no accepted position.
+    Hover for details. **Copy audit JSON** includes both paths and checksums.
+    Changing cells or choosing **Stop waiting** discards late results.
+    This [G13 check](../protocol.md#additional-probe-annotation-g13) neither
+    places features on the map nor changes the original navigation below.
   - To locate a feature, select a single assigned probe in the gene heatmap.
     Expand a multi-probe gene first. Use **Choose original annotation TSV...**
     and supply the feature annotation used for that contrast, not the limma

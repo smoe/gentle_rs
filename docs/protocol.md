@@ -3926,6 +3926,54 @@ project edit or inference of independent replication takes place.
   100,000 gene cells, 100,000 membership links or 100,000 gene/pair links,
   or more than 64 MiB of repeated names in the projection. Never truncate.
 
+### Additional probe annotation G13
+
+Optional JSON-only `probe_audit` on [G8](#saved-gene-heatmap-g8) accepts
+either [G11 source](#saved-comparison-replay-g11). For example, MCP `op`:
+
+```json
+{"confirm":true,"operation":{"InspectGeneHeatmap":{"request":{
+  "comparison":"experiment.gentle-heatmap.json","group":"Cell cycle",
+  "probe_audit":{"column":"Early","gene_id":"GENE_A",
+    "original_path":"original_mapping.tsv","coordinates_path":"additional_positions.tsv",
+    "genome_id":"assembly.1","coordinate_system":"one_based_inclusive"}
+}}}}
+```
+
+`result.gene_heatmap.probe_audit` (`gentle.probe_annotation_audit.v1`)
+contains the request, group, contrast, mapping basis, report/contrast
+SHA-256 digests, both annotation digests and one row per assigned feature,
+ordered by exact ID. The Inspector copies this inner object. A saved call
+can include an annotation without a measurement. G13 does not reassess
+expression, reassign unassigned features or turn positions into DNA targets.
+Without `probe_audit` the existing JSON shape and exports are unchanged.
+Rust request literals use `probe_audit: None` for the ordinary heatmap.
+
+1. Select an exact column label and gene ID in the filtered matrix. The
+   cell needs saved G6 assignments. Choose **both** local files explicitly
+   (unquoted UTF-8 TSV, up to 256 MiB each). The original must match the
+   G6 byte digest, including line endings. The supplement must be distinct.
+   Optional `expected_coordinates_sha256` pins its exact `sha256:…` digest.
+   No path from a saved report is opened implicitly.
+2. Both files need `feature_id`, case-sensitive. Never substitute a symbol,
+   parent cluster or substring. The original must retain the G6 gene token.
+   In the supplement, compare any `gene_id`, `gene_symbol` and NetAffx
+   `geneassignment` against available evidence. Multiple assigned symbols
+   are not resolved by taking the first name.
+3. Use [G10 position fields](#probe-navigation-g10), for example
+   `feature_id`, `gene_id`, `chrom`, `start`, `stop` or the two distinct
+   junction edges in source order. Declare a genome ID (not `NA` or `---`)
+   matching any saved lookup genome and supplied `genome_id`. The coordinate system
+   is explicitly `one_based_inclusive`. These declarations do not verify
+   the assembly or array platform. A cluster interval is not the physical
+   footprint of each probe in the cluster.
+4. Identical evidence may repeat; retain both row counts. Only `matched`
+   (also confirms the assigned ID or G6 symbol) and `feature_id_only`
+   (no corroborating gene key) report a position. `missing`, `ambiguous`,
+   `conflict` and `invalid` retain reasons but withhold coordinates. Do
+   not combine partial rows. Invalid files, checksum failures and invalid
+   selections fail the request rather than becoming negative matches.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

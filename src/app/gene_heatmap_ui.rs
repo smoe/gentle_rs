@@ -7,6 +7,8 @@ use gentle_protocol::gene_heatmap::*;
 use std::collections::BTreeSet;
 use std::sync::RwLock;
 
+#[path = "gene_probe_annotation_ui.rs"]
+mod annotation;
 #[path = "gene_probe_navigation_ui.rs"]
 mod navigation;
 
@@ -19,6 +21,7 @@ pub(super) struct GeneView {
     lines: Vec<Line>,
     selection: Option<(Line, usize)>,
     audit_column: usize,
+    probe_audit: annotation::AuditPanel,
     locator: navigation::Locator,
 }
 
@@ -123,6 +126,7 @@ impl HeatmapView {
         } else {
             view.show(ui);
             if view.draft == view.report.options && self.pending.is_none() {
+                view.probe_audit.show(ui, &view.report, view.selection);
                 self.focus = view.locator.show(ui, engine, &view.report, view.selection);
             }
         }
@@ -200,6 +204,7 @@ impl GeneView {
             expanded: BTreeSet::new(),
             selection: None,
             audit_column: 0,
+            probe_audit: Default::default(),
             locator: Default::default(),
         }
     }

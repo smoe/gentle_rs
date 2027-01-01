@@ -16,7 +16,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets check-background FOREGROUND BACKGROUND`
     - `gene-sets compare-groups --limma @REQUEST.json` (inspect the selection, optionally add groups as below)
     - `gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--view groups|shared-genes] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
-    - `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
+    - `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
@@ -296,7 +296,7 @@ These topic links do not imply identical feature coverage across interfaces.
     in colour is **not** a test of change over time.
     See [G7 limits and MCP](../protocol.md#saved-group-heatmap-g7).
 
-- `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
+- `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
 
     Which genes contributed to a selected group, and what was measured in
     the other contrasts? Use the same comparison file or repeat `--report`
@@ -333,6 +333,32 @@ These topic links do not imply identical feature coverage across interfaces.
     `--search` matches part of a gene or probe ID without regard to case.
     `--scale-max` changes only the symmetric logFC colour limit (default 2).
     See [G8 evidence and MCP](../protocol.md#saved-gene-heatmap-g8).
+
+    **Additional probe annotation (G13).** If the mapping used to assign
+    genes has no positions, keep that original TSV and supply a separate
+    coordinate TSV. Both need an exact `feature_id` column. For example,
+    a synthetic `audit.json` for one gene in one displayed column:
+
+    ```json
+    {
+      "column": "Early", "gene_id": "GENE_A",
+      "original_path": "original_mapping.tsv",
+      "coordinates_path": "additional_positions.tsv",
+      "genome_id": "assembly.1", "coordinate_system": "one_based_inclusive"
+    }
+    ```
+
+    ```bash
+    gentle_cli gene-sets gene-heatmap --comparison experiment.gentle-heatmap.json \
+      --group "Cell cycle" --probe-audit @audit.json > checked.json
+    ```
+
+    The same option works with repeated `--report`. Only JSON is supported
+    for this check. Inspect `result.gene_heatmap.probe_audit.rows`, not just
+    the command exit code: individual features can be missing or ambiguous.
+    To repeat against identical coordinate bytes, copy `coordinates_sha256`
+    from the audit into `expected_coordinates_sha256` in the request.
+    See [file requirements and outcomes](../protocol.md#additional-probe-annotation-g13).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

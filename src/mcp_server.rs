@@ -5757,6 +5757,45 @@ mod tests {
     }
 
     #[test]
+    fn g13_mcp_replays_same_annotation_audit_as_shell_without_project_writes() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("unchanged project.json");
+        let path = state.to_str().unwrap();
+        ProjectState::default().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let request = GentleEngine::synthetic_probe_audit(dir.path());
+        let file = GentleEngine::freeze_test_heatmap(dir.path(), &request.reports);
+        let audit = request.probe_audit.unwrap();
+        let payload = dir.path().join("Probe audit.json");
+        fs::write(&payload, serde_json::to_vec(&audit).unwrap()).unwrap();
+        let command = parse_shell_line(&format!(
+            "gene-sets gene-heatmap --comparison {} --group Target --probe-audit {}",
+            quote_shell_arg(file.to_str().unwrap()),
+            quote_shell_arg(&format!("@{}", payload.display()))
+        )).unwrap();
+        let run = execute_shell_command(&mut GentleEngine::new(), &command).unwrap();
+        assert!(!run.state_changed);
+        let mut args = json!({"operation":{"InspectGeneHeatmap":{"request":{
+            "comparison":file,"group":"Target","probe_audit":audit
+        }}}});
+        assert_eq!(op_tool_result(path, &args)["isError"], true);
+        args["confirm"] = json!(true);
+        let response = op_tool_result(path, &args);
+        assert_ne!(response["isError"], true, "{response}");
+        let result = &response["structuredContent"]["result"]["gene_heatmap"];
+        assert_eq!(result, &run.output["result"]["gene_heatmap"]);
+        assert_eq!(result["probe_audit"]["rows"][1]["coordinates"]["geometry"]["junction"],
+            json!([190,111]));
+        args["operation"]["InspectGeneHeatmap"]["request"]["probe_audit"]["expected_coordinates_sha256"] =
+            json!("sha256:wrong");
+        assert_eq!(op_tool_result(path, &args)["isError"], true);
+        assert_eq!(fs::read(state).unwrap(), before);
+    }
+
+    #[test]
     fn g12_mcp_shared_genes_matches_shell_from_comparison_in_all_formats() {
         use crate::engine::GentleEngine;
         use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};

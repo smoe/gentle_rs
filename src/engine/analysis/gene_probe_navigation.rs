@@ -5,7 +5,8 @@ use super::{GentleEngine, SequenceGenomeAnchorSummary, collect_location_ranges_u
 use crate::digest_utils::sha256_prefixed_bytes;
 use crate::dna_sequence::DNAsequence;
 use gentle_protocol::GeneLocusProbeClass;
-use gentle_protocol::gene_heatmap::GeneHeatmapColumn;
+pub use gentle_protocol::gene_heatmap::ProbeGeometry;
+use gentle_protocol::gene_heatmap::{GeneHeatmapColumn, ProbeCoordinates};
 use gentle_protocol::gene_set_groups::{LimmaFeature, LimmaGeneColumn};
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -15,12 +16,8 @@ use std::path::Path;
 #[path = "gene_probe_navigation_tests.rs"]
 mod tests;
 
-/// Source coordinates are 1-based inclusive. Junction edges are individual points.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ProbeGeometry {
-    Interval(usize, usize),
-    Junction(usize, usize),
-}
+#[path = "gene_probe_annotation.rs"]
+mod annotation;
 
 /// A single unambiguous row, not a reconstruction from a gene name or gene bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +103,69 @@ fn exact_local(location: &gb_io::seq::Location) -> bool {
     }
 }
 
+fn read_annotation_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    if !path.is_file() {
+        return Err("Choose a local annotation TSV".into());
+    }
+    const LIMIT: u64 = 256 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(LIMIT + 1).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > LIMIT {
+        return Err("Annotation exceeds 256 MiB".into());
+    }
+    Ok(bytes)
+}
+
+fn parse_coordinates(
+    header: &csv::StringRecord,
+    row: &csv::StringRecord,
+    feature_id: &str,
+) -> Result<ProbeCoordinates, String> {
+    let get = |names: &[&str]| field(header, row, names);
+    let chromosome = get(&["chrom", "chromosome", "seqname"])?
+        .ok_or("No chromosome for this feature")?;
+    let left = get(&["junction_start_edge"])?;
+    let right = get(&["junction_stop_edge"])?;
+    let mut probe_type = "";
+    for name in ["probeset_type", "probe_class", "type", "level"] {
+        if let Some(value) = get(&[name])? {
+            probe_type = value;
+            break;
+        }
+    }
+    let (class, _) = GeneLocusProbeClass::classify(
+        probe_type,
+        feature_id,
+        left.is_some() && right.is_some(),
+    );
+    if left.is_some() != right.is_some() {
+        return Err("Both junction_start_edge and junction_stop_edge are required".into());
+    }
+    let geometry = if class == GeneLocusProbeClass::Juc {
+        let a = position(left, "junction_start_edge")?;
+        let b = position(right, "junction_stop_edge")?;
+        if a == b {
+            return Err("Junction edges must differ".into());
+        }
+        ProbeGeometry::Junction(a, b)
+    } else {
+        let a = position(get(&["start", "start_1based"])?, "start")?;
+        let b = position(get(&["stop", "end", "end_1based"])?, "stop")?;
+        if b < a {
+            return Err("Reversed feature interval".into());
+        }
+        ProbeGeometry::Interval(a, b)
+    };
+    Ok(ProbeCoordinates {
+        chromosome: chromosome.into(),
+        strand: get(&["strand"])?.map(String::from),
+        exon_id: get(&["exon_id", "exon_ids"])?.map(String::from),
+        geometry,
+    })
+}
+
 impl ProbeLocation {
     /// Read only a user-selected file. The report's annotation_path is never dereferenced.
     pub fn read(
@@ -113,17 +173,7 @@ impl ProbeLocation {
         column: &GeneHeatmapColumn,
         feature: &LimmaFeature,
     ) -> Result<Self, String> {
-        if !path.is_file() {
-            return Err("Choose a local annotation TSV".into());
-        }
-        const LIMIT: u64 = 256 * 1024 * 1024;
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .and_then(|f| f.take(LIMIT + 1).read_to_end(&mut bytes))
-            .map_err(|e| e.to_string())?;
-        if bytes.len() as u64 > LIMIT {
-            return Err("Annotation exceeds 256 MiB".into());
-        }
+        let bytes = read_annotation_bytes(path)?;
         let digest = sha256_prefixed_bytes(&bytes);
         if column.annotation_sha256.as_deref() != Some(digest.as_str()) {
             return Err("Annotation checksum differs from the saved contrast.".into());
@@ -161,40 +211,7 @@ impl ProbeLocation {
             {
                 return Err("Probe annotation disagrees with the saved gene mapping".into());
             }
-            let chromosome = get(&["chrom", "chromosome", "seqname"])?
-                .ok_or("No chromosome for this feature")?;
-            let left = get(&["junction_start_edge"])?;
-            let right = get(&["junction_stop_edge"])?;
-            let mut probe_type = "";
-            for name in ["probeset_type", "probe_class", "type", "level"] {
-                if let Some(value) = get(&[name])? {
-                    probe_type = value;
-                    break;
-                }
-            }
-            let (class, _) = GeneLocusProbeClass::classify(
-                probe_type,
-                &feature.feature_id,
-                left.is_some() && right.is_some(),
-            );
-            if left.is_some() != right.is_some() {
-                return Err("Both junction_start_edge and junction_stop_edge are required".into());
-            }
-            let geometry = if class == GeneLocusProbeClass::Juc {
-                let a = position(left, "junction_start_edge")?;
-                let b = position(right, "junction_stop_edge")?;
-                if a == b {
-                    return Err("Junction edges must differ".into());
-                }
-                ProbeGeometry::Junction(a, b)
-            } else {
-                let a = position(get(&["start", "start_1based"])?, "start")?;
-                let b = position(get(&["stop", "end", "end_1based"])?, "stop")?;
-                if b < a {
-                    return Err("Reversed feature interval".into());
-                }
-                ProbeGeometry::Interval(a, b)
-            };
+            let coordinates = parse_coordinates(&header, &row, &feature.feature_id)?;
             let declared = get(&["genome_id"])?;
             if let (Some(a), Some(b)) = (declared, request.genome_id.as_deref())
                 && a != b
@@ -204,11 +221,11 @@ impl ProbeLocation {
             let location = Self {
                 feature_id: feature.feature_id.clone(),
                 annotation_sha256: digest.clone(),
-                chromosome: chromosome.into(),
-                strand: get(&["strand"])?.map(String::from),
-                exon_id: get(&["exon_id", "exon_ids"])?.map(String::from),
+                chromosome: coordinates.chromosome,
+                strand: coordinates.strand,
+                exon_id: coordinates.exon_id,
                 genome_id: declared.or(request.genome_id.as_deref()).map(String::from),
-                geometry,
+                geometry: coordinates.geometry,
             };
             if found.as_ref().is_some_and(|previous| previous != &location) {
                 return Err("Multiple locations for this probe; no position selected".into());

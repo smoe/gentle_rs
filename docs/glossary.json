@@ -3071,8 +3071,8 @@
          "engine_operations": ["InspectGeneHeatmap"],
          "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
          "path": "gene-sets gene-heatmap",
-         "summary": "Inspect logFC and individual probes for one exact group label. Use --comparison for a saved Inspector comparison or repeat --report for local reports. Includes below-threshold values, never refits or averages probes.",
-         "usage": "gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
+         "summary": "Inspect individual probes for one exact group from a saved comparison or local reports. Optional --probe-audit checks an additional coordinate TSV against the original mapping for one gene and column (JSON only). No refitting or averaging.",
+         "usage": "gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
       },
       {
          "aliases": [
