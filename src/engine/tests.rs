@@ -71804,6 +71804,20 @@ fn plasmid_report_op_result_json_round_trip() {
 
     let report = &mut wire["site_directed_mutagenesis"];
     report["warnings"] = json!(["report warning", "candidate_list_truncated: report"]);
+    // The enclosing v1 result must not normalize historical labels or turn
+    // unresolved entries into calls when both occur in the same report.
+    let cds_row = |label: &str, term: &str| {
+        json!({
+            "feature_label": label, "strand": "forward", "codon_number_1based": 1,
+            "reference_codon": "", "alternate_codon": "",
+            "reference_amino_acid": "", "alternate_amino_acid": "", "consequence": term
+        })
+    };
+    report["cds_consequences"] = json!([
+        cds_row("legacy", "missense"),
+        cds_row("current", "missense_variant")
+    ]);
+    report["unresolved_cds_features"] = json!(["unresolved B", "unresolved A"]);
     report["diagnostic_restriction_changes"] = json!([
         {
             "enzyme": "row-a", "recognition_sequence": "",
@@ -71839,6 +71853,14 @@ fn plasmid_report_op_result_json_round_trip() {
         }]
     });
     round_trip(&wire);
+
+    let mut invalid_cds = wire.clone();
+    invalid_cds["site_directed_mutagenesis"]["cds_consequences"][1]["consequnce"] =
+        json!("unexpected");
+    let error = serde_json::from_value::<OpResult>(invalid_cds)
+        .expect_err("unknown nested CDS field must not be discarded")
+        .to_string();
+    assert!(error.contains("unknown field") && error.contains("consequnce"), "{error}");
 
     wire["site_directed_mutagenesis"]["diagnostic_restriction_changes"][1]["interpretaion"] =
         json!("unexpected");

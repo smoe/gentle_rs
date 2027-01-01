@@ -175,6 +175,7 @@ pub struct CdsSubstitutionConsequence {
     pub alternate_codon: String,
     pub reference_amino_acid: String,
     pub alternate_amino_acid: String,
+    /// New rows use Sequence Ontology terms. Preserve historical v1 spellings verbatim.
     pub consequence: String,
 }
 
@@ -362,6 +363,31 @@ mod tests {
             "sequencing_verification": {"required": false, "statement": ""},
             "warnings": [], "nonclaims": []
         })
+    }
+
+    #[test]
+    fn v1_report_preserves_original_cds_consequence_spellings() {
+        let mut wire = v1_report_wire();
+        for term in [
+            "missense",
+            "synonymous",
+            "missense_variant",
+            "synonymous_variant",
+            "stop_gained",
+            "stop_lost",
+            "stop_retained_variant",
+            "start_lost",
+        ] {
+            wire["cds_consequences"] = json!([{
+                "feature_label": "wire", "strand": "forward", "codon_number_1based": 1,
+                "reference_codon": "", "alternate_codon": "",
+                "reference_amino_acid": "", "alternate_amino_acid": "", "consequence": term
+            }]);
+            let report: SiteDirectedMutagenesisReport =
+                serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(report.cds_consequences[0].consequence, term);
+            assert_eq!(serde_json::to_value(report).unwrap(), wire);
+        }
     }
 
     #[test]

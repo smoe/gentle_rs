@@ -62,6 +62,71 @@ limitations rather than adding JSON keys.
 The contract tests cover serialization, detection of omitted rows and
 isolation of list notices. They do not validate the engine or the biology.
 
+### Review handoff: 2027-01-01 (macOS arm64)
+
+The dated records below describe their own revisions. The local integration
+at `43522d19` combines `07be8d19`, the JSON evidence in `1eb8d243` and the
+report terminology work through `3e9facb7`. All six Rust files from the
+terminology branch match `21d89f9b` byte for byte. The earlier 100-line
+`plasmid_report_op_result_json_round_trip` function matched `78fe0e5d`,
+notwithstanding unrelated gene-set changes elsewhere in the test file.
+Source identity is not a test run on the combined revision.
+
+| Review | Status on this branch |
+| --- | --- |
+| M1, M2 | Already in the base: public registry, shell descriptor guard, parity row and changelog. [D1 and D2](#decision-status) retain the names and distinguish the separate GUI work. |
+| M3 | Partial. The existing refusal and per-row limitation are present. [D3](#decision-status) does not settle the proposed classification rules or representation. |
+| M4, M8.1 | Integrated. [Four exact tests](#m4-and-m81-offline-verification) passed on the earlier branch. The existing cDNA regression was extended but not run there. |
+| M5, M9, M10 | Disclosure only. The report states limits on interpretation, placement and the estimated quantity. No new heuristics or score decomposition. No M10a range was measured; reachability is unverified. |
+| M6, M7 | Strict portable records, named field errors and engine re-exports are present. The request schema constant is not a new required input key. |
+| M8.2 through M8.6 | The [rank and digest checks](#m82-and-m84-offline-verification-2026-12-29-macos-273-arm64) passed on `d220e7bb`. List-local omissions, unresolved annotations and five state-neutral refusal cases have dedicated coverage in source. |
+| M11 | Input digest check, design-only container label and [decision record](decisions.md#methylation-markers-are-not-cleavage-evidence) present. No general marker or digest change. |
+
+`694828ca` extends the synthetic [outer JSON test](../src/engine/tests.rs)
+with both old and current CDS labels, two unresolved entries in non-sorted
+order and a misspelled field on the second otherwise complete row. This
+uses wire placeholders, not a planner or project.
+
+#### Extended OpResult JSON verification (2027-01-01, macOS 27.3 arm64)
+
+Tested clean revision `4e4283bc2a2df2ab16d63090446092fdc7ae4bb3` in a
+separate checkout with private Cargo target and build directories:
+
+```sh
+cargo test --locked --offline --lib engine::tests::plasmid_report_op_result_json_round_trip -- --exact --test-threads=1
+```
+
+**1 passed, 0 failed, 0 ignored, 5,809 filtered out.** The named test
+confirmed that the JSON round-trip preserves both labels and list order
+and rejects the unknown nested field. The first build stopped before
+test execution because Swift could not write its Clang module cache.
+With cache access, the same offline command exited 0; the macOS linker
+warning about `__eh_frame` was nonfatal. `Cargo.lock` stayed unchanged.
+
+**Not run on this branch:** the library `mutagenesis` filter, registry
+parity, matrix freshness, `cargo check`, native GUI and Windows checks.
+
+#### Archived main-checkout evidence, not a branch pass
+
+The macOS arm64 recording `4663acba-39f5-4298-9c82-e282d6bf4a59`
+(2027-01-01, 01:30 +0100) had 6,015 passes, **two failures** (G12 and
+glossary flags) and 20 skips. Reading its saved `test-finished` events
+without running tests confirmed:
+
+- All 38 distinct GENtle library names containing `mutagenesis` passed,
+  including the named unknown-key, omission, unresolved-feature and
+  state-neutral refusal checks. All three `parse_workflow_json_payload`
+  tests also passed.
+- All 35 `capability_registry_parity` tests passed, including the public
+  registry guard. `gui_cli_mcp_parity_matrix_is_fresh` passed separately.
+- `plasmid_report_op_result_json_round_trip` passed by name. That same
+  name also identifies the extended test on the separate branch.
+
+The main reflog places HEAD at `ed676f6c` when recording started, not
+necessarily when the binaries were built. Neither that revision nor
+`05934634` contains the added assertions. The recording cannot certify
+the combined branch or replace its still-unrun checks above.
+
 ### Verification record: 2026-12-23 (macOS, arm64)
 
 **Partial.** Source review of `main` at
@@ -218,8 +283,77 @@ disclosure assertions, native Windows checks or experimental validation.
 The [engine test](../src/engine/analysis/site_directed_mutagenesis.rs)
 `diagnostic_restriction_change_is_optional_and_screening_is_not_verification`
 now checks the limits on the row itself, not just the enclosing report.
-The December 29 runs did not execute this test. No Rust build, test or
-native acceptance was run for this wording change.
+Neither the December 29 runs nor the JSON test below executed this test.
+The new wording has not been verified in a running engine or native UI.
+
+### Diagnostic row JSON verification (2026-12-30, macOS arm64)
+
+Tested `78fe0e5d22e06c12eac5c2c46b06fa312aedf2c0` in a clean worktree
+with private Cargo outputs and an unchanged `Cargo.lock`.
+
+```sh
+cargo test --locked --offline --lib engine::tests::plasmid_report_op_result_json_round_trip -- --exact --test-threads=1
+```
+
+Exit 0: 1 passed, 0 failed, 0 ignored, 5,721 filtered out (0.01 s).
+The macOS linker warned about `__eh_frame` size but linked successfully.
+The [synthetic JSON test](../src/engine/tests.rs) preserved two distinct
+`interpretation` values on their respective rows across the full `OpResult`
+round-trip. Adding the unknown key `interpretaion` to an otherwise complete
+second row was rejected by name. No planner, project or sequence was used.
+
+At `0bbdea62` the test body was unchanged. This is not a test run on the
+merged revision. No broader library, parity, standalone Cargo check or
+native Windows verification ran as part of this check.
+
+### CDS report vocabulary (2026-12-31, M4 and M8.1)
+
+In `01ae8666` (base `20c45216`), the plasmid and cDNA reports share the
+[substitution terms](../crates/gentle-engine/src/coding_substitution.rs).
+Only the cDNA path formats protein HGVS. The plasmid report still uses
+translation table 1. Its start check recognizes ATG only, unlike the
+assumption in the December 20 review. An internal ATG or the first whole
+codon after a partial codon is not treated as an initiator. Invalid frames
+and unknown residues do not support a consequence call.
+
+The follow-up to `01ae8666` checks all frame and table declarations before
+assigning a term. It withholds only the affected CDS when the frame is
+conflicting, the declared table is invalid or unsupported, or a translation
+exception is present. It does not interpret additional tables or exceptions.
+
+Regression coverage added: both strands for all six terms, offset and
+unresolved CDS cases, mixed annotations in both declaration orders,
+existing cDNA notation paired with its terms, and
+lossless v1 JSON for both historical and current spellings. No new schema,
+GUI, candidate ranking or change to saved reports.
+
+#### M4 and M8.1 offline verification
+
+2026-12-31, macOS 27.3 arm64. Tested `21d89f9bb437ba6873388be6c0e2f17a8b79870e`
+in a clean worktree with private Cargo outputs. Both runs left `Cargo.lock`
+unchanged (SHA-256 `bc026a386fd2c9037a6ffdffba5e83359e691e3506f9bdb61a562857b95927a5`).
+
+```sh
+cargo test --locked --offline -p gentle-protocol --lib -- --exact \
+  site_directed_mutagenesis::tests::v1_report_preserves_original_cds_consequence_spellings --test-threads=1
+cargo test --locked --offline -p GENtle --lib -- --exact \
+  engine::site_directed_mutagenesis::tests::cds_consequences_use_shared_terms_in_translation_order_on_both_strands \
+  engine::site_directed_mutagenesis::tests::cds_consequences_do_not_guess_initiation_frame_or_unresolved_residues \
+  engine::site_directed_mutagenesis::tests::cds_consequences_withhold_only_rows_with_unsupported_or_conflicting_declarations \
+  --test-threads=1
+```
+
+All four named tests passed. The protocol run preserved both old and new
+v1 spellings (1 passed, 154 filtered out). The engine run checked all six
+terms on both strands, withheld unsupported calls, and kept the valid row
+beside conflicting declarations (3 passed, 5,756 filtered out). Both
+exited 0 with no failures or ignores.
+
+The initial engine build stopped before tests: the sandbox blocked Swift
+while building `apple-metal`. The same offline command succeeded with
+local Swift access, with a macOS linker warning about `__eh_frame` size.
+Only newly added tests ran. The extended existing cDNA test, wider filters,
+parity checks, standalone `cargo check`, native GUI and Windows were not run.
 
 ## View boundary
 

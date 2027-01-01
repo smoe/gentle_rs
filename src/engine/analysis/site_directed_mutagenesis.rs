@@ -2,6 +2,7 @@
 
 use crate::{
     AMINO_ACIDS,
+    amino_acids::AminoAcids,
     digest_utils::sha256_prefixed_str,
     dna_sequence::DNAsequence,
     engine::{
@@ -15,6 +16,7 @@ use crate::{
     feature_location::{exact_feature_location_snapshot, location_overlaps_usize},
     restriction_enzyme::RestrictionEnzyme,
 };
+use gentle_engine::coding_substitution::CodingSubstitution;
 use gentle_protocol::FeatureLocationEditStrand;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,12 +59,37 @@ fn feature_label(feature: &gb_io::seq::Feature) -> String {
     "unnamed CDS".to_string()
 }
 
-fn aa_display(aa: char) -> String {
+fn aa_symbol(aa: char) -> char {
     match aa {
-        crate::amino_acids::STOP_CODON => "*".into(),
-        crate::amino_acids::UNKNOWN_CODON => "X".into(),
-        other => other.to_string(),
+        crate::amino_acids::STOP_CODON => '*',
+        crate::amino_acids::UNKNOWN_CODON => 'X',
+        other => other,
     }
+}
+
+fn aa_display(aa: char) -> String {
+    aa_symbol(aa).to_string()
+}
+
+// This report uses table 1 without translation exceptions. Inspect all
+// declarations so their order cannot turn conflicting evidence into a call.
+fn cds_report_frame_offset(feature: &gb_io::seq::Feature) -> Option<usize> {
+    let mut frame = None;
+    for (name, value) in &feature.qualifiers {
+        let number = || value.as_deref()?.trim().parse::<usize>().ok();
+        if name.eq_ignore_ascii_case("codon_start") {
+            let declared = number()?;
+            if !(1..=3).contains(&declared) || frame.is_some_and(|prior| prior != declared) {
+                return None;
+            }
+            frame = Some(declared);
+        } else if name.eq_ignore_ascii_case("transl_except")
+            || (name.eq_ignore_ascii_case("transl_table") && number()? != 1)
+        {
+            return None;
+        }
+    }
+    Some(frame.unwrap_or(1) - 1)
 }
 
 fn cds_consequences(
@@ -116,15 +143,10 @@ fn cds_consequences(
         } else {
             position - start
         };
-        let frame_offset = feature
-            .qualifiers
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case("codon_start"))
-            .and_then(|(_, value)| value.as_deref())
-            .and_then(|value| value.trim().parse::<usize>().ok())
-            .and_then(|value| value.checked_sub(1))
-            .filter(|offset| *offset <= 2)
-            .unwrap_or(0);
+        let Some(frame_offset) = cds_report_frame_offset(feature) else {
+            unresolved.push(label);
+            continue;
+        };
         if local < frame_offset {
             unresolved.push(label);
             continue;
@@ -149,26 +171,26 @@ fn cds_consequences(
         let alternate_codon = alternate_cds[codon_start..codon_start + 3].to_string();
         let ref_bytes: [u8; 3] = reference_codon.as_bytes().try_into().unwrap();
         let alt_bytes: [u8; 3] = alternate_codon.as_bytes().try_into().unwrap();
-        let reference_amino_acid = aa_display(AMINO_ACIDS.codon2aa(ref_bytes, Some(1)));
-        let alternate_amino_acid = aa_display(AMINO_ACIDS.codon2aa(alt_bytes, Some(1)));
-        let consequence = if reference_amino_acid == alternate_amino_acid {
-            "synonymous"
-        } else if alternate_amino_acid == "*" {
-            "stop_gained"
-        } else if reference_amino_acid == "*" {
-            "stop_lost"
-        } else {
-            "missense"
-        };
+        let reference = aa_symbol(AMINO_ACIDS.codon2aa(ref_bytes, Some(1)));
+        let alternate = aa_symbol(AMINO_ACIDS.codon2aa(alt_bytes, Some(1)));
+        if reference == 'X' || alternate == 'X' {
+            unresolved.push(label);
+            continue;
+        }
+        let codon_number_1based = (codon_start - frame_offset) / 3 + 1;
+        // The first complete triplet after a partial codon is not an initiator.
+        let at_initiator =
+            codon_number_1based == 1 && frame_offset == 0 && AminoAcids::is_start_codon(&ref_bytes);
+        let effect = CodingSubstitution::classify(reference, alternate, at_initiator);
         resolved.push(CdsSubstitutionConsequence {
             feature_label: label,
             strand: if reverse { "reverse" } else { "forward" }.into(),
-            codon_number_1based: (codon_start - frame_offset) / 3 + 1,
+            codon_number_1based,
             reference_codon,
             alternate_codon,
-            reference_amino_acid,
-            alternate_amino_acid,
-            consequence: consequence.into(),
+            reference_amino_acid: reference.to_string(),
+            alternate_amino_acid: alternate.to_string(),
+            consequence: effect.term().into(),
         });
     }
     (resolved, unresolved)
@@ -843,6 +865,121 @@ mod tests {
     }
 
     #[test]
+    fn cds_consequences_use_shared_terms_in_translation_order_on_both_strands() {
+        // Synthetic CDS fragments, independent of the planner and primer search.
+        for (prefix, from, to, old, new, number, term) in [
+            ("", "ATG", "CTG", "M", "L", 1, "start_lost"),
+            ("ATG", "ATG", "CTG", "M", "L", 2, "missense_variant"),
+            ("", "AAA", "ACA", "K", "T", 1, "missense_variant"),
+            ("ATG", "AAA", "AAG", "K", "K", 2, "synonymous_variant"),
+            ("ATG", "CAA", "TAA", "Q", "*", 2, "stop_gained"),
+            ("ATG", "TAA", "CAA", "*", "Q", 2, "stop_lost"),
+            ("ATG", "TAA", "TAG", "*", "*", 2, "stop_retained_variant"),
+        ] {
+            for reverse in [false, true] {
+                let oriented = |codon: &str| {
+                    let sequence = format!("{prefix}{codon}");
+                    if reverse {
+                        reverse_complement(&sequence)
+                    } else {
+                        sequence
+                    }
+                };
+                let parent = oriented(from);
+                let alternate = oriented(to);
+                let position = parent
+                    .bytes()
+                    .zip(alternate.bytes())
+                    .position(|(a, b)| a != b)
+                    .unwrap();
+                let mut dna = DNAsequence::from_sequence(&parent).unwrap();
+                dna.features_mut()
+                    .push(cds("synthetic", 0, parent.len() as i64, reverse));
+                let (calls, unresolved) =
+                    cds_consequences(&dna, parent.as_bytes(), alternate.as_bytes(), position);
+                assert!(unresolved.is_empty());
+                assert_eq!(calls.len(), 1);
+                let row = &calls[0];
+                assert_eq!(row.strand, if reverse { "reverse" } else { "forward" });
+                assert_eq!(row.codon_number_1based, number);
+                assert_eq!(row.reference_codon, from);
+                assert_eq!(row.alternate_codon, to);
+                assert_eq!(row.reference_amino_acid, old);
+                assert_eq!(row.alternate_amino_acid, new);
+                assert_eq!(row.consequence, term, "{prefix}{from} -> {to}, {reverse}");
+            }
+        }
+    }
+
+    #[test]
+    fn cds_consequences_do_not_guess_initiation_frame_or_unresolved_residues() {
+        let mut dna = DNAsequence::from_sequence("CATG").unwrap();
+        let mut feature = cds("partial", 0, 4, false);
+        feature
+            .qualifiers
+            .push(("codon_start".into(), Some("2".into())));
+        dna.features_mut().push(feature);
+        let (calls, unresolved) = cds_consequences(&dna, b"CATG", b"CCTG", 1);
+        assert!(unresolved.is_empty());
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].codon_number_1based, 1);
+        assert_eq!(calls[0].consequence, "missense_variant");
+
+        for (parent, alternate, frame) in [
+            ("ATG", "CTG", "bad"),
+            ("ATG", "CTG", "0"),
+            ("ATG", "CTG", "4"),
+            ("ANN", "CNN", "1"),
+        ] {
+            let mut dna = DNAsequence::from_sequence(parent).unwrap();
+            let mut feature = cds("unresolved", 0, 3, false);
+            feature
+                .qualifiers
+                .push(("codon_start".into(), Some(frame.into())));
+            dna.features_mut().push(feature);
+            let (calls, unresolved) =
+                cds_consequences(&dna, parent.as_bytes(), alternate.as_bytes(), 0);
+            assert!(calls.is_empty());
+            assert_eq!(unresolved, ["unresolved"]);
+        }
+    }
+
+    #[test]
+    fn cds_consequences_withhold_only_rows_with_unsupported_or_conflicting_declarations() {
+        // Synthetic overlapping annotations on the same short test fragment.
+        let mut dna = DNAsequence::from_sequence("AAA").unwrap();
+        let mut add = |label: &str, fields: &[(&'static str, &str)]| {
+            let mut feature = cds(label, 0, 3, false);
+            for &(key, value) in fields {
+                feature.qualifiers.push((key.into(), Some(value.into())));
+            }
+            dna.features_mut().push(feature);
+        };
+        add("conflict", &[("codon_start", "1"), ("CODON_START", "2")]);
+        add("reversed", &[("codon_start", "2"), ("codon_start", "1")]);
+        add("valid", &[("transl_table", "1"), ("codon_start", "1")]);
+        add("other", &[("transl_table", "2")]);
+        add("mixed", &[("transl_table", "1"), ("TRANSL_TABLE", "2")]);
+        add("invalid", &[("transl_table", "unknown")]);
+        add("exception", &[("transl_except", "unsupported")]);
+
+        let (calls, unresolved) = cds_consequences(&dna, b"AAA", b"AAG", 2);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].feature_label, "valid");
+        assert_eq!(
+            unresolved,
+            [
+                "conflict",
+                "reversed",
+                "other",
+                "mixed",
+                "invalid",
+                "exception"
+            ]
+        );
+    }
+
+    #[test]
     fn reports_forward_and_reverse_cds_consequences_without_mutating_preview_input() {
         let constraints = SiteDirectedMutagenesisConstraints {
             min_primer_length_bp: 9,
@@ -874,7 +1011,7 @@ mod tests {
         assert_eq!(consequence.alternate_codon, "ACA");
         assert_eq!(consequence.reference_amino_acid, "K");
         assert_eq!(consequence.alternate_amino_acid, "T");
-        assert_eq!(consequence.consequence, "missense");
+        assert_eq!(consequence.consequence, "missense_variant");
 
         let mut reverse = DNAsequence::from_sequence("CCCCCCCCCCTTTCATCCCC").unwrap();
         reverse.set_circular(true);
@@ -889,6 +1026,7 @@ mod tests {
         assert_eq!(consequence.alternate_codon, "ACA");
         assert_eq!(consequence.reference_amino_acid, "K");
         assert_eq!(consequence.alternate_amino_acid, "T");
+        assert_eq!(consequence.consequence, "missense_variant");
     }
 
     #[test]
@@ -1062,7 +1200,10 @@ mod tests {
             .push(cds("marker_cds", 0, sequence.len() as i64, false));
         let constraints = marker_constraints(sequence.len());
         let (snp_report, snp_only) = plan("p", &dna, 6, 'G', &constraints).unwrap();
-        assert_eq!(snp_report.cds_consequences[0].consequence, "missense");
+        assert_eq!(
+            snp_report.cds_consequences[0].consequence,
+            "missense_variant"
+        );
         let marker = plan_synonymous_screening_markers(
             &dna,
             6,
@@ -1130,7 +1271,7 @@ mod tests {
             .push(cds("forward", 0, sequence.len() as i64, false));
         let constraints = marker_constraints(sequence.len());
         let (report, snp_only) = plan("p", &forward, 8, 'G', &constraints).unwrap();
-        assert_eq!(report.cds_consequences[0].consequence, "synonymous");
+        assert_eq!(report.cds_consequences[0].consequence, "synonymous_variant");
         assert!(
             !plan_synonymous_screening_markers(
                 &forward,
@@ -1153,7 +1294,7 @@ mod tests {
         let primary_position = genomic.len() - 1 - 6;
         let (report, snp_only) = plan("r", &reverse, primary_position, 'C', &constraints).unwrap();
         assert_eq!(report.cds_consequences[0].strand, "reverse");
-        assert_eq!(report.cds_consequences[0].consequence, "missense");
+        assert_eq!(report.cds_consequences[0].consequence, "missense_variant");
         let marker = plan_synonymous_screening_markers(
             &reverse,
             primary_position,
