@@ -90,6 +90,27 @@ the extended JSON test, the library `mutagenesis` filter, registry parity,
 matrix freshness, `cargo check`, native GUI and Windows checks. A concurrent
 Nextest run in the main checkout does not exercise this branch.
 
+#### Archived main-checkout evidence, not a branch pass
+
+The macOS arm64 recording `4663acba-39f5-4298-9c82-e282d6bf4a59`
+(2027-01-01, 01:30 +0100) had 6,015 passes, **two failures** (G12 and
+glossary flags) and 20 skips. Reading its saved `test-finished` events
+without running tests confirmed:
+
+- All 38 distinct GENtle library names containing `mutagenesis` passed,
+  including the named unknown-key, omission, unresolved-feature and
+  state-neutral refusal checks. All three `parse_workflow_json_payload`
+  tests also passed.
+- All 35 `capability_registry_parity` tests passed, including the public
+  registry guard. `gui_cli_mcp_parity_matrix_is_fresh` passed separately.
+- `plasmid_report_op_result_json_round_trip` passed by name. That same
+  name also identifies the extended test on the separate branch.
+
+The main reflog places HEAD at `ed676f6c` when recording started, not
+necessarily when the binaries were built. Neither that revision nor
+`05934634` contains the added assertions. The recording cannot certify
+the combined branch or replace its still-unrun checks above.
+
 ### Verification record: 2026-12-23 (macOS, arm64)
 
 **Partial.** Source review of `main` at
