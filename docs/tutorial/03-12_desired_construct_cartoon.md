@@ -1,6 +1,8 @@
 # Design From a Desired Construct Cartoon
 
 **03.12 | Offline | About 15 minutes | Parent DNA optional for the draft**
+[Native GUI comparison: two entry points and what Unbind preserves](selection-design-review.md)
+
 
 Use this walkthrough when the most honest starting point is not an existing
 plasmid but a statement of what the final circular construct should contain.

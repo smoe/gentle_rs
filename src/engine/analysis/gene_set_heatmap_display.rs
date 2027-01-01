@@ -36,7 +36,12 @@ pub(super) fn compact(v: f64) -> String {
 }
 
 pub(super) fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
+    // XML 1.0 Char excludes these even in numeric references. Keep the report intact.
+    s.replace(
+        |c: char| matches!(c, '\0'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}'),
+        "\u{fffd}",
+    )
+    .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")

@@ -347,3 +347,23 @@ fn gene_set_heatmap_limma_reopens_without_inputs_and_preserves_thresholds_and_id
     assert!(tsv.contains("\tid_only\tid_only\t1\t1\t1\t2\t"));
     assert!(tsv.contains("p1"));
 }
+
+#[test]
+fn heatmap_svg_replaces_xml_forbidden_scalars_without_changing_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut request = files(
+        dir.path(),
+        &[
+            report(&["A", "B"], BACKGROUND, GROUPS),
+            report(&["A", "D"], BACKGROUND, GROUPS),
+        ],
+    );
+    let original = "A\u{fffe}B\u{ffff}C";
+    request.reports[0].label = original.into();
+    let result = GentleEngine::inspect_gene_set_heatmap(&request).unwrap();
+    let svg = GentleEngine::gene_set_heatmap_svg(&result);
+    assert!(svg.contains("A\u{fffd}B\u{fffd}C"));
+    assert!(!svg.contains('\u{fffe}') && !svg.contains('\u{ffff}'));
+    assert_eq!(result.columns[0].input.label, original);
+    assert_eq!(display::escape("α&<\t\n\r\0"), "α&amp;&lt;\t\n\r\u{fffd}");
+}

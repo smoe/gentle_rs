@@ -21,8 +21,9 @@ gentle_cli help primers design
 They report the build, available commands and the syntax for one command;
 they do not modify a project or start a biological analysis. Use
 `gentle_cli help COMMAND ...` when you need an argument or option explained.
-For machine-readable discovery, use `gentle_cli capabilities` or
-`gentle_cli help --format json`.
+For JSON output, use `gentle_cli capabilities` to list supported engine
+operations and export formats, or `gentle_cli help --format json` to look up
+command syntax and descriptions.
 
 If the executable is not available yet, see [installation](../INSTALL.md).
 From a source checkout, replace `gentle_cli` with
