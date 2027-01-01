@@ -107,7 +107,8 @@ fn g12_retains_qualifying_probe_conflicts_without_promoting_them_to_hits() {
 #[test]
 fn g12_empty_selection_withholds_membership_but_keeps_saved_conflict_evidence() {
     let dir = tempfile::tempdir().unwrap();
-    let source = GentleEngine::synthetic_gene_heatmap(dir.path());
+    // A selected X outside Target would make this a counted zero, not an empty foreground.
+    let source = GentleEngine::synthetic_gene_heatmap_with_outside_log_fc(dir.path(), 0);
     let matrix = GentleEngine::inspect_gene_set_heatmap(&GeneSetHeatmapRequest {
         reports: source.reports,
         view: GroupHeatmapView::SharedGenes,
@@ -116,6 +117,8 @@ fn g12_empty_selection_withholds_membership_but_keeps_saved_conflict_evidence() 
         format: HeatmapFormat::Json,
     })
     .unwrap();
+    let foreground = &matrix.columns[1].background_check.foreground;
+    assert_eq!(foreground.distinct_gene_id_count, 0);
     let overview = matrix.shared_genes.unwrap();
     assert!(overview.pairs.is_empty());
     assert_eq!(overview.columns[1].uncounted_groups, ["Target"]);

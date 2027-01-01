@@ -3571,6 +3571,8 @@ fn glossary_cli_usage_flags_parse_one_by_one() {
             }
             // Exercise alternate inputs with their own required companions, not both at once.
             let flag_base = match (command.path.as_str(), flag.as_str()) {
+                ("gene-sets heatmap", "--comparison") => "gene-sets heatmap",
+                ("gene-sets gene-heatmap", "--comparison") => "gene-sets gene-heatmap --group Target",
                 ("gene-sets compare-groups", "--limma") => "gene-sets compare-groups",
                 ("gene-sets compare-groups", flag) if !matches!(flag, "--group" | "--format" | "--enrichment") => {
                     "gene-sets compare-groups fg bg --group-catalog local.gmt --member-kind gene_id --provider-id lab --provider-version v1"

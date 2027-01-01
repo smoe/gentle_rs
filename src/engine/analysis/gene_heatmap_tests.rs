@@ -9,6 +9,13 @@ use std::{fs, path::Path};
 
 impl GentleEngine {
     pub(crate) fn synthetic_gene_heatmap(dir: &Path) -> GeneHeatmapRequest {
+        Self::synthetic_gene_heatmap_with_outside_log_fc(dir, 2)
+    }
+
+    pub(crate) fn synthetic_gene_heatmap_with_outside_log_fc(
+        dir: &Path,
+        outside_log_fc: i32,
+    ) -> GeneHeatmapRequest {
         let fit = dir.join("saved values.tsv");
         let map = dir.join("annotations.tsv");
         let catalog = dir.join("lists.gmt");
@@ -19,7 +26,7 @@ impl GentleEngine {
             .into_iter()
             .enumerate()
         {
-            fs::write(&fit,format!("feature_id\tlogFC\tadj.P.Val\r\np1\t{a}\t0.01\r\np2\t{b}\t0.01\r\nc1\t2\t0.01\r\nc2\t-2\t0.04\r\nd\t0.5\tNA\r\namb\t4\t0.01\r\norphan\t1\t0.02\r\nother\t2\t0.01\r\n")).unwrap();
+            fs::write(&fit,format!("feature_id\tlogFC\tadj.P.Val\r\np1\t{a}\t0.01\r\np2\t{b}\t0.01\r\nc1\t2\t0.01\r\nc2\t-2\t0.04\r\nd\t0.5\tNA\r\namb\t4\t0.01\r\norphan\t1\t0.02\r\nother\t{outside_log_fc}\t0.01\r\n")).unwrap();
             let op=serde_json::from_value(json!({"InspectGeneSetGroups":{
                 "limma":{"contrast_path":fit,"annotation_path":map,"contrast":format!("time {i}"),
                     "gene_column":"gene_id","direction":"up","min_abs_logfc":threshold,"max_adj_p":0.05},

@@ -691,6 +691,114 @@ reverse maps [a,b] to [301-b,301-a].
   cluster and probeset annotations do not match that digest. The
   synthetic geometry above is not a real-array acceptance result.
 
+## G11 and G12 Offline Acceptance
+
+2027-01-01, macOS 27.3 (26C62), arm64. Isolated checkout
+`ec04879aa569fa5ed7d88286067ee9cdc8007922` includes `1bd4f4c5` and
+`20a97985`, not the later lockfile change on main. Private target, desktop
+defaults, one Cargo command at a time; no downloads, array refitting or new statistics.
+
+```sh
+cargo test --locked --offline --lib --bin gentle_cli g11_
+cargo test --locked --offline --lib --bin gentle_cli g12_
+cargo check --locked --offline -q
+cargo build --locked --offline --bin gentle --bin gentle_cli
+```
+
+On the unmodified commit G11 passed 8 library + 1 CLI; G12 passed 10 of
+11 library tests, then Cargo stopped before the CLI test. In the empty
+foreground fixture, X outside Target was still selected, so Target was a
+counted zero, not uncounted. Set the outside logFC to zero for this case
+only and assert the empty foreground explicitly. The separate glossary
+failure was a smoke invocation combining mutually exclusive `--report` and
+`--comparison` for both heatmaps. Exercise the latter on its own, still
+requiring `--group` for the gene view. No parser or analysis changes.
+
+After the test-only corrections on that SHA: G11 9/9, G12 12/12, no
+ignored cases, check and desktop/CLI build successful. The separate
+`--lib` run passed the 11 `gene_heatmap_` tests and
+`engine_shell::tests::glossary_cli_usage_flags_parse_one_by_one`. Temporary
+UI probes were not counted as repository regressions. The prior full Nextest
+suite was not rerun.
+
+```text
+g11_cli_replays_comparison_as_structured_json_or_plain_tsv_and_svg
+g11_gene_replay_retains_filters_missingness_and_independent_logfc_scale
+g11_group_replay_preserves_all_formats_and_overrides_only_requested_colours
+g11_mcp_refuses_mixed_or_modified_inputs_without_creating_state
+g11_mcp_replays_both_heatmaps_like_the_shell_in_all_formats
+g11_operation_json_requires_one_source_and_preserves_legacy_wire_shape
+g11_replay_rejects_projection_unknown_group_and_tampered_snapshot
+g11_shell_requires_one_source_and_exposes_both_alternatives
+g11_shell_round_trips_comparison_paths_without_opening_them
+g12_cli_shared_genes_projects_only_the_requested_export
+g12_counts_unique_hit_groups_and_never_forms_pairs_across_columns
+g12_distinguishes_absent_probe_data_from_no_conflict_and_refuses_mixed_releases
+g12_empty_selection_withholds_membership_but_keeps_saved_conflict_evidence
+g12_exports_preserve_sources_conflicts_and_nonempty_pairs
+g12_inspector_filters_conflicts_and_follows_a_pair_to_its_own_column
+g12_inspector_keeps_overview_across_drilldown_and_drops_stale_work
+g12_mcp_shared_genes_matches_shell_from_comparison_in_all_formats
+g12_refuses_excess_pair_fanout_instead_of_truncating
+g12_replays_frozen_inputs_and_leaves_default_group_output_unchanged
+g12_retains_qualifying_probe_conflicts_without_promoting_them_to_hits
+g12_shell_view_is_optional_and_exclusive_to_the_group_heatmap
+```
+
+### Saved inputs and exports
+
+Local synthetic G9 comparison SHA-256
+`9071733479ab6627dabea5afc3e1a7e17b58ae93eb24efce47413363c72c5388`,
+columns Down, Up, File. The original source paths were absent. Extracted
+each embedded report exactly, verified its digest, ran with three labelled
+`--report` inputs (group metric adjusted-p, maximum 5), then moved those
+temporary files away before running with `--comparison`. The latter retained
+the original paths. After accounting for those paths alone, the outputs
+matched for groups, genes (First) and shared genes.
+
+- Ran real CLI and MCP stdio processes for each input route and each of
+  JSON, TSV and SVG. Compared `gene-sets heatmap` with
+  `InspectGeneSetHeatmap`, including `--view shared-genes` versus
+  `view: shared_genes`, and `gene-sets gene-heatmap` with
+  `InspectGeneHeatmap` via MCP `op` with confirmation. Structured reports
+  matched; both text exports matched byte for byte between adapters.
+- Recomputed within-column intersections from the saved hit lists:
+  Second + Third shared G09 in Down; First + Third shared G01 in each of
+  Up and File. Cross-checked TSV rows, pair IDs, column digests and limits;
+  parsed SVG cell captions, hashes and limits. SVG is a summary, not a
+  substitute for the detailed probe records.
+- Mixed saved G8 A/B and G7 Extra reports: G02 had opposing calls and no
+  hits in A/B; Extra had no probe evidence and lacked First. Missing groups
+  and uncounted groups were checked separately from measured zero hits.
+- Changed manifest and changed embedded report: both adapters refused
+  both corruptions in every view and format. Incompatible references were
+  refused for shared genes in all three formats.
+- Project SHA-256
+  `6796dfc74743f530085ebccba431f53047a832dfb4929b753aa5bd0075df9adf`
+  and comparison SHA-256 unchanged after each call, including failures.
+
+### Inspector coverage
+
+Temporary egui probes, not native desktop acceptance: at 1280x800 and
+1920x1080, applied searches B, A, C and Beta to Hits and conflicts,
+Multiple hit groups, Probe conflicts and Group pairs respectively. Verified
+the expected detail, four view selectors, three copy controls and Back to
+groups within the clip rectangle. The repository regressions also checked
+pair selection, exact gene/column focus, return state and dropping a
+pending result on project switch.
+
+A second temporary egui test at both sizes sent pointer events through
+the heatmap panel. With input order reversed, followed Alpha + Beta to A,
+opened Alpha, expanded A and selected a2 in Time 0 (second column, logFC
+3). Back to shared genes kept A and its column; Back to groups kept the
+original matrix. Each copy button emitted the complete expected JSON, TSV
+or SVG via egui CopyText. Stop waiting discarded a late response and
+rebinding to another project cleared a pending shared view.
+
+Not a manual pass: the macOS session was locked, so native window
+management, physical interaction and the system pasteboard remain open
+at both sizes. Native Windows was not run.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

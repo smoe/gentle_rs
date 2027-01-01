@@ -14,7 +14,8 @@
   Open **Shared genes** in the Inspector, follow a pair to the gene heatmap,
   or use `gene-sets heatmap --view shared-genes` and the same MCP operation.
   JSON, TSV and SVG use saved evidence only. No new statistics or project
-  changes. Regression runs and native acceptance pending.
+  changes. [G12 regressions and offline replay](gene_set_retrieval_producers_plan.md#g11-and-g12-offline-acceptance)
+  passed after correcting the empty-foreground test input. Native review pending.
 
 ## 2026-12-31 - Replay Saved Heatmap Comparisons From CLI And MCP
 
@@ -23,7 +24,8 @@
   Use the Inspector's saved comparison without the original reports.
   Group colours are preserved unless overridden; gene filters and logFC
   colours remain independent. JSON, TSV and SVG reuse the existing exporters.
-  No new statistics or project writes. Regression runs and acceptance pending.
+  No new statistics or project writes. [G11 offline checks](gene_set_retrieval_producers_plan.md#g11-and-g12-offline-acceptance)
+  passed. The glossary smoke now tests the two input routes separately.
 
 ## 2026-12-31 - Preserve desired-construct boundary requirements
 
