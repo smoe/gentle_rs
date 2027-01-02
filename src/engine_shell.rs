@@ -22338,6 +22338,7 @@ fn gene_set_heatmap_descriptor(id: &str) -> Value {
 
 fn gene_expression_map_descriptor(id: &str) -> Value {
     let command = id.contains(' ');
+    let matrix = matches!(id, "gene-sets probe-transcripts" | "InspectProbeTranscriptMatrix");
     let mut args = vec![json!({"name":"SEQ_ID","required":true,"subject_kind":"sequence",
         "detail":"Exact loaded, verified linear genome window."})];
     if command {
@@ -22347,10 +22348,17 @@ fn gene_expression_map_descriptor(id: &str) -> Value {
             json!({"name":"--group","required":true,"subject_kind":"other","detail":"Exact group label."}),
             json!({"name":"--probe-audit","required":true,"subject_kind":"other","detail":"G13 request JSON or @file: gene_id, column, original_path, coordinates_path, genome_id, coordinate_system=one_based_inclusive, optional expected_coordinates_sha256."}),
             json!({"name":"--column","required":true,"subject_kind":"other","detail":"Repeat for distinct, compatible comparison labels."}),
-            json!({"name":"--range","required":false,"subject_kind":"other","detail":"Local 1-based inclusive START..END, default whole sequence."}),
+        ]);
+        if !matrix {
+            args.push(json!({"name":"--range","required":false,"subject_kind":"other","detail":"Local 1-based inclusive START..END, default whole sequence."}));
+        }
+        args.extend([
             json!({"name":"--scale-max","required":false,"subject_kind":"other","detail":"Symmetric logFC colour limit, 0.01 to 1000."}),
             json!({"name":"--format","required":false,"subject_kind":"other","detail":"json (default), tsv or svg."}),
         ]);
+    } else if matrix {
+        args.push(json!({"name":"request","required":true,"subject_kind":"other",
+            "detail":"{group,probe_audit,columns:[LABEL,...],scale_max?,format?:json|tsv|svg} and exactly one of comparison:PATH or reports:[{label,path},...]. No range: use the whole loaded locus."}));
     } else {
         args.push(json!({"name":"request","required":true,"subject_kind":"other",
             "detail":"{group,probe_audit,columns:[LABEL,...],range_1based?:[START,END],scale_max?,format?:json|tsv|svg} and exactly one of comparison:PATH or reports:[{label,path},...]."}));
@@ -22360,7 +22368,8 @@ fn gene_expression_map_descriptor(id: &str) -> Value {
         "id":id, "kind":if command {"command"} else {"operation"},
         "mutating":"false", "requires_confirmation":false, "args":args,
         "reads":[sequence], "effects":[], "precondition_expr":{"all":[sequence]},
-        "description":"Inspect saved probe measurements at verified DNA positions. Rechecks both local annotations; no refitting, inference or project changes.",
+        "description":if matrix {"Compare corroborated probe locations with exact gene_id transcript models. Geometry only, not a test of isoform expression."}
+            else {"Inspect saved probe measurements at verified DNA positions. Rechecks both local annotations; no refitting, inference or project changes."},
         "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
     })
 }
@@ -23093,6 +23102,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         gene_set_heatmap_descriptor("InspectGeneHeatmap"),
         gene_expression_map_descriptor("gene-sets expression-map"),
         gene_expression_map_descriptor("InspectGeneExpressionMap"),
+        gene_expression_map_descriptor("gene-sets probe-transcripts"),
+        gene_expression_map_descriptor("InspectProbeTranscriptMatrix"),
         negative_design_capability_descriptor("negative-design preview"),
         negative_design_capability_descriptor("PreviewNegativeDesign"),
         sequence_design_capability_descriptor("sequence-design plan", false),
@@ -43304,9 +43315,12 @@ fn parse_display_command(tokens: &[String]) -> Result<ShellCommand, String> {
 fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCommand, String> {
     use gentle_protocol::gene_set_heatmap::*;
     use gentle_protocol::gene_heatmap::*;
-    let map = subcommand == "expression-map";
+    let matrix = subcommand == "probe-transcripts";
+    let map = matrix || subcommand == "expression-map";
     let genes = subcommand == "gene-heatmap";
-    let usage = if map {
+    let usage = if matrix {
+        "gene-sets probe-transcripts SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--scale-max N] [--format json|tsv|svg]"
+    } else if map {
         "gene-sets expression-map SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH ...) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--range START..END] [--scale-max N] [--format json|tsv|svg]"
     } else if genes {
         "gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH ...) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
@@ -43347,7 +43361,7 @@ fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCo
                 }
                 columns.push(value.to_owned());
             }
-            "--range" if map && range_1based.is_none() => {
+            "--range" if map && !matrix && range_1based.is_none() => {
                 let (a,b) = value.split_once("..").ok_or(usage)?;
                 let start = a.parse::<usize>().map_err(|_| usage)?;
                 let end = b.parse::<usize>().map_err(|_| usage)?;
@@ -43406,18 +43420,20 @@ fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCo
         if columns.is_empty() {
             return Err(usage.into());
         }
-        Operation::InspectGeneExpressionMap {
-            seq_id: seq_id.into(),
-            request: Box::new(gentle_protocol::gene_expression_map::GeneExpressionMapRequest {
-                reports: comparison.is_none().then_some(reports),
-                comparison,
-                group: group.ok_or(usage)?,
-                probe_audit: *probe_audit.ok_or(usage)?,
-                columns,
-                range_1based,
-                scale_max,
-                format,
-            }),
+        let request = Box::new(gentle_protocol::gene_expression_map::GeneExpressionMapRequest {
+            reports: comparison.is_none().then_some(reports),
+            comparison,
+            group: group.ok_or(usage)?,
+            probe_audit: *probe_audit.ok_or(usage)?,
+            columns,
+            range_1based,
+            scale_max,
+            format,
+        });
+        if matrix {
+            Operation::InspectProbeTranscriptMatrix { seq_id: seq_id.into(), request }
+        } else {
+            Operation::InspectGeneExpressionMap { seq_id: seq_id.into(), request }
         }
     } else if genes {
         if probe_audit.is_some() && format != HeatmapFormat::Json {
@@ -43457,12 +43473,12 @@ fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCo
 fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "gene-sets requires a subcommand: resolve, check-background, compare-groups, heatmap, gene-heatmap, expression-map, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
+            "gene-sets requires a subcommand: resolve, check-background, compare-groups, heatmap, gene-heatmap, expression-map, probe-transcripts, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
                 .to_string(),
         );
     }
     match tokens[1].as_str() {
-        kind @ ("heatmap" | "gene-heatmap" | "expression-map") => parse_gene_set_heatmap(&tokens[2..], kind),
+        kind @ ("heatmap" | "gene-heatmap" | "expression-map" | "probe-transcripts") => parse_gene_set_heatmap(&tokens[2..], kind),
         "check-background" | "compare-groups" => {
             use gentle_protocol::gene_set_background::GeneSetBackgroundSource;
             use gentle_protocol::gene_set_groups::{GeneSetEnrichmentMethod, GeneSetGroup, GeneSetGroupFormat};
@@ -68310,6 +68326,14 @@ fn execute_op_command(
             return Ok(ShellRunResult {
                 state_changed: false,
                 output: json!({"result":{"gene_set_background":report}}),
+            });
+        }
+        Operation::InspectProbeTranscriptMatrix { seq_id, request } => {
+            let report = engine.inspect_probe_transcript_matrix(seq_id, request)
+                .map_err(|e| e.to_string())?;
+            return Ok(ShellRunResult {
+                state_changed: false,
+                output: json!({"result":{"probe_transcript_matrix":report}}),
             });
         }
         Operation::InspectGeneExpressionMap { seq_id, request } => {

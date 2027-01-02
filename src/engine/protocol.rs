@@ -5839,6 +5839,8 @@ pub struct OpResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_expression_map: Option<Box<gentle_protocol::gene_expression_map::GeneExpressionMapReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_transcript_matrix: Option<Box<gentle_protocol::probe_transcripts::ProbeTranscriptMatrixReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_set_promoter_cohort: Option<GeneSetPromoterCohortReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_locus_evidence_preparation: Option<Box<GeneLocusEvidencePreparationReceipt>>,

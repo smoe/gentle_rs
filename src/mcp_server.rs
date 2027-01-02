@@ -1463,6 +1463,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "gene-sets heatmap",
             "gene-sets gene-heatmap",
             "gene-sets expression-map",
+            "gene-sets probe-transcripts",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -5755,6 +5756,49 @@ mod tests {
         assert!(report["tsv"].as_str().unwrap().contains("\nHit\tid_only\ttrue\t1\t1\t1\t1\t"));
         assert_eq!(fs::read(path).unwrap(), before);
         assert_eq!(fs::read_to_string(catalog).unwrap(), gmt);
+    }
+
+    #[test]
+    fn g17_mcp_replays_same_matrix_as_shell_without_modifying_the_saved_project() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("matrix project.json");
+        let path = state.to_str().unwrap();
+        let mut engine = GentleEngine::synthetic_probe_transcript_project();
+        engine.state().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let source = GentleEngine::synthetic_probe_audit(dir.path());
+        let file = GentleEngine::freeze_test_heatmap(dir.path(), &source.reports);
+        let audit = source.probe_audit.unwrap();
+        let payload = dir.path().join("audit request.json");
+        fs::write(&payload, serde_json::to_vec(&audit).unwrap()).unwrap();
+        for format in ["json", "tsv", "svg"] {
+            let command = parse_shell_line(&format!(
+                "gene-sets probe-transcripts a --comparison {} --group Target --probe-audit {} \
+                 --column {} --column {} --scale-max 3 --format {format}",
+                quote_shell_arg(file.to_str().unwrap()),
+                quote_shell_arg(&format!("@{}", payload.display())),
+                quote_shell_arg("Sample 2"), quote_shell_arg("Sample 0")
+            )).unwrap();
+            let run = execute_shell_command(&mut engine, &command).unwrap();
+            assert!(!run.state_changed);
+            let mut args = json!({"operation":{"InspectProbeTranscriptMatrix":{"seq_id":"a","request":{
+                "comparison":file,"group":"Target","probe_audit":audit,
+                "columns":["Sample 2","Sample 0"],"scale_max":3.0,"format":format
+            }}}});
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            args["confirm"] = json!(true);
+            let response = op_tool_result(path, &args);
+            assert_ne!(response["isError"], true, "{response}");
+            let matrix = &response["structuredContent"]["result"]["probe_transcript_matrix"];
+            assert_eq!(matrix, &run.output["result"]["probe_transcript_matrix"]);
+            assert_eq!(matrix["rows"][1]["scope"], "one_of_many");
+            args["operation"]["InspectProbeTranscriptMatrix"]["request"]["range_1based"] = json!([1, 10]);
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            assert_eq!(fs::read(&state).unwrap(), before);
+        }
     }
 
     #[test]

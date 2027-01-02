@@ -4090,6 +4090,82 @@ is required. Example MCP `op` arguments (project selected by the host):
   structured result with an additional `tsv` or `svg` field. No file
   writes by the operation, new statistics or inference of splicing.
 
+### Probe transcript matrix G17
+
+`gene-sets probe-transcripts SEQ_ID` and MCP `op` with
+`InspectProbeTranscriptMatrix` return `result.probe_transcript_matrix`
+(`gentle.probe_transcript_matrix.v1`). Reuse [G16](#expression-map-replay-g16)
+sources, audit, exact column selection, scale and formats. Omit
+`range_1based`: model comparison always uses the entire loaded window,
+not the displayed crop. Example MCP arguments:
+
+```json
+{
+  "confirm": true,
+  "operation": {
+    "InspectProbeTranscriptMatrix": {
+      "seq_id": "locus",
+      "request": {
+        "comparison": "experiment.gentle-heatmap.json",
+        "group": "Cell cycle", "columns": ["Early", "Late"],
+        "probe_audit": {
+          "column": "Early", "gene_id": "GENE_A",
+          "original_path": "original_mapping.tsv",
+          "coordinates_path": "additional_positions.tsv",
+          "genome_id": "assembly.1", "coordinate_system": "one_based_inclusive"
+        },
+        "format": "json"
+      }
+    }
+  }
+}
+```
+
+**Model set.** Compare mRNA, transcript, ncRNA, misc_RNA, rRNA and tRNA
+features carrying the exact, case-sensitive `gene_id`. Never match a label,
+substring or symbol. With no such feature or no assigned probes, refuse
+the request. Sort models by transcript ID, then zero-based feature index.
+Use `transcript_id` or `transcript` (fallback `ID` or `id`). Link exon
+records by exact `transcript_id`, `transcript` or `Parent`/`parent`.
+Use exact local joined segments or linked exon records spanning the
+annotated transcript. When both supply exon chains they must agree.
+A bare span without linked exons, ambiguous identity, duplicate transcript
+ID, fuzzy location, inconsistent strand, touching or overlapping exons
+leaves the model visible with an `issue` and unknown cells. Exon ordinals
+follow local transcript order, reversing for a minus-strand model. They
+are not necessarily full-length reference ranks.
+
+**Geometry.** Each exact feature ID has one row, in ID order. Its cells
+follow `transcripts`. A confirmed interval wholly inside an exon is
+`full_exon`; `partial_exon` reports overlapping ordinals and bases,
+never a junction. For two reported edges, require the last base of the
+left exon and first base of the next exon at the exact local positions
+for `exact_junction`. Do not assign donor direction from file order.
+`unpaired_edge` and `non_adjacent_edges` distinguish one boundary from
+two separated by intervening exons. There is no junction overlap length.
+`no_match` requires evaluable geometry. An unplaced probe, inconsistent
+lane placements or an unresolved model yields `unknown`, not a negative.
+Probe strand is retained as source metadata, not a specificity filter.
+
+**Scope.** Count only full intervals and exact junctions. `one_of_many`,
+`shared_subset` and `all_models` refer only to the compared models.
+`single_model` is a match without a competitor. `no_exact_match` can
+include partial hits. Any unknown cell withholds the row conclusion
+(`unresolved`) without discarding other cells. No sequence-specificity,
+expression or splicing inference follows.
+
+**Exports.** `source` embeds the unmodified JSON G16 report, including
+the DNA digest, both annotation digests and individual saved measurements.
+`annotation_sha256` separately binds the ordered project feature table.
+TSV expands each probe/model/column combination. `probe_present` indicates
+whether this exact ID occurs in the lane, independently of the model match.
+Blank measurements are not zeros. SVG shows one geometry matrix plus signed expression
+columns, with full IDs in titles. The CLI writes raw TSV or SVG to stdout;
+MCP returns the same text alongside the structured report. Refuse more
+than 100,000 probe/model/column combinations or 5,000,000 probe/exon
+comparisons, without truncating competitors. No new analysis, downloads,
+project mutation or array-feature import.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

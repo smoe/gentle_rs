@@ -2326,8 +2326,8 @@ fn smoke_command_line_for_glossary_command(
     scratch: &Path,
 ) -> String {
     let path = command.path.as_str();
-    if path == "gene-sets expression-map" {
-        return format!("{} --report A a.json --report B b.json", expression_map_base());
+    if matches!(path, "gene-sets expression-map" | "gene-sets probe-transcripts") {
+        return format!("{} --report A a.json --report B b.json", expression_base(path));
     }
     if matches!(
         path,
@@ -3580,8 +3580,8 @@ fn glossary_cli_usage_flags_parse_one_by_one() {
             // Exercise alternate inputs with their own required companions, not both at once.
             let map_base;
             let flag_base = match (command.path.as_str(), flag.as_str()) {
-                ("gene-sets expression-map", "--comparison") => {
-                    map_base = expression_map_base();
+                ("gene-sets expression-map" | "gene-sets probe-transcripts", "--comparison") => {
+                    map_base = expression_base(&command.path);
                     &map_base
                 }
                 ("gene-sets heatmap", "--comparison") => "gene-sets heatmap",
@@ -22992,15 +22992,38 @@ fn g11_shell_requires_one_source_and_exposes_both_alternatives() {
     }
 }
 
-fn expression_map_base() -> String {
+fn expression_base(path: &str) -> String {
     let audit = sample_value_for_usage_token("--probe-audit", "JSON_OR_@FILE");
-    format!("gene-sets expression-map demo --group Target --column A --probe-audit {}",
+    format!("{path} demo --group Target --column A --probe-audit {}",
         quote_shell_arg(&audit))
 }
 
 #[test]
+fn g17_shell_requires_an_audit_and_refuses_cropping_or_mixed_sources() {
+    let input = expression_base("gene-sets probe-transcripts");
+    let line = format!("{input} --comparison study.json --column B --format tsv");
+    let command = parse_shell_line(&line).unwrap();
+    assert!(!command.is_state_mutating());
+    let ShellCommand::Op { payload } = command else { panic!("expected operation") };
+    let wire = serde_json::from_str::<Value>(&payload).unwrap();
+    let op = &wire["InspectProbeTranscriptMatrix"];
+    assert_eq!(op["seq_id"], "demo");
+    assert_eq!(op["request"]["columns"], json!(["A", "B"]));
+    assert_eq!(op["request"]["format"], "tsv");
+    assert!(parse_shell_line(&format!("{input} --report A a --report B b")).is_ok());
+    for bad in [
+        format!("{line} --range 1..10"), format!("{line} --report C c"),
+        format!("{line} --column A"), format!("{line} --metric fold"),
+        format!("{} --comparison x", input.split(" --probe-audit").next().unwrap()),
+    ] {
+        assert!(parse_shell_line(&bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn g16_shell_requires_explicit_target_columns_and_exactly_one_source() {
-    let base = format!("{} --comparison study.json", expression_map_base());
+    let input = expression_base("gene-sets expression-map");
+    let base = format!("{input} --comparison study.json");
     let line = format!("{base} --column B --range 7..7 --scale-max 4 --format svg");
     let command = parse_shell_line(&line).unwrap();
     assert!(!command.is_state_mutating());
@@ -23011,7 +23034,7 @@ fn g16_shell_requires_explicit_target_columns_and_exactly_one_source() {
     assert_eq!(op["request"]["columns"], json!(["A", "B"]));
     assert_eq!(op["request"]["range_1based"], json!([7, 7]));
     for bad in [
-        expression_map_base(), base.replace(" demo", ""), base.replace("--column A", ""),
+        input, base.replace(" demo", ""), base.replace("--column A", ""),
         base.replace("--probe-audit", "--other"), base.replace("--group Target", ""),
         format!("{base} --report B b"), format!("{base} --column A"),
         format!("{base} --range 0..10"), format!("{base} --range 12..10"),

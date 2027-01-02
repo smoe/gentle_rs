@@ -1222,6 +1222,29 @@ No G16 output discrepancy found in these synthetic cases. No downloads,
 new statistics or array reprocessing. Native G15 interaction, authentic
 expression-map replay and Windows/Linux checks remain open.
 
+## G17 Offline Acceptance
+
+**Pending (Main thread).** Record the SHA, host and eleven named `g17_`
+results (eight engine, one shell, one CLI and one MCP). Include both
+library and CLI targets. Check glossary and parity freshness and rerun
+G16 because the commands share a parser and report source.
+
+1. Use [G16](#g16-offline-acceptance) inputs and a locally annotated
+   sequence with at least two transcript features for the exact gene ID.
+   Compare [G17](protocol.md#probe-transcript-matrix-g17) `source` with
+   uncropped G16 JSON. Check CLI/MCP parity for the frozen comparison
+   and individual reports; compare raw TSV and SVG with MCP fields.
+2. In the synthetic three-model example, `c1` covers bases 4..6 and
+   fits T1 and T2, overlapping T3 by two bases. Only T1 joins 11 and 90.
+   T2 has an intervening exon. Verify that shifting one edge removes
+   the complete junction, and that reversing the window preserves the
+   correspondence. An unresolved competitor must prevent `one_of_many`.
+3. Check labels, missing values, source hashes and the distinction between
+   an unsupported assignment and no overlap. On a working copy change
+   only an exon annotation: the annotation fingerprint must change even
+   when the DNA digest does not. Confirm unchanged input and project bytes
+   around each read-only invocation. Record real-data checks separately.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

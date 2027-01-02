@@ -507,7 +507,7 @@ impl GentleEngine {
         out
     }
 
-    pub(super) fn probe_region_is_transcript_feature(feature: &gb_io::seq::Feature) -> bool {
+    pub(in crate::engine) fn probe_region_is_transcript_feature(feature: &gb_io::seq::Feature) -> bool {
         matches!(
             feature.kind.to_ascii_lowercase().as_str(),
             "mrna" | "transcript" | "ncrna" | "misc_rna" | "rrna" | "trna"
@@ -582,7 +582,7 @@ impl GentleEngine {
         left.0 < right.1 && right.0 < left.1
     }
 
-    pub(super) fn probe_region_range_overlap_bp(
+    pub(in crate::engine) fn probe_region_range_overlap_bp(
         left: &(usize, usize),
         right: &(usize, usize),
     ) -> usize {

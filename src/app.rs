@@ -12877,6 +12877,7 @@ Error: `{err}`"
                 gene_set_heatmap: None,
                 gene_heatmap: None,
                 gene_expression_map: None,
+                probe_transcript_matrix: None,
                 gene_set_promoter_cohort: None,
                 collection_operation: None,
                 collection_restriction_site_scan: None,

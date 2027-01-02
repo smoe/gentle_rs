@@ -36,6 +36,8 @@ pub mod gene_set_heatmap;
 pub mod gene_heatmap;
 /// Read-only expression tracks for a verified project DNA window.
 pub mod gene_expression_map;
+/// Read-only transcript geometry for corroborated expression probes.
+pub mod probe_transcripts;
 pub mod gene_set_publication;
 pub mod gene_sets;
 /// Strict reference-bound single-nucleotide intent requests and read-only reports.
@@ -6220,6 +6222,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectGeneSetHeatmap",
     "InspectGeneHeatmap",
     "InspectGeneExpressionMap",
+    "InspectProbeTranscriptMatrix",
     "InspectRegulatoryPartnerScreen",
     "CreateGeneSetPool",
     "CreateGeneSetArrangement",

@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2027-01-02 - Compare saved probe locations with annotated transcripts
+
+- [G17](protocol.md#probe-transcript-matrix-g17) adds read-only
+  `gene-sets probe-transcripts` and MCP `InspectProbeTranscriptMatrix`.
+  JSON, TSV and SVG distinguish complete and partial exon overlaps,
+  exact junctions, separated boundaries and unknown geometry alongside
+  stored contrasts. No array reanalysis or inference of isoform expression.
+  [Offline checks](gene_set_retrieval_producers_plan.md#g17-offline-acceptance) pending.
+
 ## 2027-01-02 - Contextual Help for tools and dialogs
 
 - Added manual buttons to the main workspace, sequence tools and confirmation

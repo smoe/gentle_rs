@@ -718,6 +718,10 @@ fn load_state(path: &str) -> Result<ProjectState, String> {
 }
 
 fn shell_text_projection(value: &serde_json::Value) -> Option<&str> {
+    let matrix = &value["result"]["probe_transcript_matrix"];
+    if matrix["schema"] == gentle_protocol::probe_transcripts::PROBE_TRANSCRIPT_MATRIX_SCHEMA {
+        return matrix["tsv"].as_str().or_else(|| matrix["svg"].as_str());
+    }
     let map = &value["result"]["gene_expression_map"];
     if map["schema"] == gentle_protocol::gene_expression_map::GENE_EXPRESSION_MAP_SCHEMA {
         return map["tsv"].as_str().or_else(|| map["svg"].as_str());
@@ -2878,10 +2882,8 @@ mod tests {
         inputs
     }
 
-    #[test]
-    fn g16_cli_maps_local_reports_and_prints_only_the_requested_projection() {
-        let dir = tempfile::tempdir().unwrap();
-        let inputs = synthetic_gene_heatmap_reports(&dir);
+    fn synthetic_expression_inputs(dir: &tempfile::TempDir, command: &str) -> (ProjectState, Vec<String>) {
+        let inputs = synthetic_gene_heatmap_reports(dir);
         let locations = dir.path().join("additional positions.tsv");
         fs::write(&locations, "feature_id\tgene_id\tchrom\tstart\tstop\np1\tA\tchr2\t10\t19\n").unwrap();
         let spec = serde_json::json!({
@@ -2898,13 +2900,49 @@ mod tests {
             "genome_id":"assembly.1","chromosome":"chr2","start_1based":1,"end_1based":100
         }]}));
         let mut args = vec![
-            "gentle_cli".into(), "gene-sets".into(), "expression-map".into(), "locus".into(),
+            "gentle_cli".into(), "gene-sets".into(), command.into(), "locus".into(),
             "--group".into(), "Target".into(), "--probe-audit".into(), format!("@{}", file.display()),
-            "--column".into(), "up".into(), "--range".into(), "12..30".into(),
+            "--column".into(), "up".into(),
         ];
         for input in inputs {
             args.extend(["--report".to_owned(), input.label, input.path]);
         }
+        (state, args)
+    }
+
+    #[test]
+    fn g17_cli_returns_a_matrix_or_only_the_requested_tsv_or_svg() {
+        use gb_io::seq::{Feature, Location};
+        let dir = tempfile::tempdir().unwrap();
+        let (mut state, args) = synthetic_expression_inputs(&dir, "probe-transcripts");
+        state.sequences.get_mut("locus").unwrap().features_mut().push(Feature {
+            kind: "mRNA".into(),
+            location: Location::Join(vec![Location::simple_range(0, 20), Location::simple_range(60, 90)]),
+            qualifiers: vec![("gene_id".into(), Some("A".into())), ("transcript_id".into(), Some("T".into()))],
+        });
+        let (changed, result, _) = execute_forwarded_like_cli(state.clone(), args.clone());
+        assert!(!changed && shell_text_projection(&result).is_none());
+        let matrix = &result["result"]["probe_transcript_matrix"];
+        assert_eq!(matrix["schema"], "gentle.probe_transcript_matrix.v1");
+        assert_eq!(matrix["rows"][0]["cells"][0]["kind"], "full_exon");
+        for (format, prefix) in [("tsv", "seq_id\tgroup\tgene_id\tfeature_id\t"), ("svg", "<svg ")] {
+            let mut export = args.clone();
+            export.extend(["--format".to_owned(), format.into()]);
+            let (changed, output, _) = execute_forwarded_like_cli(state.clone(), export);
+            assert!(!changed);
+            let report = &output["result"]["probe_transcript_matrix"];
+            assert_eq!(report["rows"], matrix["rows"]);
+            assert_eq!(report["source"], matrix["source"]);
+            assert_eq!(shell_text_projection(&output), report[format].as_str());
+            assert!(shell_text_projection(&output).unwrap().starts_with(prefix));
+        }
+    }
+
+    #[test]
+    fn g16_cli_maps_local_reports_and_prints_only_the_requested_projection() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, mut args) = synthetic_expression_inputs(&dir, "expression-map");
+        args.extend(["--range".to_owned(), "12..30".into()]);
         let (changed, result, _) = execute_forwarded_like_cli(state.clone(), args.clone());
         assert!(!changed && shell_text_projection(&result).is_none());
         let map = &result["result"]["gene_expression_map"];

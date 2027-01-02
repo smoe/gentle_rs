@@ -109,7 +109,7 @@ fn position(raw: Option<&str>, name: &str) -> Result<usize, String> {
 
 // Generic location visitors also include remote ranges and alternatives, which
 // cannot be used as definite local navigation targets.
-fn exact_local(location: &gb_io::seq::Location) -> bool {
+pub(super) fn exact_local(location: &gb_io::seq::Location) -> bool {
     use gb_io::seq::Location;
     match location {
         Location::Range((a, before), (b, after)) => *a >= 0 && b > a && !before.0 && !after.0,

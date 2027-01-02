@@ -18,6 +18,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--view groups|shared-genes] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets expression-map SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--range START..END] [--scale-max N] [--format json|tsv|svg]`
+    - `gene-sets probe-transcripts SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
@@ -392,6 +393,39 @@ These topic links do not imply identical feature coverage across interfaces.
     without a confirmed position. A junction can have just one visible
     edge. The command never adds annotations or recalculates expression.
     See [coordinates, exclusions and MCP](../protocol.md#expression-map-replay-g16).
+- `gene-sets probe-transcripts SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--scale-max N] [--format json|tsv|svg]`
+  - **Which annotated transcripts could a probe distinguish by position?**
+    G17 compares the same checked probes as G16 with the transcript
+    features on the loaded sequence. Use the `audit.json` above. The
+    transcript features need the exact `gene_id` (here `GENE_A`), an
+    identifier and exon structure. GENtle does not guess from a gene
+    name or treat the span of a gene as one exon.
+
+    ```bash
+    gentle_cli --state project.gentle.json gene-sets probe-transcripts locus \
+      --comparison experiment.gentle-heatmap.json --group "Cell cycle" \
+      --probe-audit @audit.json --column Early --column Late > matrix.json
+    gentle_cli --state project.gentle.json gene-sets probe-transcripts locus \
+      --comparison experiment.gentle-heatmap.json --group "Cell cycle" \
+      --probe-audit @audit.json --column Early --column Late --format svg > matrix.svg
+    gentle_cli --state project.gentle.json gene-sets probe-transcripts locus \
+      --report Early early.json --report Late late.json --group "Cell cycle" \
+      --probe-audit @audit.json --column Early --column Late --format tsv > matrix.tsv
+    ```
+
+    In the SVG, read across a probe row. `E2` means that the entire
+    interval fits inside that model's second local exon. `E1 > E2` means
+    that both positions match the boundaries of consecutive exons.
+    If another transcript has an extra exon between these positions,
+    its cell says `not adjacent`. Neither an isolated edge nor partial
+    overlap is a complete match. `?` means insufficient evidence, not
+    absence. Exon numbers are local to **each model**.
+
+    The last columns show saved logFC by contrast. Colour limits affect
+    display only. The comparison uses the whole loaded locus, so `--range`
+    is not accepted. A match in only one of several models is a clue
+    about geometry, **not** proof that this isoform was expressed or
+    that the probe binds uniquely. See [G17 and MCP](../protocol.md#probe-transcript-matrix-g17).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

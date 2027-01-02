@@ -14,6 +14,8 @@ use std::fs;
 mod tracks;
 #[path = "gene_expression_map_tests.rs"]
 mod maps;
+#[path = "probe_transcripts_tests.rs"]
+mod matrix;
 
 fn annotated(dir: &Path, rows: &str) -> (GeneHeatmapColumn, LimmaFeature) {
     let path = dir.join("features with spaces.tsv");

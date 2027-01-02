@@ -5,7 +5,7 @@ use gentle_protocol::gene_expression_map::*;
 use gentle_protocol::gene_set_heatmap::HeatmapFormat;
 use std::sync::Arc;
 
-fn request(dir: &Path) -> GeneExpressionMapRequest {
+pub(super) fn request(dir: &Path) -> GeneExpressionMapRequest {
     let source = GentleEngine::synthetic_probe_audit(dir);
     GeneExpressionMapRequest {
         reports: Some(source.reports),
