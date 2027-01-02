@@ -1,6 +1,6 @@
 # GENtle Roadmap
 
-Last session: 2026-12-25. Routine CI requires macOS/Windows.
+Last session: 2026-12-29 04:00. Routine CI requires macOS/Windows.
 [Glen handoff](glen_next_verification_handoff.md).
 
 Advisory budget: 2,000 words. Completed work belongs
