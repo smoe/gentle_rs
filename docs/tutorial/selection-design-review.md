@@ -34,6 +34,24 @@ The two cropped views were pixel-identical; this is their shared result.
 
 ![Both paths](figures/selection-first.png)
 
+## Inspect a candidate without choosing it
+
+Keep C in **Semantic requirement** and type “library L only”. Use **Inspect
+candidate…** to select the project region ending in `152_191_region`.
+Open **Composition** to inspect that source. The draft still asks for a
+member of L; the preview does not test membership, sample a library or
+supply DNA to a plan. Reorder C and the candidate follows its component ID.
+
+- **Clear candidate** leaves the requirement alone. Save in semantic mode
+  to retain the requirement, not the candidate.
+- For a definite choice, switch to **Project sequence** and explicitly
+  select the record. The editor never promotes the preview automatically.
+- Use **Unknown placeholder** when the identity is unspecified. A placeholder
+  is not a request for random selection.
+
+Closing the window, loading a target or changing the project's structural
+revision clears the candidate. A free-text library name records intent only.
+
 ## Check the round trip
 
 On C, enter “library L only” under **Semantic requirement**. Switch to

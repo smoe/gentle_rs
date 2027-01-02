@@ -11,6 +11,8 @@
 
 ## 2027-01-02 - Show inactive requirements in the construct editor
 
+- Inspect a project candidate without replacing a semantic requirement or
+  making the candidate part of the target.
 - Keep draft requirement text when changing to a placeholder or exact
   sequence, as for project selection. Label it as neither saved nor enforced.
   [Round trip](tutorial/selection-design-review.md).
