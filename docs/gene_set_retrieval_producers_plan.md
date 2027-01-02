@@ -799,6 +799,125 @@ Not a manual pass: the macOS session was locked, so native window
 management, physical interaction and the system pasteboard remain open
 at both sizes. Native Windows was not run.
 
+## G13 Offline Acceptance
+
+2027-01-01, macOS 27.3 arm64, isolated checkout
+`f252f253f3f958d0ad3d5329d1ed6ca5708f8bf0` (includes `b405c5d5`).
+Desktop defaults, private build directories, debug information and
+incremental compilation disabled. Sequential commands:
+
+```sh
+cargo test --locked --offline --lib --bin gentle_cli g13_
+cargo check --locked --offline -q
+cargo build --locked --offline --bin gentle --bin gentle_cli --bin gentle_mcp
+```
+
+All three exited 0. The linker warned about `__eh_frame` size. `Cargo.lock`
+was unchanged. **11 library tests and 1 CLI test passed by name**, none
+ignored. Names matched all twelve `g13_` test functions on the tested SHA:
+
+```text
+g13_checks_both_byte_digests_and_refuses_malformed_tables
+g13_cli_audits_exact_gene_and_column_from_local_group_reports
+g13_does_not_override_original_locus_or_accept_ambiguous_netaffx_assignments
+g13_duplicate_rows_must_agree_and_never_pick_the_first_position
+g13_inspector_binds_results_to_gene_and_column_and_discards_late_replies
+g13_keeps_feature_only_evidence_separate_and_never_joins_by_parent_or_name
+g13_mcp_replays_same_annotation_audit_as_shell_without_project_writes
+g13_replays_all_assigned_probes_without_replacing_the_mapping_or_mutating_state
+g13_requires_exact_cell_json_only_and_preserves_ordinary_requests
+g13_shell_audit_requires_a_declared_coordinate_system_and_json
+g13_symbol_mappings_require_the_saved_token_not_a_new_symbol_lookup
+g13_wrong_gene_genome_or_partial_geometry_never_yields_positions
+```
+
+### G13 CLI and MCP
+
+Used the [G9 fixture](#g9-and-g10-offline-acceptance) and a copy of its
+anchored project. Verified the three embedded reports against their hashes
+before replay. With the same `--state` project, compared the full structured
+`result.gene_heatmap` for each CLI call with MCP stdio `op`,
+`confirm: true`, `InspectGeneHeatmap`, using the same inputs and
+[probe audit request](protocol.md#additional-probe-annotation-g13). Also
+compared `probe_audit` itself across these two input routes:
+
+```sh
+gentle_cli gene-sets gene-heatmap --report Down Down.json --report Up Up.json --report File File.json --group First --probe-audit @audit.json
+gentle_cli gene-sets gene-heatmap --comparison G9.json --group First --probe-audit @audit.json
+```
+
+All results agreed for G01 / Up, G3Toy, 1-based inclusive. Each TSV was
+an independent supplement, never a replacement for the CRLF G6 mapping.
+
+| Supplement | p01 | p02 |
+| --- | --- | --- |
+| Matching interval with G01; junction without a gene key | Matched, 1:14..16 (+) | Feature ID only, edges 80 then 21 (-) |
+| No p01; two p02 rows differing in platform ID | Missing | Ambiguous |
+| Wrong gene; incomplete junction | Conflict | Invalid |
+| Changed start; different row genome | Conflict | Conflict |
+
+All four non-position statuses withheld coordinates. The first case also
+passed with the supplement SHA-256 pinned. Both adapters on **both**
+routes refused LF-converted original bytes, an incorrect supplement pin,
+the original as its own supplement, the wrong genome, an unknown column
+and an absent gene ID. No successful empty audit replaced an error.
+
+### E-MTAB-14704
+
+**Passed for one transcript cluster**, not a whole-array validation.
+Replayed the local saved Down and Up G6 reports for
+`AdTAp73alpha-AdGFP`, Panel1 / Up, declared Human GRCh38 Ensembl 116.
+The saved contrast digest matched the existing limma table. The original
+G6 symbol mapping and the additional `transcript_cluster_feature_annotation.tsv`
+were separate inputs. No downloads, CEL processing or statistical reanalysis.
+
+CLI and MCP agreed: `ENSG00000000003` / TSPAN6,
+`TC0X00010329.hg.1`, one row in each file, `matched`, saved call
+`below_threshold`. The local Clariom D Human r1 NA36 hg38 transcript
+CSV independently gave chrX:100627108..100639991 (-); the supplied README
+specifies 1-based inclusive positions. The report normalised chrX to X.
+This is a cluster interval, not a physical footprint for every probe.
+
+| Input | SHA-256 |
+| --- | --- |
+| Saved Up report | `4ca93a7fe4676257575125a4a53b9a2c045d45308841c2e65d66137904adee75` |
+| Saved contrast | `033bf43e17f2356136eb95e0c895653793d4111670ffb8aa78148a084cd2e06e` |
+| Original G6 mapping | `a5de2f2e458f96a99ee802b3d1cf3cd2d717bec76d97db7c24de3ee893515651` |
+| Additional coordinates | `aec0f4b112afed014efd22a08c4def3328f13e48b1140921d16044e2f1f2272c` |
+
+Project and comparison SHA-256 stayed unchanged after every process,
+including refusals. All 27 tracked local test inputs matched the baseline
+after both the synthetic and authentic runs.
+
+### G13 Inspector
+
+**Simulated, both 1280x800 and 1920x1080:** a temporary test-only
+egui probe rendered the Inspector with the G9 comparison and G10 project
+data. It supplied file paths directly, then sent pointer events through
+the view. The initial probe looked for G02 without its expand control;
+after correcting the selector in the probe, both sizes passed. This was
+separate from the twelve regressions and did not change product code.
+
+- All six row labels, interval and junction order, reasons and tooltips
+  with source row counts were visible inside their clip rectangles.
+  **Copy audit JSON** emitted the same structured JSON as the CLI for
+  all three status pairs at each size.
+- **Stop waiting** and switching genes dropped pending receivers:
+  a deliberately late result could not be delivered. Changing columns
+  cleared the previous file selection and confirmation.
+- Expanded G01 and selected both probe lines. G10 refused the supplement
+  as its original input. With the original file the resolver returned
+  p01 14..16 and exon 11..18 (reverse 285..287 and 283..290), and p02
+  edges 80, 21 (reverse 221, 280). Project state, mutation revision,
+  undo count and dirty flag were unchanged.
+
+**Native acceptance open:** the macOS binary started outside Cargo
+without `RUST_MIN_STACK` and exited normally. All 27 file hashes still
+matched, but the session was locked. Neither requested size was manually
+tested. File dialogs, live cancellation, system clipboard and opening the
+DNA windows still need interactive verification. The available screen was
+1440x870 points. No native Windows or Linux run.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

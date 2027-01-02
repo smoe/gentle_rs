@@ -6,7 +6,9 @@
   TSV against the exact saved gene mapping for one gene and column. The
   Inspector, CLI and MCP distinguish corroborated assignments from feature
   ID matches alone. Conflicting positions are withheld. No project edits,
-  new map targets or array fitting. Regression runs and acceptance pending.
+  new map targets or array fitting. [Offline acceptance](gene_set_retrieval_producers_plan.md#g13-offline-acceptance):
+  12/12 regressions and CLI/MCP parity passed on macOS, including one
+  E-MTAB-14704 cluster. Native Inspector acceptance remains open.
 
 ## 2027-01-01 - Protect saved targets on editor restart
 
