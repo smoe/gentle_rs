@@ -40,8 +40,9 @@
   to the Inspector's checked probe navigation. Compare stored logFC by
   contrast, follow an interval or junction edge back to its heatmap cell,
   or export the visible map with all tracks as SVG. No array import,
-  refitting or new annotations. [Regression and native checks](gene_set_retrieval_producers_plan.md#g15-offline-acceptance)
-  pending.
+  refitting or new annotations. Cloning a DNA view keeps the tracks and
+  colour limit without sharing a pending export. [G15 regressions](gene_set_retrieval_producers_plan.md#g15-offline-acceptance)
+  passed on macOS; native interaction remains open.
 
 ## 2027-01-01 - Follow Matched Probes From The Gene Heatmap To Project DNA
 
@@ -49,7 +50,9 @@
   follow a corroborated G13 assignment to a chosen DNA window, interval,
   junction edge or overlapping exon segment. Both annotation files are
   checked again before navigation. ID-only matches remain inspection-only.
-  No new annotation or array analysis. Regression runs and native review pending.
+  No new annotation or array analysis. [G14 checks](gene_set_retrieval_producers_plan.md#g14-offline-acceptance):
+  eight regressions passed; partial macOS review and a local GRCh38
+  coordinate check.
 
 ## 2027-01-01 - Check Additional Probe Coordinates Without Replacing The Mapping
 

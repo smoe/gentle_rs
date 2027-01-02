@@ -918,12 +918,147 @@ tested. File dialogs, live cancellation, system clipboard and opening the
 DNA windows still need interactive verification. The available screen was
 1440x870 points. No native Windows or Linux run.
 
+## G14 Offline Acceptance
+
+macOS 27.3 (26C62), arm64, desktop defaults. Merge
+`95ac4a1c465a519445ddeb892dbe5b9374cfb4ec` contains
+`b83dd7e5ea1f045a60525b7363d8e88934fc2ab3`. On that exact tree the
+first command stopped **before any tests ran**: E0277 at
+`src/app/gene_probe_navigation_ui.rs:244`. The shared G10/G14 target list
+promised only `Hash`; egui 0.38.1 requires `AsIdSalt` (also `Debug`).
+Retested that SHA with **only** the helper argument changed to
+`id: impl egui::AsIdSalt` (file blob
+`7f75573061f96f9b1060a17a2475ed0a9dcba5df`). No change to either caller's IDs.
+
+Private checkout and build directories; no incremental compilation or
+debug information. Sequential runs:
+
+```sh
+cargo test --locked --offline --lib g14_
+cargo test --locked --offline --lib --bin gentle_cli g13_
+cargo check --locked --offline -q
+cargo build --locked --offline --bin gentle
+```
+
+**G14: 8/8** (five engine, three Inspector), none ignored:
+
+```text
+g14_copied_audit_cannot_promote_feature_only_or_unresolved_rows_to_targets
+g14_inspector_drops_late_jumps_on_stop_probe_and_cell_changes
+g14_inspector_follows_the_exact_probe_line_not_its_name_or_row_number
+g14_inspector_rechecks_sources_and_project_before_opening_a_chosen_window
+g14_junction_preserves_source_order_and_requires_both_edges_in_one_window
+g14_matched_probes_offer_both_orientations_and_exact_exon_segments_without_edits
+g14_rechecks_both_file_digests_even_after_targets_were_offered
+g14_rejects_replaced_projects_sequences_and_changed_exons
+```
+
+**G13: 12/12**, all eleven library cases and one CLI case listed in
+[G13](#g13-offline-acceptance), none ignored. Actual passing names matched
+all source functions for both filters. Check and build exited 0. The macOS
+linker warned about `__eh_frame` size. Unchanged lockfile. Desktop executable
+SHA-256: `5a321d94587f5fc5c5e2df331a9f306f37d1aba170f2ff96c831abdfd3bfeef8`.
+
+### Inspector and DNA map
+
+Reused the synthetic G13 project and the G9 comparison containing Down,
+Up and File. All three embedded G6 reports matched their saved hashes
+and original bytes. For First / G01 / Up, used the original CRLF mapping
+and a separate TSV with both p01 and p02 assigned to G01 on G3Toy,
+chromosome 1. The ID-only control omits the p02 gene key.
+
+| Input | SHA-256 |
+| --- | --- |
+| G13.gentle.json | `b19b5775585f3708fba1c8ec3616e363e69f22fbca7e98574f027229d8dc37fe` |
+| G9.json | `9071733479ab6627dabea5afc3e1a7e17b58ae93eb24efce47413363c72c5388` |
+| Original.tsv | `85e9525ce3fe5d8172325723dd09dc2e980f3d908c332bed51e41d3b125e2003` |
+| matched.tsv | `c785da16de37b8e40ed8b83f4fd224d3e559f464abb2ae6a8a5ad2671b3eedb8` |
+
+**Native macOS, 1280x800 Inspector content, no tracks.** Launched the
+debug executable directly without `RUST_MIN_STACK`. Loaded the saved
+comparison, selected First / G01 / Up and checked the two TSVs. The
+window offered a choice, not an automatic jump. p01 (logFC 2, adjusted
+p 0.01) opened Forward at local bases 14..16. Changing to p02 highlighted
+the right Up row (logFC 1, adjusted p 0.05), not the identically named File
+probe. The two junction edges were separate choices; edge 80 opened
+Reverse at local base 221. The map's selection messages showed zero-based
+half-open 13..16 and 220..221 respectively. Scrolling was needed to reach
+targets. The Inspector distinguished positional overlap from splice evidence.
+The main title remained clean; normal exit. All eight project, comparison
+and TSV SHA-256 values matched the baseline. This was not a native check
+of every target, history or cancellation timing.
+
+| Source (one-based) | Forward | Reverse |
+| --- | --- | --- |
+| p01 interval 14..16 (+) | 14..16 | 285..287 |
+| overlapping exon segment | 11..18 | 283..290 |
+| p02 junction 80 then 21 (-) | 80, 21 | 221, 280 |
+
+**Authentic G14 spot check, not a manual GUI run.** With the local
+E-MTAB-14704 AdTAp73alpha-AdGFP material from G13, a temporary test
+(`cargo test --locked --offline --lib qa_only_annotation_viewports -- --nocapture --test-threads=1`)
+passed `qa_only_annotation_viewports_authentic_cluster`. For Panel1 / Up,
+TSPAN6 (ENSG00000000003), below-threshold TC0X00010329.hg.1 was Matched.
+The local Ensembl 116 GRCh38 FASTA matched its manifest (SHA-1
+`294c432b69a88521437ffe2a9080e08d3f84902c`). An independent FASTA-index
+read of X:100627000..100640100 (+) matched the temporary unannotated
+window (uppercase bases, SHA-256
+`7dc379a074b2742785d1977754a46d8dc04f5f329628b661ceaee2c614fef671`).
+X:100627108..100639991 (-) mapped to local 109..12992; the DNA window
+selected [108,12992), with unchanged state and history. This verifies
+coordinate translation, not a molecular footprint or expression claim.
+The other temporary case failed to locate an off-screen row before
+scrolling. It is not counted among the named regressions.
+
+**Open:** native 1920x1080 (the available desktop was 1440x870 points),
+Windows and Linux, interactive negative cases, all exon/edge choices and
+manual navigation on the authentic material.
+
 ## G15 Offline Acceptance
 
-**Pending.** Record the SHA, platform and named `g15_` results: seven
-engine/SVG and four desktop regressions. Recheck G14 without selecting
-any track. Use the existing synthetic G13 project and comparison for
-native Inspector and linear map checks at 1280x800 and 1920x1080:
+2027-01-02, macOS 27.3 (26C62), arm64, desktop defaults. Integrated
+`03d80f0e875f86b1eafe9f36c7464c70e21b7d5b` (patch-equivalent to
+`b085e5f3`, with the G14 compiler fix) by fast-forward. The first
+`cargo test --locked --offline --lib g15_` stopped before running tests:
+E0277 because the new boxed TrackView did not implement Clone or Debug.
+The first private retry was stopped when free space fell to about 1.2 GiB;
+this is neither a pass nor a test failure.
+
+The compiler fix `ef6f97f5` derives Debug and copies the shared track
+snapshot and colour limit, not viewport geometry, pending export receivers
+or status. The export test verifies that the original still owns the
+staged output. Hit targets use `scope_id()` (also fixed separately in
+`2da291be`). On this G16-integrated tree, nine of eleven G15 cases
+passed; the pan/redraw and staged export cases panicked on discarded
+egui texture updates. `90abc09d` explicitly clears the unused texture
+deltas in the three headless frames. No renderer or assertion changed.
+
+Retested on `13e987db10f16a76bb90c2ab49cc0abe0e6cccb0` with
+`cargo test --locked --offline --lib g15_`: all **11 G15 tests** passed
+(seven engine/SVG, four desktop), zero ignored. The filter also matches
+one G16 test containing `g15_`, hence the Rust total of **12**, not a
+twelfth G15 regression. G14 without tracks: 8/8. See
+[G16](#g16-offline-acceptance) for the shared export checks and commands.
+
+```text
+g15_click_selects_the_exact_probe_and_column_only_in_the_original_view
+g15_clips_intervals_and_never_extends_a_junction_to_the_viewport_edge
+g15_does_not_turn_partial_values_into_measured_zero_or_mix_overlapping_probes
+g15_keeps_contrasts_and_signed_measurements_separate_on_both_strands
+g15_local_pan_and_redraw_use_the_visible_range_without_writing_the_project
+g15_omits_unconfirmed_ids_and_partial_windows_instead_of_guessing
+g15_rejects_mismatched_mappings_gene_keys_genomes_and_stale_targets
+g15_stopping_discards_staged_svg_and_existing_destinations_are_protected
+g15_svg_exports_only_the_selected_view_with_escaped_labels_and_digests
+g15_svg_refuses_changed_project_dna_and_invalid_view_settings
+g15_tracks_require_explicit_columns_and_both_unchanged_sources
+```
+
+**Native review remains open** on macOS and Windows at both requested
+sizes, and on Linux. No interactive 1920x1080 run, live export dialog,
+real-time cancellation, focus return or saved-project UI history claim
+follows from headless tests. Use the existing synthetic G13 project and
+comparison to complete the remaining checks:
 
 1. Choose two compatible columns and a matched probe. Check both anchor
    orientations, the whole interval and both junction edges. Pan until
