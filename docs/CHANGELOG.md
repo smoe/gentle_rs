@@ -11,6 +11,15 @@
   checkout tests now compare window constructors, renderers, registry and
   manual destinations. Rust and native acceptance remain pending.
 
+## 2027-01-02 - Replay expression maps from saved comparisons
+
+- [G16](protocol.md#expression-map-replay-g16) exposes the G15 linear map
+  through `gene-sets expression-map` and MCP `InspectGeneExpressionMap`.
+  Select an existing DNA window, gene and contrasts. SVG draws the
+  selected range; JSON and TSV retain measurements, source digests and
+  reasons for absent marks. No array reanalysis or project edits.
+  [Offline checks](gene_set_retrieval_producers_plan.md#g16-offline-acceptance) pending.
+
 ## 2027-01-02 - Restore Desired Construct Cartoon in native Help
 
 - [Desired Construct Cartoon](gui/desired-construct-cartoon.md) now has its own

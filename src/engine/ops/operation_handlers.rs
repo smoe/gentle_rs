@@ -41736,6 +41736,7 @@ impl GentleEngine {
             gene_set_groups: None,
             gene_set_heatmap: None,
             gene_heatmap: None,
+            gene_expression_map: None,
             gene_set_promoter_cohort: None,
             gene_locus_evidence_preparation: None,
             collection_operation: None,
@@ -46173,6 +46174,9 @@ impl GentleEngine {
                 }
                 Operation::InspectGeneHeatmap { request } => {
                     result.gene_heatmap = Some(Box::new(GentleEngine::inspect_gene_heatmap_query(&request)?));
+                }
+                Operation::InspectGeneExpressionMap { seq_id, request } => {
+                    result.gene_expression_map = Some(Box::new(self.inspect_gene_expression_map(&seq_id, &request)?));
                 }
                 Operation::ResolveGeneSet {
                     source,

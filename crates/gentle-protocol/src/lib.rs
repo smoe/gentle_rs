@@ -34,6 +34,8 @@ pub mod gene_set_groups;
 pub mod gene_set_heatmap;
 /// Feature-level drill-down from a saved group comparison.
 pub mod gene_heatmap;
+/// Read-only expression tracks for a verified project DNA window.
+pub mod gene_expression_map;
 pub mod gene_set_publication;
 pub mod gene_sets;
 /// Strict reference-bound single-nucleotide intent requests and read-only reports.
@@ -6217,6 +6219,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectGeneSetGroups",
     "InspectGeneSetHeatmap",
     "InspectGeneHeatmap",
+    "InspectGeneExpressionMap",
     "InspectRegulatoryPartnerScreen",
     "CreateGeneSetPool",
     "CreateGeneSetArrangement",
