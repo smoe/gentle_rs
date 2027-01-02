@@ -17,6 +17,7 @@ pub(super) struct DesiredConstructUiState {
     loaded_target: Option<(String, String)>,
     // Inactive text belongs to this editor draft, never to the saved target or plan.
     semantic_drafts: HashMap<String, String>,
+    library_inputs: HashMap<String, String>,
     candidates: HashMap<String, String>,
     candidate_revision: Option<(u64, u64)>,
     preview: Option<preview::ComponentPreview>,
@@ -58,6 +59,7 @@ impl Default for DesiredConstructUiState {
             project_instance: None,
             loaded_target: None,
             semantic_drafts: HashMap::new(),
+            library_inputs: HashMap::new(),
             candidates: HashMap::new(),
             candidate_revision: None,
             preview: None,
@@ -149,9 +151,28 @@ impl DesiredConstructUiState {
         self.loaded_target = Some((id.clone(), fingerprint));
         self.draft = target;
         self.semantic_drafts.clear();
+        self.library_inputs.clear();
         self.candidates.clear();
         self.preview = None;
         self.applied_fingerprint = None;
+    }
+
+    // A wording aid only: no parsing of arbitrary requirements into planner rules.
+    fn append_library_intent(requirement: &mut String, name: &str) {
+        let name = name.trim();
+        if name.is_empty() || name.chars().any(char::is_control) {
+            return;
+        }
+        let clause = format!("One member of library “{name}”; identity intentionally open.");
+        if requirement.trim_end().ends_with(&clause) {
+            return;
+        }
+        if requirement.trim().is_empty() {
+            requirement.clear();
+        } else {
+            requirement.push_str(" — ");
+        }
+        requirement.push_str(&clause);
     }
 
     fn sync_candidates(&mut self, revision: (u64, u64)) {
@@ -174,6 +195,7 @@ impl DesiredConstructUiState {
 
     fn remove_component(&mut self, index: usize) {
         let removed = self.draft.components.remove(index);
+        self.library_inputs.remove(&removed.id);
         self.semantic_drafts.remove(&removed.id);
         self.candidates.remove(&removed.id);
         if self.preview.as_ref().is_some_and(|p| p.id == removed.id) {
@@ -559,6 +581,19 @@ impl DesiredConstructUiState {
                         }
                         ComponentKnowledge::SemanticRequirement { requirement } => {
                             ui.text_edit_singleline(requirement);
+                            ui.collapsing("Leave library member open", |ui| {
+                                let name = self.library_inputs.entry(component.id.clone()).or_default();
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label("Library");
+                                    ui.text_edit_singleline(name);
+                                    let valid = !name.trim().is_empty() && !name.chars().any(char::is_control);
+                                    if ui.add_enabled(valid, egui::Button::new("Append to requirement")).clicked() {
+                                        Self::append_library_intent(requirement, name);
+                                        name.clear();
+                                    }
+                                });
+                                ui.small("Only the requirement above is saved. No sampling or membership check.");
+                            });
                         }
                         ComponentKnowledge::UnknownPlaceholder { length_bp, .. } => {
                             ui.horizontal(|ui| {
@@ -569,6 +604,9 @@ impl DesiredConstructUiState {
                                 }
                             });
                         }
+                    }
+                    if !matches!(component.knowledge, ComponentKnowledge::SemanticRequirement { .. }) {
+                        self.library_inputs.remove(&component.id);
                     }
                     if let Some(text) = self.semantic_drafts.get(&component.id)
                         && !text.trim().is_empty()
@@ -775,6 +813,7 @@ impl GENtleApp {
         });
         state.open = open;
         if !open {
+            state.library_inputs.clear();
             state.candidates.clear();
             state.preview = None;
         }
@@ -1108,6 +1147,74 @@ mod tests {
             format!("{}\n", m13_reference_module_svg()),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn library_intent_second_click_preserves_fingerprint_and_reopens_unbound() {
+        let engine = Arc::new(RwLock::new(GentleEngine::new()));
+        let mut panel = DesiredConstructUiState::default();
+        panel.bind_project(&engine.read().unwrap());
+        let original = "Keep the original annotation";
+        let clause = "One member of library “L”; identity intentionally open.";
+        let expected = format!("{original} — {clause}");
+        let key = panel.draft.components[2].id.clone();
+        panel.draft.components[2].knowledge = ComponentKnowledge::SemanticRequirement {
+            requirement: original.into(),
+        };
+        panel.candidates.insert(key, "preview-only".into());
+        let mut fingerprints = Vec::new();
+        for _ in 0..2 {
+            let ComponentKnowledge::SemanticRequirement { requirement } =
+                &mut panel.draft.components[2].knowledge
+            else {
+                panic!("Unexpected binding");
+            };
+            DesiredConstructUiState::append_library_intent(requirement, "L");
+            assert_eq!(requirement.as_str(), expected);
+            assert_eq!(requirement.matches(clause).count(), 1);
+            fingerprints.push(panel.draft.fingerprint().unwrap());
+        }
+        assert_eq!(fingerprints[0], fingerprints[1]);
+        panel.save(&engine, &fingerprints[1]);
+        assert!(panel.status.starts_with("Saved"), "{}", panel.status);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("library.gentle.json");
+        let path = file.to_str().unwrap();
+        engine.read().unwrap().state().save_to_path(path).unwrap();
+        assert!(!std::fs::read_to_string(path).unwrap().contains("preview-only"));
+        let state = crate::engine::ProjectState::load_from_path(path).unwrap();
+        let reopened = GentleEngine::from_state(state);
+        let mut editor = DesiredConstructUiState::default();
+        editor.bind_project(&reopened);
+        assert!(editor.candidates.is_empty());
+        assert_eq!(editor.draft.fingerprint().unwrap(), fingerprints[0]);
+        assert_eq!(editor.draft.components[2].knowledge,
+            ComponentKnowledge::SemanticRequirement { requirement: expected });
+    }
+
+    #[test]
+    fn library_intent_round_trips_as_text_without_binding_the_candidate() {
+        let engine = Arc::new(RwLock::new(GentleEngine::new()));
+        let mut panel = DesiredConstructUiState::default();
+        panel.bind_project(&engine.read().unwrap());
+        let mut text = "Keep label".to_string();
+        for name in [" ", "bad\nname", " L ", "L"] {
+            DesiredConstructUiState::append_library_intent(&mut text, name);
+        }
+        assert_eq!(text, "Keep label — One member of library “L”; identity intentionally open.");
+        panel.draft.components[2].knowledge = ComponentKnowledge::SemanticRequirement {
+            requirement: text.clone(),
+        };
+        let key = panel.draft.components[2].id.clone();
+        panel.candidates.insert(key.clone(), "preview-only".into());
+        panel.library_inputs.insert(key, "not appended".into());
+        let expected = panel.draft.clone();
+        panel.save(&engine, &expected.fingerprint().unwrap());
+        assert!(panel.status.starts_with("Saved"), "{}", panel.status);
+        panel.draft.components[2].knowledge = ComponentKnowledge::default();
+        panel.load_target(&engine.read().unwrap(), true);
+        assert_eq!(panel.draft, expected);
+        assert!(panel.candidates.is_empty() && panel.library_inputs.is_empty());
     }
 
     #[test]

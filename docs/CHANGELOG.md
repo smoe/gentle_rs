@@ -9,6 +9,12 @@
   zeros and keep J1 record counts separate from array contrasts.
   [Offline checks](gene_set_retrieval_producers_plan.md#g19-offline-acceptance) pending.
 
+## 2027-01-02 - Record an intentionally open library choice
+
+- Added a wording aid to the [target editor](tutorial/03-12_desired_construct_cartoon.md#leave-a-choice-open-deliberately).
+  It appends to existing requirement text without selecting a member,
+  changing the target schema or making a plan executable.
+
 ## 2027-01-02 - Compare probes and transcript models in the inspector
 
 - [G18](gui/gene-set-inspector-and-collection-operations.md) opens the G17

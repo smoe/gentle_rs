@@ -59,6 +59,18 @@ slight terminal taper indicates reading direction, while an explicit TSS uses a
 larger outside arrow. These are visual cues, not evidence that GENtle inferred a
 transcription unit or biological function.
 
+### Leave a choice open deliberately
+
+- **Unknown placeholder** records an unresolved slot.
+- **Semantic requirement → Leave library member open** records intent. Enter
+  L and click **Append to requirement**. Review the resulting sentence alongside
+  any earlier requirements before saving. Only the requirement text is saved,
+  not the input box. **Inspect candidate…** can show one example without
+  selecting it. GENtle neither draws a random member nor checks membership.
+- **Project sequence** is a concrete choice. It replaces the active requirement;
+  inactive text remains available in this draft only. To save the open choice
+  instead, return to **Semantic requirement** before saving.
+
 ### Reference stress fixture: M13
 
 The repository includes a checksum-bound `NC_003287.2` M13 reference fixture as
