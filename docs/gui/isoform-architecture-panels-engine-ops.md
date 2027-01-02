@@ -54,6 +54,15 @@ VCF display filtering (no recomputation needed):
 - changes are written to shared display state and applied immediately.
 - sequence SVG export uses the same VCF display filter state as the GUI display.
 
+### Protein Expert
+
+Start with the selected transcript and its CDS coordinates. Read the
+transcript-derived translation first, then compare the external protein
+record and its status separately. A projection is not a second derived
+product. Conflicts are hidden by default. For a graphical exon and protein
+layout, use **Render Derived Protein SVG...** in
+[Protein Evidence](loading-and-creating-sequences.md#protein-evidence-window).
+
 <!-- manual-page-nav:start -->
 
 ---

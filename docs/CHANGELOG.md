@@ -1,5 +1,16 @@
 # GENtle Changelog
 
+## 2027-01-02 - Contextual Help for tools and dialogs
+
+- Added manual buttons to the main workspace, sequence tools and confirmation
+  dialogs. F1 and native Help use the front window's [manual topic](gui/help-manuals.md).
+  The Windows menu includes the calculator, project search, rack tools and other
+  previously unlisted workspaces.
+- Separated protein and isoform help, corrected the resection destination and
+  restored usable chapter openings for the RNA panel and gel viewer. The Python
+  checkout tests now compare window constructors, renderers, registry and
+  manual destinations. Rust and native acceptance remain pending.
+
 ## 2027-01-02 - Restore Desired Construct Cartoon in native Help
 
 - [Desired Construct Cartoon](gui/desired-construct-cartoon.md) now has its own

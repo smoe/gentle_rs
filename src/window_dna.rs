@@ -457,19 +457,6 @@ impl WindowDna {
         crate::gui_test_support::begin_viewport_frame(ctx);
         self.poll_deferred_load();
         let result = catch_unwind(AssertUnwindSafe(|| {
-            let open_help_f1 = egui::KeyboardShortcut::new(egui::Modifiers::NONE, egui::Key::F1);
-            let open_help_ctrl_f1 =
-                egui::KeyboardShortcut::new(egui::Modifiers::CTRL, egui::Key::F1);
-            let open_help_cmd_shift_slash = egui::KeyboardShortcut::new(
-                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
-                egui::Key::Slash,
-            );
-            if ctx.input_mut(|i| i.consume_shortcut(&open_help_f1))
-                || ctx.input_mut(|i| i.consume_shortcut(&open_help_ctrl_f1))
-                || ctx.input_mut(|i| i.consume_shortcut(&open_help_cmd_shift_slash))
-            {
-                help_topics::request(ctx, HelpTopic::DnaViewer);
-            }
             let kind = if self.main_area.opened_from_pool_context() {
                 WindowBackdropKind::Pool
             } else {
@@ -530,23 +517,6 @@ impl WindowDna {
         crate::gentle_gui_profile_scope!("WindowDna::update_embedded");
         self.poll_deferred_load();
         let result = catch_unwind(AssertUnwindSafe(|| {
-            let open_help_f1 = egui::KeyboardShortcut::new(egui::Modifiers::NONE, egui::Key::F1);
-            let open_help_ctrl_f1 =
-                egui::KeyboardShortcut::new(egui::Modifiers::CTRL, egui::Key::F1);
-            let open_help_cmd_shift_slash = egui::KeyboardShortcut::new(
-                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
-                egui::Key::Slash,
-            );
-            if ui.ctx().input_mut(|i| i.consume_shortcut(&open_help_f1))
-                || ui
-                    .ctx()
-                    .input_mut(|i| i.consume_shortcut(&open_help_ctrl_f1))
-                || ui
-                    .ctx()
-                    .input_mut(|i| i.consume_shortcut(&open_help_cmd_shift_slash))
-            {
-                help_topics::request(ui.ctx(), HelpTopic::DnaViewer);
-            }
             let kind = if self.main_area.opened_from_pool_context() {
                 WindowBackdropKind::Pool
             } else {

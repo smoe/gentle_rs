@@ -98,6 +98,13 @@ Node click behavior in lineage `Graph` view:
     `FAIL`, or `UNKNOWN`, plus rationale, action id, driving evidence ids,
     verification reasons, and a shortcut back to the recommending graph
 
+### Rename or remove a leaf
+
+Check the node ID in the dialog. For **Rename**, change the display name and
+choose **Apply**. For **Remove**, also check the sequence ID: **Remove** takes
+the sequence out of the current project, not just out of the diagram. Choose
+**Cancel** to leave the project unchanged.
+
 <!-- manual-page-nav:start -->
 
 ---

@@ -326,6 +326,7 @@ impl GENtleApp {
         crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
             let s = &mut self.cofactor_browser;
             ui.horizontal_wrapped(|ui| {
+                help_topics::button(ui, HelpTopic::PromoterCofactors);
                 reload_features = ui.button("Reload saved motifs").clicked();
                 if !s.saved_feature_regions.is_empty() {
                     egui::ComboBox::from_id_salt("cofactor_saved_feature")

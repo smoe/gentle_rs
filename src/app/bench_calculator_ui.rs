@@ -510,7 +510,10 @@ impl BenchCalculatorUi {
         );
         let mut open = true;
         show_hosted_window(ctx, &spec, &mut open, |ui| {
-            ui.small("Read-only calculations. Nothing is written to the project.");
+            ui.horizontal_wrapped(|ui| {
+                super::help_topics::button(ui, super::HelpTopic::BenchCalculator);
+                ui.small("Read-only calculations. Nothing is written to the project.");
+            });
             let before = self.mode;
             egui::ComboBox::from_id_salt("bench_calculator_mode")
                 .selected_text(self.mode.label())

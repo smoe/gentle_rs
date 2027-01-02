@@ -725,6 +725,7 @@ impl GENtleApp {
     }
 
     fn render_site_directed_mutagenesis_contents(&mut self, ui: &mut Ui) {
+        help_topics::button(ui, HelpTopic::Mutagenesis);
         #[cfg(feature = "gui-test-support")]
         let subject_scope = crate::gui_test_support::pseudonymous_subject_scope(&[self
             .site_directed_mutagenesis_ui

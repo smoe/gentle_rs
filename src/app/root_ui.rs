@@ -27,10 +27,6 @@ impl GENtleApp {
         let open_configuration = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
         let focus_main_window = KeyboardShortcut::new(Modifiers::COMMAND, Key::Backtick);
         let open_command_palette = KeyboardShortcut::new(Modifiers::COMMAND, Key::K);
-        let open_help_f1 = KeyboardShortcut::new(Modifiers::NONE, Key::F1);
-        let open_help_ctrl_f1 = KeyboardShortcut::new(Modifiers::CTRL, Key::F1);
-        let open_help_cmd_shift_slash =
-            KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Slash);
         let undo_shortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
         let redo_shortcut_shift =
             KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
@@ -79,12 +75,6 @@ impl GENtleApp {
         }
         if ctx.input_mut(|i| i.consume_shortcut(&open_command_palette)) {
             self.open_command_palette_dialog();
-        }
-        if ctx.input_mut(|i| i.consume_shortcut(&open_help_f1))
-            || ctx.input_mut(|i| i.consume_shortcut(&open_help_ctrl_f1))
-            || ctx.input_mut(|i| i.consume_shortcut(&open_help_cmd_shift_slash))
-        {
-            self.open_help_topic(HelpTopic::MainWindow);
         }
         // Let the name field handle undo and redo without changing project history.
         if self.project_name_edit.is_some()

@@ -1392,6 +1392,7 @@ impl MainAreaDna {
             egui::vec2(460.0, 340.0),
         );
         crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::FeatureEditor);
             let previous_mode = self.feature_location_editor_ui.record.mode;
             ui.horizontal(|ui| {
                 ui.selectable_value(

@@ -1,69 +1,11 @@
 ## RNA Read Panel
 
-### Saved Read Ends And Pileup
-
-The **Exon-locus report** control inspects the new locus report through the same
-service. Leave the model key blank for fixed genomic coordinates, or paste an
-explicit saved model key for mature mRNA 5'-to-3' projection. Both annotation
-strands, individual read/hypothesis geometry and assignment reasons share the
-virtualized viewer. Paging/class filters retain original denominators. These
-controls do not turn alignment direction into RNA origin; shared-exon evidence
-remains ambiguous. Prepare build/export as exact typed drafts and approve writes
-before I/O. Native scrolling/window acceptance remains pending, not implied by
-headless fixtures. [Contract](../rna_read_end_metrics.md#exon-locus-and-coupled-transcript-projection).
-The selected transcript track is above reads on either strand; genome tracks
-merge matching annotation/transcript bindings across samples with all model keys
-retained in details. Outside-window original A/T attachments are off-axis text,
-not clamped symbols. Admitted/raw-only membership and alternative UTR counts are
-explicit. A preferred model without junction support still has unresolved RNA
-strand; a full-chain label is not a complete RNA/end claim.
-
-The **Read ends / pileup** tab is the experimental saved-evidence viewer for
-the shared `RnaReadEnds` operation. It starts with no transcript, sample or
-report selected. Use the [synthetic 07.01 rehearsal](../tutorial/07-01_rna_read_batch_gene_support_cli.md)
-first. Paste an explicit typed command draft, review source/gene/transcript and
-ordered sample/file bindings, then approve the exact request before any write
-or configured-tool execution. Draft parsing reads no files on the UI thread.
-Changing a reviewed selection invalidates approval. The remaining file/config
-bindings are edited in the JSON draft; no model is inferred from the active DNA.
-
-Inspection takes the completed report's raw file binding. Apply sort/filter/page
-choices through the shared engine and retain both original denominators above
-the virtualized rows. Every optimal hypothesis remains a stacked sublane;
-hover gives saved row/QNAME/RG/flag/candidate provenance. Separate UTR5, UTR3,
-length, clip, A/T and signal-estimate toggles are display choices in the hashed
-view spec, not a biological score or a change in censoring. Advanced enumerated
-filters can be supplied in an explicit inspect command; Clear all filters
-removes them deliberately. Exports reuse the same engine page and SVG renderer.
-The genomic axis always runs biologically from mRNA 5' on the left to 3' on the
-right, also for minus-strand transcripts. Same-direction lanes are above the
-divider, opposite below; conflicting hypotheses or original sequences remain
-in **Alternatives**. This is not pore direction. Supply optional hash-bound
-`original_bases` in the reviewed build draft to enable literal A/T evidence;
-missing bases stay unavailable. A is magenta, T turquoise (`12A`, `18T`); hollow
-means not fully aligned. Original-query coordinates and partial alignment remain
-in the saved evidence. Internal runs are marked nonterminal. Unfiltered per-unit
-counters above the lanes remain unchanged by filters or page size. See the
-[input/interpretation contract](../rna_read_end_metrics.md#original-bases-and-oriented-single-read-lanes).
-No physical tail length or complete-transcript claim follows from these marks.
-Long labels/statuses wrap onto additional lines. Virtual lanes use cached
-renderer heights rather than squeezing the text into a fixed-height image;
-export page-height/pixel caps still apply, so reduce the explicit page size if
-needed. Neither wrapping nor paging changes the original denominators.
-
-Jobs use the existing managed service without a live-project commit. A stop
-request is cooperative, not confirmed termination; await the job receipt. Pure
-projection/coverage/pileup work has periodic cancellation hooks; rendering/font
-conversion is checked before/after its bounded call, not preempted inside the
-converter. Successful external reports survive a late host cancel, while an
-export receipt does not replace the inspected pileup binding. Native Linux/
-macOS/Windows usability, save/reopen, large-lane responsiveness and handle closure
-remain unverified at this source. No screenshots or biological approval are implied.
-
 <!-- manual-counterparts:start -->
 Related CLI reference: [RNA Read Panel](../cli/rna-read-panel.md).
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
+
+For an existing report see [Saved read ends and pileup](#saved-read-ends-and-pileup).
 
 Prepare targeted RNA-read panels in **Genome > RNA Read Panel...**, also available
 through the command palette and `ui open|focus|close rna-read-panel`. Refresh
@@ -180,6 +122,66 @@ the synthetic starter. Review writes and explicit sample/file bindings; live
 model/GUI responsiveness and real-library calibration are not established by
 the authored headless tests. For an initial long file, the terminal CLI is an
 alternative that does not occupy a GUI command session.
+
+### Saved Read Ends And Pileup
+
+The **Exon-locus report** control inspects the new locus report through the same
+service. Leave the model key blank for fixed genomic coordinates, or paste an
+explicit saved model key for mature mRNA 5'-to-3' projection. Both annotation
+strands, individual read/hypothesis geometry and assignment reasons share the
+virtualized viewer. Paging/class filters retain original denominators. These
+controls do not turn alignment direction into RNA origin; shared-exon evidence
+remains ambiguous. Prepare build/export as exact typed drafts and approve writes
+before I/O. Native scrolling/window acceptance remains pending, not implied by
+headless fixtures. [Contract](../rna_read_end_metrics.md#exon-locus-and-coupled-transcript-projection).
+The selected transcript track is above reads on either strand; genome tracks
+merge matching annotation/transcript bindings across samples with all model keys
+retained in details. Outside-window original A/T attachments are off-axis text,
+not clamped symbols. Admitted/raw-only membership and alternative UTR counts are
+explicit. A preferred model without junction support still has unresolved RNA
+strand; a full-chain label is not a complete RNA/end claim.
+
+The **Read ends / pileup** tab is the experimental saved-evidence viewer for
+the shared `RnaReadEnds` operation. It starts with no transcript, sample or
+report selected. Use the [synthetic 07.01 rehearsal](../tutorial/07-01_rna_read_batch_gene_support_cli.md)
+first. Paste an explicit typed command draft, review source/gene/transcript and
+ordered sample/file bindings, then approve the exact request before any write
+or configured-tool execution. Draft parsing reads no files on the UI thread.
+Changing a reviewed selection invalidates approval. The remaining file/config
+bindings are edited in the JSON draft; no model is inferred from the active DNA.
+
+Inspection takes the completed report's raw file binding. Apply sort/filter/page
+choices through the shared engine and retain both original denominators above
+the virtualized rows. Every optimal hypothesis remains a stacked sublane;
+hover gives saved row/QNAME/RG/flag/candidate provenance. Separate UTR5, UTR3,
+length, clip, A/T and signal-estimate toggles are display choices in the hashed
+view spec, not a biological score or a change in censoring. Advanced enumerated
+filters can be supplied in an explicit inspect command; Clear all filters
+removes them deliberately. Exports reuse the same engine page and SVG renderer.
+The genomic axis always runs biologically from mRNA 5' on the left to 3' on the
+right, also for minus-strand transcripts. Same-direction lanes are above the
+divider, opposite below; conflicting hypotheses or original sequences remain
+in **Alternatives**. This is not pore direction. Supply optional hash-bound
+`original_bases` in the reviewed build draft to enable literal A/T evidence;
+missing bases stay unavailable. A is magenta, T turquoise (`12A`, `18T`); hollow
+means not fully aligned. Original-query coordinates and partial alignment remain
+in the saved evidence. Internal runs are marked nonterminal. Unfiltered per-unit
+counters above the lanes remain unchanged by filters or page size. See the
+[input/interpretation contract](../rna_read_end_metrics.md#original-bases-and-oriented-single-read-lanes).
+No physical tail length or complete-transcript claim follows from these marks.
+Long labels/statuses wrap onto additional lines. Virtual lanes use cached
+renderer heights rather than squeezing the text into a fixed-height image;
+export page-height/pixel caps still apply, so reduce the explicit page size if
+needed. Neither wrapping nor paging changes the original denominators.
+
+Jobs use the existing managed service without a live-project commit. A stop
+request is cooperative, not confirmed termination; await the job receipt. Pure
+projection/coverage/pileup work has periodic cancellation hooks; rendering/font
+conversion is checked before/after its bounded call, not preempted inside the
+converter. Successful external reports survive a late host cancel, while an
+export receipt does not replace the inspected pileup binding. Native Linux/
+macOS/Windows usability, save/reopen, large-lane responsiveness and handle closure
+remain unverified at this source. No screenshots or biological approval are implied.
 
 <!-- manual-page-nav:start -->
 

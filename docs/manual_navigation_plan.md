@@ -44,14 +44,18 @@ and translated/window-instance titles are not suitable documentation identities.
   catalogued chapters, including a checksum-consistent index-only package.
 - [x] S4 (authored; Rust/native checks pending): bind existing Help buttons to stable window topics; cover all window
   families, actual dispatch, target existence and no-capture behavior.
-  `HelpTopic` supplies 40 explicit, typed destinations. All existing ordinary
+  `HelpTopic` supplies 76 explicit, typed destinations. All existing ordinary
   Help buttons use it; shared specialist bars require it as an argument, so
   embedded windows cannot accidentally inherit the root viewport's topic.
   Analysis windows with only Agent Help now also expose ordinary Help. Registry
   entries require a topic, including dynamic sequence auxiliary windows. The
   existing public three-field auxiliary listing remains compatible. New native
-  menu handling uses the active registered window; missing context uses Main.
-  Python checks all 40 destination paths/fragments. Authored Rust tests click
+  menu handling and F1 use the front registered layer in each viewport;
+  sequence-local tools and confirmation dialogs do not need standalone
+  menu entries. Without layer context, native Help uses the active window
+  registry and then Main. The Python checkout gate inventories constructors
+  independently and checks their renderers, registry and nonempty destinations.
+  Authored Rust tests click
   every topic button, consume its real request and check unchanged project/no
   capture, plus registry and active-window routing; they have not run.
 - [x] S5 (authored; Rust/native checks pending): reorganize CLI content in the

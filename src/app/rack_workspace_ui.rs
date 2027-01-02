@@ -3466,16 +3466,20 @@ impl GENtleApp {
         close_requested
     }
 
+    pub(super) fn rack_window_title(&self) -> String {
+        if self.rack_view_rack_id.trim().is_empty() {
+            "Rack".to_string()
+        } else {
+            format!("Rack — {}", self.rack_view_rack_id.trim())
+        }
+    }
+
     pub(super) fn render_rack_dialog(&mut self, ctx: &egui::Context) {
         if !self.show_rack_dialog {
             return;
         }
         let mut open = self.show_rack_dialog;
-        let title = if self.rack_view_rack_id.trim().is_empty() {
-            "Rack".to_string()
-        } else {
-            format!("Rack — {}", self.rack_view_rack_id.trim())
-        };
+        let title = self.rack_window_title();
         let viewport_id = Self::rack_viewport_id();
         let spec = self.hosted_window_spec_for_viewport(
             title.clone(),
@@ -3594,6 +3598,7 @@ impl GENtleApp {
         )
         .default_size(Vec2::new(560.0, 220.0));
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, HelpTopic::RackPlacement);
             ui.label("Append one arrangement as a contiguous block onto an existing rack. Existing blocks stay intact.");
             ui.horizontal(|ui| {
                 ui.label("Arrangement");

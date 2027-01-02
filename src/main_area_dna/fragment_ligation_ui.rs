@@ -100,6 +100,7 @@ impl MainAreaDna {
             egui::vec2(280.0, 190.0),
         );
         show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::TwoFragments);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.label("Select two stored linear DNA fragments. Review does not edit the project.");
                 let mut changed = false;

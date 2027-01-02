@@ -17,12 +17,18 @@ Global productivity controls:
     native window-menu sync when those exceed threshold)
   - A failed save keeps the current project open. Starting a new project,
     closing the project or successfully opening another clears the old status.
+
+#### Operation history
+
 - `Edit -> Undo` / `Redo` and `Window -> Show Operation History` expose
   operation-level, multi-level history controls.
   - The history stack is session-local: it is not written into project files
     and is reset after restart/reload.
   - Undo/redo remains disabled while background jobs are active, so long-running
     imports or analyses cannot race against state restoration.
+
+#### Background jobs
+
 - `Window -> Show Background Jobs` opens a centralized progress panel for
   long-running tasks (prepare/import/BLAST).
   - Each row shows the job name, state and available controls together, wrapping

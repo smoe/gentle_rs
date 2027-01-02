@@ -458,6 +458,7 @@ impl MainAreaDna {
             .collapsible(true),
             &mut open,
             |ui| {
+                crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::PresentationExport);
                 ui.horizontal_wrapped(|ui| {
                     for (index, map) in draft.maps.iter().enumerate() {
                         if ui.selectable_label(index == draft.active_map, &map.title)

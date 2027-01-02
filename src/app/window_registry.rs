@@ -486,7 +486,168 @@ pub(super) struct OpenWindowEntry {
     pub(super) detail: String,
 }
 
+#[derive(PartialEq, Eq)]
+enum ToolHost {
+    Hosted,
+    Modal,
+    Detachable,
+}
+
+struct ToolWindow {
+    entry: OpenWindowEntry,
+    layer: egui::LayerId,
+    host: ToolHost,
+}
+
 impl GENtleApp {
+    // Use the same visibility predicate for cache invalidation and menu membership.
+    fn open_tool_topics(&self) -> impl Iterator<Item = HelpTopic> {
+        [
+            (self.show_about_dialog || self.show_about_details_dialog, HelpTopic::About),
+            (self.show_cache_cleanup_dialog, HelpTopic::GenomeCaches),
+            (self.show_reference_genome_inspector_dialog, HelpTopic::GenomeInspector),
+            (self.bench_calculator.open, HelpTopic::BenchCalculator),
+            (self.desired_construct_ui.open, HelpTopic::DesiredConstruct),
+            (self.molecular_navigation.show, HelpTopic::MolecularWorkflow),
+            (self.cofactor_browser.open, HelpTopic::PromoterCofactors),
+            (self.clawbio_panel.show_panel, HelpTopic::ClawBio),
+            (self.mirna_panel.show_panel, HelpTopic::MicroRna),
+            (self.site_directed_mutagenesis_ui.open, HelpTopic::Mutagenesis),
+            (self.project_search_ui.open, HelpTopic::ProjectSearch),
+            (self.show_rack_dialog, HelpTopic::Rack),
+            (self.show_rack_labels_preview_dialog, HelpTopic::RackLabels),
+        ]
+        .into_iter()
+        .filter_map(|(open, topic)| open.then_some(topic))
+    }
+
+    fn registered_tools(&self) -> impl Iterator<Item = ToolWindow> + '_ {
+        self.open_tool_topics().map(|help_topic| {
+            let helper = matches!(self.genome_dialog_scope, GenomeDialogScope::Helper);
+            // Hosted-only tools need a menu key, but never receive native viewport commands.
+            let viewport_id = match help_topic {
+                HelpTopic::PromoterCofactors => ViewportId::from_hash_of("promoter_cofactor_browser"),
+                HelpTopic::ClawBio => Self::clawbio_viewport_id(),
+                HelpTopic::MicroRna => Self::mirna_target_scan_viewport_id(),
+                HelpTopic::Mutagenesis => Self::site_directed_mutagenesis_viewport_id(),
+                HelpTopic::ProjectSearch => Self::project_search_viewport_id(),
+                HelpTopic::Rack => Self::rack_viewport_id(),
+                HelpTopic::RackLabels => Self::rack_labels_preview_viewport_id(),
+                _ => ViewportId::from_hash_of(("hosted_tool", help_topic)),
+            };
+            let (window_id, title, detail, host) = match help_topic {
+                HelpTopic::About => (
+                    egui::Id::unique(if self.show_about_details_dialog {
+                        "about_gentle_details_modal"
+                    } else {
+                        "about_gentle_modal"
+                    }),
+                    self.tr(if self.show_about_details_dialog {
+                        "about.details.title"
+                    } else {
+                        "about.title"
+                    }),
+                    "Application information",
+                    ToolHost::Modal,
+                ),
+                HelpTopic::GenomeCaches => (
+                    egui::Id::unique("clear_caches_modal"),
+                    "Clear Caches".to_owned(),
+                    "Review local caches",
+                    ToolHost::Modal,
+                ),
+                HelpTopic::GenomeInspector => (
+                    egui::Id::unique(("hosted_reference_genome_inspector_window", helper)),
+                    if helper {
+                        "Prepared Helper Genomes"
+                    } else {
+                        "Prepared Genome References"
+                    }
+                    .to_owned(),
+                    "Inspect prepared genomes",
+                    ToolHost::Hosted,
+                ),
+                HelpTopic::BenchCalculator => (
+                    egui::Id::unique("bench_calculator"),
+                    "Bench calculator".to_owned(),
+                    "Laboratory calculations",
+                    ToolHost::Hosted,
+                ),
+                HelpTopic::DesiredConstruct => (
+                    egui::Id::unique("desired_construct_cartoon_window"),
+                    "Desired Construct Cartoon".to_owned(),
+                    "Inspect construct components",
+                    ToolHost::Hosted,
+                ),
+                HelpTopic::MolecularWorkflow => (
+                    egui::Id::unique("hosted_molecular_navigation_window"),
+                    "Molecular Workflow".to_owned(),
+                    "Navigate operations and products",
+                    ToolHost::Hosted,
+                ),
+                HelpTopic::PromoterCofactors => (
+                    egui::Id::unique("promoter_cofactors"),
+                    "Promoter Cofactors".to_owned(),
+                    "Browse candidate cofactors",
+                    ToolHost::Hosted,
+                ),
+                HelpTopic::ClawBio => (
+                    Self::hosted_clawbio_window_id(),
+                    "ClawBio".to_owned(),
+                    "External workflows",
+                    ToolHost::Hosted,
+                ),
+                HelpTopic::MicroRna => (
+                    Self::hosted_mirna_target_scan_window_id(),
+                    "microRNA Target Scan".to_owned(),
+                    "Review target candidates",
+                    ToolHost::Hosted,
+                ),
+                HelpTopic::Mutagenesis => (
+                    egui::Id::unique(("hosted_site_directed_mutagenesis_window", viewport_id)),
+                    "QuikChange-style plasmid mutagenesis".to_owned(),
+                    "Design mutagenic primers",
+                    ToolHost::Detachable,
+                ),
+                HelpTopic::ProjectSearch => (
+                    egui::Id::unique("project_search"),
+                    self.tr("menu.edit.project_search").trim_end_matches('.').to_owned(),
+                    "Search loaded sequences",
+                    ToolHost::Detachable,
+                ),
+                HelpTopic::Rack => (
+                    egui::Id::unique(("hosted_rack_window", viewport_id)),
+                    self.rack_window_title(),
+                    "Physical rack layout",
+                    ToolHost::Detachable,
+                ),
+                HelpTopic::RackLabels => (
+                    egui::Id::unique(("hosted_rack_labels_preview_window", viewport_id)),
+                    self.rack_labels_preview_title(),
+                    "Review printable labels",
+                    ToolHost::Detachable,
+                ),
+                _ => unreachable!("only open_tool_topics are registered here"),
+            };
+            let order = if host == ToolHost::Modal {
+                egui::Order::Foreground
+            } else {
+                egui::Order::Middle
+            };
+            ToolWindow {
+                entry: OpenWindowEntry {
+                    native_menu_key: Self::native_menu_key_for_viewport(viewport_id),
+                    viewport_id,
+                    help_topic,
+                    title,
+                    detail: detail.to_owned(),
+                },
+                layer: egui::LayerId::new(order, window_id),
+                host,
+            }
+        })
+    }
+
     fn embedded_window_layer_from_window_id(window_id: egui::Id) -> egui::LayerId {
         egui::LayerId::new(egui::Order::Middle, window_id)
     }
@@ -635,6 +796,9 @@ impl GENtleApp {
                 "GenBank / dbSNP Fetch",
             ));
         }
+        if let Some(tool) = self.registered_tools().find(|t| t.entry.viewport_id == viewport_id) {
+            return Some(tool.layer);
+        }
         if self.windows.contains_key(&viewport_id) {
             return Some(Self::embedded_window_layer_from_window_id(egui::Id::unique((
                 "hosted_sequence_window_v2",
@@ -669,6 +833,17 @@ impl GENtleApp {
         engine_structural_revision.hash(&mut hasher);
         self.current_project_path.hash(&mut hasher);
         Self::stored_project_name(self.engine.read().ok()?.state()).hash(&mut hasher);
+        for topic in self.open_tool_topics() {
+            topic.hash(&mut hasher);
+        }
+        self.ui_language.label().hash(&mut hasher);
+        self.show_about_details_dialog.hash(&mut hasher);
+        if self.show_rack_dialog {
+            self.rack_view_rack_id.hash(&mut hasher);
+        }
+        if self.show_rack_labels_preview_dialog {
+            self.rack_labels_preview_title().hash(&mut hasher);
+        }
         self.show_configuration_dialog.hash(&mut hasher);
         self.show_help_dialog.hash(&mut hasher);
         if self.show_help_dialog {
@@ -744,6 +919,7 @@ impl GENtleApp {
             title: format!("Main Window — {}", self.current_project_name()),
             detail: "Project workspace".to_string(),
         }];
+        entries.extend(self.registered_tools().map(|tool| tool.entry));
 
         if self.show_configuration_dialog {
             entries.push(OpenWindowEntry {
@@ -934,7 +1110,7 @@ impl GENtleApp {
                     Self::duplex_resection_viewport_id(),
                 ),
                 viewport_id: Self::duplex_resection_viewport_id(),
-                help_topic: HelpTopic::Gibson,
+                help_topic: HelpTopic::DuplexResection,
                 title: "5′-End Resection Preview".to_string(),
                 detail: "Read-only exact idealised duplex-end geometry".to_string(),
             });
@@ -1394,7 +1570,10 @@ impl GENtleApp {
             self.show_genbank_dialog = true;
         }
 
-        let focused_embedded_host = if ctx.embed_viewports()
+        let hosted_only = !ctx.embed_viewports() && self.registered_tools().any(|tool| {
+            tool.entry.viewport_id == viewport_id && tool.host != ToolHost::Detachable
+        });
+        let focused_embedded_host = if (ctx.embed_viewports() || hosted_only)
             && let Some(layer_id) = self.embedded_window_layer_id_for_viewport(viewport_id)
         {
             ctx.move_to_top(layer_id);

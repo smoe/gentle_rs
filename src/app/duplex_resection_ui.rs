@@ -93,7 +93,7 @@ impl GENtleApp {
         with_window_content_inset(ui, |ui| {
             if self.render_specialist_window_nav_with_close(
                 ui,
-                HelpTopic::Gibson,
+                HelpTopic::DuplexResection,
                 Some(("Close", "Close 5′-end resection preview")),
             ) {
                 self.duplex_resection_preview.open = false;

@@ -218,6 +218,8 @@ and inner-agent wording side by side. Agent Assistant preserves the explicitly
 focused DNA viewer as its launch subject while it has focus; stale or closed
 subjects are rejected rather than replaced from project inventory.
 
+### Transcript starts
+
 For an annotated anchored locus, **TFBS scan > Transcript starts / TSS windows...**
 now provides a background inventory, explicit row selection and approval, then
 collection-targeted opening. Truncated or uncertain 5-prime starts and unlinked

@@ -5,6 +5,10 @@ Related CLI reference: [Racks, Pools and Ladders](../cli/racks-pools.md).
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
 
+Use [Pool and arrangement gels](#pool-and-arrangement-gels) to review lane
+order and compare predicted products with the ladder. For a single sequence,
+[preview a restriction digest](#preview-a-restriction-digest).
+
 ### Preview a restriction digest
 
 In the DNA sequence window, open **Engine Ops > Core cloning operations**.

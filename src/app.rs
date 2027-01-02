@@ -4120,7 +4120,7 @@ Error: `{err}`"
         }
     }
 
-    fn consume_native_help_request(&mut self) {
+    fn consume_native_help_request(&mut self, ctx: &egui::Context) {
         if NATIVE_HELP_OPEN_REQUESTED.swap(false, Ordering::SeqCst) {
             let requested_at_ms = NATIVE_HELP_OPEN_REQUESTED_AT_MS.swap(0, Ordering::SeqCst);
             if requested_at_ms > 0 {
@@ -4128,7 +4128,7 @@ Error: `{err}`"
                 let dispatch_elapsed_ms = now_ms.saturating_sub(requested_at_ms) as u128;
                 self.note_slow_phase("Native Help menu dispatch", dispatch_elapsed_ms);
             }
-            self.open_help_for_active_window();
+            self.open_help_for_active_window(ctx);
         }
     }
 
@@ -21844,11 +21844,14 @@ Error: `{err}`"
                     } else {
                         "saved"
                     };
-                    let status_response = ui.label(Self::project_footer_status_text(
-                        ui.ctx(),
-                        &self.tr("project.status"),
-                        &project_status,
-                    ));
+                    let status_response = ui.horizontal(|ui| {
+                        help_topics::button(ui, HelpTopic::MainWindow);
+                        ui.label(Self::project_footer_status_text(
+                            ui.ctx(),
+                            &self.tr("project.status"),
+                            &project_status,
+                        ))
+                    }).inner;
                     #[cfg(feature = "gui-test-support")]
                     crate::gui_test_support::register_rect(
                         status_response.ctx.clone(),
@@ -23324,6 +23327,7 @@ Error: `{err}`"
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
             ui.label("Save changes to the current project before continuing?");
             ui.horizontal(|ui| {
+                help_topics::button(ui, HelpTopic::UnsavedChanges);
                 if ui
                     .button("Save")
                     .on_hover_text("Save current project, then continue")
@@ -24722,7 +24726,8 @@ Error: `{err}`"
             let render_started = Instant::now();
             let min_size = Vec2::new(420.0, 320.0);
             let mut open = self.show_help_dialog;
-            let render_help_in_foreground = self.viewport_foreground_requested(viewport_id);
+            let requested = self.viewport_foreground_requested(viewport_id);
+            let render_help_in_foreground = requested || help_topics::has_foreground_dialog(ctx);
             let spec = crate::egui_compat::HostedWindowSpec::new(
                 "Help",
                 Self::hosted_help_window_id(),
@@ -24739,6 +24744,9 @@ Error: `{err}`"
             ));
             crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
                 self.render_help_contents(ui);
+                if requested {
+                    ui.ctx().move_to_top(ui.layer_id());
+                }
             });
             self.clear_viewport_foreground_request_after_render(viewport_id);
             self.note_slow_open_phase(
@@ -26337,6 +26345,7 @@ impl GENtleApp {
             Self::configure_platform_viewport_mode(ctx);
             if self.take_root_initialization_request() {
                 egui_extras::install_image_loaders(ctx);
+                help_topics::install_window_help(ctx);
                 about::install_native_about_menu_bridge();
                 about::install_native_help_menu_bridge();
                 about::install_native_settings_menu_bridge();
@@ -26346,7 +26355,7 @@ impl GENtleApp {
             if self.take_window_backdrop_preload_request() {
                 window_backdrop::preload_window_backdrop_images(ctx, &self.window_backdrops);
             }
-            self.consume_native_help_request();
+            self.consume_native_help_request(ctx);
             self.consume_manual_help_request(ctx);
             self.consume_bench_calculator_open_request(ctx);
             self.consume_expression_pick(ctx);

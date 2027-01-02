@@ -296,9 +296,14 @@ impl MainAreaDna {
             egui::vec2(325.0, 230.0),
         );
         let mut open = true;
-        show_hosted_window(ctx, &spec, &mut open, |ui| match outcome {
-            Ok(comparison) => render_comparison(ui, comparison),
-            Err(message) => { ui.label(message); }
+        show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::GibsonComparison);
+            match outcome {
+                Ok(comparison) => render_comparison(ui, comparison),
+                Err(message) => {
+                    ui.label(message);
+                }
+            }
         });
         if !open {
             self.gibson_origins.comparison = None;

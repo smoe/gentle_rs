@@ -55,6 +55,14 @@ Rack view is the first physical-placement layer on top of arrangements.
 - Coordinates are A1-style everywhere, and row labels continue beyond `Z` as
   `AA`, `AB`, ...
 
+### Place an arrangement
+
+Check the arrangement ID, choose a target rack and review its profile and
+occupied positions. Placement adds a contiguous block without replacing
+existing blocks. Cancel to leave the rack as it is.
+
+### Work with rack positions
+
 Interaction model:
 
 - Drag one occupied sample position onto another slot to move that sample
@@ -87,6 +95,8 @@ Interaction model:
   - `Bench rows` restores row-major fill with no blocked slots
   - `Plate columns` restores column-major fill with no blocked slots
   - `Plate edge avoidance` uses column-major fill and blocks the outer ring
+
+### Preview rack labels
 
 Exports:
 

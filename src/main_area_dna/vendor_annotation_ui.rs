@@ -481,6 +481,7 @@ impl MainAreaDna {
             egui::vec2(325.0, 230.0),
         );
         show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::CatalogAnnotations);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.label(format!("Target: {}", self.seq_id.as_deref().unwrap_or("no project sequence")));
                 ui.label("Choose a staged vendor snapshot or a local GenBank/EMBL reference. Exact matches are proposals, not validated feature function.");

@@ -573,6 +573,7 @@ impl MainAreaDna {
             Vec2::new(720.0, 480.0),
         );
         crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::SavedRegions);
             #[cfg(feature = "gui-test-support")]
             crate::gui_test_support::register_rect(
                 ui.ctx().clone(),
@@ -1589,6 +1590,7 @@ impl MainAreaDna {
             Vec2::new(760.0, 520.0),
         );
         crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::Conservation);
             #[cfg(feature = "gui-test-support")]
             crate::gui_test_support::register_rect(
                 ui.ctx().clone(),

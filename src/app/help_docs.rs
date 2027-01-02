@@ -33,14 +33,24 @@ status: manual/reference\n\
 Practical guide for the in-app Agent Assistant, provider quick starts, reviewed shared-shell suggestions, CLI/shared shell, MCP, and external coding agents.";
 
 impl GENtleApp {
-    pub(super) fn open_help_for_active_window(&mut self) {
-        let topic = self
+    pub(super) fn open_help_for_active_window(&mut self, ctx: &egui::Context) {
+        let active = self
             .open_window_model_cache
             .model
             .entries
             .iter()
-            .find(|entry| Some(entry.native_menu_key) == self.active_window_menu_key)
-            .map_or(HelpTopic::MainWindow, |entry| entry.help_topic);
+            .find(|entry| Some(entry.native_menu_key) == self.active_window_menu_key);
+        let viewport = ctx
+            .input(|input| {
+                input.raw.viewports.iter().find_map(|(id, info)| {
+                    (info.focused == Some(true)).then_some(*id)
+                })
+            })
+            .or_else(|| active.map(|entry| entry.viewport_id))
+            .unwrap_or(ViewportId::ROOT);
+        let topic = help_topics::visible_topic(ctx, viewport)
+            .or_else(|| active.map(|entry| entry.help_topic))
+            .unwrap_or(HelpTopic::MainWindow);
         self.open_help_topic(topic);
     }
 

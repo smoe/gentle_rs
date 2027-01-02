@@ -57,6 +57,18 @@ settings](configuration-window.md).
   - arrangements keep the semantic sample order
   - racks/plates keep the physical A1-slot placement
 
+### Rename project
+
+Click the project name in the main window, edit the name and confirm to
+change the display name. This does not rename the file on disk. Use **Save
+As** to choose a different file.
+
+### Unsaved changes
+
+Before continuing, choose **Save** to write the current project, **Don't Save**
+to continue without saving the edits, or **Cancel** to return to the project.
+Opening Help does not confirm the pending action.
+
 <!-- manual-page-nav:start -->
 
 ---

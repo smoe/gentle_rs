@@ -174,6 +174,7 @@ impl MainAreaDna {
             Vec2::new(620.0, 360.0),
         );
         crate::egui_compat::show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::TataBox);
             egui::ScrollArea::vertical()
                 .id_salt("tata_body")
                 .show(ui, |ui| {

@@ -72,6 +72,49 @@ Index-only cleanup and full install removal have different consequences; review
 selected paths before confirming. Project files and build artifacts are outside
 this dialog's cleanup scope.
 
+### Reindex prepared genome
+
+Choose **Reindex Using Cached Files** to rebuild indexes from the installed
+sequence and annotations. **Remove Cached Files + Re-download** discards the
+cached sources and downloads replacements. Check the reference and release
+before choosing this second option.
+
+### Select prepared genome
+
+Several prepared references match the requested genome. Select the exact
+installation for the sequence's assembly and annotation release before
+applying the choice. Cancel if you cannot distinguish the alternatives.
+
+### Remove prepared genome
+
+Check the installation ID and path. Confirming removes this prepared copy
+from the cache, but keeps its catalog entry. To keep the sequence files and
+remove just rebuildable indexes, use [Clear Caches](#clear-caches) instead.
+
+### Remove catalog entry
+
+Check the catalog path and genome ID before choosing **Remove Catalog Entry**.
+This edits the writable catalog JSON. It does not delete the prepared files;
+that is a [separate action](#remove-prepared-genome).
+
+### Update Ensembl specs
+
+Review the proposed release rows before updating the catalog. Older pinned
+rows remain available. Save a separate copy if the current catalog is not
+writable. Updating the catalog does not prepare a genome.
+
+### Browse Ensembl candidates
+
+Inspect the species directory, collection and FASTA and GTF listings. Browsing
+queries Ensembl but does not edit the catalog. **Quick Install...** opens a
+[confirmation](#quick-install-ensembl-candidate) for the selected candidate.
+
+### Quick install Ensembl candidate
+
+Check the pinned release, file stem, FASTA and GTF URLs, catalog write mode
+and destination. **Install + Prepare** updates the catalog and starts genome
+preparation. Cancel to leave the catalog unchanged.
+
 ### Detailed Workflow
 
 Recommended flow:

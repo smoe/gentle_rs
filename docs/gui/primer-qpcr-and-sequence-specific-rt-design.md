@@ -477,6 +477,8 @@ Restriction-site cloning handoff:
   and fall back to unique cutters by cut position when no explicit MCS order is
   available
 
+### Molecular workflow
+
 In a saved handoff, scroll the operation/product graph horizontally and
 vertically or use **Copy cloning graph SVG**. Each fragment lists its left and
 right ends separately. **Show in project plan** opens **Molecular Workflow**.

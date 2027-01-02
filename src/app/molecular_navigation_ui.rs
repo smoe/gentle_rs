@@ -1153,6 +1153,7 @@ impl GENtleApp {
     }
 
     fn render_molecular_navigation_page(&mut self, ui: &mut Ui, requested: bool) {
+        super::help_topics::button(ui, super::HelpTopic::MolecularWorkflow);
         self.navigation_toolbar(ui);
         if !self.molecular_navigation.status.is_empty() {
             ui.small(&self.molecular_navigation.status);

@@ -46,6 +46,19 @@ fn every_window_manual_button_dispatches_its_topic_without_capture_or_mutation()
             .find(|source| source.id == id).expect("catalogued window topic");
         let pages = app.ensure_gui_manual_pages();
         assert_eq!(pages.page_for_document(source.path, fragment), Some(app.help_gui_page), "{topic:?}");
+        let page = &pages.pages[app.help_gui_page];
+        assert!(
+            page.markdown.lines().map(str::trim).any(|line| {
+                !line.is_empty()
+                    && !line.starts_with('#')
+                    && !line.starts_with("Related CLI reference:")
+                    && !line.starts_with("No direct CLI counterpart:")
+                    && !line.starts_with("These topic links")
+                    && !line.starts_with("[GUI Manual]")
+                    && line != "---"
+            }),
+            "{topic:?}: navigation without instructions"
+        );
         assert!(app.help_link_notice.is_none(), "{topic:?}: {:?}", app.help_link_notice);
         assert!(!app.show_agent_assistant_dialog);
     }
@@ -55,6 +68,8 @@ fn every_window_manual_button_dispatches_its_topic_without_capture_or_mutation()
 #[test]
 fn registered_window_help_targets_resolve_and_native_help_uses_active_window() {
     let mut app = GENtleApp::default();
+    let ctx = egui::Context::default();
+    app.duplex_resection_preview.open = true;
     app.show_configuration_dialog = true;
     app.show_help_dialog = true;
     app.show_command_palette_dialog = true;
@@ -86,12 +101,92 @@ fn registered_window_help_targets_resolve_and_native_help_uses_active_window() {
     assert!(entries.len() >= 25);
     for entry in entries {
         app.active_window_menu_key = Some(entry.native_menu_key);
-        app.open_help_for_active_window();
+        app.open_help_for_active_window(&ctx);
         let (id, fragment) = entry.help_topic.destination();
         let source = super::super::help_manual_sources::GUI_SOURCES.iter()
             .find(|source| source.id == id).unwrap();
         assert_eq!(app.ensure_gui_manual_pages().page_for_document(source.path, fragment), Some(app.help_gui_page));
     }
+}
+
+#[test]
+fn window_help_registry_tracks_open_close_and_focus_layers() {
+    let mut app = GENtleApp::default();
+    app.refresh_open_window_model_cache();
+    macro_rules! check_window {
+        ($topic:ident, $open:expr) => {{
+            $open = true;
+            app.refresh_open_window_model_cache();
+            let entries = &app.open_window_model_cache.model.entries;
+            let entry = entries.iter().find(|e| e.help_topic == HelpTopic::$topic)
+                .expect(stringify!($topic));
+            assert_eq!(app.native_window_key_to_viewport.get(&entry.native_menu_key), Some(&entry.viewport_id));
+            assert!(app.embedded_window_layer_id_for_viewport(entry.viewport_id).is_some());
+            $open = false;
+            app.refresh_open_window_model_cache();
+            assert!(!app.open_window_model_cache.model.entries.iter()
+                .any(|e| e.help_topic == HelpTopic::$topic));
+        }};
+    }
+    check_window!(About, app.show_about_dialog);
+    check_window!(GenomeCaches, app.show_cache_cleanup_dialog);
+    check_window!(GenomeInspector, app.show_reference_genome_inspector_dialog);
+    check_window!(BenchCalculator, app.bench_calculator.open);
+    check_window!(DesiredConstruct, app.desired_construct_ui.open);
+    check_window!(MolecularWorkflow, app.molecular_navigation.show);
+    check_window!(PromoterCofactors, app.cofactor_browser.open);
+    check_window!(ClawBio, app.clawbio_panel.show_panel);
+    check_window!(MicroRna, app.mirna_panel.show_panel);
+    check_window!(Mutagenesis, app.site_directed_mutagenesis_ui.open);
+    check_window!(ProjectSearch, app.project_search_ui.open);
+    check_window!(Rack, app.show_rack_dialog);
+    check_window!(RackLabels, app.show_rack_labels_preview_dialog);
+    check_window!(About, app.show_about_details_dialog);
+    check_window!(DuplexResection, app.duplex_resection_preview.open);
+}
+
+#[test]
+fn window_help_f1_and_native_menu_follow_the_top_dialog_until_it_closes() {
+    use crate::egui_compat::{ModalWindowSpec, show_modal_window};
+
+    let ctx = egui::Context::default();
+    help_topics::install_window_help(&ctx);
+    let frame = |modal: bool, f1: bool| {
+        let mut input = egui::RawInput::default();
+        if f1 {
+            input.events.push(egui::Event::Key {
+                key: egui::Key::F1,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        ctx.run_ui(input, |ui| {
+            // Draw the parent last: registration order is not z-order.
+            if modal {
+                let spec = ModalWindowSpec::new("Rename project", egui::Id::unique("rename-test"));
+                let mut open = true;
+                show_modal_window(&ctx, &spec, &mut open, |ui| {
+                    help_topics::button(ui, HelpTopic::RenameProject);
+                });
+            }
+            help_topics::button(ui, HelpTopic::MainWindow);
+        }).drop_without_applying_deltas();
+    };
+    frame(true, false);
+    frame(true, true);
+    assert_eq!(help_topics::take_request(&ctx), Some(HelpTopic::RenameProject));
+    let mut app = GENtleApp::default();
+    app.open_help_for_active_window(&ctx);
+    let expected_page = app.help_gui_page;
+    app.open_help_topic(HelpTopic::RenameProject);
+    assert_eq!(app.help_gui_page, expected_page);
+    frame(false, false);
+    assert_eq!(help_topics::visible_topic(&ctx, ViewportId::ROOT), Some(HelpTopic::MainWindow));
+    assert!(!help_topics::has_foreground_dialog(&ctx));
+    frame(false, false);
+    assert!(help_topics::take_request(&ctx).is_none());
 }
 
 #[test]

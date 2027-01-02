@@ -10,6 +10,7 @@
 //! - window-sizing/default helpers for extracted auxiliary tools
 
 use super::*;
+use crate::app::help_topics::HelpTopic;
 use crate::engine::{
     DotplotOverlayQuerySpec, DotplotReferenceAnnotationInterval, DotplotReferenceAnnotationTrack,
 };
@@ -7605,12 +7606,23 @@ impl MainAreaDna {
         (derived_length, external_label)
     }
 
+    fn expert_help_topic(view: &IsoformArchitectureExpertView) -> HelpTopic {
+        if view.panel_source.as_deref().map(str::trim).is_some_and(|value| {
+            value.starts_with("UniProt projection ")
+                || value.starts_with("Transcript-native protein")
+        }) {
+            HelpTopic::ProteinExpert
+        } else {
+            HelpTopic::Isoforms
+        }
+    }
+
     pub(super) fn render_isoform_architecture_expert_view_ui(
         &self,
         ui: &mut egui::Ui,
         view: &IsoformArchitectureExpertView,
     ) {
-        crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::Isoforms);
+        crate::app::help_topics::button(ui, Self::expert_help_topic(view));
         crate::agent_help::render_agent_help_button(
             ui,
             format!("Isoform Expert - {}", view.gene_symbol),
@@ -7638,16 +7650,7 @@ impl MainAreaDna {
         {
             ui.label(egui::RichText::new(format!("source: {source}")).size(font_size));
         }
-        if view
-            .panel_source
-            .as_deref()
-            .map(str::trim)
-            .map(|value| {
-                value.starts_with("UniProt projection ")
-                    || value.starts_with("Transcript-native protein")
-            })
-            .unwrap_or(false)
-        {
+        if Self::expert_help_topic(view) == HelpTopic::ProteinExpert {
             ui.label(
                 egui::RichText::new(
                     "Genome / Transcript / Protein comparison: transcript-native translation is primary; external protein opinions are separate comparisons, not derived products. These tables retain exon/CDS coordinates, protein derivation and external status. Use Render Derived Protein SVG... in Protein Evidence for the graphical exon/protein layout. CONFLICT stays hidden by default.",
@@ -10507,16 +10510,7 @@ impl MainAreaDna {
         seq_id: &str,
         view: &IsoformArchitectureExpertView,
     ) -> String {
-        if view
-            .panel_source
-            .as_deref()
-            .map(str::trim)
-            .map(|value| {
-                value.starts_with("UniProt projection ")
-                    || value.starts_with("Transcript-native protein")
-            })
-            .unwrap_or(false)
-        {
+        if Self::expert_help_topic(view) == HelpTopic::ProteinExpert {
             format!("Protein Expert - {} ({seq_id})", view.gene_symbol)
         } else {
             format!("Isoform Expert - {panel_id} ({seq_id})")
@@ -10558,7 +10552,6 @@ impl MainAreaDna {
     pub(crate) fn collect_open_auxiliary_window_entries_with_help(
         &self,
     ) -> Vec<(egui::ViewportId, String, String, crate::app::help_topics::HelpTopic)> {
-        use crate::app::help_topics::HelpTopic;
         let mut entries = Vec::new();
         if self.show_dotplot_window
             && let Some(viewport_seq_id) = self.dotplot_window_identity_seq_id()
@@ -10628,16 +10621,7 @@ impl MainAreaDna {
             entries.push((
                 Self::isoform_expert_viewport_id(&view.seq_id, panel_id),
                 Self::isoform_expert_window_title(panel_id, &view.seq_id, view),
-                if view
-                    .panel_source
-                    .as_deref()
-                    .map(str::trim)
-                    .map(|value| {
-                        value.starts_with("UniProt projection ")
-                            || value.starts_with("Transcript-native protein")
-                    })
-                    .unwrap_or(false)
-                {
+                if Self::expert_help_topic(view) == HelpTopic::ProteinExpert {
                     format!("Protein Expert '{}' on '{}'", panel_id, view.seq_id)
                 } else {
                     format!(
@@ -10645,7 +10629,7 @@ impl MainAreaDna {
                         view.seq_id
                     )
                 },
-                HelpTopic::Isoforms,
+                Self::expert_help_topic(view),
             ));
         }
         entries

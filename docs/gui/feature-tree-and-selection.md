@@ -115,6 +115,24 @@ Feature tree grouping:
     dense-layer families for quick focus presets
   - preset terms below the filter box are on/off toggle buttons
 
+### Feature Editor
+
+Open the editor from a feature or the map. Choose **Location** to adjust an
+annotation, **Create** to add one, or **Delete** to remove a whole feature.
+**Split** and **Merge** work only on compatible exact locations. Use **Preview**
+to inspect coordinates and qualifiers before **Apply**. After editing the
+inputs, preview again. These actions change annotations, not the DNA sequence.
+See the [Feature Editor walkthrough](../tutorial/02-05_feature_editor_gui_cli.md).
+
+### Suggest catalog annotations
+
+Choose a catalog source and check the target sequence. For a cached snapshot
+use **Scan cache snapshot**. For GenBank or EMBL, list the reference records,
+choose one and scan that record. Inspect ambiguous placements, unsupported
+features and existing annotations before selecting candidates. A match is a
+suggestion, not confirmation of function. Only **Add selected annotations**
+applies the selected proposals.
+
 <!-- manual-page-nav:start -->
 
 ---

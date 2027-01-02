@@ -164,6 +164,7 @@ impl MainAreaDna {
             egui::vec2(380.0, 270.0),
         );
         show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::PrimerInventory);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.label("A saved PCR or qPCR design is not stock. Record material status only from your own evidence. This window does not place orders.");
                 if !ready {

@@ -40,6 +40,9 @@ launcher can be used, not that its analysis passed scientific validation.
   - Edit-menu checkpoint counts use the same nonblocking live snapshot as its
     buttons, not the status-bar cache. A busy project reports unavailable
     history instead of stale counts; the history limit remains in Operation History
+
+### Search loaded project
+
 - Loaded project search:
   - open via `Edit -> Search Loaded Project...`; unlike the Command Palette,
     this searches data in the current project, not actions
@@ -55,6 +58,9 @@ launcher can be used, not that its analysis passed scientific validation.
     infer an oligo from its binding coordinates
   - the search does not read folders or loose reports, add annotations, track
     stock, save the project or persist the temporary navigation position
+
+### History and jobs
+
 - Operation History panel:
   - open via `Edit -> Operation History...` or `Window -> Show Operation History`
   - includes undo/redo buttons, available counts, history limit, next transition

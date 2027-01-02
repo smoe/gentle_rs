@@ -11798,6 +11798,9 @@ fn collect_open_auxiliary_window_entries_describes_transcript_first_panel_as_pro
         }),
         "expected transcript-first protein panel to be described as Protein Expert"
     );
+    let help_entries = area.collect_open_auxiliary_window_entries_with_help();
+    assert_eq!(help_entries.len(), 1);
+    assert_eq!(help_entries[0].3, crate::app::help_topics::HelpTopic::ProteinExpert);
 }
 
 #[test]

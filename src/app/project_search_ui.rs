@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 #[derive(Default)]
 pub(super) struct ProjectSearchUi {
-    open: bool,
+    pub(super) open: bool,
     project_id: Option<u64>,
     focus_input: bool,
     query: String,
@@ -64,6 +64,7 @@ impl ProjectSearchUi {
     }
 
     fn render(&mut self, ui: &mut Ui) -> Option<Action> {
+        super::help_topics::button(ui, super::HelpTopic::ProjectSearch);
         let busy = self.worker.is_some();
         let search = ui
             .horizontal(|ui| {
@@ -200,7 +201,7 @@ impl GENtleApp {
         self.queue_focus_viewport(Self::project_search_viewport_id());
     }
 
-    fn project_search_viewport_id() -> ViewportId {
+    pub(super) fn project_search_viewport_id() -> ViewportId {
         ViewportId::from_hash_of("GENtle Project Search")
     }
 

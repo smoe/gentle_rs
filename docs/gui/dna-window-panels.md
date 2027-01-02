@@ -61,6 +61,22 @@ assessment. To also compare the original and a selected candidate, see
 Neither result is experimental evidence. See the
 [report contract](../protocol.md#synonymous-restriction-report-prototype).
 
+### Sequence tools
+
+Check which sequence is active before choosing an engine operation or running
+a shell command. Scroll within **Sequence Tools** for the operation controls
+and their output. From the engine tools you can
+[suggest catalog annotations](feature-tree-and-selection.md#suggest-catalog-annotations),
+[inspect saved primers](toolbar-buttons.md#primer-inventory) or
+[preview a primer library](toolbar-buttons.md#primer-library).
+
+### Operation failed
+
+Read the error before choosing **Close**. Check the sequence, selection and
+required inputs named in the message. Closing the message dismisses it; it
+does not retry the operation. Correct the inputs in the originating tool
+before running it again.
+
 <!-- manual-page-nav:start -->
 
 ---

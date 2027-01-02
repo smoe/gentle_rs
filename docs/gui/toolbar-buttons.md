@@ -536,12 +536,23 @@ Controls:
 
 Hovering any button shows a tooltip in the UI.
 
+### Circular map presentation export
+
+On a circular map, open **View SVG > Presentation export...**. Choose annotated
+regions or the current DNA span, adjust labels and colors, then preview and
+save an SVG or PNG. These labels affect the figure only. **Mark position 1**
+marks the coordinate origin, not necessarily the replication origin.
+
+### Primer inventory
+
 Under **Sequence Tools > Primer inventory...**, select a saved PCR or qPCR
 report, rank and role, then **Inspect design**. Review the full 5′→3′ oligo
 (including any tail) before choosing an inventory ID and **Track as designed**.
 Select a tracked record and provide a local evidence reference to record its
 next status. Saving a design or drafting an order does not record physical
 stock. See the [primer inventory contract](../protocol.md#primer-inventory).
+
+### Primer library
 
 Under **Sequence Tools > Preview primer library...**, open a CSV/TSV table,
 saved library, PrimerBank search report or external-pair JSON. Select loaded

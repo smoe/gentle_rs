@@ -280,6 +280,193 @@ class DocumentationStatusTests(unittest.TestCase):
                 if book["id"] == "cli":
                     self.assertNotRegex(text, r"(?m)^## [^\n]+\n\n    - ", relative)
 
+    def test_window_help_covers_production_windows_and_their_renderers(self):
+        # Independent oracle: start at window construction, not HelpTopic::ALL.
+        # Two tools have both a native viewport and a separate embedded shell.
+        expected = {
+            "bench_calculator_ui.render": "BenchCalculator",
+            "render_about_details_dialog": "About",
+            "render_about_dialog": "About",
+            "render_agent_assistant_dialog": "AgentAssistant",
+            "render_anchor_prepared_choice_popup": "GenomeChoice",
+            "render_arrangement_gel_preview_dialog": "SerialGel",
+            "render_cache_cleanup_dialog": "GenomeCaches",
+            "render_clawbio_dialog": "ClawBio",
+            "render_command_palette_dialog": "CommandPalette",
+            "render_configuration_dialog": "Configuration",
+            "render_desired_construct_dialog": "DesiredConstruct",
+            "render_dotplot_window": "Dotplot",
+            "render_duplex_resection_preview": "DuplexResection",
+            "render_error_popup": "OperationFailed",
+            "render_evidence_preparation_dialog": "EvidencePreparation",
+            "render_external_services_dialog": "ExternalServices",
+            "render_feature_location_editor": "FeatureEditor",
+            "render_fragment_ligation_workspace": "TwoFragments",
+            "render_gel_image_editor": "GelImage",
+            "render_genbank_dialog": "Genbank",
+            "render_gene_set_inspector_dialog": "GeneSets",
+            "render_genome_bed_track_dialog": "GenomeTracks",
+            "render_genomic_region_conservation_workspace": "Conservation",
+            "render_genomic_region_manager": "SavedRegions",
+            "render_gibson_comparison_window": "GibsonComparison",
+            "render_gibson_dialog": "Gibson",
+            "render_help_dialog": "Help",
+            "render_history_panel": "History",
+            "render_hosted_main_workspace_window": "MainWindow",
+            "render_isoform_expert_window": "Isoforms ProteinExpert",
+            "render_jaspar_expert_dialog": "Jaspar",
+            "render_jobs_panel": "Jobs",
+            "render_lineage_node_remove_confirm_window": "EditLeaf",
+            "render_lineage_node_rename_window": "EditLeaf",
+            "render_mirna_target_scan_dialog": "MicroRna",
+            "render_molecular_navigation_dialog": "MolecularWorkflow",
+            "render_nanostructure_inspector": "Nanostructure",
+            "render_new_sequence_dialog": "NewSequence",
+            "render_pcr_design_dialog": "PcrDesign",
+            "render_pending_catalog_entry_removal_dialog": "CatalogRemoval",
+            "render_pending_ensembl_catalog_update_dialog": "EnsemblUpdate",
+            "render_pending_ensembl_installable_genomes_dialog": "EnsemblBrowse",
+            "render_pending_ensembl_quick_install_dialog": "EnsemblInstall",
+            "render_pending_prepared_genome_removal_dialog": "GenomeRemoval",
+            "render_place_arrangement_on_rack_dialog": "RackPlacement",
+            "render_planning_dialog": "Planning",
+            "render_plasmid_presentation_export": "PresentationExport",
+            "render_prepared_genome_reinstall_confirm_dialog": "GenomeReindex",
+            "render_primer_inventory": "PrimerInventory",
+            "render_primer_library": "PrimerLibrary",
+            "render_product_primer_pair": "ProductPrimerPair",
+            "render_project_rename_dialog": "RenameProject",
+            "render_project_search": "ProjectSearch",
+            "render_promoter_cofactor_browser": "PromoterCofactors",
+            "render_protein_expression_dialog": "ProteinExpression",
+            "render_rack_dialog": "Rack",
+            "render_rack_labels_preview_dialog": "RackLabels",
+            "render_reference_genome_blast_dialog": "GenomeBlast",
+            "render_reference_genome_inspector_dialog": "GenomeInspector",
+            "render_reference_genome_prepare_dialog": "GenomePrepare",
+            "render_reference_genome_retrieve_dialog": "GenomeRetrieve",
+            "render_rna_panel_dialog": "RnaPanel",
+            "render_rna_read_mapping_embedded_window_shell": "RnaReads",
+            "render_rna_read_mapping_window": "RnaReads",
+            "render_routine_assistant_dialog": "RoutineAssistant",
+            "render_sequence_map_comparison": "MapComparison",
+            "render_sequence_preview": "SequencePreview",
+            "render_sequencing_confirmation_dialog": "SequencingConfirmation",
+            "render_site_directed_mutagenesis_dialog": "Mutagenesis",
+            "render_splicing_expert_embedded_window_shell": "Splicing",
+            "render_splicing_expert_window": "Splicing",
+            "render_tata_workspace": "TataBox",
+            "render_top_panel_contents": "SequenceTools",
+            "render_tss_workspace": "TranscriptStarts",
+            "render_uniprot_dialog": "ProteinEvidence",
+            "render_unsaved_changes_dialog": "UnsavedChanges",
+            "render_variant_followup_window": "PromoterDesign",
+            "render_vendor_annotation_workspace": "CatalogAnnotations",
+            "show_window": "DnaViewer",
+        }
+        windows = {}
+        renderers = {}
+        constructor = re.compile(
+            r"\b(?:HostedWindowSpec::new|ModalWindowSpec::new|hosted_window_spec_for_viewport"
+            r"|(?:egui::)?(?:Window|Modal)::new|show_viewport_\w+|show_modal_window|show_hosted_window)\s*\("
+        )
+        function = re.compile(r"(?m)^ *(?:pub(?:\([^)]*\))? +)?(?:async +)?fn +(\w+)\b")
+        for path in sorted((checker.ROOT / "src").rglob("*.rs")):
+            if "tests" in path.parts or path.stem in {
+                "tests", "gui_test_support", "dna_viewer_repro", "egui_compat",
+            } or "gentle_egui_window_repro" in path.parts:
+                continue
+            source = path.read_text(encoding="utf-8")
+            if not any(token in source for token in (
+                "Window", "Modal", "show_viewport", "help_topics", "render_specialist_window_nav",
+                "show_hosted_window", "show_modal_window", "hosted_window_spec_for_viewport",
+            )):
+                continue
+            # Some modules have more production code *after* inline test modules.
+            source = re.sub(r"(?ms)^([ ]*)#\[cfg\(test\)\]\s*mod \w+\s*\{.*?^\1\}", "", source)
+            source = re.sub(r"(?m)^\s*//.*$", "", source)
+            definitions = list(function.finditer(source))
+            for i, match in enumerate(definitions):
+                name = match[1]
+                end = definitions[i + 1].start() if i + 1 < len(definitions) else len(source)
+                body = source[match.end():end]
+                if name == "hosted_window_spec_for_viewport" and path.name == "app.rs":
+                    continue  # Spec factory, no window of its own.
+                if constructor.search(body):
+                    key = f"{path.stem}.render" if name == "render" else name
+                    self.assertNotIn(key, windows, path)
+                    windows[key] = (path.stem, body)
+                if name.startswith("render_") or name in {"render", "contents", "update_embedded", "expert_help_topic"}:
+                    renderers.setdefault(name, []).append((path.stem, body))
+
+        self.assertEqual(set(windows), set(expected), "Review new or removed window Help bindings")
+        button = re.compile(
+            r"\b(?:help_topics::button|render_specialist_window_nav(?:_with_close)?)"
+            r"\(\s*ui,\s*[\w:]*HelpTopic::(\w+)"
+        )
+
+        def targets(module, body, depth=0):
+            if re.search(r"help_topics::button\(\s*ui,\s*Self::expert_help_topic\(view\)", body):
+                return set(re.findall(r"HelpTopic::(\w+)", renderers["expert_help_topic"][0][1]))
+            direct = set(button.findall(body))
+            if direct or depth == 2:
+                return direct
+            result = set()
+            for call in set(re.findall(r"\b(\w+)\s*\(", body)):
+                for child_module, child_body in renderers.get(call, ()):
+                    if call in {"render", "contents"} and child_module != module:
+                        continue
+                    if call == "update_embedded" and child_module != "window_dna":
+                        continue
+                    if constructor.search(child_body):
+                        continue  # A child dialog cannot supply the parent's Help button.
+                    result.update(targets(child_module, child_body, depth + 1))
+            return result
+
+        # A second constructor in an existing function needs review too.
+        # These owners build separate specs for hosted and native presentation.
+        dual_specs = {
+            "render_configuration_dialog", "render_agent_assistant_dialog",
+            "render_command_palette_dialog", "render_help_dialog", "render_dotplot_window",
+            "render_variant_followup_window", "render_isoform_expert_window",
+        }
+        viewport_only = {"render_splicing_expert_window", "render_rna_read_mapping_window"}
+        for key, (module, body) in windows.items():
+            with self.subTest(window=key):
+                calls = constructor.findall(body)
+                specs = sum("::new" in call or "hosted_window_spec_for_viewport" in call
+                            for call in calls)
+                self.assertEqual(specs, (key not in viewport_only) + (key in dual_specs))
+                self.assertEqual(targets(module, body), set(expected[key].split()))
+        app = (checker.ROOT / "src/app.rs").read_text(encoding="utf-8")
+        self.assertRegex(app, r"help_topics::button\(\s*ui,\s*topic\s*\)")
+        self.assertIn("help_topics::install_window_help(ctx)", app)
+        bindings = (checker.ROOT / "src/app/help_topics.rs").read_text(encoding="utf-8")
+        topics = set(" ".join(expected.values()).split())
+        self.assertEqual(set(re.findall(r'(\w+) => \("', bindings)), topics)
+
+        # Modal and sequence-local children share a host; the other tools must
+        # also be reachable via the Window menu, including detached experts.
+        children = {
+            "CatalogAnnotations", "CatalogRemoval", "Conservation", "EditLeaf", "EnsemblBrowse",
+            "EnsemblInstall", "EnsemblUpdate", "FeatureEditor", "GenomeChoice", "GenomeReindex",
+            "GenomeRemoval", "GibsonComparison", "MapComparison", "OperationFailed",
+            "PresentationExport", "PrimerInventory", "PrimerLibrary", "ProductPrimerPair",
+            "RackPlacement", "RenameProject", "SavedRegions", "SequenceTools", "TataBox",
+            "TranscriptStarts", "TwoFragments", "UnsavedChanges",
+        }
+        registry = (checker.ROOT / "src/app/window_registry.rs").read_text(encoding="utf-8")
+        auxiliary = (checker.ROOT / "src/main_area_dna/auxiliary_workspaces.rs").read_text(encoding="utf-8")
+        entries = auxiliary.split("fn collect_open_auxiliary_window_entries_with_help(", 1)[1]
+        entries = entries.split("fn embedded_auxiliary_window_layer_id(", 1)[0]
+        self.assertIn("Self::expert_help_topic(view)", entries)
+        tool_list = registry.split("fn open_tool_topics(", 1)[1].split("fn registered_tools(", 1)[0]
+        self.assertIn("entries.extend(self.registered_tools()", registry)
+        registered = set(re.findall(r"help_topic:\s*HelpTopic::(\w+)", registry))
+        registered.update(re.findall(r"HelpTopic::(\w+)", tool_list + entries))
+        registered.update(re.findall(r"HelpTopic::(\w+)", renderers["expert_help_topic"][0][1]))
+        self.assertEqual(registered, topics - children)
+
     def test_every_window_help_topic_has_a_catalogued_destination(self):
         catalog = manual_docs.read_catalog()
         gui = next(book for book in manual_docs.books(catalog) if book["id"] == "gui")
@@ -287,12 +474,22 @@ class DocumentationStatusTests(unittest.TestCase):
         bindings = (checker.ROOT / "src/app/help_topics.rs").read_text(encoding="utf-8")
         destinations = re.findall(r'\w+ => \("([^"]+)", "([^"]*)"\)', bindings)
         self.assertGreaterEqual(len(destinations), 30)
+        self.assertEqual(len(destinations), len(set(destinations)),
+                         "Give different window topics distinct manual destinations")
         for topic, fragment in destinations:
             with self.subTest(topic=topic, fragment=fragment):
                 self.assertIn(topic, topics)
                 text = (checker.ROOT / topics[topic]).read_text(encoding="utf-8")
+                headings = list(manual_docs.heading_rows(text))
+                anchors = [row[3] for row in headings]
                 if fragment:
-                    self.assertIn(fragment, {row[3] for row in manual_docs.heading_rows(text)})
+                    self.assertEqual(anchors.count(fragment), 1, fragment)
+                start = anchors.index(fragment) if fragment else 0
+                end = headings[start + 1][0] if start + 1 < len(headings) else None
+                page = "\n".join(text.splitlines()[headings[start][0] + 1:end])
+                page = re.sub(r"<!-- manual-(counterparts|page-nav):start -->.*?<!-- manual-\1:end -->",
+                              "", page, flags=re.DOTALL)
+                self.assertTrue(page.strip(), "Heading and navigation alone are not window help")
 
     def test_cli_manual_has_a_discovery_first_entry_and_task_index(self):
         text = (checker.ROOT / "docs/cli.md").read_text(encoding="utf-8")

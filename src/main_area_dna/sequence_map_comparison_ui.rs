@@ -244,6 +244,7 @@ impl MainAreaDna {
         }
         let mut open = true;
         show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::MapComparison);
             if !project_readable {
                 ui.label(
                     "The project is busy. Comparison results are hidden until it is readable.",

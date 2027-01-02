@@ -1238,6 +1238,7 @@ impl GENtleApp {
             )),
         );
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::GenomeReindex);
             ui.label(format!(
                 "Reindex prepared {} '{}'?",
                 request.scope.description(),
@@ -1319,6 +1320,7 @@ impl GENtleApp {
         .min_size(Vec2::new(560.0, 320.0))
         .resizable(true);
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::EnsemblUpdate);
             ui.label(format!(
                 "Refresh pinned Ensembl catalog specs for the {} catalog?",
                 dialog.scope.description()
@@ -1461,6 +1463,7 @@ impl GENtleApp {
         .min_size(Vec2::new(560.0, 320.0))
         .resizable(true);
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::EnsemblBrowse);
             ui.label(format!(
                 "Inspect Ensembl-discovered candidates for the {} workflow.",
                 dialog.scope.description()
@@ -1628,6 +1631,7 @@ impl GENtleApp {
         .min_size(Vec2::new(560.0, 320.0))
         .resizable(true);
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::EnsemblInstall);
             ui.label(format!(
                 "Install '{}' from the current Ensembl {} listing?",
                 dialog.preview.display_name, dialog.preview.collection
@@ -1726,6 +1730,7 @@ impl GENtleApp {
             )),
         );
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::GenomeRemoval);
             ui.label(format!(
                 "Remove prepared {} '{}' from the cache?",
                 request.scope.description(),
@@ -1777,6 +1782,7 @@ impl GENtleApp {
             )),
         );
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::CatalogRemoval);
             ui.label(format!(
                 "Remove {} catalog entry '{}'?",
                 request.scope.description(),

@@ -8,6 +8,12 @@ These topic links do not imply identical feature coverage across interfaces.
 GENtle provides a standalone `Agent Assistant` window for structured support from
 configured external/internal agent systems.
 
+Open **File > Agent Assistant...** for a project conversation. Select a
+configured system, enter your question and review proposed commands before
+running them. For the first connection see [Access and setup](#access-and-setup)
+and [Provider configuration](#provider-configuration). For long operations
+see [Background commands](#background-commands).
+
 ### Background Commands
 
 Prepared Run buttons and typed commands use the same execution policy. Genome
@@ -56,6 +62,8 @@ The BLAST FIFO allows 64 waiting jobs beyond the configured running slots;
 the general four-worker command service above still has no waiting queue.
 Use `blast-status JOB_ID --with-report` for the final result. Compact project
 receipts do not retain that full report, so export it before closing the host.
+
+### Access and setup
 
 Conceptual/tutorial companion:
 
@@ -421,6 +429,8 @@ Behavior:
 - execution is always per suggestion (row-run, explicit all, or guarded
   non-mutating auto); there is no global always-execute mode
 - each executed suggestion is logged with status/output in the same window
+
+### Provider configuration
 
 OpenAI setup (explicit):
 

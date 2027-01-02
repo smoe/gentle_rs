@@ -358,6 +358,7 @@ impl MainAreaDna {
             egui::vec2(390.0, 300.0),
         );
         show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::PrimerLibrary);
             ui.label("Open a CSV/TSV table, saved library, PrimerBank report or external-pair JSON. Exact placements are not PCR validation. Nothing is added to the project.");
             let ready = state.running.is_none() && state.picker.is_none();
             ui.horizontal_wrapped(|ui| {

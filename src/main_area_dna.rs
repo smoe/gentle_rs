@@ -7206,6 +7206,7 @@ impl MainAreaDna {
                 Vec2::new(720.0, 420.0),
             );
             crate::egui_compat::show_hosted_window(ui.ctx(), &spec, &mut open, |ui| {
+                crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::SequenceTools);
                 egui::ScrollArea::both()
                 .id_salt(format!(
                     "engine_shell_panels_scroll_{}",
@@ -26271,6 +26272,7 @@ impl MainAreaDna {
             egui::Id::unique(("dna_operation_failed", self.panel_scope_key())),
         );
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::OperationFailed);
             ui.label(message);
             if ui
                 .button("Close")
@@ -26300,6 +26302,7 @@ impl MainAreaDna {
             )
             .default_size(egui::vec2(460.0, 140.0));
             crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+                crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::GenomeChoice);
                 ui.label(format!(
                     "Requested genome '{}' has multiple compatible prepared references.",
                     dialog.requested_genome_id

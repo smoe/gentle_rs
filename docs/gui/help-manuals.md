@@ -11,6 +11,12 @@ separate from `Agent help`: reading the manual does not capture a screenshot,
 send a model request or change the project. Sequence and specialist windows
 retain the same documentation target in hosted and detached presentation.
 
+**F1** and the native Help command follow the front window, including
+dialogs and tools inside a DNA window. To read about another open tool,
+bring it forward first or click its own **Help** button. Use **Windows** to
+return to a listed workspace. A confirmation dialog stays pending while
+you read its instructions.
+
 Use **Back** and **Forward** at the top of Help to retrace the pages you
 visited across tutorials, manual sections and other Help tabs. For example,
 follow a chapter link below the tutorial map, then use **Back** to return
@@ -92,7 +98,7 @@ to their new chapters.
     A `chapter.md#section` link opens the page and discloses that automatic
     section scrolling is not supported; use Find to locate the section.
 - on macOS, app menu `GENtle -> GENtle Help...` opens the same help window
-- help now opens in its own native window (separate viewport), not as an overlay in the project window
+- Help opens as a hosted window or a separate native window, depending on the window mode.
 - re-selecting an already open help page, including via `GENtle -> GENtle Windows`, reuses the existing help viewport instead of reloading the manuals from disk
 - Shell command reference includes an `Interface` selector:
   - `All`

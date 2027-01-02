@@ -158,6 +158,7 @@ impl MainAreaDna {
 
         let mut open = true;
         show_hosted_window(ctx, &spec, &mut open, |ui| {
+            crate::app::help_topics::button(ui, crate::app::help_topics::HelpTopic::ProductPrimerPair);
             ui.small("Exact matches on this product only. No global specificity search or experimental validation.");
             if let Some(saved) = &state.saved_pair {
                 ui.label(format!(

@@ -4,6 +4,13 @@
 No direct CLI counterpart: This chapter describes desktop presentation or interaction; no dedicated command reference is paired with it.
 <!-- manual-counterparts:end -->
 
+To assemble inserts into a destination, start with
+[Plan a Gibson assembly](#plan-a-gibson-assembly). For an existing product,
+inspect [fragment origins](#fragment-origins-on-the-product-map) or
+[check a primer pair](#check-an-existing-primer-pair-on-the-product).
+
+#### Review two fragments
+
 For two already stored fragments, use **Sequence Tools > Engine operations >
 Review two fragments...**. Choose two distinct linear DNA records. Preview
 does not create sequences or add a History entry.
@@ -53,6 +60,8 @@ placement. If the source is missing, unverified or has different bases, or the p
 longer matches the record, GENtle does not compare the spans. Engineered
 overlaps have no unchanged source span to compare. No project sequence,
 annotation or history entry is created. This is not a sequencing check.
+
+#### Plan a Gibson assembly
 
 - `Patterns -> Gibson...`
   - opens a dedicated destination-first Gibson specialist window for one or

@@ -218,6 +218,7 @@ impl GENtleApp {
         )
         .default_size(Vec2::new(420.0, 120.0));
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::EditLeaf);
             ui.monospace(format!("node: {}", target_node_id));
             ui.horizontal(|ui| {
                 ui.label("new_name");
@@ -288,6 +289,7 @@ impl GENtleApp {
         )
         .default_size(Vec2::new(460.0, 130.0));
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::EditLeaf);
             ui.colored_label(
                 egui::Color32::from_rgb(150, 20, 20),
                 "This action removes the sequence/node from the current project.",
@@ -906,6 +908,7 @@ impl GENtleApp {
         )
         .default_size(egui::vec2(380.0, 120.0));
         crate::egui_compat::show_modal_window(ctx, &spec, &mut open, |ui| {
+            help_topics::button(ui, help_topics::HelpTopic::RenameProject);
             let mut field = egui::TextEdit::singleline(&mut edit.draft)
                 .id(Self::project_name_input_id())
                 .desired_width(f32::INFINITY)

@@ -150,10 +150,10 @@ records; curated repeat families and broader sequence-set mappings stay scoped.
 
 ## Phase D: Visualization And Workflow UX
 
-Verify offline [manual navigation](manual_navigation_plan.md), contextual Help
-including [Cartoon](gui/desired-construct-cartoon.md), dense DNA/splicing inspection, scroll/zoom,
-deterministic exports and context-click actions on real hosts.
-No unrelated redesign; source and paint tests are not native acceptance.
+Verify offline [manual navigation](manual_navigation_plan.md), hosted/modal/detached
+Help and F1 including [Cartoon](gui/desired-construct-cartoon.md), dense DNA/splicing inspection,
+scroll/zoom, deterministic exports and context-click actions on real hosts.
+No unrelated redesign; static tests cannot replace native acceptance.
 
 Retain microarray captures as attributed raw evidence; high-contrast teaching
 derivatives and parent-overview polish remain separate. Keep cryptic-splicing
