@@ -36,6 +36,7 @@ impl ExpressionPick {
     }
 }
 
+#[derive(Debug)]
 pub(super) struct TrackView {
     tracks: Arc<ExpressionTracks>,
     scale: f64,
@@ -43,6 +44,16 @@ pub(super) struct TrackView {
     bands: Vec<Band>,
     pending: Option<Mutex<mpsc::Receiver<StagedSvg>>>,
     status: String,
+}
+
+impl Clone for TrackView {
+    fn clone(&self) -> Self {
+        // Layout is viewport-specific; only the originating window may publish its export.
+        Self {
+            scale: self.scale,
+            ..Self::new(Arc::clone(&self.tracks))
+        }
+    }
 }
 
 impl TrackView {
@@ -162,7 +173,7 @@ impl TrackView {
             let [r, g, b] = color.unwrap_or([226, 230, 233]);
             let fill = Color32::from_rgb(r, g, b);
             let hit = |rect: Rect, part: usize| {
-                let id = ui.id().with(("expression", band.lane, glyph.mark, part));
+                let id = ui.scope_id().with(("expression", band.lane, glyph.mark, part));
                 let response = ui
                     .interact(rect, id, Sense::click())
                     .on_hover_cursor(egui::CursorIcon::PointingHand)

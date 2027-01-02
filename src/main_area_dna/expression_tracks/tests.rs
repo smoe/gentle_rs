@@ -83,6 +83,12 @@ fn g15_stopping_discards_staged_svg_and_existing_destinations_are_protected() {
         staged
     };
     let staged = stage(view);
+    view.scale = 7.5;
+    let copy = view.clone();
+    assert!(Arc::ptr_eq(&copy.tracks, &view.tracks));
+    assert_eq!(copy.scale, 7.5);
+    assert!(copy.pending.is_none());
+    assert!(view.pending.is_some() && staged.exists());
     view.stop_waiting();
     assert!(!path.exists() && !staged.exists());
     std::fs::write(&path, "keep").unwrap();
