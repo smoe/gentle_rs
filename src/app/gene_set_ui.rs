@@ -732,11 +732,18 @@ impl Default for GeneSetInspectorUiState {
 
 impl GENtleApp {
     pub(super) fn consume_expression_pick(&mut self, ctx: &egui::Context) {
-        let Some(pick) = crate::main_area_dna::expression_tracks::ExpressionPick::take(ctx) else {
+        use crate::main_area_dna::expression_tracks::ExpressionAction;
+        let Some(action) = ExpressionAction::take(ctx) else {
             return;
         };
         self.refresh_gene_set_inspector_catalog(false);
-        self.gene_set_inspector.heatmap.select_expression_probe(&pick);
+        let heatmap = &mut self.gene_set_inspector.heatmap;
+        match action {
+            ExpressionAction::Probe(pick) => heatmap.select_expression_probe(&pick),
+            ExpressionAction::Transcripts(tracks, scale) => {
+                heatmap.compare_track_transcripts(&self.engine, tracks, scale);
+            }
+        }
         self.gene_set_inspector.mode = GeneSetInspectorMode::Heatmap;
         let was_open = self.gene_set_inspector.show_panel;
         self.gene_set_inspector.show_panel = true;
@@ -4840,6 +4847,9 @@ impl GENtleApp {
             );
         });
         ui.separator();
+        if self.gene_set_inspector.mode != GeneSetInspectorMode::Heatmap {
+            self.gene_set_inspector.heatmap.stop_transcript_work();
+        }
         if self.gene_set_inspector.mode == GeneSetInspectorMode::Background {
             self.render_gene_set_background(ui);
             return;
@@ -5154,6 +5164,7 @@ impl GENtleApp {
 
     pub(super) fn render_gene_set_inspector_dialog(&mut self, ctx: &egui::Context) {
         if !self.gene_set_inspector.show_panel {
+            self.gene_set_inspector.heatmap.stop_transcript_work();
             return;
         }
         self.refresh_gene_set_inspector_catalog(false);
@@ -5173,6 +5184,9 @@ impl GENtleApp {
             self.clear_viewport_foreground_request_after_render(viewport_id);
             self.finalize_viewport_open_probe(viewport_id, "Gene Set Inspector");
             self.gene_set_inspector.show_panel = open && self.gene_set_inspector.show_panel;
+            if !self.gene_set_inspector.show_panel {
+                self.gene_set_inspector.heatmap.stop_transcript_work();
+            }
             return;
         }
 
@@ -5195,6 +5209,9 @@ impl GENtleApp {
             }
         });
         self.gene_set_inspector.show_panel = open && self.gene_set_inspector.show_panel;
+        if !self.gene_set_inspector.show_panel {
+            self.gene_set_inspector.heatmap.stop_transcript_work();
+        }
     }
 }
 

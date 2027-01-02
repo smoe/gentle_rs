@@ -20,7 +20,13 @@ pub(crate) struct ExpressionPick {
     pub mark: usize,
 }
 
-impl ExpressionPick {
+#[derive(Clone)]
+pub(crate) enum ExpressionAction {
+    Probe(ExpressionPick),
+    Transcripts(Arc<ExpressionTracks>, f64),
+}
+
+impl ExpressionAction {
     fn id() -> egui::Id {
         egui::Id::unique("gentle.expression.heatmap_pick")
     }
@@ -57,6 +63,10 @@ impl Clone for TrackView {
 }
 
 impl TrackView {
+    pub(super) fn shows(&self, tracks: &Arc<ExpressionTracks>) -> bool {
+        Arc::ptr_eq(&self.tracks, tracks)
+    }
+
     pub(super) fn new(tracks: Arc<ExpressionTracks>) -> Self {
         Self {
             scale: tracks.scale,
@@ -182,11 +192,11 @@ impl TrackView {
                         ui.small("Click to return to this probe in the source heatmap.");
                     });
                 if response.clicked() {
-                    ExpressionPick {
+                    ExpressionAction::Probe(ExpressionPick {
                         tracks: self.tracks.clone(),
                         lane: band.lane,
                         mark: glyph.mark,
-                    }
+                    })
                     .send(ui.ctx());
                 }
             };
@@ -289,6 +299,12 @@ impl MainAreaDna {
                     view.poll(ui);
                 }
             } else {
+                if ui.small_button("Compare transcripts")
+                    .on_hover_text("Compare all probes with annotated transcript models on the full DNA window.")
+                    .clicked()
+                {
+                    ExpressionAction::Transcripts(view.tracks.clone(), view.scale).send(ui.ctx());
+                }
                 if ui.small_button("Map + tracks SVG...").clicked() {
                     view.export(engine.clone(), start, span);
                     ui.ctx().request_repaint();

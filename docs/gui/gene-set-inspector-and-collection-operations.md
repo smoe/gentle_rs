@@ -194,6 +194,36 @@ These topic links do not imply identical feature coverage across interfaces.
     **Stop waiting** discards the export. **Clear tracks** removes the
     temporary display. Neither project save nor the ordinary map export
     includes these [G15 tracks](../protocol.md#expression-tracks-g15).
+  - **Which transcript models fit a probe?** After **Check assignments**,
+    choose **Find in DNA** for a matched probe. Under **Compare transcripts**,
+    click a DNA window. Select contrasts under **Expression tracks on linear DNA**
+    beforehand or leave them unchecked to use the audited contrast alone.
+    Alternatively, click **Compare transcripts** above the expression tracks on
+    the DNA map while the original heatmap is still open. Both routes use the
+    entire loaded window, not the zoomed region. The transcript features must
+    carry the exact gene ID. No preliminary save or array processing is needed.
+  - Read across one probe row. Green **E2** means the probe interval lies
+    entirely within the model's second local exon. **E1 > E2** means both
+    positions coincide with adjacent exon boundaries. Amber **not adjacent**
+    means another exon intervenes; neither that, **edge only** nor **partial**
+    is an exact match. A dash means no match; **?** means unknown.
+    Hover for boundaries, overlap and unresolved model details.
+  - **Matches only one of several models** requires one complete match and
+    at least one evaluated alternative, with no unresolved cells in that row.
+    It does not show that the isoform was expressed or the probe binds uniquely.
+    Searching by probe ID or filtering hides rows, never competitors.
+  - Click a model cell to inspect the probe on DNA, not the entire exon.
+    For a junction the first edge opens initially; choose **Edge 1** or
+    **Edge 2** below the matrix to visit either position in source order.
+    A probe without a confirmed position has no DNA jump. Click an assigned
+    logFC cell to return to that probe and contrast in the gene heatmap.
+    **NA** means incomplete measurement; **absent** means no assigned probe,
+    not a measured zero. **Back to gene heatmap** preserves the prior selection.
+  - **Sources** shows the reference and checksums. **JSON...**, **TSV...**
+    and **SVG...** save the complete [G17 matrix](../protocol.md#probe-transcript-matrix-g17),
+    even when filtered. Choose a new file. The two mapping files are rechecked
+    for opening, DNA navigation and export. If either changes, repeat **Check
+    assignments**. **Stop waiting** discards a pending result or staged file.
   - If the **original** mapping already contains positions, select a single
     assigned probe in the gene heatmap.
     Expand a multi-probe gene first. Use **Choose original annotation TSV...**

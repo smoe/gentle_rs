@@ -1245,6 +1245,31 @@ G16 because the commands share a parser and report source.
    when the DNA digest does not. Confirm unchanged input and project bytes
    around each read-only invocation. Record real-data checks separately.
 
+## G18 Offline Acceptance
+
+**Pending (Main thread).** Record the SHA, platform, desktop build and all
+twelve named `g18_` tests (`cargo test --locked --offline --lib g18_`).
+Recheck G15, G16 and G17 including CLI/MCP, glossary, parity and capability
+catalog freshness. No new statistical analysis or downloads.
+
+1. Use the [G17](#g17-offline-acceptance) three-model locus. In the
+   [inspector](gui/gene-set-inspector-and-collection-operations.md) compare
+   from a matched heatmap probe, first with no track boxes checked, then
+   Sample 0 and Sample 2. Open the same matrix on a zoomed expression map.
+   At 680x460 and 1280x800 check frozen headings, scrolling, tooltips,
+   individual IDs and details. Confirm that only c2 survives the one-of-many
+   filter, with T2 still visible as non-adjacent. No unresolved competitor
+   or single-model case may pass that filter.
+2. Visit c1 at local 4..6 and the two c2 edges (90 and 11) separately.
+   Preserve the map colour limit. Select c2 in Sample 2 to return to that
+   exact expanded measurement. Check missing, incomplete and zero cells.
+3. While filtered, compare complete JSON, TSV and SVG to G17 for identical
+   columns, DNA, files and scale. Confirm no overwrite. Repeat with changed
+   mapping files, edited features, a different comparison, a project switch,
+   and **Stop waiting**. No late jump or staged file may be published after
+   cancellation. Verify project and input bytes around read-only actions.
+   Record native platform and authentic-data gaps separately.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

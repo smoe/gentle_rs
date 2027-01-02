@@ -258,23 +258,31 @@ fn scope(cells: &[ProbeTranscriptCell]) -> ProbeModelScope {
     }
 }
 
+impl GentleEngine {
+    /// Matching and navigation must agree on one location across all assigned lanes.
+    pub(crate) fn probe_transcript_locations(
+        source: &GeneExpressionMapReport,
+    ) -> BTreeMap<&str, Option<ProbeGeometry>> {
+        let mut locations = BTreeMap::new();
+        for p in source.lanes.iter().flat_map(|lane| &lane.probes) {
+            locations
+                .entry(p.feature_id.as_str())
+                .and_modify(|previous| {
+                    if *previous != p.local_1based {
+                        *previous = None;
+                    }
+                })
+                .or_insert(p.local_1based);
+        }
+        locations
+    }
+}
+
 fn project(
     source: &GeneExpressionMapReport,
     models: &[ProbeTranscriptModel],
 ) -> Result<Vec<ProbeTranscriptRow>, EngineError> {
-    // One geometry per exact probe ID. Never borrow a position across
-    // incompatible lane assignments, or infer one from a missing mark.
-    let mut locations = BTreeMap::new();
-    for p in source.lanes.iter().flat_map(|lane| &lane.probes) {
-        locations
-            .entry(&p.feature_id)
-            .and_modify(|previous| {
-                if *previous != p.local_1based {
-                    *previous = None;
-                }
-            })
-            .or_insert(p.local_1based);
-    }
+    let locations = GentleEngine::probe_transcript_locations(source);
     if locations.is_empty() {
         return Err(EngineError::invalid_input(
             "No assigned probes for this gene in the selected columns",
@@ -296,7 +304,7 @@ fn project(
         .map(|(id, loc)| {
             let cells = models.iter().map(|t| cell(t, loc)).collect::<Vec<_>>();
             ProbeTranscriptRow {
-                feature_id: id.clone(),
+                feature_id: id.to_owned(),
                 scope: scope(&cells),
                 cells,
             }
@@ -323,7 +331,32 @@ impl GentleEngine {
                 ..request.clone()
             },
         )?;
-        let dna = &self.state().sequences[seq_id];
+        Self::transcript_matrix(&self.state().sequences[seq_id], source, request.format)
+    }
+
+    /// Project the live comparison, never file paths carried by its saved columns.
+    #[cfg(feature = "desktop-gui")]
+    pub(crate) fn live_probe_transcript_matrix(
+        dna: &crate::dna_sequence::DNAsequence,
+        report: &std::sync::Arc<gentle_protocol::gene_heatmap::GeneHeatmapReport>,
+        tracks: &crate::engine::gene_probe_navigation::expression::ExpressionTracks,
+        scale: f64,
+    ) -> Result<ProbeTranscriptMatrixReport, EngineError> {
+        if !tracks.matches_bases(dna.forward_bytes()) || !(0.01..=1000.0).contains(&scale) {
+            return Err(EngineError::invalid_input(
+                "Invalid DNA target or colour limit",
+            ));
+        }
+        let mut source = Self::expression_map_report(report, tracks, [1, dna.len()])?;
+        source.scale_max = scale;
+        Self::transcript_matrix(dna, source, HeatmapFormat::Json)
+    }
+
+    fn transcript_matrix(
+        dna: &crate::dna_sequence::DNAsequence,
+        source: GeneExpressionMapReport,
+        format: HeatmapFormat,
+    ) -> Result<ProbeTranscriptMatrixReport, EngineError> {
         let transcripts = models(dna.features(), dna.len(), &source.gene_id)?;
         let rows = project(&source, &transcripts)?;
         let limitations = vec![
@@ -334,7 +367,7 @@ impl GentleEngine {
         let mut report = ProbeTranscriptMatrixReport {
             schema: PROBE_TRANSCRIPT_MATRIX_SCHEMA.into(),
             annotation_sha256: annotation_state_fingerprint_sha256(
-                seq_id,
+                &source.seq_id,
                 dna.len(),
                 false,
                 dna.features(),
@@ -346,11 +379,24 @@ impl GentleEngine {
             svg: None,
             tsv: None,
         };
-        match request.format {
+        match format {
             HeatmapFormat::Json => (),
             HeatmapFormat::Tsv => report.tsv = Some(display::tsv(&report)?),
             HeatmapFormat::Svg => report.svg = Some(display::svg(&report)?),
         }
         Ok(report)
+    }
+
+    /// Export the complete displayed snapshot, not a filtered list of visible rows.
+    #[cfg(feature = "desktop-gui")]
+    pub(crate) fn probe_transcript_export(
+        report: &ProbeTranscriptMatrixReport,
+        format: HeatmapFormat,
+    ) -> Result<String, String> {
+        match format {
+            HeatmapFormat::Json => serde_json::to_string_pretty(report).map_err(|e| e.to_string()),
+            HeatmapFormat::Tsv => display::tsv(report).map_err(|e| e.message),
+            HeatmapFormat::Svg => display::svg(report).map_err(|e| e.message),
+        }
     }
 }

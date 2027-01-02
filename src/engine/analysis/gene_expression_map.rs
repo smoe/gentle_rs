@@ -153,34 +153,7 @@ impl GentleEngine {
         let tracks = audit
             .project_window(self, seq_id, &report, &columns, None)
             .map_err(EngineError::invalid_input)?;
-        let anchor = &tracks.anchor;
-        let checked = audit.report();
-        let mut result = GeneExpressionMapReport {
-            schema: GENE_EXPRESSION_MAP_SCHEMA.into(),
-            seq_id: seq_id.into(),
-            dna_sha256: tracks.dna_sha256.clone(),
-            genome_id: tracks.genome.clone(),
-            chromosome: anchor.chromosome.clone(),
-            anchor_1based: [anchor.start_1based, anchor.end_1based],
-            anchor_strand: anchor
-                .strand
-                .ok_or_else(|| EngineError::invalid_input("Missing anchor strand"))?,
-            range_1based: range,
-            group: report.group.clone(),
-            gene_id: tracks.gene.clone(),
-            gene_column: checked.gene_column,
-            audit_column: checked.request.column.clone(),
-            audit_report_sha256: checked.report_sha256.clone(),
-            audit_contrast_sha256: checked.contrast_sha256.clone(),
-            original_sha256: checked.original_sha256.clone(),
-            coordinates_sha256: checked.coordinates_sha256.clone(),
-            scale_max: tracks.scale,
-            lanes: project_lanes(&report, &tracks, range)?,
-            limitations: report.limitations.clone(),
-            tsv: None,
-            svg: None,
-        };
-        result.limitations.push("Saved probe measurements only. Coordinate overlap does not establish isoform identity or splicing.".into());
+        let mut result = Self::expression_map_report(&report, &tracks, range)?;
         match request.format {
             HeatmapFormat::Json => {}
             HeatmapFormat::Tsv => result.tsv = Some(expression_tsv(&result)?),
@@ -205,6 +178,45 @@ impl GentleEngine {
                 );
             }
         }
+        Ok(result)
+    }
+
+    pub(super) fn expression_map_report(
+        report: &Arc<GeneHeatmapReport>,
+        tracks: &ExpressionTracks,
+        range: [usize; 2],
+    ) -> Result<GeneExpressionMapReport, EngineError> {
+        if !tracks.source.ptr_eq(&Arc::downgrade(report)) {
+            return Err(EngineError::invalid_input("The source heatmap has changed"));
+        }
+        let anchor = &tracks.anchor;
+        let checked = tracks.audit.report();
+        let mut result = GeneExpressionMapReport {
+            schema: GENE_EXPRESSION_MAP_SCHEMA.into(),
+            seq_id: tracks.seq_id.clone(),
+            dna_sha256: tracks.dna_sha256.clone(),
+            genome_id: tracks.genome.clone(),
+            chromosome: anchor.chromosome.clone(),
+            anchor_1based: [anchor.start_1based, anchor.end_1based],
+            anchor_strand: anchor
+                .strand
+                .ok_or_else(|| EngineError::invalid_input("Missing anchor strand"))?,
+            range_1based: range,
+            group: report.group.clone(),
+            gene_id: tracks.gene.clone(),
+            gene_column: checked.gene_column,
+            audit_column: checked.request.column.clone(),
+            audit_report_sha256: checked.report_sha256.clone(),
+            audit_contrast_sha256: checked.contrast_sha256.clone(),
+            original_sha256: checked.original_sha256.clone(),
+            coordinates_sha256: checked.coordinates_sha256.clone(),
+            scale_max: tracks.scale,
+            lanes: project_lanes(report, tracks, range)?,
+            limitations: report.limitations.clone(),
+            tsv: None,
+            svg: None,
+        };
+        result.limitations.push("Saved probe measurements only. Coordinate overlap does not establish isoform identity or splicing.".into());
         Ok(result)
     }
 }

@@ -154,49 +154,56 @@ pub(super) fn tsv(r: &ProbeTranscriptMatrixReport) -> Result<String, EngineError
     String::from_utf8(w.into_inner().map_err(error)?).map_err(error)
 }
 
-fn badge(c: &ProbeTranscriptCell) -> (&'static str, String) {
-    use ProbeTranscriptMatch::*;
-    match c.kind {
-        FullExon => ("#c8eee5", format!("E{}", ordinals(c))),
-        ExactJunction => (
-            "#c8eee5",
-            format!("E{} > E{}", c.exon_ordinals[0], c.exon_ordinals[1]),
-        ),
-        PartialExon => ("#ffe8b7", format!("partial E{}", ordinals(c))),
-        UnpairedEdge => ("#ffe8b7", "edge only".into()),
-        NonAdjacentEdges => ("#ffe8b7", "not adjacent".into()),
-        NoMatch => ("#eff3f6", "-".into()),
-        Unknown => ("#e1e3e7", "?".into()),
-    }
-}
-
-fn measurement(p: Option<&ExpressionMapProbe>, scale: f64) -> (String, &'static str, String) {
-    if let Some(p) = p
-        && let (Some(fc), Some(_)) = (p.log_fc, p.adj_p)
-    {
-        let v = fc / scale;
-        let fg = if v.abs() > 0.68 { "white" } else { "#172d40" };
-        return (
-            rgb(GentleEngine::gene_heatmap_color(v)),
-            fg,
-            format!(
-                "{}{}",
-                if fc < 0.0 {
-                    "-"
-                } else if fc > 0.0 {
-                    "+"
-                } else {
-                    ""
-                },
-                compact(fc.abs())
+impl GentleEngine {
+    pub(crate) fn probe_transcript_badge(c: &ProbeTranscriptCell) -> ([u8; 3], String) {
+        use ProbeTranscriptMatch::*;
+        const EXACT: [u8; 3] = [200, 238, 229];
+        const PARTIAL: [u8; 3] = [255, 232, 183];
+        match c.kind {
+            FullExon => (EXACT, format!("E{}", ordinals(c))),
+            ExactJunction => (
+                EXACT,
+                format!("E{} > E{}", c.exon_ordinals[0], c.exon_ordinals[1]),
             ),
-        );
+            PartialExon => (PARTIAL, format!("partial E{}", ordinals(c))),
+            UnpairedEdge => (PARTIAL, "edge only".into()),
+            NonAdjacentEdges => (PARTIAL, "not adjacent".into()),
+            NoMatch => ([239, 243, 246], "-".into()),
+            Unknown => ([225, 227, 231], "?".into()),
+        }
     }
-    (
-        "#eff3f6".into(),
-        "#526375",
-        if p.is_some() { "NA" } else { "absent" }.into(),
-    )
+
+    pub(crate) fn probe_transcript_measurement(
+        p: Option<&ExpressionMapProbe>,
+        scale: f64,
+    ) -> ([u8; 3], &'static str, String) {
+        if let Some(p) = p
+            && let (Some(fc), Some(_)) = (p.log_fc, p.adj_p)
+        {
+            let v = fc / scale;
+            let fg = if v.abs() > 0.68 { "white" } else { "#172d40" };
+            return (
+                GentleEngine::gene_heatmap_color(v),
+                fg,
+                format!(
+                    "{}{}",
+                    if fc < 0.0 {
+                        "-"
+                    } else if fc > 0.0 {
+                        "+"
+                    } else {
+                        ""
+                    },
+                    compact(fc.abs())
+                ),
+            );
+        }
+        (
+            [239, 243, 246],
+            "#526375",
+            if p.is_some() { "NA" } else { "absent" }.into(),
+        )
+    }
 }
 
 pub(super) fn svg(r: &ProbeTranscriptMatrixReport) -> Result<String, EngineError> {
@@ -265,7 +272,8 @@ pub(super) fn svg(r: &ProbeTranscriptMatrixReport) -> Result<String, EngineError
         );
         for (j, c) in row.cells.iter().enumerate() {
             let x = start + 174 * j;
-            let (fill, caption) = badge(c);
+            let (fill, caption) = GentleEngine::probe_transcript_badge(c);
+            let fill = rgb(fill);
             let _ = write!(
                 out,
                 r#"<g><title>{}; exons {}; overlap {} bp</title><rect x="{x}" y="{y}" width="170" height="30" rx="4" fill="{fill}"/><text x="{}" y="{baseline}">{}</text></g>"#,
@@ -281,7 +289,8 @@ pub(super) fn svg(r: &ProbeTranscriptMatrixReport) -> Result<String, EngineError
         for (j, lookup) in probes.iter().enumerate() {
             let x = start + 174 * (j + r.transcripts.len());
             let p = lookup.get(row.feature_id.as_str()).copied();
-            let (bg, fg, caption) = measurement(p, s.scale_max);
+            let (bg, fg, caption) = GentleEngine::probe_transcript_measurement(p, s.scale_max);
+            let bg = rgb(bg);
             let detail = match p {
                 Some(p) => format!(
                     "{} | {} | logFC {} | adjusted p {} | {} | {}",
