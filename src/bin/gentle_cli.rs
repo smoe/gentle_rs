@@ -2934,7 +2934,11 @@ mod tests {
             assert_eq!(report["rows"], matrix["rows"]);
             assert_eq!(report["source"], matrix["source"]);
             assert_eq!(shell_text_projection(&output), report[format].as_str());
-            assert!(shell_text_projection(&output).unwrap().starts_with(prefix));
+            let exported = shell_text_projection(&output).unwrap();
+            assert!(exported.starts_with(prefix));
+            if format == "svg" {
+                assert!(exported.contains("Probes: 1 | Local transcript models: 1"));
+            }
         }
     }
 

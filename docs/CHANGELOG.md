@@ -7,7 +7,9 @@
   JSON, TSV and SVG distinguish complete and partial exon overlaps,
   exact junctions, separated boundaries and unknown geometry alongside
   stored contrasts. No array reanalysis or inference of isoform expression.
-  [Offline checks](gene_set_retrieval_producers_plan.md#g17-offline-acceptance) pending.
+  [Offline checks](gene_set_retrieval_producers_plan.md#g17-offline-acceptance)
+  passed on macOS with synthetic reports. The SVG now labels counts
+  correctly even for a single probe or transcript model.
 
 ## 2027-01-02 - Contextual Help for tools and dialogs
 

@@ -1224,26 +1224,159 @@ expression-map replay and Windows/Linux checks remain open.
 
 ## G17 Offline Acceptance
 
-**Pending (Main thread).** Record the SHA, host and eleven named `g17_`
-results (eight engine, one shell, one CLI and one MCP). Include both
-library and CLI targets. Check glossary and parity freshness and rerun
-G16 because the commands share a parser and report source.
+2027-01-02, macOS 27.3 (26C62), arm64, `main` at
+`97529c90499d056b56f63242add5bd742630088a`, default desktop features.
+Ran sequentially with `GENTLE_SKIP_REMOTE_TESTS=1` and
+`CARGO_BUILD_JOBS=2`. No downloads, array refitting or new statistics.
 
-1. Use [G16](#g16-offline-acceptance) inputs and a locally annotated
-   sequence with at least two transcript features for the exact gene ID.
-   Compare [G17](protocol.md#probe-transcript-matrix-g17) `source` with
-   uncropped G16 JSON. Check CLI/MCP parity for the frozen comparison
-   and individual reports; compare raw TSV and SVG with MCP fields.
-2. In the synthetic three-model example, `c1` covers bases 4..6 and
-   fits T1 and T2, overlapping T3 by two bases. Only T1 joins 11 and 90.
-   T2 has an intervening exon. Verify that shifting one edge removes
-   the complete junction, and that reversing the window preserves the
-   correspondence. An unresolved competitor must prevent `one_of_many`.
-3. Check labels, missing values, source hashes and the distinction between
-   an unsupported assignment and no overlap. On a working copy change
-   only an exon annotation: the annotation fingerprint must change even
-   when the DNA digest does not. Confirm unchanged input and project bytes
-   around each read-only invocation. Record real-data checks separately.
+```sh
+cargo test --locked --offline --lib --bin gentle_cli g17_
+cargo test --locked --offline --lib --bin gentle_cli g16_
+cargo check --locked --offline
+cargo build --locked --offline --bin gentle_cli --bin gentle_mcp
+cargo test --locked --offline --lib engine_shell::tests::glossary_ -- --test-threads=1
+cargo test --locked --offline --test parity_matrix_freshness
+python3 -B scripts/generate_capability_maturity.py --check
+python3 -B -m unittest -v \
+  scripts.test_capability_maturity.CapabilityMaturityTests.test_generated_catalogs_are_current_and_unassessed \
+  scripts.test_capability_maturity.DiscoveryCatalogTests.test_parity_projection_has_unique_rows_gaps_and_exact_unique_totals
+```
+
+**G17: 11/11**, eight engine, one shell, one MCP and one CLI.
+**G16: 11/11**, the same eleven named cases as [G16](#g16-offline-acceptance)
+above. Each filter ran ten library tests and one CLI test. No ignored
+tests. Matched the passing names against the corresponding source
+functions, not just the totals.
+
+```text
+g17_bare_span_is_not_an_exon_and_exact_child_links_restore_a_model
+g17_cli_returns_a_matrix_or_only_the_requested_tsv_or_svg
+g17_interval_across_gap_and_shifted_edges_do_not_count_as_junctions
+g17_intervals_and_adjacent_edges_are_separate_from_saved_expression
+g17_invalid_and_inconsistent_exon_chains_cannot_make_a_probe_distinguishing
+g17_mcp_replays_same_matrix_as_shell_without_modifying_the_saved_project
+g17_no_gene_substrings_label_fallback_or_silent_duplicate_selection
+g17_reverse_anchor_and_complement_preserve_exon_order_and_edge_coordinates
+g17_shell_requires_an_audit_and_refuses_cropping_or_mixed_sources
+g17_tsv_and_svg_replay_frozen_sources_without_reclassifying_or_losing_ids
+g17_unconfirmed_coordinates_are_unknown_and_changed_sources_are_refused
+```
+
+**Build and freshness:** desktop check and both binaries passed.
+The macOS linker warned about `__eh_frame` size, not a link failure.
+Glossary 17/17, Rust parity matrix 1/1, capability generator and both
+Python checks passed. All four capability projections matched the G17
+glossary SHA-256 `45d47826f8981b619f449c61ca08b5a29af9f0f3af16d641d90633214d7ee253`.
+
+### Process and export comparison
+
+Reused the saved synthetic G15/G16 `Tracks.gentle.json` and `Tracks.json`
+from [the second G16 project](#additional-contrasts-and-g15-comparison).
+The original mapping was `old map.tsv`, with the one-based inclusive
+supplement `Lab's locations.tsv` pinned by SHA-256. Used Target / C /
+Sample 0, assembly.1 chr7:101..200. Requested Sample 2 then Sample 0 at
+scale 2. Unpacked all three embedded report strings without
+reserializing and checked each against its stored hash.
+
+Example (paths shortened):
+
+```sh
+gentle_cli --state models.gentle.json gene-sets probe-transcripts a \
+  --comparison Tracks.json --group Target --probe-audit @audit.json \
+  --column 'Sample 2' --column 'Sample 0' --scale-max 2 --format json
+```
+
+For separate reports, replaced `--comparison Tracks.json` with
+`--report 'Sample 0' 'Sample 0.json' --report 'Sample 1' 'Sample 1.json' --report 'Sample 2' 'Sample 2.json'`.
+Repeated with `--format tsv` and `--format svg`. For the G16 control,
+used `gene-sets expression-map` with JSON and no range. Sent the
+equivalent [protocol requests](protocol.md#probe-transcript-matrix-g17)
+via stdio `gentle_mcp --state models.gentle.json`, tool `op`,
+`confirm: true`, `InspectProbeTranscriptMatrix` or `InspectGeneExpressionMap`.
+
+**Pass:** nine cases, each with a comparison and with three separate
+reports. Each replay used a fresh CLI process and a fresh MCP process
+for each of G16 JSON and G17 JSON, TSV and SVG (72 pairs, 144 launches).
+For every pair the structured results agreed, including G17 `source`
+against the entire G16 report (local 1..100). CLI TSV and SVG bytes
+matched their MCP fields and both source forms gave identical exports.
+Compared all 40 columns in 82 TSV rows with JSON. Verified
+the 72 SVG cells across the nine distinct figures and checked saved
+measurements and contrast hashes against the original reports.
+
+### Geometry and controls
+
+The original windows contained an exon but no T1, T2 or T3 model.
+Temporary copies added models for gene C in the order T3, T1, T2 in
+window a and their reverse-complement locations in b. Both outputs
+sorted them as T1, T2, T3. Coordinates below are one-based and inclusive
+in a.
+
+| Model | Exons | c1: 4..6 | c2: edges 90, 11 |
+| --- | --- | --- | --- |
+| T1 | 1..11, 90..100 | full, 3 bp | exact, E1 to E2 |
+| T2 | 1..11, 30..40, 90..100 | full, 3 bp | non-adjacent, E1 and E3 |
+| T3 | 1..5, 80..100 | partial, 2 bp | no match |
+
+- Forward and reverse: c1 `shared_subset`, c2 `one_of_many`. In b,
+  c1 mapped to 95..97 and c2 to 11, 90. Exon ordinals and conclusions
+  were identical. Junction cells had no invented overlap length.
+- Changed only the c2 supplement edge 190 to 191 (local 91): one
+  unpaired edge in both T1 and T2, no exact match, same annotation hash.
+- Changed only T1 exon 2 start from 90 to 91: one unpaired T1 edge,
+  T2 still non-adjacent. All of G16 `source` stayed identical, including
+  DNA SHA-256 `59879b9ada8bc406008d9b219d780f63d172ab827957bfcd6cd50bb1d0ccce16`.
+  Independently hashing the ordered annotation table and window context
+  confirmed the change from
+  `a5fcd91df513cb2124232e3819597ea222fb5de85953ea140b59ac262cabfdb0`
+  to `bbb1f864d24779ccb60c06ff2538f4f877c2bc3cff6c47893977b1c97f37a312`.
+- Added T4 with only a span 1..100: `span_without_exons`, both rows
+  `unresolved` despite the exact T1 junction. T1 alone produced
+  `single_model` for both rows. A feature-ID-only c1 produced three
+  unknown cells, distinct from c2's evaluated T3 `no_match`.
+- Sample 1 controls with one model each: B / p2 retained logFC 0
+  and adjusted p 0.01; D / d retained logFC 0.5 but no adjusted p
+  (JSON null, TSV blank). Neither measurement was imputed.
+
+SHA-256 of all 25 input files matched before and after each invocation.
+The saved comparison and original project have the [G16
+hashes](#read-only-result-and-limits); the annotated working project was
+`3af34b69c8b28c0b5a932ec850bf46f1c5df0c104133adbfb8873aa33c5125b1`.
+
+### SVG review
+
+Rendered all nine distinct SVGs independently with librsvg 2.63.5.
+At native size the model IDs, strands, sample labels and legend were
+legible without overlaps or clipping. Teal indicated complete matches,
+amber partial or separated edges, grey `?` unresolved and `-` no match.
+At scale 2, +2 was red and -2 blue. A measured zero was labelled `0`
+on neutral fill; the incomplete measurement was grey `NA`. The figure
+explicitly limits the result to geometry: it does not demonstrate
+isoform expression, observed splicing or probe specificity.
+
+**One presentation defect and retest.** The one-probe, one-model
+figure read "1 probes" and "1 local transcript models". Switched to
+"Probes: 1 | Local transcript models: 1" and extended the existing CLI
+test. This follow-up used the same SHA plus only the renderer and CLI test
+edits (Git blobs `19c394a6581efb73a0b10a4a9c24cb6f88de3687` and
+`5d6033290a22f2f427434ee991d85c66546b442e`, respectively).
+
+```sh
+cargo test --locked --offline --bin gentle_cli g17_cli_returns_a_matrix_or_only_the_requested_tsv_or_svg
+cargo build --locked --offline --bin gentle_cli --bin gentle_mcp
+cargo check --locked --offline -q
+```
+
+With one Cargo job, the extended CLI test passed 1/1, both binaries
+rebuilt and the check passed. Replayed all 72 pairs with unchanged input
+hashes. CLI JSON and TSV stayed byte-identical; the SVG count line was
+the only change, including in the MCP result. Re-rendered the three-model,
+zero and incomplete examples. No clipping or overlap. The full regression
+counts above refer to the unmodified commit, not this focused retest.
+
+**Open:** Windows and Linux execution and authentic data. These were
+synthetic process and exported-figure checks on macOS, not a native
+Inspector session or a biological validation.
 
 ## Accepted Design
 
