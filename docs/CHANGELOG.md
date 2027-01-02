@@ -18,6 +18,14 @@
   stored contrasts. No array reanalysis or inference of isoform expression.
   [Offline checks](gene_set_retrieval_producers_plan.md#g17-offline-acceptance) pending.
 
+## 2027-01-02 - Show inactive requirements in the construct editor
+
+- Inspect a project candidate without replacing a semantic requirement or
+  making the candidate part of the target.
+- Keep draft requirement text when changing to a placeholder or exact
+  sequence, as for project selection. Label it as neither saved nor enforced.
+  [Round trip](tutorial/selection-design-review.md).
+
 ## 2027-01-02 - Contextual Help for tools and dialogs
 
 - Added manual buttons to the main workspace, sequence tools and confirmation

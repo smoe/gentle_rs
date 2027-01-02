@@ -17,6 +17,8 @@ pub(super) struct DesiredConstructUiState {
     loaded_target: Option<(String, String)>,
     // Inactive text belongs to this editor draft, never to the saved target or plan.
     semantic_drafts: HashMap<String, String>,
+    candidates: HashMap<String, String>,
+    candidate_revision: Option<(u64, u64)>,
     preview: Option<preview::ComponentPreview>,
     status: String,
     applied_fingerprint: Option<String>,
@@ -56,6 +58,8 @@ impl Default for DesiredConstructUiState {
             project_instance: None,
             loaded_target: None,
             semantic_drafts: HashMap::new(),
+            candidates: HashMap::new(),
+            candidate_revision: None,
             preview: None,
             applied_fingerprint: None,
         }
@@ -145,8 +149,23 @@ impl DesiredConstructUiState {
         self.loaded_target = Some((id.clone(), fingerprint));
         self.draft = target;
         self.semantic_drafts.clear();
+        self.candidates.clear();
         self.preview = None;
         self.applied_fingerprint = None;
+    }
+
+    fn sync_candidates(&mut self, revision: (u64, u64)) {
+        if self.candidate_revision != Some(revision) {
+            self.candidates.clear();
+            self.candidate_revision = Some(revision);
+        }
+    }
+
+    fn candidate_preview(component: &DesiredComponent, id: &str) -> DesiredComponent {
+        DesiredComponent {
+            knowledge: ComponentKnowledge::ProjectSequence { seq_id: id.to_owned() },
+            ..component.clone()
+        }
     }
 
     fn reorder_component(&mut self, from: usize, to: usize) {
@@ -156,6 +175,7 @@ impl DesiredConstructUiState {
     fn remove_component(&mut self, index: usize) {
         let removed = self.draft.components.remove(index);
         self.semantic_drafts.remove(&removed.id);
+        self.candidates.remove(&removed.id);
         if self.preview.as_ref().is_some_and(|p| p.id == removed.id) {
             self.preview = None;
         }
@@ -247,16 +267,26 @@ impl DesiredConstructUiState {
         component: &mut DesiredComponent,
         semantic_drafts: &mut HashMap<String, String>,
     ) {
-        match &mut component.knowledge {
-            ComponentKnowledge::ProjectSequence { .. } => return,
-            ComponentKnowledge::SemanticRequirement { requirement } => {
-                semantic_drafts.insert(component.id.clone(), std::mem::take(requirement));
-            }
-            _ => {}
+        Self::select_alternative(
+            component,
+            semantic_drafts,
+            ComponentKnowledge::ProjectSequence { seq_id: String::new() },
+        );
+    }
+
+    fn select_alternative(
+        component: &mut DesiredComponent,
+        semantic_drafts: &mut HashMap<String, String>,
+        next: ComponentKnowledge,
+    ) {
+        if std::mem::discriminant(&component.knowledge) == std::mem::discriminant(&next) {
+            return;
         }
-        component.knowledge = ComponentKnowledge::ProjectSequence {
-            seq_id: String::new(),
-        };
+        if let ComponentKnowledge::SemanticRequirement { requirement } =
+            std::mem::replace(&mut component.knowledge, next)
+        {
+            semantic_drafts.insert(component.id.clone(), requirement);
+        }
     }
 
     fn select_semantic_requirement(
@@ -409,6 +439,7 @@ impl DesiredConstructUiState {
         let sequence_ids = engine
             .read()
             .map(|guard| {
+                self.sync_candidates((guard.instance_id(), guard.structural_revision()));
                 let mut ids = guard.state().sequences.keys().cloned().collect::<Vec<_>>();
                 ids.sort();
                 ids
@@ -480,15 +511,23 @@ impl DesiredConstructUiState {
                                     );
                                 }
                                 if ui.button("Unknown placeholder").clicked() {
-                                    component.knowledge = ComponentKnowledge::UnknownPlaceholder {
-                                        length_bp: None,
-                                        length_range_bp: None,
-                                    };
+                                    Self::select_alternative(
+                                        component,
+                                        &mut self.semantic_drafts,
+                                        ComponentKnowledge::UnknownPlaceholder {
+                                            length_bp: None,
+                                            length_range_bp: None,
+                                        },
+                                    );
                                 }
                                 if ui.button("Exact sequence").clicked() {
-                                    component.knowledge = ComponentKnowledge::ExactSequence {
-                                        sequence: String::new(),
-                                    };
+                                    Self::select_alternative(
+                                        component,
+                                        &mut self.semantic_drafts,
+                                        ComponentKnowledge::ExactSequence {
+                                            sequence: String::new(),
+                                        },
+                                    );
                                 }
                                 if ui.button("Project sequence").clicked() {
                                     Self::select_project_sequence(
@@ -531,7 +570,36 @@ impl DesiredConstructUiState {
                             });
                         }
                     }
-                    preview::show(ui, component, engine, &mut self.preview);
+                    if let Some(text) = self.semantic_drafts.get(&component.id)
+                        && !text.trim().is_empty()
+                    {
+                        ui.small(format!("Inactive requirement (draft only, not saved or enforced): {text}"));
+                    }
+                    if matches!(component.knowledge, ComponentKnowledge::SemanticRequirement { .. }) {
+                        let id = self.candidates.entry(component.id.clone()).or_default();
+                        ui.horizontal_wrapped(|ui| {
+                            egui::ComboBox::from_id_salt("inspect_candidate")
+                                .selected_text(if id.is_empty() { "Inspect candidate…" } else { id.as_str() })
+                                .show_ui(ui, |ui| {
+                                    for source in &sequence_ids {
+                                        ui.selectable_value(id, source.clone(), source);
+                                    }
+                                });
+                            if !id.is_empty() && ui.small_button("Clear candidate").clicked() {
+                                id.clear();
+                            }
+                        });
+                        if !id.is_empty() && sequence_ids.contains(id) {
+                            ui.small("Preview only: not bound, saved or checked against the requirement.");
+                            let source = Self::candidate_preview(component, id);
+                            preview::show(ui, &source, engine, &mut self.preview);
+                        } else {
+                            preview::show(ui, component, engine, &mut self.preview);
+                        }
+                    } else {
+                        self.candidates.remove(&component.id);
+                        preview::show(ui, component, engine, &mut self.preview);
+                    }
                 });
             });
         }
@@ -707,6 +775,7 @@ impl GENtleApp {
         });
         state.open = open;
         if !open {
+            state.candidates.clear();
             state.preview = None;
         }
     }
@@ -1039,6 +1108,50 @@ mod tests {
             format!("{}\n", m13_reference_module_svg()),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn candidate_is_not_a_binding_and_follows_the_slot_only_in_this_revision() {
+        let mut panel = DesiredConstructUiState::default();
+        panel.draft.components[2].knowledge = ComponentKnowledge::SemanticRequirement {
+            requirement: "library L only".into(),
+        };
+        let key = panel.draft.components[2].id.clone();
+        let fingerprint = panel.draft.fingerprint().unwrap();
+        panel.sync_candidates((1, 1));
+        panel.candidates.insert(key.clone(), "C".into());
+        let source = DesiredConstructUiState::candidate_preview(
+            &panel.draft.components[2], &panel.candidates[&key],
+        );
+        assert!(matches!(source.knowledge, ComponentKnowledge::ProjectSequence { seq_id } if seq_id == "C"));
+        assert_eq!(fingerprint, panel.draft.fingerprint().unwrap());
+        panel.reorder_component(2, 1);
+        assert_eq!(panel.candidates[&panel.draft.components[1].id], "C");
+        panel.sync_candidates((1, 2));
+        assert!(panel.candidates.is_empty());
+        panel.candidates.insert(key, "C".into());
+        panel.remove_component(1);
+        assert!(panel.candidates.is_empty());
+    }
+
+    #[test]
+    fn semantic_drafts_survive_placeholder_and_exact_modes() {
+        let mut panel = DesiredConstructUiState::default();
+        let component = &mut panel.draft.components[3];
+        component.knowledge = ComponentKnowledge::SemanticRequirement {
+            requirement: "library L only".into(),
+        };
+        let before = component.clone();
+        for next in [
+            ComponentKnowledge::UnknownPlaceholder { length_bp: Some(12), length_range_bp: None },
+            ComponentKnowledge::ExactSequence { sequence: "AC".into() },
+        ] {
+            DesiredConstructUiState::select_alternative(component, &mut panel.semantic_drafts, next);
+            assert_eq!(panel.semantic_drafts[&component.id], "library L only");
+            DesiredConstructUiState::select_semantic_requirement(component, &mut panel.semantic_drafts);
+            assert_eq!(*component, before);
+            assert!(panel.semantic_drafts.is_empty());
+        }
     }
 
     #[test]

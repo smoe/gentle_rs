@@ -34,6 +34,24 @@ The two cropped views were pixel-identical; this is their shared result.
 
 ![Both paths](figures/selection-first.png)
 
+## Inspect a candidate without choosing it
+
+Keep C in **Semantic requirement** and type “library L only”. Use **Inspect
+candidate…** to select the project region ending in `152_191_region`.
+Open **Composition** to inspect that source. The draft still asks for a
+member of L; the preview does not test membership, sample a library or
+supply DNA to a plan. Reorder C and the candidate follows its component ID.
+
+- **Clear candidate** leaves the requirement alone. Save in semantic mode
+  to retain the requirement, not the candidate.
+- For a definite choice, switch to **Project sequence** and explicitly
+  select the record. The editor never promotes the preview automatically.
+- Use **Unknown placeholder** when the identity is unspecified. A placeholder
+  is not a request for random selection.
+
+Closing the window, loading a target or changing the project's structural
+revision clears the candidate. A free-text library name records intent only.
+
 ## Check the round trip
 
 On C, enter “library L only” under **Semantic requirement**. Switch to
@@ -42,9 +60,11 @@ On C, enter “library L only” under **Semantic requirement**. Switch to
 without **Unbind**: the same text should return. Switching to **Project
 sequence** again should leave the picker empty.
 
-The editor remembers the text only in this draft. While a project sequence
-is selected, the text is not part of the saved target or a constraint on the
-planner. A library label does not verify membership or define a sampling policy.
+Repeat with **Unknown placeholder** and **Exact sequence**. The inactive
+requirement appears below the selected mode. Switch back to **Semantic
+requirement** to edit it. Only the active mode is saved and used for planning;
+reloading the target discards inactive text. This does not keep a second copy
+of an exact sequence or a previous project selection. A library label does not verify membership or define a sampling policy.
 
 **Historical comparison (33d4001b):** the last row below shows the old
 failure. Switching to **Project sequence** discarded the requirement, so
