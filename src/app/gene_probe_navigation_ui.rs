@@ -231,7 +231,7 @@ impl Locator {
 
 pub(super) fn target_buttons(
     ui: &mut Ui,
-    id: impl std::hash::Hash,
+    id: impl egui::AsIdSalt,
     targets: &[ProbeFocus],
 ) -> Option<ProbeFocus> {
     if targets.is_empty() {
