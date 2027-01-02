@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2027-01-02 - Preserve requirement text while choosing a project sequence
+
+- The Desired Construct editor keeps each component's semantic text during a
+  [round trip through Project sequence](tutorial/selection-design-review.md#check-the-round-trip),
+  with or without **Unbind**. Only the active mode enters the saved target.
+  Rust regressions and native verification remain pending.
+
 ## 2027-01-01 - Follow Matched Probes From The Gene Heatmap To Project DNA
 
 - [G14](protocol.md#supplementary-probe-navigation-g14) lets the Inspector

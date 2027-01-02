@@ -533,6 +533,13 @@ within a compact desktop viewport. The initial named presentation profile is
 entering the saved biological target contract. Later styles may change this
 projection without migrating targets or experiment plans.
 
+When you switch from **Semantic requirement** to **Project sequence**, the
+editor remembers the text for that component in the current draft. Switch
+back to restore it, with or without **Unbind**. Returning to **Project
+sequence** starts with no selection. Only the active mode is saved and used
+for planning. To save the requirement, switch back before saving. Loading a
+target, changing projects or removing the component clears its remembered text.
+
 For an **Exact sequence** or a selected **Project sequence**, choose
 **Dotplot** to compare the component with itself or **Composition** to view
 AT content. Hover over the chart for one-based positions or bin values.

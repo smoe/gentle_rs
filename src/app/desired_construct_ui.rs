@@ -15,6 +15,8 @@ pub(super) struct DesiredConstructUiState {
     draft: DesiredConstructTarget,
     project_instance: Option<u64>,
     loaded_target: Option<(String, String)>,
+    // Inactive text belongs to this editor draft, never to the saved target or plan.
+    semantic_drafts: HashMap<String, String>,
     preview: Option<preview::ComponentPreview>,
     status: String,
     applied_fingerprint: Option<String>,
@@ -53,6 +55,7 @@ impl Default for DesiredConstructUiState {
             status: "Draft only — no project state has changed.".into(),
             project_instance: None,
             loaded_target: None,
+            semantic_drafts: HashMap::new(),
             preview: None,
             applied_fingerprint: None,
         }
@@ -141,6 +144,7 @@ impl DesiredConstructUiState {
         self.status = format!("Loaded saved target '{id}' at {fingerprint}.");
         self.loaded_target = Some((id.clone(), fingerprint));
         self.draft = target;
+        self.semantic_drafts.clear();
         self.preview = None;
         self.applied_fingerprint = None;
     }
@@ -151,6 +155,7 @@ impl DesiredConstructUiState {
 
     fn remove_component(&mut self, index: usize) {
         let removed = self.draft.components.remove(index);
+        self.semantic_drafts.remove(&removed.id);
         if self.preview.as_ref().is_some_and(|p| p.id == removed.id) {
             self.preview = None;
         }
@@ -236,6 +241,36 @@ impl DesiredConstructUiState {
         if let Some(i) = retire {
             self.draft.junctions.remove(i);
         }
+    }
+
+    fn select_project_sequence(
+        component: &mut DesiredComponent,
+        semantic_drafts: &mut HashMap<String, String>,
+    ) {
+        match &mut component.knowledge {
+            ComponentKnowledge::ProjectSequence { .. } => return,
+            ComponentKnowledge::SemanticRequirement { requirement } => {
+                semantic_drafts.insert(component.id.clone(), std::mem::take(requirement));
+            }
+            _ => {}
+        }
+        component.knowledge = ComponentKnowledge::ProjectSequence {
+            seq_id: String::new(),
+        };
+    }
+
+    fn select_semantic_requirement(
+        component: &mut DesiredComponent,
+        semantic_drafts: &mut HashMap<String, String>,
+    ) {
+        if let ComponentKnowledge::SemanticRequirement { .. } = &component.knowledge {
+            return;
+        }
+        component.knowledge = ComponentKnowledge::SemanticRequirement {
+            requirement: semantic_drafts
+                .remove(&component.id)
+                .unwrap_or_else(|| component.feature_kind.clone()),
+        };
     }
 
     fn knowledge_label(knowledge: &ComponentKnowledge) -> &'static str {
@@ -436,9 +471,10 @@ impl DesiredConstructUiState {
                             .selected_text(Self::knowledge_label(&component.knowledge))
                             .show_ui(ui, |ui| {
                                 if ui.button("Semantic requirement").clicked() {
-                                    component.knowledge = ComponentKnowledge::SemanticRequirement {
-                                        requirement: component.feature_kind.clone(),
-                                    };
+                                    Self::select_semantic_requirement(
+                                        component,
+                                        &mut self.semantic_drafts,
+                                    );
                                 }
                                 if ui.button("Unknown placeholder").clicked() {
                                     component.knowledge = ComponentKnowledge::UnknownPlaceholder {
@@ -452,9 +488,10 @@ impl DesiredConstructUiState {
                                     };
                                 }
                                 if ui.button("Project sequence").clicked() {
-                                    component.knowledge = ComponentKnowledge::ProjectSequence {
-                                        seq_id: String::new(),
-                                    };
+                                    Self::select_project_sequence(
+                                        component,
+                                        &mut self.semantic_drafts,
+                                    );
                                 }
                             });
                     });
@@ -999,6 +1036,74 @@ mod tests {
             format!("{}\n", m13_reference_module_svg()),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn semantic_requirement_survives_project_sequence_with_or_without_unbind() {
+        let mut panel = DesiredConstructUiState::default();
+        let component = &mut panel.draft.components[3];
+        component.feature_kind = "fragment".into();
+        for (text, unbind) in [
+            ("library L only", true),
+            ("  library M only  ", false),
+            ("", true),
+        ] {
+            component.knowledge = ComponentKnowledge::SemanticRequirement {
+                requirement: text.into(),
+            };
+            let before = component.clone();
+            DesiredConstructUiState::select_semantic_requirement(
+                component,
+                &mut panel.semantic_drafts,
+            );
+            DesiredConstructUiState::select_project_sequence(component, &mut panel.semantic_drafts);
+            let ComponentKnowledge::ProjectSequence { seq_id } = &mut component.knowledge else {
+                panic!("expected an unbound project sequence");
+            };
+            assert!(seq_id.is_empty(), "never restore a previous source binding");
+            *seq_id = "region-C".into();
+            if unbind {
+                seq_id.clear();
+            }
+            DesiredConstructUiState::select_semantic_requirement(
+                component,
+                &mut panel.semantic_drafts,
+            );
+            assert_eq!(*component, before);
+        }
+    }
+
+    #[test]
+    fn semantic_drafts_follow_component_ids_and_do_not_survive_removal_or_reload() {
+        let engine = Arc::new(RwLock::new(GentleEngine::new()));
+        let mut panel = DesiredConstructUiState::default();
+        panel.bind_project(&engine.read().unwrap());
+        let original = panel.draft.clone();
+        panel.save(&engine, &original.fingerprint().unwrap());
+        assert!(panel.status.starts_with("Saved"), "{}", panel.status);
+        let revision = engine.read().unwrap().mutation_revision();
+
+        for component in &mut panel.draft.components[..2] {
+            DesiredConstructUiState::select_project_sequence(component, &mut panel.semantic_drafts);
+        }
+        panel.reorder_component(0, 1);
+        DesiredConstructUiState::select_semantic_requirement(
+            &mut panel.draft.components[0],
+            &mut panel.semantic_drafts,
+        );
+        assert_eq!(panel.draft.components[0], original.components[1]);
+        panel.remove_component(1);
+        assert!(panel.semantic_drafts.is_empty());
+
+        DesiredConstructUiState::select_project_sequence(
+            &mut panel.draft.components[0],
+            &mut panel.semantic_drafts,
+        );
+        assert!(!panel.semantic_drafts.is_empty());
+        panel.load_target(&engine.read().unwrap(), true);
+        assert_eq!(panel.draft, original);
+        assert!(panel.semantic_drafts.is_empty());
+        assert_eq!(engine.read().unwrap().mutation_revision(), revision);
     }
 
     #[test]

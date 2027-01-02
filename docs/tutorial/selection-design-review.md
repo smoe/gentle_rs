@@ -34,19 +34,21 @@ The two cropped views were pixel-identical; this is their shared result.
 
 ![Both paths](figures/selection-first.png)
 
-## Break the round trip deliberately
+## Check the round trip
 
-Set a semantic requirement on C, such as “library L only”. Switch to Project
-sequence, bind C, then choose Unbind. Return to Semantic requirement.
+On C, enter “library L only” under **Semantic requirement**. Switch to
+**Project sequence**, bind C, then choose **Unbind**. Switch back to
+**Semantic requirement**. Expect “library L only”, not “fragment”. Repeat
+without **Unbind**: the same text should return. Switching to **Project
+sequence** again should leave the picker empty.
 
-![Before binding, while bound, after unbinding, and after returning to semantic mode](figures/selection-roundtrip.png)
+The editor remembers the text only in this draft. While a project sequence
+is selected, the text is not part of the saved target or a constraint on the
+planner. A library label does not verify membership or define a sampling policy.
 
-The semantic text does not return. Selecting Project sequence replaces the
-knowledge variant; Unbind clears only the sequence ID. Switching back seeds
-the requirement from the feature kind. The loss is at mode change, not at
-Unbind. A library label is not enforced membership or a sampling policy.
+**Historical comparison (33d4001b):** the last row below shows the old
+failure. Switching to **Project sequence** discarded the requirement, so
+switching back used the feature kind, “fragment”. **Unbind** only cleared
+the sequence ID.
 
-First acceptance criterion for a future mixed draft: changing a proposed
-source must preserve the original requirement. Keep explicitly variable
-membership distinct from an unfinished choice. Do not silently restore a
-binding or transfer approval across a source change.
+![Older build: the last row shows fragment instead of library L only](figures/selection-roundtrip.png)
