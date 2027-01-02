@@ -142,7 +142,7 @@ impl GENtleApp {
                 render_nanostructure_strands(ui, &report);
                 self.render_nanostructure_interpretation(ui, &report);
                 self.render_nanostructure_recipe_context(ui);
-                self.render_nanostructure_diagnostics(ui, &report);
+                Self::render_nanostructure_diagnostics(ui, &report);
             });
         } else {
             ui.add_space(8.0);
@@ -517,6 +517,11 @@ impl GENtleApp {
                     let message = last.as_ref().filter(|(key, _)| key == &record.association_sha256)
                         .map_or("Not checked", |(_, result)| result.as_str());
                     ui.label(egui::RichText::new(format!("Last check: {message}")).strong().color(egui::Color32::BLACK).background_color(egui::Color32::from_rgb(255, 239, 177)));
+                    ui.push_id(&record.association_sha256, |ui| {
+                        ui.collapsing("Reviewed strand inventory", |ui| {
+                            Self::render_reviewed_inventory(ui, &record.design_report);
+                        });
+                    });
                 });
             });
         }
@@ -579,7 +584,16 @@ impl GENtleApp {
             });
     }
 
-    fn render_nanostructure_diagnostics(&self, ui: &mut Ui, report: &NanostructureDesignReport) {
+    fn render_reviewed_inventory(ui: &mut Ui, report: &NanostructureDesignReport) {
+        ui.label("Historical design only — not a source check, stock or assembly evidence.");
+        ui.label(format!("Report completeness: {:?}", report.completeness));
+        Self::render_nanostructure_diagnostics(ui, report);
+        egui::ScrollArea::horizontal()
+            .id_salt("reviewed_strands")
+            .show(ui, |ui| render_nanostructure_strands(ui, report));
+    }
+
+    fn render_nanostructure_diagnostics(ui: &mut Ui, report: &NanostructureDesignReport) {
         egui::CollapsingHeader::new("Provenance, losses, and unsupported features")
             .default_open(!report.losses.is_empty() || !report.unsupported_features.is_empty())
             .show(ui, |ui| {
@@ -1140,6 +1154,18 @@ mod tests {
         std::fs::rename(&path, dir.path().join("away")).unwrap();
         assert!(check().is_err());
         app.inspect_nanostructure_from_panel();
+        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+            GENtleApp::render_reviewed_inventory(ui, &record.design_report);
+        });
+        let visible = output.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        output.drop_without_applying_deltas();
+        assert!(visible.contains("Historical design only"));
+        assert!(visible.contains("staple-left") && visible.contains("staple-right"));
+        assert_eq!(before, serde_json::to_value(app.engine.read().unwrap().state()).unwrap());
         assert!(labels(&mut app).contains(&hash));
     }
 
