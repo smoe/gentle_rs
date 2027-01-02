@@ -3085,7 +3085,7 @@
       {
          "aliases": ["gene_sets probe-transcripts", "genesets probe-transcripts"],
          "engine_operations": ["InspectProbeTranscriptMatrix"],
-         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "interfaces": ["cli-shell", "gui-menu", "gui-shell", "cli-direct", "mcp-op"],
          "path": "gene-sets probe-transcripts",
          "summary": "Compare checked probe intervals and junction edges to same-gene exon chains in a loaded DNA window. Export a matrix with saved contrast values, not evidence of isoform expression.",
          "usage": "gene-sets probe-transcripts SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--scale-max N] [--format json|tsv|svg]"

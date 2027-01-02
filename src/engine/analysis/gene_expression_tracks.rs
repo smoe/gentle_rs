@@ -332,6 +332,46 @@ impl ExpressionTracks {
         crate::digest_utils::sha256_prefixed_bytes(bases) == self.dna_sha256
     }
 
+    /// Resolve only a mark actually projected onto this window. A junction
+    /// selects one base in source order, never the intervening intron.
+    #[cfg(feature = "desktop-gui")]
+    pub(crate) fn probe_focus(
+        self: &Arc<Self>,
+        engine: &GentleEngine,
+        feature_id: &str,
+        second_edge: bool,
+    ) -> Result<ProbeFocus, String> {
+        if !self.current(engine, &self.seq_id) {
+            return Err("DNA target changed. Locate the probe again.".into());
+        }
+        let mut positions = self
+            .lanes
+            .iter()
+            .flat_map(|lane| &lane.marks)
+            .filter(|m| m.feature_id == feature_id)
+            .map(|m| m.local);
+        let mark = positions.next().ok_or("No checked location on this DNA")?;
+        if positions.any(|position| position != mark) {
+            return Err("Inconsistent locations for this probe".into());
+        }
+        let (start, end_exclusive, label) = match mark {
+            LocalMark::Interval(a, b) if !second_edge => (a, b, "interval"),
+            LocalMark::Interval(..) => return Err("This probe is not a junction".into()),
+            LocalMark::Junction(_, b) if second_edge => (b, b + 1, "edge 2"),
+            LocalMark::Junction(a, _) => (a, a + 1, "edge 1"),
+        };
+        Ok(ProbeFocus {
+            seq_id: self.seq_id.clone(),
+            description: format!("{} / {feature_id} / {label}", self.gene),
+            start,
+            end_exclusive,
+            expression: Some(self.clone()),
+            project: (engine.instance_id(), engine.execution_revision()),
+            dna_sha256: self.dna_sha256.clone(),
+            exon: None,
+        })
+    }
+
     pub fn tooltip(&self, lane: &ExpressionLane, mark: &ExpressionMark) -> String {
         let audit = self.audit.report();
         format!(

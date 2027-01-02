@@ -40,6 +40,27 @@ fn window(dir: &Path) -> MainAreaDna {
 }
 
 #[test]
+fn g18_map_handoff_and_probe_return_keep_the_local_colour_scale() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut area = window(dir.path());
+    let ctx = egui::Context::default();
+    let view = area.expression_tracks.as_mut().unwrap();
+    view.scale = 4.5;
+    ExpressionAction::Transcripts(view.tracks.clone(), view.scale).send(&ctx);
+    let Some(ExpressionAction::Transcripts(tracks, scale)) = ExpressionAction::take(&ctx) else {
+        panic!("missing matrix handoff")
+    };
+    assert!(ExpressionAction::take(&ctx).is_none());
+    assert_eq!(scale, 4.5);
+    let target = tracks
+        .probe_focus(&area.engine.as_ref().unwrap().read().unwrap(), "c2", true)
+        .unwrap();
+    area.focus_heatmap_probe(&target).unwrap();
+    assert_eq!(area.selection_range_0based(), Some((10, 11)));
+    assert_eq!(area.expression_tracks.as_ref().unwrap().scale, 4.5);
+}
+
+#[test]
 fn g15_local_pan_and_redraw_use_the_visible_range_without_writing_the_project() {
     let dir = tempfile::tempdir().unwrap();
     let mut area = window(dir.path());

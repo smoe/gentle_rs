@@ -3,6 +3,7 @@
 use super::{
     Arc, GentleEngine, HeatmapFormat, HeatmapView, Output, RichText, ScrollArea, Ui, color, egui,
 };
+use crate::engine::gene_probe_navigation::expression::ExpressionTracks;
 use crate::main_area_dna::expression_tracks::ExpressionPick;
 use gentle_protocol::gene_heatmap::*;
 use std::collections::BTreeSet;
@@ -38,6 +39,7 @@ impl HeatmapView {
             .as_mut()
             .is_some_and(|view| view.select_expression_probe(pick))
         {
+            self.transcripts = None;
             self.status.clear();
         } else {
             self.status = "The original heatmap is no longer active or has unapplied settings. Locate the probe again.".into();
@@ -148,6 +150,10 @@ impl HeatmapView {
             view.show(ui);
             if view.draft == view.report.options && self.pending.is_none() {
                 let audited = view.probe_audit.show(ui, engine, &view.report, &mut view.selection);
+                if let Some(source) = view.probe_audit.take_matrix_request() {
+                    self.open_transcripts(engine, source);
+                    return;
+                }
                 if let Some(((r, Some(_)), _)) = view.selection
                     && !view.expanded.contains(&r)
                 {
@@ -241,22 +247,37 @@ impl GeneView {
         }
     }
 
+    pub(super) fn matrix_source(&mut self) -> Option<Arc<GeneHeatmapReport>> {
+        if self.draft != self.report.options {
+            return None;
+        }
+        self.probe_audit.clear_navigation();
+        self.locator = Default::default();
+        Some(self.report.clone())
+    }
+
     fn select_expression_probe(&mut self, pick: &ExpressionPick) -> bool {
         let tracks = &pick.tracks;
-        if self.draft != self.report.options
-            || !tracks
-                .source
-                .upgrade()
-                .is_some_and(|report| Arc::ptr_eq(&report, &self.report))
-        {
-            return false;
-        }
         let Some(lane) = tracks.lanes.get(pick.lane) else {
             return false;
         };
         let Some(mark) = lane.marks.get(pick.mark) else {
             return false;
         };
+        self.select_feature(tracks, lane.column, &mark.feature_id)
+    }
+
+    pub(super) fn select_feature(
+        &mut self,
+        tracks: &ExpressionTracks,
+        column: usize,
+        id: &str,
+    ) -> bool {
+        if self.draft != self.report.options
+            || !tracks.source.ptr_eq(&Arc::downgrade(&self.report))
+        {
+            return false;
+        }
         let Some(r) = self
             .report
             .rows
@@ -266,8 +287,13 @@ impl GeneView {
             return false;
         };
         let row = &self.report.rows[r];
+        if !row.cells.get(column).is_some_and(|cell| {
+            cell.features.iter().any(|f| f.feature_id == id)
+        }) {
+            return false;
+        }
         let Some(line) = row.probes.iter().position(|key| {
-            key.feature_id == mark.feature_id
+            key.feature_id == id
                 && key.annotation_sha256 == tracks.audit.report().original_sha256
         }) else {
             return false;
@@ -278,8 +304,8 @@ impl GeneView {
         }
         self.probe_audit.clear_navigation();
         self.locator = Default::default();
-        self.selection = Some(((r, probe), lane.column));
-        self.audit_column = lane.column;
+        self.selection = Some(((r, probe), column));
+        self.audit_column = column;
         self.scroll_to_selection = true;
         true
     }

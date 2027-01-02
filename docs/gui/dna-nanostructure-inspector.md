@@ -108,6 +108,15 @@ rather than mere presentation.
 [GUI Manual](../gui.md) | [Previous: Sequencing Confirmation](sequencing-confirmation.md) | [Next: Promoter Cofactors](promoter-cofactors.md)
 <!-- manual-page-nav:end -->
 
+### Compare report snapshots
+
+Inspect a design and choose **Pin reference**. Inspect a second file in the
+same window. Compare the source names and assigned sequence counts in the
+two columns. The source paths and hashes identify the snapshots. A matching
+drawing does not imply matching sequences; unavailable geometry is not a
+match. The panel does not monitor files or renew approvals. **Unpin reference**
+removes the comparison; **Clear** discards both snapshots.
+
 ### Read a historical strand inventory
 
 Expand **Reviewed strand inventory** under a specific approval. This reads its

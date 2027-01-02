@@ -75,6 +75,21 @@ fn select_file(ui: &mut Ui, label: &str, path: &mut String) -> bool {
 }
 
 impl AuditPanel {
+    pub(super) fn take_matrix_request(&mut self) -> Option<super::super::transcripts::Source> {
+        let target = self.navigation.matrix_target.take()?;
+        let audit = self.result.clone()?;
+        let columns = if self.track_columns.is_empty() {
+            BTreeSet::from([self.selection?.1])
+        } else {
+            self.track_columns.clone()
+        };
+        Some(super::super::transcripts::Source::Heatmap {
+            target,
+            audit,
+            columns,
+        })
+    }
+
     pub(super) fn clear_navigation(&mut self) {
         self.navigation = ProbeJump::default();
     }
@@ -370,6 +385,7 @@ enum JumpReply {
 #[derive(Default)]
 struct ProbeJump {
     row: Option<usize>,
+    matrix_target: Option<ProbeFocus>,
     targets: Vec<ProbeFocus>,
     pending: Option<Receiver<Result<JumpReply, String>>>,
     message: String,
@@ -504,6 +520,20 @@ impl ProbeJump {
             ui.small("Exon overlap is positional only. Junction edges do not prove splicing.");
             let i = self.row?;
             let row = &audit.report().rows[i];
+            // G14 has separate choices for edges and exon segments. G17 uses a whole window.
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("Compare transcripts");
+                let mut seen = BTreeSet::new();
+                for target in &self.targets {
+                    if seen.insert(&target.seq_id)
+                        && ui.button(&target.seq_id)
+                            .on_hover_text("Compare all probes on this DNA window. Uses the selected expression tracks, or this contrast if none are checked.")
+                            .clicked()
+                    {
+                        self.matrix_target = Some(target.clone());
+                    }
+                }
+            });
             if let Some(target) =
                 target_buttons(ui, ("audit_targets", &row.feature_id), &self.targets)
             {
@@ -590,6 +620,35 @@ mod tests {
         panel.select(Some(((2, None), 1)), &report);
         assert!(tx.send(Err("late".into())).is_err());
         assert!(panel.result.is_none());
+    }
+
+    #[test]
+    fn g18_heatmap_uses_current_contrast_unless_tracks_are_explicitly_checked() {
+        use super::super::super::transcripts::Source;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (report, audit) = checked(dir.path());
+        let target = GentleEngine::synthetic_probe_project()
+            .probe_navigation_targets(
+                &audit.checked_location("c1").unwrap(),
+                &audit.report().request.genome_id,
+            )
+            .unwrap()
+            .remove(0);
+        let mut panel = AuditPanel::default();
+        panel.select(Some(((2, None), 0)), &report);
+        panel.result = Some(audit.clone());
+        for expected in [BTreeSet::from([0]), BTreeSet::from([0, 2])] {
+            panel.navigation.matrix_target = Some(target.clone());
+            let Some(Source::Heatmap { columns, audit: source, .. }) = panel.take_matrix_request()
+            else {
+                panic!("expected a matrix request")
+            };
+            assert_eq!(columns, expected);
+            assert!(Arc::ptr_eq(&source, &audit));
+            assert!(panel.take_matrix_request().is_none());
+            panel.track_columns = BTreeSet::from([0, 2]);
+        }
     }
 
     #[test]

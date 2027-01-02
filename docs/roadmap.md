@@ -293,8 +293,8 @@ Existing implementations retain their own verification ledgers.
 - More collection adapters over shared policies:
   [collection plan](gui_gene_set_collection_operations_plan.md).
 - Verify [G1-to-G2 handoff](gui/gene-set-inspector-and-collection-operations.md), [G2 counts and G2.1 references](cli/gene-sets.md).
-  Check [G3 overrepresentation](gene_set_retrieval_producers_plan.md#g3-offline-acceptance), withheld rows and family correction on Windows.
-  G4 catalog/CLI/MCP; [G16](gene_set_retrieval_producers_plan.md#g16-offline-acceptance)/[G17](gene_set_retrieval_producers_plan.md#g17-offline-acceptance) Windows/Linux, authentic G17.
+  Windows: [G3 overrepresentation](gene_set_retrieval_producers_plan.md#g3-offline-acceptance), withheld rows and family correction.
+  G4 catalog/CLI/MCP; [G16](gene_set_retrieval_producers_plan.md#g16-offline-acceptance)/[G17](gene_set_retrieval_producers_plan.md#g17-offline-acceptance) Windows/Linux, authentic G17; [G18 GUI](gene_set_retrieval_producers_plan.md#g18-offline-acceptance).
   Check [G5 details](gui/gene-set-inspector-and-collection-operations.md) and [G6 limma](protocol.md#local-limma-selection-g6) on
   [Windows](gene_set_retrieval_producers_plan.md#g5-and-g6-offline-acceptance) at 1280x800 and 1920x1080.
   Native macOS/Windows 1280x800, 1920x1080: [G7](gene_set_retrieval_producers_plan.md#g7-offline-acceptance)/[G8](gene_set_retrieval_producers_plan.md#g8-offline-acceptance), [G9/G10](gene_set_retrieval_producers_plan.md#g9-and-g10-offline-acceptance), [G11/G12](gene_set_retrieval_producers_plan.md#g11-and-g12-offline-acceptance), [G13](gene_set_retrieval_producers_plan.md#g13-offline-acceptance)/[G14](gene_set_retrieval_producers_plan.md#g14-offline-acceptance)/[G15](gene_set_retrieval_producers_plan.md#g15-offline-acceptance); verify authentic G10/G14 interactively.

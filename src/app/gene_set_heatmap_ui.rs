@@ -12,12 +12,16 @@ use std::sync::{Arc, RwLock, mpsc};
 mod genes;
 #[path = "gene_set_shared_genes_ui.rs"]
 mod shared;
+#[path = "probe_transcript_ui.rs"]
+mod transcripts;
 
 enum Output {
     Matrix(Arc<GeneSetHeatmapReport>, Vec<SavedHeatmapInput>),
     Added(SavedHeatmapInput),
     Staged(tempfile::NamedTempFile, PathBuf),
     Genes(Box<genes::GeneView>),
+    Transcripts(Box<transcripts::TranscriptView>),
+    ProbeFocus(crate::engine::gene_probe_navigation::ProbeFocus),
     Shared(Box<shared::SharedView>),
     Clipboard(String),
 }
@@ -32,6 +36,8 @@ pub(super) struct HeatmapView {
     pending: Option<mpsc::Receiver<Outcome>>,
     matrix: Option<Arc<GeneSetHeatmapReport>>,
     genes: Option<Box<genes::GeneView>>,
+    transcripts: Option<Box<transcripts::TranscriptView>>,
+    transcript_work: bool,
     shared: Option<Box<shared::SharedView>>,
     selection: Option<(usize, usize)>,
     details: Vec<String>,
@@ -48,7 +54,7 @@ impl HeatmapView {
             if old != instance {
                 self.inputs.clear();
             }
-            if self.pending.is_some() || self.matrix.is_some() {
+            if self.pending.is_some() || self.matrix.is_some() || self.transcripts.is_some() {
                 self.clear();
                 self.status = "Project changed. Reload the selected reports.".into();
             }
@@ -61,6 +67,8 @@ impl HeatmapView {
         self.pending = None;
         self.matrix = None;
         self.genes = None;
+        self.transcripts = None;
+        self.transcript_work = false;
         self.shared = None;
         self.selection = None;
         self.details.clear();
@@ -165,6 +173,7 @@ impl HeatmapView {
 
     fn finish(&mut self, ui: &mut Ui, outcome: Outcome) {
         self.pending = None;
+        self.transcript_work = false;
         self.status.clear();
         match outcome {
             Ok(Output::Matrix(matrix, reports)) => {
@@ -189,14 +198,16 @@ impl HeatmapView {
             Ok(Output::Staged(temp, path)) => {
                 // Only a live receiver may publish. Stopping or changing projects drops the stage.
                 self.status = match temp.persist_noclobber(&path) {
-                    Ok(_) => format!("Saved comparison: {}", path.display()),
+                    Ok(_) => format!("Saved: {}", path.display()),
                     Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
                         "File already exists. Save under a new name.".into()
                     }
-                    Err(e) => format!("Could not save comparison: {e}"),
+                    Err(e) => format!("Could not save file: {e}"),
                 };
             }
             Ok(Output::Genes(view)) => self.genes = Some(view),
+            Ok(Output::Transcripts(view)) => self.transcripts = Some(view),
+            Ok(Output::ProbeFocus(target)) => self.focus = Some(target),
             Ok(Output::Shared(view)) => self.shared = Some(view),
             Ok(Output::Clipboard(data)) => {
                 ui.ctx().copy_text(data);
@@ -289,19 +300,22 @@ impl HeatmapView {
         });
     }
 
+    fn stop_waiting(&mut self) {
+        self.pending = None;
+        self.transcript_work = false;
+        self.status = "Stopped waiting.".into();
+    }
+
     fn progress(&mut self, ui: &mut Ui) {
         if self.pending.is_some() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
             if ui
                 .button("Stop waiting")
-                .on_hover_text(
-                    "Discard the result. A staged comparison will not be published.",
-                )
+                .on_hover_text("Discard the result. A staged file will not be published.")
                 .clicked()
             {
-                self.pending = None;
-                self.status = "Stopped waiting.".into();
+                self.stop_waiting();
             }
         }
         if !self.status.is_empty() {
@@ -310,7 +324,26 @@ impl HeatmapView {
     }
 
     pub(super) fn render(&mut self, ui: &mut Ui, engine: &Arc<RwLock<GentleEngine>>) {
+        if self.transcript_work {
+            // A click on Stop waiting wins even if a staged file is already queued.
+            self.progress(ui);
+            if self.pending.is_some() {
+                self.poll(ui);
+                if self.pending.is_none() {
+                    ui.ctx().request_repaint();
+                }
+            }
+            return;
+        }
         self.poll(ui);
+        if self.transcripts.is_some() {
+            self.progress(ui);
+            ScrollArea::vertical()
+                .id_salt("probe_transcript_page")
+                .auto_shrink([false, false])
+                .show(ui, |ui| self.render_transcripts(ui, engine));
+            return;
+        }
         if self.genes.is_some() {
             self.progress(ui);
             ScrollArea::vertical()

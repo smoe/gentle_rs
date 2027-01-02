@@ -15,6 +15,7 @@ pub(super) struct NanostructureInspectorState {
     path: String,
     format: NanostructureFormatHint,
     report: Option<NanostructureDesignReport>,
+    reference: Option<NanostructureDesignReport>,
     status: String,
     error: Option<String>,
     show_recipe_context: bool,
@@ -34,6 +35,7 @@ impl Default for NanostructureInspectorState {
             path: String::new(),
             format: NanostructureFormatHint::Auto,
             report: None,
+            reference: None,
             status: String::new(),
             error: None,
             show_recipe_context: true,
@@ -130,6 +132,15 @@ impl GENtleApp {
             ui.separator();
             egui::ScrollArea::vertical().show(ui, |ui| {
                 self.render_nanostructure_summary(ui, &report);
+                let reference = &mut self.nanostructure_inspector.reference;
+                if let Some(first) = reference.as_ref() {
+                    render_comparison(ui, first, &report);
+                    if ui.button("Unpin reference").clicked() {
+                        *reference = None;
+                    }
+                } else if ui.button("Pin reference").clicked() {
+                    *reference = Some(report.clone());
+                }
                 if let Some(preview) = &report.scaffold_binding_preview {
                     ui.add_space(6.0);
                     render_nanostructure_scaffold_binding(ui, preview);
@@ -189,6 +200,7 @@ impl GENtleApp {
                 self.inspect_nanostructure_from_panel();
             }
             if ui.button("Clear").clicked() {
+                self.nanostructure_inspector.reference = None;
                 self.nanostructure_inspector.report = None;
                 self.nanostructure_inspector.error = None;
                 self.nanostructure_inspector.status.clear();
@@ -749,6 +761,42 @@ fn render_nanostructure_scaffold_binding(
     });
 }
 
+fn geometry_match(a: &NanostructureDesignReport, b: &NanostructureDesignReport) -> &'static str {
+    match (&a.geometry_sha256, &b.geometry_sha256) {
+        (Some(x), Some(y)) if x == y => "same",
+        (Some(_), Some(_)) => "different",
+        _ => "not comparable",
+    }
+}
+
+fn render_comparison(ui: &mut Ui, a: &NanostructureDesignReport, b: &NanostructureDesignReport) {
+    ui.strong("Report snapshots — not a source check or approval");
+    let compare = |x: &str, y: &str| if x == y { "same" } else { "different" };
+    ui.label(format!(
+        "Topology: {} · Geometry: {} · Semantic digest: {}",
+        compare(&a.topology_sha256, &b.topology_sha256),
+        geometry_match(a, b),
+        compare(&a.semantic_sha256, &b.semantic_sha256),
+    ));
+    ui.columns(2, |cols| {
+        for (ui, (title, report)) in cols.iter_mut().zip([("Reference", a), ("Inspected", b)]) {
+            ui.strong(title);
+            ui.label(&report.source.path);
+            ui.small(&report.source.raw_sha256);
+            let named = report.strands.iter().filter(|s| {
+                s.source_name.as_deref().is_some_and(|name| !name.trim().is_empty())
+            }).count();
+            ui.label(format!("Source names: {named}/{}", report.strands.len()));
+            ui.label(format!("Assigned sequences: {}/{}",
+                report.summary.assigned_sequence_count, report.strands.len()));
+            ui.label(format!("Reported losses: {}", report.losses.len()));
+            for issue in &report.losses {
+                ui.label(format!("{}: {}", issue.code, issue.detail));
+            }
+        }
+    });
+}
+
 fn summary_badge(ui: &mut Ui, text: impl ToString) {
     ui.label(egui::RichText::new(text.to_string()).small().strong());
 }
@@ -1025,6 +1073,38 @@ mod tests {
             gentle_protocol::nanostructure::NanostructureSequenceState::Assigned,
             gentle_protocol::nanostructure::NanostructureSequenceState::Unassigned
         );
+    }
+
+    #[test]
+    fn pinned_comparison_exposes_missing_assignments_and_unknown_geometry() {
+        let mut app = GENtleApp::default();
+        let before = serde_json::to_value(app.engine.read().unwrap().state()).unwrap();
+        let mut inspect = |name: &str| {
+            app.nanostructure_inspector.path = format!(
+                "{}/test_files/fixtures/nanostructures/two_helix/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            app.inspect_nanostructure_from_panel();
+            app.nanostructure_inspector.report.clone().unwrap()
+        };
+        let mut a = inspect("two-helix.sc");
+        let mut b = inspect("two-helix.cadnano-v2.json");
+        let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+            render_comparison(ui, &a, &b);
+        });
+        let labels = output.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        output.drop_without_applying_deltas();
+        for expected in ["Geometry: same", "Assigned sequences: 3/3", "Assigned sequences: 0/3",
+            "cadnano_v2_sequences_unavailable", "cadnano_v2_strand_names_unavailable"] {
+            assert!(labels.contains(expected), "{expected}: {labels}");
+        }
+        a.geometry_sha256 = None;
+        b.geometry_sha256 = None;
+        assert_eq!(geometry_match(&a, &b), "not comparable");
+        assert_eq!(before, serde_json::to_value(app.engine.read().unwrap().state()).unwrap());
     }
 
     #[test]

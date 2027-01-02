@@ -15377,9 +15377,13 @@ impl MainAreaDna {
         self.sync_from_engine_display();
         self.clear_feature_focus();
         self.set_selection_range_0based(target.start, target.end_exclusive)?;
-        self.expression_tracks = target.expression.as_ref().map(|tracks| {
-            Box::new(expression_tracks::TrackView::new(tracks.clone()))
-        });
+        if !matches!((&self.expression_tracks, &target.expression),
+            (Some(view), Some(tracks)) if view.shows(tracks))
+        {
+            self.expression_tracks = target.expression.as_ref().map(|tracks| {
+                Box::new(expression_tracks::TrackView::new(tracks.clone()))
+            });
+        }
         if self.expression_tracks.is_some() {
             self.show_map = true;
             self.primary_map_mode = PrimaryMapMode::Standard;

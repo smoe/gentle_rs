@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2027-01-02 - Compare probes and transcript models in the inspector
+
+- [G18](gui/gene-set-inspector-and-collection-operations.md) opens the G17
+  matrix from the gene heatmap or linear DNA expression tracks. Filter by
+  probe ID or a complete match to one of several models, visit individual
+  junction edges and return to the exact measurement. Save the full matrix
+  as JSON, TSV or SVG. No array reanalysis or inference of isoform expression.
+  [Offline and GUI checks](gene_set_retrieval_producers_plan.md#g18-offline-acceptance) pending.
+
 ## 2027-01-02 - Compare saved probe locations with annotated transcripts
 
 - [G17](protocol.md#probe-transcript-matrix-g17) adds read-only
@@ -13,6 +22,8 @@
 
 ## 2027-01-02 - Show inactive requirements in the construct editor
 
+- Inspect a project candidate without replacing a semantic requirement or
+  making the candidate part of the target.
 - Keep draft requirement text when changing to a placeholder or exact
   sequence, as for project selection. Label it as neither saved nor enforced.
   [Round trip](tutorial/selection-design-review.md).
