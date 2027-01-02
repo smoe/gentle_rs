@@ -42,9 +42,11 @@ On C, enter “library L only” under **Semantic requirement**. Switch to
 without **Unbind**: the same text should return. Switching to **Project
 sequence** again should leave the picker empty.
 
-The editor remembers the text only in this draft. While a project sequence
-is selected, the text is not part of the saved target or a constraint on the
-planner. A library label does not verify membership or define a sampling policy.
+Repeat with **Unknown placeholder** and **Exact sequence**. The inactive
+requirement appears below the selected mode. Switch back to **Semantic
+requirement** to edit it. Only the active mode is saved and used for planning;
+reloading the target discards inactive text. This does not keep a second copy
+of an exact sequence or a previous project selection. A library label does not verify membership or define a sampling policy.
 
 **Historical comparison (33d4001b):** the last row below shows the old
 failure. Switching to **Project sequence** discarded the requirement, so
