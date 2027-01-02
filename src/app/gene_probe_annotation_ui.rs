@@ -8,6 +8,7 @@ use gentle_protocol::gene_heatmap::{
     ProbeAnnotationAudit, ProbeAnnotationRequest, ProbeAnnotationStatus as Status,
     ProbeCoordinateSystem, ProbeGeometry,
 };
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -48,6 +49,7 @@ pub(super) struct AuditPanel {
     confirmed: bool,
     pending: Option<Receiver<Outcome>>,
     result: Option<Arc<LiveProbeAudit>>,
+    track_columns: BTreeSet<usize>,
     navigation: ProbeJump,
     message: String,
 }
@@ -92,6 +94,7 @@ impl AuditPanel {
             }
             self.pending = None;
             self.result = None;
+            self.track_columns.clear();
             self.message.clear();
         } else {
             *self = Self {
@@ -178,6 +181,7 @@ impl AuditPanel {
             if changed || original || extra || genome {
                 self.clear_navigation();
                 self.result = None;
+                self.track_columns.clear();
                 self.message.clear();
             }
             let ready = self.confirmed
@@ -199,6 +203,7 @@ impl AuditPanel {
                 };
                 self.clear_navigation();
                 self.result = None;
+                self.track_columns.clear();
                 self.message.clear();
                 let snapshot = report.clone();
                 match group_worker(
@@ -215,6 +220,9 @@ impl AuditPanel {
                 ui.label(&self.message);
             }
             if let Some(result) = &self.result {
+                if choose_tracks(ui, report, result, &mut self.track_columns) {
+                    self.navigation = ProbeJump::default();
+                }
                 let clicked = show_audit(ui, result.report(), &self.navigation);
                 if let Some(index) = clicked {
                     let Some(line) = probe_line(report, current, result.report(), index) else {
@@ -225,7 +233,7 @@ impl AuditPanel {
                     self.selection = Some(line);
                     *selection = Some(line);
                 }
-                focus = self.navigation.show(ui, engine, result, clicked);
+                focus = self.navigation.show(ui, engine, result, clicked, report, &self.track_columns);
             }
         });
         if panel.body_returned.is_none() || panel.header_response.clicked() {
@@ -234,6 +242,43 @@ impl AuditPanel {
         }
         focus
     }
+}
+
+fn choose_tracks(
+    ui: &mut Ui,
+    report: &GeneHeatmapReport,
+    audit: &LiveProbeAudit,
+    columns: &mut BTreeSet<usize>,
+) -> bool {
+    let mut changed = false;
+    egui::CollapsingHeader::new(format!("Expression tracks on linear DNA ({})", columns.len()))
+        .id_salt("expression_columns")
+        .show(ui, |ui| {
+            ui.small("Choose contrasts, then Find in DNA. Only matched probes from this cell can appear. Leave all unchecked for navigation only.");
+            ScrollArea::vertical().id_salt("contrasts").max_height(136.0).show(ui, |ui| {
+                for (col, source) in report.columns.iter().enumerate() {
+                    let label = &source.input.label;
+                    let mut selected = columns.contains(&col);
+                    match audit.track_column(report, col) {
+                        Ok((contrast, _)) => {
+                            if ui.checkbox(&mut selected, format!("{label} / {contrast}")).changed() {
+                                changed = true;
+                                if selected {
+                                    columns.insert(col);
+                                } else {
+                                    columns.remove(&col);
+                                }
+                            }
+                        }
+                        Err(reason) => {
+                            ui.add_enabled(false, egui::Checkbox::new(&mut selected, label.as_str()))
+                                .on_disabled_hover_text(reason);
+                        }
+                    }
+                }
+            });
+        });
+    changed
 }
 
 fn show_audit(ui: &mut Ui, report: &ProbeAnnotationAudit, navigation: &ProbeJump) -> Option<usize> {
@@ -340,13 +385,18 @@ impl ProbeJump {
 
     fn confirm(
         engine: &RwLock<GentleEngine>,
-        audit: &LiveProbeAudit,
+        audit: &Arc<LiveProbeAudit>,
         i: usize,
         mut target: ProbeFocus,
+        tracks: Option<(&Arc<GeneHeatmapReport>, &BTreeSet<usize>)>,
     ) -> Result<JumpReply, String> {
         audit.recheck_sources()?;
         let engine = engine.read().map_err(|_| "Cannot read project")?;
-        if !target.matches_loaded_sequence(&engine) {
+        if let Some((source, columns)) = tracks {
+            target.expression = Some(Arc::new(
+                audit.project_expression(&engine, &target, source, columns)?,
+            ));
+        } else if !target.matches_loaded_sequence(&engine) {
             return Err("DNA target changed. Find the probe again.".into());
         }
         let report = audit.report();
@@ -404,6 +454,8 @@ impl ProbeJump {
         engine: &Arc<RwLock<GentleEngine>>,
         audit: &Arc<LiveProbeAudit>,
         clicked: Option<usize>,
+        source: &Arc<GeneHeatmapReport>,
+        columns: &BTreeSet<usize>,
     ) -> Option<ProbeFocus> {
         // Discard the previous receiver before polling, even if its answer is already queued.
         if let Some(i) = clicked {
@@ -457,7 +509,12 @@ impl ProbeJump {
             {
                 let engine = engine.clone();
                 let audit = audit.clone();
-                self.start(move || Self::confirm(&engine, &audit, i, target));
+                let source = source.clone();
+                let columns = columns.clone();
+                self.start(move || {
+                    let tracks = (!columns.is_empty()).then_some((&source, &columns));
+                    Self::confirm(&engine, &audit, i, target, tracks)
+                });
                 ui.ctx().request_repaint();
             }
         }
@@ -536,6 +593,35 @@ mod tests {
     }
 
     #[test]
+    fn g15_tracks_require_explicit_columns_and_both_unchanged_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let (report, audit) = checked(dir.path());
+        let report = Arc::new(report);
+        let engine = GentleEngine::synthetic_probe_project();
+        let loc = audit.checked_location("c1").unwrap();
+        let request = &audit.report().request;
+        let target = engine
+            .probe_navigation_targets(&loc, &request.genome_id)
+            .unwrap()
+            .remove(0);
+        let engine = RwLock::new(engine);
+        let confirm = |tracks| ProbeJump::confirm(&engine, &audit, 0, target.clone(), tracks);
+        let columns = BTreeSet::from([0, 1]);
+        let chosen = Some((&report, &columns));
+        assert!(matches!(confirm(None), Ok(JumpReply::Open(t)) if t.expression.is_none()));
+        let JumpReply::Open(focus) = confirm(chosen).unwrap() else {
+            panic!("Expected map")
+        };
+        assert_eq!(focus.expression.unwrap().lanes.len(), 2);
+        for path in [&request.original_path, &request.coordinates_path] {
+            let bytes = std::fs::read(path).unwrap();
+            std::fs::write(path, "changed").unwrap();
+            assert!(confirm(chosen).is_err());
+            std::fs::write(path, bytes).unwrap();
+        }
+    }
+
+    #[test]
     fn g14_inspector_rechecks_sources_and_project_before_opening_a_chosen_window() {
         let dir = tempfile::tempdir().unwrap();
         let (_, audit) = checked(dir.path());
@@ -553,7 +639,7 @@ mod tests {
         let before = serde_json::to_value(engine.state()).unwrap();
         let engine = Arc::new(RwLock::new(engine));
         let JumpReply::Open(focus) =
-            ProbeJump::confirm(&engine, &audit, 1, target.clone()).unwrap()
+            ProbeJump::confirm(&engine, &audit, 1, target.clone(), None).unwrap()
         else {
             panic!("Expected a verified jump")
         };
@@ -566,9 +652,9 @@ mod tests {
             before
         );
         let replaced = RwLock::new(GentleEngine::synthetic_probe_project());
-        assert!(ProbeJump::confirm(&replaced, &audit, 1, target.clone()).is_err());
+        assert!(ProbeJump::confirm(&replaced, &audit, 1, target.clone(), None).is_err());
         std::fs::write(&input.coordinates_path, "replaced").unwrap();
-        assert!(ProbeJump::confirm(&engine, &audit, 1, target).is_err());
+        assert!(ProbeJump::confirm(&engine, &audit, 1, target, None).is_err());
     }
 
     #[test]

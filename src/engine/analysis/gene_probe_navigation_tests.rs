@@ -10,6 +10,9 @@ use gentle_protocol::gene_set_heatmap::{HeatmapMetric, HeatmapSource};
 use serde_json::json;
 use std::fs;
 
+#[path = "gene_expression_tracks_tests.rs"]
+mod tracks;
+
 fn annotated(dir: &Path, rows: &str) -> (GeneHeatmapColumn, LimmaFeature) {
     let path = dir.join("features with spaces.tsv");
     fs::write(&path, format!(

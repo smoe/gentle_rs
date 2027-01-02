@@ -77,6 +77,7 @@ mod selection_navigation;
 mod conservation_alignment_ui;
 mod conservation_request_ui;
 mod epd_ui;
+pub(crate) mod expression_tracks;
 #[path = "main_area_dna/genomic_regions_ui.rs"]
 mod genomic_regions_ui;
 mod locus_inspector;
@@ -1554,6 +1555,7 @@ pub struct MainAreaDna {
     dna_presentation_mode: DnaPresentationMode,
     tss_ui: tss_view::TssUiState,
     epd_ui: Box<epd_ui::EpdUi>,
+    expression_tracks: Option<Box<expression_tracks::TrackView>>,
     tss_svg_export: Option<tss_view::SvgExportReceiver>,
     show_all_contextual_transcripts: bool,
     dotplot_ui: DotplotOpsUiState,
@@ -2510,6 +2512,7 @@ impl MainAreaDna {
             dna_presentation_mode: DnaPresentationMode::Region,
             tss_ui: tss_view::TssUiState::default(),
             epd_ui: Box::default(),
+            expression_tracks: None,
             tss_svg_export: None,
             show_all_contextual_transcripts: false,
             dotplot_ui: DotplotOpsUiState::default(),
@@ -3453,6 +3456,7 @@ impl MainAreaDna {
         self.plasmid_presentation.clear_draft();
         self.tss_ui = tss_view::TssUiState::default();
         self.epd_ui = Box::default();
+        self.expression_tracks = None;
         self.invalidate_engine_display_sync();
         self.map_dna.invalidate_sequence_derived_caches();
         if clear_feature_focus {
@@ -15038,7 +15042,9 @@ impl MainAreaDna {
         let Some(engine) = self
             .engine
             .as_ref()
-            .filter(|_| persist && self.split_sequence_view.is_none())
+            .filter(|_| {
+                persist && self.split_sequence_view.is_none() && self.expression_tracks.is_none()
+            })
         else {
             return;
         };
@@ -15370,6 +15376,13 @@ impl MainAreaDna {
         self.sync_from_engine_display();
         self.clear_feature_focus();
         self.set_selection_range_0based(target.start, target.end_exclusive)?;
+        self.expression_tracks = target.expression.as_ref().map(|tracks| {
+            Box::new(expression_tracks::TrackView::new(tracks.clone()))
+        });
+        if self.expression_tracks.is_some() {
+            self.show_map = true;
+            self.primary_map_mode = PrimaryMapMode::Standard;
+        }
         self.center_linear_viewport_on_feature(target.start, target.end_exclusive, false);
         self.sync_linear_view_input_fields_to_viewport();
         self.op_status = format!(
@@ -28613,6 +28626,9 @@ impl MainAreaDna {
                         };
                         let track_left = ui.next_widget_position().x;
                         self.render_epd_tracks(ui, track_left, map_bounds.right() - pan_width);
+                        self.render_expression_tracks(
+                            ui, track_left, map_bounds.right() - pan_width, map_bounds.bottom(),
+                        );
                         ui.horizontal_top(|ui| {
                             // The horizontal row starts at control height, not pane height.
                             let min = ui.next_widget_position();

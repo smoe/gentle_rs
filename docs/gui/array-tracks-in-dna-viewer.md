@@ -5,6 +5,11 @@ Related CLI reference: [Tracks and Arrays](../cli/tracks-arrays.md).
 These topic links do not imply identical feature coverage across interfaces.
 <!-- manual-counterparts:end -->
 
+- To inspect saved contrasts **without importing tracks**, use the
+  [Gene Set Inspector](gene-set-inspector-and-collection-operations.md)
+  and choose **Expression tracks on linear DNA** after checking the two
+  annotation files. These temporary [G15 tracks](../protocol.md#expression-tracks-g15)
+  are separate from the project features described below.
 - The command palette action `Evidence Preparation` opens a TP73 proof-path
   assistant. It loads the committed anchored TP73 locus, materializes local
   repeat fixtures, inspects/projects the Clariom D manifest, imports the

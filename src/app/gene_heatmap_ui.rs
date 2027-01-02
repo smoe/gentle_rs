@@ -3,6 +3,7 @@
 use super::{
     Arc, GentleEngine, HeatmapFormat, HeatmapView, Output, RichText, ScrollArea, Ui, color, egui,
 };
+use crate::main_area_dna::expression_tracks::ExpressionPick;
 use gentle_protocol::gene_heatmap::*;
 use std::collections::BTreeSet;
 use std::sync::RwLock;
@@ -20,12 +21,29 @@ pub(super) struct GeneView {
     expanded: BTreeSet<usize>,
     lines: Vec<Line>,
     selection: Option<(Line, usize)>,
+    scroll_to_selection: bool,
     audit_column: usize,
     probe_audit: annotation::AuditPanel,
     locator: navigation::Locator,
 }
 
 impl HeatmapView {
+    pub(in crate::app::gene_set_ui) fn select_expression_probe(&mut self, pick: &ExpressionPick) {
+        if self.pending.is_some() {
+            self.status = "Heatmap busy. Click the probe again after completion.".into();
+            return;
+        }
+        if self
+            .genes
+            .as_mut()
+            .is_some_and(|view| view.select_expression_probe(pick))
+        {
+            self.status.clear();
+        } else {
+            self.status = "The original heatmap is no longer active or has unapplied settings. Locate the probe again.".into();
+        }
+    }
+
     pub(super) fn open_genes(&mut self, group: String, options: GeneHeatmapOptions) {
         self.open_genes_at(group, options, None);
     }
@@ -216,10 +234,54 @@ impl GeneView {
             report: Arc::new(report),
             expanded: BTreeSet::new(),
             selection: None,
+            scroll_to_selection: false,
             audit_column: 0,
             probe_audit: Default::default(),
             locator: Default::default(),
         }
+    }
+
+    fn select_expression_probe(&mut self, pick: &ExpressionPick) -> bool {
+        let tracks = &pick.tracks;
+        if self.draft != self.report.options
+            || !tracks
+                .source
+                .upgrade()
+                .is_some_and(|report| Arc::ptr_eq(&report, &self.report))
+        {
+            return false;
+        }
+        let Some(lane) = tracks.lanes.get(pick.lane) else {
+            return false;
+        };
+        let Some(mark) = lane.marks.get(pick.mark) else {
+            return false;
+        };
+        let Some(r) = self
+            .report
+            .rows
+            .iter()
+            .position(|row| row.gene_id == tracks.gene)
+        else {
+            return false;
+        };
+        let row = &self.report.rows[r];
+        let Some(line) = row.probes.iter().position(|key| {
+            key.feature_id == mark.feature_id
+                && key.annotation_sha256 == tracks.audit.report().original_sha256
+        }) else {
+            return false;
+        };
+        let probe = (row.probes.len() > 1).then_some(line);
+        if probe.is_some() && !self.expanded.contains(&r) {
+            self.toggle(r);
+        }
+        self.probe_audit.clear_navigation();
+        self.locator = Default::default();
+        self.selection = Some(((r, probe), lane.column));
+        self.audit_column = lane.column;
+        self.scroll_to_selection = true;
+        true
     }
 
     fn toggle(&mut self, row: usize) {
@@ -338,7 +400,20 @@ impl GeneView {
         let h = ui.spacing().interact_size.y.max(28.0);
         let height = (ui.available_height() - 170.0).clamp(76.0, 620.0);
         let mut toggle = None;
-        ScrollArea::horizontal()
+        let mut columns = ScrollArea::horizontal();
+        let mut rows = ScrollArea::vertical();
+        if std::mem::take(&mut self.scroll_to_selection)
+            && let Some((line, col)) = self.selection
+            && let Some(index) = self.lines.iter().position(|l| *l == line)
+        {
+            ui.scroll_to_cursor(Some(egui::Align::Min));
+            let x = label_width + (width + ui.spacing().item_spacing.x) * col as f32;
+            columns = columns
+                .horizontal_scroll_offset((x - (ui.available_width() - width) * 0.5).max(0.0));
+            let y = (h + ui.spacing().item_spacing.y) * index as f32;
+            rows = rows.vertical_scroll_offset((y - (height - h) * 0.5).max(0.0));
+        }
+        columns
             .id_salt("gene_columns")
             .show(ui, |ui| {
                 ui.set_width(
@@ -372,8 +447,7 @@ impl GeneView {
                         ));
                     }
                 });
-                ScrollArea::vertical()
-                    .id_salt(("gene_rows", &report.group))
+                rows.id_salt(("gene_rows", &report.group))
                     .max_height(height)
                     .show_rows(ui, h, self.lines.len(), |ui, range| {
                         for &(r, p) in &self.lines[range] {
@@ -458,6 +532,38 @@ impl GeneView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn g15_click_selects_the_exact_probe_and_column_only_in_the_original_view() {
+        use crate::engine::gene_probe_navigation::LiveProbeAudit;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut req = GentleEngine::synthetic_probe_audit(dir.path());
+        let input = req.probe_audit.take().unwrap();
+        let mut view = GeneView::new(GentleEngine::inspect_gene_heatmap(&req).unwrap());
+        let audit = Arc::new(LiveProbeAudit::check(&view.report, &input).unwrap());
+        let engine = GentleEngine::synthetic_probe_project();
+        let targets = engine
+            .probe_navigation_targets(&audit.checked_location("c1").unwrap(), &input.genome_id)
+            .unwrap();
+        let tracks = audit
+            .project_expression(&engine, &targets[0], &view.report, &BTreeSet::from([0, 2]))
+            .unwrap();
+        let pick = ExpressionPick {
+            tracks: Arc::new(tracks),
+            lane: 1,
+            mark: 1,
+        };
+        let mut copy = GeneView::new((*view.report).clone());
+        assert!(!copy.select_expression_probe(&pick));
+        assert_eq!(copy.selection, None);
+        assert!(view.select_expression_probe(&pick));
+        assert_eq!(view.selection, Some(((2, Some(1)), 2)));
+        assert_eq!(view.audit_column, 2);
+        assert!(view.expanded.contains(&2) && view.scroll_to_selection);
+        view.draft.search = "different".into();
+        assert!(!view.select_expression_probe(&pick));
+    }
 
     #[test]
     fn g12_inspector_keeps_overview_across_drilldown_and_drops_stale_work() {

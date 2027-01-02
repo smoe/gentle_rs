@@ -731,6 +731,18 @@ impl Default for GeneSetInspectorUiState {
 }
 
 impl GENtleApp {
+    pub(super) fn consume_expression_pick(&mut self, ctx: &egui::Context) {
+        let Some(pick) = crate::main_area_dna::expression_tracks::ExpressionPick::take(ctx) else {
+            return;
+        };
+        self.refresh_gene_set_inspector_catalog(false);
+        self.gene_set_inspector.heatmap.select_expression_probe(&pick);
+        self.gene_set_inspector.mode = GeneSetInspectorMode::Heatmap;
+        let was_open = self.gene_set_inspector.show_panel;
+        self.gene_set_inspector.show_panel = true;
+        self.mark_window_open_or_focus(Self::gene_set_inspector_viewport_id(), was_open);
+    }
+
     pub(super) fn open_gene_set_inspector_dialog(&mut self) {
         let was_open = self.gene_set_inspector.show_panel;
         self.gene_set_inspector.show_panel = true;

@@ -20,6 +20,9 @@ mod tests;
 mod annotation;
 pub use annotation::LiveProbeAudit;
 
+#[path = "gene_expression_tracks.rs"]
+pub mod expression;
+
 const ANNOTATION_LIMIT: u64 = 256 * 1024 * 1024;
 
 /// A single unambiguous row, not a reconstruction from a gene name or gene bounds.
@@ -41,6 +44,7 @@ pub struct ProbeFocus {
     pub description: String,
     pub start: usize,
     pub end_exclusive: usize,
+    pub expression: Option<std::sync::Arc<expression::ExpressionTracks>>,
     project: (u64, u64),
     dna_sha256: String,
     exon: Option<(usize, String)>,
@@ -316,6 +320,7 @@ impl GentleEngine {
             let fingerprint = sha256_prefixed_bytes(dna.forward_bytes());
             let mut add = |start, end_exclusive, description, exon| {
                 targets.push(ProbeFocus {
+                    expression: None,
                     seq_id: anchor.seq_id.clone(),
                     description,
                     start,

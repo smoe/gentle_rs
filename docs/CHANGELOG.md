@@ -14,6 +14,15 @@
   with or without **Unbind**. Only the active mode enters the saved target.
   Rust regressions and native verification remain pending.
 
+## 2027-01-01 - Compare Saved Expression Tracks On Linear DNA
+
+- [G15](protocol.md#expression-tracks-g15) adds optional read-only tracks
+  to the Inspector's checked probe navigation. Compare stored logFC by
+  contrast, follow an interval or junction edge back to its heatmap cell,
+  or export the visible map with all tracks as SVG. No array import,
+  refitting or new annotations. [Regression and native checks](gene_set_retrieval_producers_plan.md#g15-offline-acceptance)
+  pending.
+
 ## 2027-01-01 - Follow Matched Probes From The Gene Heatmap To Project DNA
 
 - [G14](protocol.md#supplementary-probe-navigation-g14) lets the Inspector

@@ -26349,6 +26349,7 @@ impl GENtleApp {
             self.consume_native_help_request();
             self.consume_manual_help_request(ctx);
             self.consume_bench_calculator_open_request(ctx);
+            self.consume_expression_pick(ctx);
             self.consume_native_about_request();
             self.consume_native_settings_request();
             self.consume_native_pcr_design_request();

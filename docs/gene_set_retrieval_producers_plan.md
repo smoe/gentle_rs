@@ -918,6 +918,26 @@ tested. File dialogs, live cancellation, system clipboard and opening the
 DNA windows still need interactive verification. The available screen was
 1440x870 points. No native Windows or Linux run.
 
+## G15 Offline Acceptance
+
+**Pending.** Record the SHA, platform and named `g15_` results: seven
+engine/SVG and four desktop regressions. Recheck G14 without selecting
+any track. Use the existing synthetic G13 project and comparison for
+native Inspector and linear map checks at 1280x800 and 1920x1080:
+
+1. Choose two compatible columns and a matched probe. Check both anchor
+   orientations, the whole interval and both junction edges. Pan until
+   only one edge remains, then neither. No invented endpoint or filled
+   intron. Check overlapping marks, below-threshold values, missing vs
+   zero and a shared colour change against the saved rows.
+2. Click a block and each circle. Check the original column and expanded
+   probe row, including after scrolling. A reloaded comparison must not
+   accept the old click. Try mismatched mapping bytes and changed files.
+3. Export the cropped map and inspect its SVG range, lane labels, marks,
+   tooltips and digests. Cancel a pending export and try an existing path;
+   neither may publish or overwrite. Clear tracks, reopen, compare the
+   project, undo history, dirty flag and input hashes with the baseline.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

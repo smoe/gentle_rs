@@ -3998,6 +3998,36 @@ There is no new wire format, automatic file lookup or change to CLI/MCP output.
   no new annotation, transcript assignment, splicing inference or evidence
   of differential expression follows from the overlap.
 
+### Expression tracks G15
+
+The optional G14 handoff carries an in-memory projection of one G8 gene.
+It adds no project record, command, report field or saved display setting.
+An embedded audit never enables it. Recheck both chosen G13 files before
+opening the target and again in the dedicated SVG export worker. An open
+track is a snapshot, not a live file watcher. Never follow saved limma paths.
+
+- Use the exact checked group, gene, source column, report and contrast
+  digests. Other columns must use the same original mapping digest and
+  gene key, with no contradictory genome ID. Preserve comparison order,
+  even for repeated contrasts. A feature must have the same ID and sole
+  assignment token for this gene and a `matched` location in the checked
+  cell. Absent or incompatible evidence is not a zero measurement.
+- Require a single verified, matching linear DNA anchor. Use G14's local
+  mapping in either orientation, retaining only entire intervals or pairs
+  of edges in the loaded sequence. Then clip to the visible range: show
+  each edge independently, never an inferred boundary outside the view.
+  Separate overlapping marks; never pool or average their values.
+- Preserve the saved logFC, adjusted p and call, including measurements
+  below threshold. The shared symmetric G8 limit affects colour only.
+  Neither sign nor positional overlap establishes significance, isoform
+  identity or a splicing event. Map and SVG use the same layout rules.
+  SVG tooltips include report, contrast and both annotation digests.
+- Local pan and zoom do not update project settings while tracks are
+  active. Replacing DNA or changing project structure invalidates the
+  projection. Return navigation requires the original open G8 view and
+  selects the exact column and probe key, not another report with the
+  same labels. Ordinary G14 navigation remains available without tracks.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

@@ -89,6 +89,9 @@ use svg::Document;
 use svg::node::element::path::Data;
 use svg::node::element::{Circle, Line, Path, Rectangle, Text};
 
+mod expression;
+pub use expression::export_expression_svg;
+
 const W: f32 = 1200.0;
 const H: f32 = 700.0;
 const RE_LABEL_BASE_OFFSET: f32 = 76.0;
@@ -2229,6 +2232,14 @@ fn compute_linear_svg_re_label_extents(
 }
 
 pub fn export_linear_svg(dna: &DNAsequence, display: &DisplaySettings) -> String {
+    linear_svg(dna, display, None)
+}
+
+fn linear_svg(
+    dna: &DNAsequence,
+    display: &DisplaySettings,
+    tracks: Option<(&crate::engine::gene_probe_navigation::expression::ExpressionTracks, f64)>,
+) -> String {
     let len = dna.len();
     let left = 60.0;
     let right = W - 60.0;
@@ -2284,16 +2295,20 @@ pub fn export_linear_svg(dna: &DNAsequence, display: &DisplaySettings) -> String
         .max(LINEAR_SVG_MIN_HEIGHT)
         .ceil();
 
+    let panel = tracks.map(|(tracks, scale)| {
+        expression::panel(tracks, scale, viewport, left, right, canvas_height)
+    });
+    let full_height = panel.as_ref().map_or(canvas_height, |(_, height)| *height);
     let mut doc = Document::new()
-        .set("viewBox", (0, 0, W, canvas_height))
+        .set("viewBox", (0, 0, W, full_height))
         .set("width", W)
-        .set("height", canvas_height)
+        .set("height", full_height)
         .add(
             Rectangle::new()
                 .set("x", 0)
                 .set("y", 0)
                 .set("width", W)
-                .set("height", canvas_height)
+                .set("height", full_height)
                 .set("fill", "#ffffff"),
         );
     let mut labels: Vec<Text> = vec![];
@@ -2726,6 +2741,9 @@ pub fn export_linear_svg(dna: &DNAsequence, display: &DisplaySettings) -> String
         doc = doc.add(label);
     }
     doc = append_linear_svg_legend(doc, &legend, legend_top, canvas_height);
+    if let Some((group, _)) = panel {
+        doc = doc.add(group);
+    }
 
     doc.to_string()
 }

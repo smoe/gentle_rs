@@ -21,6 +21,7 @@ mod tests;
 
 /// Session-only binding to the two explicitly chosen files. There is deliberately
 /// no constructor from a portable audit (its paths and coordinates are untrusted).
+#[derive(Debug)]
 pub struct LiveProbeAudit(ProbeAnnotationAudit);
 
 impl LiveProbeAudit {
@@ -68,6 +69,13 @@ impl LiveProbeAudit {
     /// Resolve a single corroborated assignment. The location cites the coordinate
     /// source; the original annotation digest remains separate on the G13 audit.
     pub fn checked_location(&self, feature_id: &str) -> Result<ProbeLocation, String> {
+        let location = self.matched_location(feature_id)?;
+        self.recheck_sources()?;
+        Ok(location)
+    }
+
+    // Batch projection rechecks the same pair of files once, not once per probe.
+    pub(super) fn matched_location(&self, feature_id: &str) -> Result<ProbeLocation, String> {
         let audit = &self.0;
         let index = audit
             .rows
@@ -81,7 +89,6 @@ impl LiveProbeAudit {
             .coordinates
             .as_ref()
             .ok_or("Missing probe coordinates")?;
-        self.recheck_sources()?;
         Ok(ProbeLocation {
             feature_id: row.feature_id.clone(),
             annotation_sha256: audit.coordinates_sha256.clone(),

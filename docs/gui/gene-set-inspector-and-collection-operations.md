@@ -172,6 +172,28 @@ These topic links do not imply identical feature coverage across interfaces.
     their order is not a donor/acceptor prediction. **Stop waiting** discards
     a pending jump. [G14](../protocol.md#supplementary-probe-navigation-g14)
     selects bases without adding an annotation or changing a saved view.
+  - To see the saved expression values on the **linear DNA map**, expand
+    **Expression tracks on linear DNA** after **Check assignments**.
+    Tick the comparisons to display, then use **Find in DNA** on a matched
+    probe and choose a window. With no boxes checked, this only locates
+    the probe. Hover over disabled choices to see why they cannot share
+    this annotation. Changing the choice cancels the previous jump.
+  - Each track shows probes of the checked gene, not all genes in the
+    window. Blocks are intervals. Circles mark individual junction edges;
+    a dotted connector is not a measured interval or a splice call.
+    Overlaps occupy separate rows. Counts refer to the whole chosen DNA
+    window; zooming can leave a track empty. **Omitted** counts assigned
+    features without a corroborated, fully covered location.
+  - Blue means negative logFC, white means zero and red means positive.
+    A grey cross means logFC or adjusted p is missing. Change the **+/-**
+    colour limit for all tracks together without changing any value.
+    Hover for exact values, the saved call, coordinates and source checksums.
+    Click a block or circle to return to its cell in the original heatmap.
+  - **Map + tracks SVG...** saves the current horizontal range with all
+    selected tracks, including vertically scrolled rows. Choose a new file.
+    **Stop waiting** discards the export. **Clear tracks** removes the
+    temporary display. Neither project save nor the ordinary map export
+    includes these [G15 tracks](../protocol.md#expression-tracks-g15).
   - If the **original** mapping already contains positions, select a single
     assigned probe in the gene heatmap.
     Expand a multi-probe gene first. Use **Choose original annotation TSV...**
