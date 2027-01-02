@@ -19,6 +19,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets expression-map SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--range START..END] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets probe-transcripts SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--scale-max N] [--format json|tsv|svg]`
+    - `gene-sets probe-junctions SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] --junction-report PATH --reference-fasta PATH [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
@@ -426,6 +427,32 @@ These topic links do not imply identical feature coverage across interfaces.
     is not accepted. A match in only one of several models is a clue
     about geometry, **not** proof that this isoform was expressed or
     that the probe binds uniquely. See [G17 and MCP](../protocol.md#probe-transcript-matrix-g17).
+- `gene-sets probe-junctions SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] --junction-report PATH --reference-fasta PATH [--scale-max N] [--format json|tsv|svg]`
+  - **Did the RNA reads show the same splice junction as the array probe?**
+    Start with the G17 locus and probe audit above. Supply a completed
+    J1 `report.json` with its `artifacts/` directory and the original,
+    uncompressed reference FASTA used for the RNA evidence. Neither a
+    sequence excerpt nor an assembly name alone is sufficient.
+
+    ```bash
+    gentle_cli --state project.gentle.json gene-sets probe-junctions locus \
+      --comparison experiment.gentle-heatmap.json --group "Cell cycle" \
+      --probe-audit @audit.json --column Early --column Late \
+      --junction-report "RNA assessment/report.json" --reference-fasta genome.fa \
+      --format svg > junctions.svg
+    ```
+
+    Omit `--format` for JSON or use `--format tsv` for one row per probe
+    and column. Read `exact` as **both** exon boundaries agreeing, even on a
+    reverse window. A one-base shift is not a match. `not_observed_in_report`
+    means this report has no such skip, not that splicing was absent.
+    `not_assessable` indicates insufficient evidence; `not_junction` marks
+    interval probes. Blank RNA counts are not zeros.
+
+    The RNA counts belong to the whole J1 report, not to the individual
+    array contrasts. Never sum counts across rows sharing a junction ID.
+    No isoform expression or unique probe binding follows from agreement.
+    See [G19 and MCP](../protocol.md#probe-junction-evidence-g19).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

@@ -718,6 +718,10 @@ fn load_state(path: &str) -> Result<ProjectState, String> {
 }
 
 fn shell_text_projection(value: &serde_json::Value) -> Option<&str> {
+    let junctions = &value["result"]["probe_junctions"];
+    if junctions["schema"] == gentle::engine::PROBE_JUNCTION_SCHEMA {
+        return junctions["tsv"].as_str().or_else(|| junctions["svg"].as_str());
+    }
     let matrix = &value["result"]["probe_transcript_matrix"];
     if matrix["schema"] == gentle_protocol::probe_transcripts::PROBE_TRANSCRIPT_MATRIX_SCHEMA {
         return matrix["tsv"].as_str().or_else(|| matrix["svg"].as_str());
@@ -2908,6 +2912,20 @@ mod tests {
             args.extend(["--report".to_owned(), input.label, input.path]);
         }
         (state, args)
+    }
+
+    #[test]
+    fn g19_cli_only_projects_text_for_the_matching_junction_schema() {
+        let mut out = serde_json::json!({"result":{"probe_junctions":{"schema":"gentle.probe_junctions.v1","rows":[]}}});
+        assert!(shell_text_projection(&out).is_none());
+        for (format, value) in [("tsv", "gene_id\tstatus\n"), ("svg", "<svg/>")] {
+            out["result"]["probe_junctions"][format] = serde_json::json!(value);
+            assert_eq!(shell_text_projection(&out), Some(value));
+            out["result"]["probe_junctions"][format] = serde_json::Value::Null;
+        }
+        out["result"]["probe_junctions"]["schema"] = serde_json::json!("unrelated");
+        out["result"]["probe_junctions"]["svg"] = serde_json::json!("not a projection");
+        assert!(shell_text_projection(&out).is_none());
     }
 
     #[test]

@@ -18,6 +18,8 @@ mod display;
 mod expression_map;
 #[path = "probe_transcripts.rs"]
 mod probe_transcripts;
+#[path = "probe_junctions.rs"]
+mod probe_junctions;
 #[cfg(test)]
 #[path = "gene_heatmap_tests.rs"]
 mod tests;

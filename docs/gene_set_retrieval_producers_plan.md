@@ -1403,6 +1403,29 @@ catalog freshness. No new statistical analysis or downloads.
    cancellation. Verify project and input bytes around read-only actions.
    Record native platform and authentic-data gaps separately.
 
+## G19 Offline Acceptance
+
+Pending on one recorded SHA and platform. Main thread: run the `g19_`
+library and `gentle_cli` filters with `--locked --offline`. Require 11 named
+passes (8 engine, 1 shell, 1 MCP, 1 CLI). Recheck G17, J1, the glossary,
+capability projections and interface parity. No new aligner or download.
+
+1. Compare [CLI and MCP](protocol.md#probe-junction-evidence-g19) in JSON,
+   TSV and SVG on the same saved comparison, then repeat with explicit
+   reports. Check the complete embedded matrix against G17 JSON and the
+   evidence keyed by full ID against the saved J1 assessment. Confirm
+   unchanged project and input hashes. Record authentic-data and native
+   Windows gaps separately.
+2. On the synthetic five-base skip, check both window strands, both edge
+   orders and repeated probes. Two probes and two columns still refer to
+   **one** J1 partition. Distinguish the one-base shift, interval and
+   out-of-window probe. Check model labels, signed logFC, 8 count fields,
+   blank/NA versus zero and XML escaping.
+3. Reject an edited assessment or sibling artifact, a changed FASTA base
+   inside **or outside** the window, the wrong assembly and duplicate
+   contig IDs. Missing gene context must not produce an exact match.
+   Do not interpret matching geometry as expression of an isoform.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

@@ -4166,6 +4166,84 @@ than 100,000 probe/model/column combinations or 5,000,000 probe/exon
 comparisons, without truncating competitors. No new analysis, downloads,
 project mutation or array-feature import.
 
+### Probe junction evidence G19
+
+`gene-sets probe-junctions SEQ_ID` and MCP `op` return
+`result.probe_junctions` (`gentle.probe_junctions.v1`). Use the same
+`request` as [G17](#probe-transcript-matrix-g17), without a crop, plus
+two explicit local paths. For example, MCP arguments:
+
+```json
+{
+  "confirm": true,
+  "operation": {
+    "InspectProbeJunctions": {
+      "seq_id": "locus",
+      "junction_report": "RNA assessment/report.json",
+      "reference_fasta": "genome.fa",
+      "request": {
+        "comparison": "experiment.gentle-heatmap.json",
+        "group": "Cell cycle", "columns": ["Early", "Late"],
+        "probe_audit": {
+          "column": "Early", "gene_id": "GENE_A",
+          "original_path": "original_mapping.tsv",
+          "coordinates_path": "additional_positions.tsv",
+          "genome_id": "assembly.1", "coordinate_system": "one_based_inclusive"
+        },
+        "format": "json"
+      }
+    }
+  }
+}
+```
+
+**Identity before comparison.** Require completed J1 and source status.
+Verify the saved report and every declared artifact, then consume the
+hash-checked `assessment.json`, not the inspection table preview. Stream
+one plain local reference FASTA (at most 64 GB, 1 MiB per line, 100,000
+unique first-token contig IDs). Its raw bytes, including line endings,
+must reproduce every full J1 junction ID together with the exact G17
+`genome_id` as assembly token, J1 contig and skipped interval. An empty
+junction catalog supplies no ID to verify and is refused. No assembly
+alias inference. Independently check the uppercase FASTA window on the
+exact anchor contig against the loaded DNA digest, reverse-complementing
+for a minus anchor. Do not follow saved read or alignment paths.
+
+**Join.** Keep one row per G17 feature ID. Translate both confirmed local
+exon bases to genomic coordinates. Sorted 1-based exon bases `L < R`
+bound the zero-based half-open intron `[L, R-1)`. For example, bases 21
+and 27 imply `[21,26)`. No tolerance, strand inference from probe order
+or conversion of a single interval to a junction.
+
+- `exact` requires the same contig, both boundaries, an assessable J1
+  source bound to this exact gene ID and supporting records. This is
+  independent of how J1 classified the skip relative to its annotation.
+  For example, an exact probe match may be `near` rather than `exact` in
+  the saved annotation comparison (`source_relations` by J1 source ID).
+  Even an exact skip can have **only possible** record support.
+- `not_observed_in_report` requires a comparable J1 gene on the contig
+  but no exact physical skip. It does not assert search completeness.
+- `not_assessable` preserves the reason for conflicting or unplaced
+  geometry, no intervening bases, missing gene context or no supporting
+  records. `not_junction` identifies a corroborated interval.
+
+**Evidence.** `matrix` retains all G17 models, cells, measurements and
+hashes. Only exact rows link to `evidence` by full `junction_id`.
+Each distinct skip retains J1 definite versus possible-only record counts,
+separating qualified-only, insufficient-only, unassessed-only and mixed
+flanks. Preserve J1 grouped counts, library denominators and any existing
+recurrence policy and outcome without reclassifying records. Counts are
+not molecules, array sample assignments, proof of probe specificity or
+isoform abundance.
+
+TSV repeats the same J1 partitions per probe and selected column; do not
+sum repeated IDs. `exact_junction_models` identifies G17 model IDs and
+zero-based feature indices. SVG separates J1 partitions from saved logFC
+and provides full labels on hover. Missing counts remain blank or `NA`,
+never inferred zeros. TSV and SVG are limited to 64 MB each. The CLI
+prints the selected text; MCP includes it with the JSON report. No new
+statistics, alignments, downloads, annotations or project changes.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

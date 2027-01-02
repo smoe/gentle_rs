@@ -3091,6 +3091,14 @@
          "usage": "gene-sets probe-transcripts SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--scale-max N] [--format json|tsv|svg]"
       },
       {
+         "aliases": ["gene_sets probe-junctions", "genesets probe-junctions"],
+         "engine_operations": ["InspectProbeJunctions"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "gene-sets probe-junctions",
+         "summary": "Compare audited probe exon edges with exact observed skips in one saved J1 report. Check the full local FASTA and show RNA record counts separately from saved array measurements.",
+         "usage": "gene-sets probe-junctions SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] --junction-report PATH --reference-fasta PATH [--scale-max N] [--format json|tsv|svg]"
+      },
+      {
          "aliases": [
             "gene_sets promoter-cohort",
             "genesets promoter-cohort",

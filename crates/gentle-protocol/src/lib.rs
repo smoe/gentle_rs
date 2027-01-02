@@ -6223,6 +6223,7 @@ const PUBLIC_ENGINE_OPERATION_NAMES: &[&str] = &[
     "InspectGeneHeatmap",
     "InspectGeneExpressionMap",
     "InspectProbeTranscriptMatrix",
+    "InspectProbeJunctions",
     "InspectRegulatoryPartnerScreen",
     "CreateGeneSetPool",
     "CreateGeneSetArrangement",

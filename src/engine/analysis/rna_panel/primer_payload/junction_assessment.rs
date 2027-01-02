@@ -9,6 +9,8 @@ mod geometry;
 use geometry::*;
 #[path = "junction_assessment/publication.rs"]
 mod publication;
+#[path = "junction_assessment/probe_evidence.rs"]
+mod probe_evidence;
 #[path = "junction_assessment/source.rs"]
 mod source;
 #[path = "junction_assessment/support.rs"]

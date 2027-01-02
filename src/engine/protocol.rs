@@ -54,6 +54,9 @@ pub use observed_transcripts::*;
 #[path = "protocol/observed_junctions.rs"]
 mod observed_junctions;
 pub use observed_junctions::*;
+#[path = "protocol/probe_junctions.rs"]
+mod probe_junctions;
+pub use probe_junctions::*;
 #[path = "protocol/observed_annotation.rs"]
 mod observed_annotation;
 pub use observed_annotation::*;
@@ -5840,6 +5843,8 @@ pub struct OpResult {
     pub gene_expression_map: Option<Box<gentle_protocol::gene_expression_map::GeneExpressionMapReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe_transcript_matrix: Option<Box<gentle_protocol::probe_transcripts::ProbeTranscriptMatrixReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_junctions: Option<Box<ProbeJunctionReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gene_set_promoter_cohort: Option<GeneSetPromoterCohortReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

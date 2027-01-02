@@ -2326,7 +2326,7 @@ fn smoke_command_line_for_glossary_command(
     scratch: &Path,
 ) -> String {
     let path = command.path.as_str();
-    if matches!(path, "gene-sets expression-map" | "gene-sets probe-transcripts") {
+    if matches!(path, "gene-sets expression-map" | "gene-sets probe-transcripts" | "gene-sets probe-junctions") {
         return format!("{} --report A a.json --report B b.json", expression_base(path));
     }
     if matches!(
@@ -3580,7 +3580,7 @@ fn glossary_cli_usage_flags_parse_one_by_one() {
             // Exercise alternate inputs with their own required companions, not both at once.
             let map_base;
             let flag_base = match (command.path.as_str(), flag.as_str()) {
-                ("gene-sets expression-map" | "gene-sets probe-transcripts", "--comparison") => {
+                ("gene-sets expression-map" | "gene-sets probe-transcripts" | "gene-sets probe-junctions", "--comparison") => {
                     map_base = expression_base(&command.path);
                     &map_base
                 }
@@ -22994,8 +22994,37 @@ fn g11_shell_requires_one_source_and_exposes_both_alternatives() {
 
 fn expression_base(path: &str) -> String {
     let audit = sample_value_for_usage_token("--probe-audit", "JSON_OR_@FILE");
-    format!("{path} demo --group Target --column A --probe-audit {}",
+    let extra = if path == "gene-sets probe-junctions" {
+        " --junction-report j1.json --reference-fasta genome.fa"
+    } else {
+        ""
+    };
+    format!("{path} demo --group Target --column A --probe-audit {}{extra}",
         quote_shell_arg(&audit))
+}
+
+#[test]
+fn g19_shell_requires_both_evidence_paths_once_and_refuses_ranges() {
+    let base = expression_base("gene-sets probe-junctions");
+    let line = format!("{base} --comparison study.json --format svg");
+    let command = parse_shell_line(&line).unwrap();
+    assert!(!command.is_state_mutating());
+    let ShellCommand::Op { payload } = command else { panic!("expected operation") };
+    let wire = serde_json::from_str::<Value>(&payload).unwrap();
+    let op = &wire["InspectProbeJunctions"];
+    assert_eq!(op["junction_report"], "j1.json");
+    assert_eq!(op["reference_fasta"], "genome.fa");
+    assert_eq!(op["request"]["format"], "svg");
+    assert!(parse_shell_line(&format!("{base} --report A a --report B b")).is_ok());
+    for bad in [
+        line.replace("--junction-report j1.json", ""),
+        line.replace("--reference-fasta genome.fa", ""),
+        format!("{line} --range 1..10"), format!("{line} --junction-report another"),
+        format!("{line} --reference-fasta another"), format!("{line} --report B b"),
+        line.replace("probe-junctions", "probe-transcripts"),
+    ] {
+        assert!(parse_shell_line(&bad).is_err(), "{bad}");
+    }
 }
 
 #[test]

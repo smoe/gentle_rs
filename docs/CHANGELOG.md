@@ -1,5 +1,14 @@
 # GENtle Changelog
 
+## 2027-01-02 - Compare array probe edges with saved RNA observations
+
+- [G19](protocol.md#probe-junction-evidence-g19) adds read-only
+  `gene-sets probe-junctions` and MCP `InspectProbeJunctions`. Verify the
+  full reference and the loaded DNA window before comparing both exon
+  boundaries. JSON, TSV and SVG distinguish missing evidence from measured
+  zeros and keep J1 record counts separate from array contrasts.
+  [Offline checks](gene_set_retrieval_producers_plan.md#g19-offline-acceptance) pending.
+
 ## 2027-01-02 - Compare probes and transcript models in the inspector
 
 - [G18](gui/gene-set-inspector-and-collection-operations.md) opens the G17

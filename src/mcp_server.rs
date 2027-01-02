@@ -1464,6 +1464,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "gene-sets gene-heatmap",
             "gene-sets expression-map",
             "gene-sets probe-transcripts",
+            "gene-sets probe-junctions",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -5756,6 +5757,48 @@ mod tests {
         assert!(report["tsv"].as_str().unwrap().contains("\nHit\tid_only\ttrue\t1\t1\t1\t1\t"));
         assert_eq!(fs::read(path).unwrap(), before);
         assert_eq!(fs::read_to_string(catalog).unwrap(), gmt);
+    }
+
+    #[test]
+    fn g19_mcp_and_shell_replay_the_same_read_only_junction_evidence() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("junction project.json");
+        let path = state.to_str().unwrap();
+        let (mut engine, mut req, j1, fasta) = GentleEngine::synthetic_probe_junctions(dir.path());
+        let file = GentleEngine::freeze_test_heatmap(dir.path(), &req.reports.take().unwrap());
+        req.comparison = Some(file.display().to_string());
+        engine.state().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let journal = engine.journal_len();
+        let audit = dir.path().join("audit.json");
+        fs::write(&audit, serde_json::to_vec(&req.probe_audit).unwrap()).unwrap();
+        for format in ["json", "tsv", "svg"] {
+            let cmd = parse_shell_line(&format!(
+                "gene-sets probe-junctions forward --comparison {} --group Target --column B --column A \
+                 --probe-audit {} --junction-report {} --reference-fasta {} --format {format}",
+                quote_shell_arg(file.to_str().unwrap()), quote_shell_arg(&format!("@{}", audit.display())),
+                quote_shell_arg(&j1), quote_shell_arg(&fasta)
+            )).unwrap();
+            let run = execute_shell_command(&mut engine, &cmd).unwrap();
+            assert!(!run.state_changed);
+            assert_eq!(engine.journal_len(), journal);
+            let mut args = json!({"operation":{"InspectProbeJunctions":{
+                "seq_id":"forward","request":req,"junction_report":j1,"reference_fasta":fasta
+            }}});
+            args["operation"]["InspectProbeJunctions"]["request"]["format"] = json!(format);
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            args["confirm"] = json!(true);
+            let response = op_tool_result(path, &args);
+            assert_ne!(response["isError"], true, "{response}");
+            let report = &response["structuredContent"]["result"]["probe_junctions"];
+            assert_eq!(report, &run.output["result"]["probe_junctions"]);
+            assert_eq!(report["rows"][0]["status"], "exact");
+            args["operation"]["InspectProbeJunctions"]["request"]["range_1based"] = json!([1, 10]);
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            assert_eq!(fs::read(&state).unwrap(), before);
+        }
     }
 
     #[test]

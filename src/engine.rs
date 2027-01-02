@@ -4334,6 +4334,12 @@ pub enum Operation {
         seq_id: String,
         request: Box<gentle_protocol::gene_expression_map::GeneExpressionMapRequest>,
     },
+    InspectProbeJunctions {
+        seq_id: String,
+        request: Box<gentle_protocol::gene_expression_map::GeneExpressionMapRequest>,
+        junction_report: String,
+        reference_fasta: String,
+    },
     InspectProbeTranscriptMatrix {
         seq_id: String,
         request: Box<gentle_protocol::gene_expression_map::GeneExpressionMapRequest>,
@@ -11076,6 +11082,7 @@ impl GentleEngine {
                 | Operation::InspectGeneHeatmap { .. }
                 | Operation::InspectGeneExpressionMap { .. }
                 | Operation::InspectProbeTranscriptMatrix { .. }
+                | Operation::InspectProbeJunctions { .. }
                 | Operation::PlanDnaSequenceDesign { .. }
                 | Operation::PlanSynonymousRestriction { .. }
                 | Operation::ComputeTssTfbsProfiles { .. }

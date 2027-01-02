@@ -22338,7 +22338,8 @@ fn gene_set_heatmap_descriptor(id: &str) -> Value {
 
 fn gene_expression_map_descriptor(id: &str) -> Value {
     let command = id.contains(' ');
-    let matrix = matches!(id, "gene-sets probe-transcripts" | "InspectProbeTranscriptMatrix");
+    let junctions = matches!(id, "gene-sets probe-junctions" | "InspectProbeJunctions");
+    let matrix = junctions || matches!(id, "gene-sets probe-transcripts" | "InspectProbeTranscriptMatrix");
     let mut args = vec![json!({"name":"SEQ_ID","required":true,"subject_kind":"sequence",
         "detail":"Exact loaded, verified linear genome window."})];
     if command {
@@ -22363,12 +22364,19 @@ fn gene_expression_map_descriptor(id: &str) -> Value {
         args.push(json!({"name":"request","required":true,"subject_kind":"other",
             "detail":"{group,probe_audit,columns:[LABEL,...],range_1based?:[START,END],scale_max?,format?:json|tsv|svg} and exactly one of comparison:PATH or reports:[{label,path},...]."}));
     }
+    if junctions {
+        args.extend([
+            json!({"name":if command {"--junction-report"} else {"junction_report"},"required":true,"subject_kind":"other","detail":"Local completed J1 report.json with its verified artifacts."}),
+            json!({"name":if command {"--reference-fasta"} else {"reference_fasta"},"required":true,"subject_kind":"other","detail":"Full uncompressed local FASTA bound by J1; the assembly must match the genome_id."}),
+        ]);
+    }
     let sequence = json!({"fact":"sequence.exists","subject":{"arg":"SEQ_ID"}});
     json!({
         "id":id, "kind":if command {"command"} else {"operation"},
         "mutating":"false", "requires_confirmation":false, "args":args,
         "reads":[sequence], "effects":[], "precondition_expr":{"all":[sequence]},
-        "description":if matrix {"Compare corroborated probe locations with exact gene_id transcript models. Geometry only, not a test of isoform expression."}
+        "description":if junctions {"Compare audited probe exon edges with exact saved J1 skips on a verified reference. No new alignment, statistics or isoform inference."}
+            else if matrix {"Compare corroborated probe locations with exact gene_id transcript models. Geometry only, not a test of isoform expression."}
             else {"Inspect saved probe measurements at verified DNA positions. Rechecks both local annotations; no refitting, inference or project changes."},
         "annotation_status":"fact_annotated", "registry":registry_metadata_for_introspection(id)
     })
@@ -23104,6 +23112,8 @@ fn annotated_introspection_capability_descriptors() -> Vec<Value> {
         gene_expression_map_descriptor("InspectGeneExpressionMap"),
         gene_expression_map_descriptor("gene-sets probe-transcripts"),
         gene_expression_map_descriptor("InspectProbeTranscriptMatrix"),
+        gene_expression_map_descriptor("gene-sets probe-junctions"),
+        gene_expression_map_descriptor("InspectProbeJunctions"),
         negative_design_capability_descriptor("negative-design preview"),
         negative_design_capability_descriptor("PreviewNegativeDesign"),
         sequence_design_capability_descriptor("sequence-design plan", false),
@@ -43315,10 +43325,14 @@ fn parse_display_command(tokens: &[String]) -> Result<ShellCommand, String> {
 fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCommand, String> {
     use gentle_protocol::gene_set_heatmap::*;
     use gentle_protocol::gene_heatmap::*;
-    let matrix = subcommand == "probe-transcripts";
+    let junctions = subcommand == "probe-junctions";
+    let (mut junction_report, mut reference_fasta) = (None, None);
+    let matrix = junctions || subcommand == "probe-transcripts";
     let map = matrix || subcommand == "expression-map";
     let genes = subcommand == "gene-heatmap";
-    let usage = if matrix {
+    let usage = if junctions {
+        "gene-sets probe-junctions SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] --junction-report PATH --reference-fasta PATH [--scale-max N] [--format json|tsv|svg]"
+    } else if matrix {
         "gene-sets probe-transcripts SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--scale-max N] [--format json|tsv|svg]"
     } else if map {
         "gene-sets expression-map SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH ...) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--range START..END] [--scale-max N] [--format json|tsv|svg]"
@@ -43360,6 +43374,12 @@ fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCo
                     return Err(format!("Duplicate contrast column '{value}'"));
                 }
                 columns.push(value.to_owned());
+            }
+            "--junction-report" if junctions && junction_report.is_none() && !value.trim().is_empty() => {
+                junction_report = Some(value.to_owned());
+            }
+            "--reference-fasta" if junctions && reference_fasta.is_none() && !value.trim().is_empty() => {
+                reference_fasta = Some(value.to_owned());
             }
             "--range" if map && !matrix && range_1based.is_none() => {
                 let (a,b) = value.split_once("..").ok_or(usage)?;
@@ -43430,7 +43450,13 @@ fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCo
             scale_max,
             format,
         });
-        if matrix {
+        if junctions {
+            Operation::InspectProbeJunctions {
+                seq_id: seq_id.into(), request,
+                junction_report: junction_report.ok_or(usage)?,
+                reference_fasta: reference_fasta.ok_or(usage)?,
+            }
+        } else if matrix {
             Operation::InspectProbeTranscriptMatrix { seq_id: seq_id.into(), request }
         } else {
             Operation::InspectGeneExpressionMap { seq_id: seq_id.into(), request }
@@ -43473,12 +43499,12 @@ fn parse_gene_set_heatmap(tokens: &[String], subcommand: &str) -> Result<ShellCo
 fn parse_gene_sets_command(tokens: &[String]) -> Result<ShellCommand, String> {
     if tokens.len() < 2 {
         return Err(
-            "gene-sets requires a subcommand: resolve, check-background, compare-groups, heatmap, gene-heatmap, expression-map, probe-transcripts, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
+            "gene-sets requires a subcommand: resolve, check-background, compare-groups, heatmap, gene-heatmap, expression-map, probe-transcripts, probe-junctions, produce, create-pool, promoter-cohort, or regulatory-partner-screen"
                 .to_string(),
         );
     }
     match tokens[1].as_str() {
-        kind @ ("heatmap" | "gene-heatmap" | "expression-map" | "probe-transcripts") => parse_gene_set_heatmap(&tokens[2..], kind),
+        kind @ ("heatmap" | "gene-heatmap" | "expression-map" | "probe-transcripts" | "probe-junctions") => parse_gene_set_heatmap(&tokens[2..], kind),
         "check-background" | "compare-groups" => {
             use gentle_protocol::gene_set_background::GeneSetBackgroundSource;
             use gentle_protocol::gene_set_groups::{GeneSetEnrichmentMethod, GeneSetGroup, GeneSetGroupFormat};
@@ -68326,6 +68352,14 @@ fn execute_op_command(
             return Ok(ShellRunResult {
                 state_changed: false,
                 output: json!({"result":{"gene_set_background":report}}),
+            });
+        }
+        Operation::InspectProbeJunctions { seq_id, request, junction_report, reference_fasta } => {
+            let report = engine.inspect_probe_junctions(seq_id, request, junction_report, reference_fasta)
+                .map_err(|e| e.to_string())?;
+            return Ok(ShellRunResult {
+                state_changed: false,
+                output: json!({"result":{"probe_junctions":report}}),
             });
         }
         Operation::InspectProbeTranscriptMatrix { seq_id, request } => {
