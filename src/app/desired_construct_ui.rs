@@ -247,16 +247,26 @@ impl DesiredConstructUiState {
         component: &mut DesiredComponent,
         semantic_drafts: &mut HashMap<String, String>,
     ) {
-        match &mut component.knowledge {
-            ComponentKnowledge::ProjectSequence { .. } => return,
-            ComponentKnowledge::SemanticRequirement { requirement } => {
-                semantic_drafts.insert(component.id.clone(), std::mem::take(requirement));
-            }
-            _ => {}
+        Self::select_alternative(
+            component,
+            semantic_drafts,
+            ComponentKnowledge::ProjectSequence { seq_id: String::new() },
+        );
+    }
+
+    fn select_alternative(
+        component: &mut DesiredComponent,
+        semantic_drafts: &mut HashMap<String, String>,
+        next: ComponentKnowledge,
+    ) {
+        if std::mem::discriminant(&component.knowledge) == std::mem::discriminant(&next) {
+            return;
         }
-        component.knowledge = ComponentKnowledge::ProjectSequence {
-            seq_id: String::new(),
-        };
+        if let ComponentKnowledge::SemanticRequirement { requirement } =
+            std::mem::replace(&mut component.knowledge, next)
+        {
+            semantic_drafts.insert(component.id.clone(), requirement);
+        }
     }
 
     fn select_semantic_requirement(
@@ -480,15 +490,23 @@ impl DesiredConstructUiState {
                                     );
                                 }
                                 if ui.button("Unknown placeholder").clicked() {
-                                    component.knowledge = ComponentKnowledge::UnknownPlaceholder {
-                                        length_bp: None,
-                                        length_range_bp: None,
-                                    };
+                                    Self::select_alternative(
+                                        component,
+                                        &mut self.semantic_drafts,
+                                        ComponentKnowledge::UnknownPlaceholder {
+                                            length_bp: None,
+                                            length_range_bp: None,
+                                        },
+                                    );
                                 }
                                 if ui.button("Exact sequence").clicked() {
-                                    component.knowledge = ComponentKnowledge::ExactSequence {
-                                        sequence: String::new(),
-                                    };
+                                    Self::select_alternative(
+                                        component,
+                                        &mut self.semantic_drafts,
+                                        ComponentKnowledge::ExactSequence {
+                                            sequence: String::new(),
+                                        },
+                                    );
                                 }
                                 if ui.button("Project sequence").clicked() {
                                     Self::select_project_sequence(
@@ -530,6 +548,11 @@ impl DesiredConstructUiState {
                                 }
                             });
                         }
+                    }
+                    if let Some(text) = self.semantic_drafts.get(&component.id)
+                        && !text.trim().is_empty()
+                    {
+                        ui.small(format!("Inactive requirement (draft only, not saved or enforced): {text}"));
                     }
                     preview::show(ui, component, engine, &mut self.preview);
                 });
@@ -1039,6 +1062,26 @@ mod tests {
             format!("{}\n", m13_reference_module_svg()),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn semantic_drafts_survive_placeholder_and_exact_modes() {
+        let mut panel = DesiredConstructUiState::default();
+        let component = &mut panel.draft.components[3];
+        component.knowledge = ComponentKnowledge::SemanticRequirement {
+            requirement: "library L only".into(),
+        };
+        let before = component.clone();
+        for next in [
+            ComponentKnowledge::UnknownPlaceholder { length_bp: Some(12), length_range_bp: None },
+            ComponentKnowledge::ExactSequence { sequence: "AC".into() },
+        ] {
+            DesiredConstructUiState::select_alternative(component, &mut panel.semantic_drafts, next);
+            assert_eq!(panel.semantic_drafts[&component.id], "library L only");
+            DesiredConstructUiState::select_semantic_requirement(component, &mut panel.semantic_drafts);
+            assert_eq!(*component, before);
+            assert!(panel.semantic_drafts.is_empty());
+        }
     }
 
     #[test]
