@@ -119,3 +119,22 @@ In the two-helix scadnano fixture the report contains one scaffold and two
 staples (staple-left and staple-right). Assigned means sequence information
 in the design, not material in stock or an observed assembly. This view
 reuses the strand table; it is not a per-domain resolution report.
+
+### Compare the same design in two formats
+
+Open each [two-helix example](../../test_files/fixtures/nanostructures/two_helix/)
+in turn. Compare **Strand inventory** and **Provenance, losses, and unsupported
+features**. No scaffold association or approval is needed.
+
+| Report field | two-helix.sc | two-helix.cadnano-v2.json |
+| --- | --- | --- |
+| Topology and geometry digests | Reference | Both match |
+| Source strand names | scaffold, staple-left, staple-right | Unavailable; displayed IDs are not original names |
+| Assigned sequences | 3 | 0 |
+| Semantic digest | Reference | Different |
+
+The export preserves the paths but not the names or sequence assignments.
+Zero assignments means the file supplies none, not that the strands are
+absent. Look for both loss codes: `cadnano_v2_strand_names_unavailable` and
+`cadnano_v2_sequences_unavailable`. Do not transfer an approval on the
+strength of a matching drawing.
