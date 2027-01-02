@@ -36,6 +36,7 @@ impl ExpressionPick {
     }
 }
 
+#[derive(Debug)]
 pub(super) struct TrackView {
     tracks: Arc<ExpressionTracks>,
     scale: f64,
@@ -43,6 +44,16 @@ pub(super) struct TrackView {
     bands: Vec<Band>,
     pending: Option<Mutex<mpsc::Receiver<StagedSvg>>>,
     status: String,
+}
+
+impl Clone for TrackView {
+    fn clone(&self) -> Self {
+        // Layout is viewport-specific; only the originating window may publish its export.
+        Self {
+            scale: self.scale,
+            ..Self::new(Arc::clone(&self.tracks))
+        }
+    }
 }
 
 impl TrackView {
