@@ -1,10 +1,11 @@
-//! G13: audit a second local position table against the original G6 assignments.
-//! No lookup, project navigation or replacement of the original annotation digest.
+//! G13 checks a second local position table against the original G6 assignments.
+//! G14 permits navigation only from a live audit, never from a serialized report.
 
 use super::{
-    GentleEngine, LimmaFeature, LimmaGeneColumn, ProbeGeometry, field, parse_coordinates, position,
-    read_annotation_bytes, sha256_prefixed_bytes,
+    ANNOTATION_LIMIT, GentleEngine, LimmaFeature, LimmaGeneColumn, ProbeGeometry, ProbeLocation,
+    field, parse_coordinates, position, read_annotation_bytes, sha256_prefixed_bytes,
 };
+use crate::digest_utils::sha256_file_hex;
 use csv::StringRecord;
 use gentle_protocol::GeneLocusProbeClass;
 use gentle_protocol::gene_heatmap::{
@@ -17,6 +18,81 @@ use std::path::Path;
 #[cfg(test)]
 #[path = "gene_probe_annotation_tests.rs"]
 mod tests;
+
+/// Session-only binding to the two explicitly chosen files. There is deliberately
+/// no constructor from a portable audit (its paths and coordinates are untrusted).
+pub struct LiveProbeAudit(ProbeAnnotationAudit);
+
+impl LiveProbeAudit {
+    /// Run G13 against the displayed matrix, ignoring any embedded audit.
+    pub fn check(
+        report: &GeneHeatmapReport,
+        request: &ProbeAnnotationRequest,
+    ) -> Result<Self, String> {
+        GentleEngine::audit_gene_probes(report, request).map(Self)
+    }
+
+    pub fn report(&self) -> &ProbeAnnotationAudit {
+        &self.0
+    }
+
+    /// Recheck both sources before following a target, outside the project lock.
+    pub fn recheck_sources(&self) -> Result<(), String> {
+        let audit = &self.0;
+        for (name, path, digest) in [
+            (
+                "Original mapping",
+                &audit.request.original_path,
+                &audit.original_sha256,
+            ),
+            (
+                "Additional coordinates",
+                &audit.request.coordinates_path,
+                &audit.coordinates_sha256,
+            ),
+        ] {
+            let path = Path::new(path);
+            if !path
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.len() <= ANNOTATION_LIMIT)
+                || !sha256_file_hex(path).is_ok_and(|hex| format!("sha256:{hex}") == *digest)
+            {
+                return Err(format!(
+                    "{name} changed or unavailable. Check assignments again."
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Resolve a single corroborated assignment. The location cites the coordinate
+    /// source; the original annotation digest remains separate on the G13 audit.
+    pub fn checked_location(&self, feature_id: &str) -> Result<ProbeLocation, String> {
+        let audit = &self.0;
+        let index = audit
+            .rows
+            .binary_search_by(|row| row.feature_id.as_str().cmp(feature_id))
+            .map_err(|_| "No such feature in the checked gene and column")?;
+        let row = &audit.rows[index];
+        if row.status != Status::Matched {
+            return Err(format!("Cannot locate {}: {}", row.feature_id, row.reason));
+        }
+        let coords = row
+            .coordinates
+            .as_ref()
+            .ok_or("Missing probe coordinates")?;
+        self.recheck_sources()?;
+        Ok(ProbeLocation {
+            feature_id: row.feature_id.clone(),
+            annotation_sha256: audit.coordinates_sha256.clone(),
+            chromosome: coords.chromosome.clone(),
+            strand: coords.strand.clone(),
+            exon_id: coords.exon_id.clone(),
+            genome_id: Some(audit.request.genome_id.clone()),
+            geometry: coords.geometry,
+        })
+    }
+}
 
 fn valid(value: &str) -> bool {
     !value.is_empty() && value.trim() == value && !value.chars().any(char::is_control)

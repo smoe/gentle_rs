@@ -1,7 +1,9 @@
-//! Optional, cell-bound G13 audit. Never hand supplementary positions to the G10 locator.
+//! G13 cell audit and explicit G14 navigation from corroborated rows only.
 
 use super::super::group_worker;
-use super::{Arc, GeneHeatmapReport, GentleEngine, Line, ScrollArea, Ui, egui};
+use super::navigation::target_buttons;
+use super::{Arc, GeneHeatmapReport, GentleEngine, Line, RwLock, ScrollArea, Ui, egui};
+use crate::engine::gene_probe_navigation::{LiveProbeAudit, ProbeFocus};
 use gentle_protocol::gene_heatmap::{
     ProbeAnnotationAudit, ProbeAnnotationRequest, ProbeAnnotationStatus as Status,
     ProbeCoordinateSystem, ProbeGeometry,
@@ -9,17 +11,44 @@ use gentle_protocol::gene_heatmap::{
 use std::path::Path;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-type Outcome = Result<ProbeAnnotationAudit, String>;
+type Outcome = Result<LiveProbeAudit, String>;
+type Selection = (Line, usize);
+
+fn probe_line(
+    report: &GeneHeatmapReport,
+    ((r, _), col): Selection,
+    audit: &ProbeAnnotationAudit,
+    index: usize,
+) -> Option<Selection> {
+    let row = report.rows.get(r)?;
+    let column = report.columns.get(col)?;
+    let probe = audit.rows.get(index)?;
+    if probe.status != Status::Matched
+        || report.group != audit.group
+        || row.gene_id != audit.request.gene_id
+        || column.input.label != audit.request.column
+        || column.sha256 != audit.report_sha256
+        || column.contrast_sha256.as_ref() != Some(&audit.contrast_sha256)
+        || column.annotation_sha256.as_ref() != Some(&audit.original_sha256)
+    {
+        return None;
+    }
+    let line = row.probes.iter().position(|key| {
+        key.feature_id == probe.feature_id && key.annotation_sha256 == audit.original_sha256
+    })?;
+    Some(((r, (row.probes.len() > 1).then_some(line)), col))
+}
 
 #[derive(Default)]
 pub(super) struct AuditPanel {
-    cell: Option<(usize, usize)>,
+    selection: Option<Selection>,
     original: String,
     coordinates: String,
     genome: String,
     confirmed: bool,
     pending: Option<Receiver<Outcome>>,
-    result: Option<ProbeAnnotationAudit>,
+    result: Option<Arc<LiveProbeAudit>>,
+    navigation: ProbeJump,
     message: String,
 }
 
@@ -44,19 +73,30 @@ fn select_file(ui: &mut Ui, label: &str, path: &mut String) -> bool {
 }
 
 impl AuditPanel {
-    fn select(&mut self, cell: Option<(usize, usize)>, report: &GeneHeatmapReport) {
-        if cell == self.cell {
+    pub(super) fn clear_navigation(&mut self) {
+        self.navigation = ProbeJump::default();
+    }
+
+    fn select(&mut self, selection: Option<Selection>, report: &GeneHeatmapReport) {
+        if selection == self.selection {
             return;
         }
-        if cell.is_some() && self.cell.map(|(_, i)| i) == cell.map(|(_, i)| i) {
-            self.cell = cell;
+        self.clear_navigation();
+        let previous = std::mem::replace(&mut self.selection, selection);
+        if let (Some(((old, _), i)), Some(((new, _), j))) = (previous, selection)
+            && i == j
+        {
+            // An audit covers the entire cell, but a pending jump belongs to one probe.
+            if old == new {
+                return;
+            }
             self.pending = None;
             self.result = None;
             self.message.clear();
         } else {
             *self = Self {
-                cell,
-                genome: cell
+                selection,
+                genome: selection
                     .and_then(|(_, i)| report.columns[i].limma.as_ref())
                     .and_then(|l| l.genome_id.clone())
                     .unwrap_or_default(),
@@ -68,7 +108,7 @@ impl AuditPanel {
     fn poll(&mut self, ui: &mut Ui) {
         let Some(rx) = &self.pending else { return };
         match rx.try_recv() {
-            Ok(Ok(result)) => self.result = Some(result),
+            Ok(Ok(result)) => self.result = Some(Arc::new(result)),
             Ok(Err(message)) => self.message = message,
             Err(TryRecvError::Disconnected) => {
                 self.message = "Annotation worker disconnected.".into()
@@ -85,19 +125,20 @@ impl AuditPanel {
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
+        engine: &Arc<RwLock<GentleEngine>>,
         report: &Arc<GeneHeatmapReport>,
-        selection: Option<(Line, usize)>,
-    ) {
-        let cell = selection.map(|((r, _), i)| (r, i));
-        self.select(cell, report);
-        let Some((r, i)) = cell else { return };
+        selection: &mut Option<Selection>,
+    ) -> Option<ProbeFocus> {
+        self.select(*selection, report);
+        let current @ ((r, _), i) = (*selection)?;
         let row = &report.rows[r];
         let column = &report.columns[i];
         if row.cells[i].features.is_empty() || column.limma.is_none() {
-            return;
+            return None;
         }
         self.poll(ui);
-        ui.collapsing("Check additional probe annotation", |ui| {
+        let mut focus = None;
+        let panel = ui.collapsing("Check additional probe annotation", |ui| {
             ui.label(format!(
                 "{} / {} | All {} assigned features",
                 row.gene_id,
@@ -105,7 +146,7 @@ impl AuditPanel {
                 row.cells[i].features.len()
             ));
             ui.small(
-                "Check a second TSV without changing the saved mapping or opening the DNA map.",
+                "Check a second TSV without changing the saved mapping. Only matched probes can be located.",
             );
             if self.pending.is_some() {
                 ui.horizontal(|ui| {
@@ -135,6 +176,7 @@ impl AuditPanel {
                 )
                 .changed();
             if changed || original || extra || genome {
+                self.clear_navigation();
                 self.result = None;
                 self.message.clear();
             }
@@ -155,13 +197,14 @@ impl AuditPanel {
                     coordinate_system: ProbeCoordinateSystem::OneBasedInclusive,
                     expected_coordinates_sha256: None,
                 };
+                self.clear_navigation();
                 self.result = None;
                 self.message.clear();
                 let snapshot = report.clone();
                 match group_worker(
                     "gene-probe-audit",
                     "Check additional probe annotation",
-                    move || GentleEngine::audit_gene_probes(&snapshot, &request),
+                    move || LiveProbeAudit::check(&snapshot, &request),
                 ) {
                     Ok(rx) => self.pending = Some(rx),
                     Err(e) => self.message = e.to_string(),
@@ -172,13 +215,28 @@ impl AuditPanel {
                 ui.label(&self.message);
             }
             if let Some(result) = &self.result {
-                show_audit(ui, result);
+                let clicked = show_audit(ui, result.report(), &self.navigation);
+                if let Some(index) = clicked {
+                    let Some(line) = probe_line(report, current, result.report(), index) else {
+                        self.navigation = ProbeJump::default();
+                        self.message = "Probe no longer matches this cell. Check assignments again.".into();
+                        return;
+                    };
+                    self.selection = Some(line);
+                    *selection = Some(line);
+                }
+                focus = self.navigation.show(ui, engine, result, clicked);
             }
         });
+        if panel.body_returned.is_none() || panel.header_response.clicked() {
+            self.clear_navigation();
+            return None;
+        }
+        focus
     }
 }
 
-fn show_audit(ui: &mut Ui, report: &ProbeAnnotationAudit) {
+fn show_audit(ui: &mut Ui, report: &ProbeAnnotationAudit, navigation: &ProbeJump) -> Option<usize> {
     ui.horizontal_wrapped(|ui| {
         if ui
             .button("Copy audit JSON")
@@ -197,6 +255,7 @@ fn show_audit(ui: &mut Ui, report: &ProbeAnnotationAudit) {
         ));
     });
     let height = ui.spacing().interact_size.y;
+    let mut clicked = None;
     ScrollArea::both()
         .id_salt((
             "probe_audit",
@@ -205,7 +264,8 @@ fn show_audit(ui: &mut Ui, report: &ProbeAnnotationAudit) {
         ))
         .max_height(165.0)
         .show_rows(ui, height, report.rows.len(), |ui, range| {
-            for row in &report.rows[range] {
+            for i in range {
+                let row = &report.rows[i];
                 let status = match row.status {
                     Status::Matched => "Matched",
                     Status::FeatureIdOnly => "Feature ID only",
@@ -229,37 +289,305 @@ fn show_audit(ui: &mut Ui, report: &ProbeAnnotationAudit) {
                     }
                     None => row.reason.clone(),
                 };
-                ui.label(format!("{} | {status} | {detail}", row.feature_id))
-                    .on_hover_text(format!(
-                        "{} | original rows: {}, coordinate rows: {}",
-                        row.reason, row.original_rows, row.coordinate_rows
-                    ));
+                let selected = navigation.row == Some(i);
+                let busy = selected && navigation.pending.is_some();
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            row.status == Status::Matched && !busy,
+                            egui::Button::new("Find in DNA").selected(selected),
+                        )
+                        .on_disabled_hover_text(if busy {
+                            "Checking this probe..."
+                        } else {
+                            row.reason.as_str()
+                        })
+                        .clicked()
+                    {
+                        clicked = Some(i);
+                    }
+                    ui.label(format!("{} | {status} | {detail}", row.feature_id))
+                        .on_hover_text(format!(
+                            "{} | original rows: {}, coordinate rows: {}",
+                            row.reason, row.original_rows, row.coordinate_rows
+                        ));
+                });
             }
         });
+    clicked
+}
+
+enum JumpReply {
+    Targets(Vec<ProbeFocus>),
+    Open(ProbeFocus),
+}
+
+#[derive(Default)]
+struct ProbeJump {
+    row: Option<usize>,
+    targets: Vec<ProbeFocus>,
+    pending: Option<Receiver<Result<JumpReply, String>>>,
+    message: String,
+}
+
+impl ProbeJump {
+    fn choose(&mut self, row: usize) {
+        *self = Self {
+            row: Some(row),
+            ..Self::default()
+        };
+    }
+
+    fn confirm(
+        engine: &RwLock<GentleEngine>,
+        audit: &LiveProbeAudit,
+        i: usize,
+        mut target: ProbeFocus,
+    ) -> Result<JumpReply, String> {
+        audit.recheck_sources()?;
+        let engine = engine.read().map_err(|_| "Cannot read project")?;
+        if !target.matches_loaded_sequence(&engine) {
+            return Err("DNA target changed. Find the probe again.".into());
+        }
+        let report = audit.report();
+        target.description = format!(
+            "Matched on {}: {} / {} / {} | {}",
+            report.request.genome_id,
+            report.request.gene_id,
+            report.request.column,
+            report.rows[i].feature_id,
+            target.description
+        );
+        Ok(JumpReply::Open(target))
+    }
+
+    fn start(&mut self, work: impl FnOnce() -> Result<JumpReply, String> + Send + 'static) {
+        self.message.clear();
+        match group_worker(
+            "gene-probe-jump",
+            "Check supplementary probe position",
+            work,
+        ) {
+            Ok(rx) => self.pending = Some(rx),
+            Err(error) => self.message = error.to_string(),
+        }
+    }
+
+    fn stop(&mut self) {
+        *self = Self {
+            message: "Stopped waiting.".into(),
+            ..Self::default()
+        };
+    }
+
+    fn poll(&mut self) -> Option<ProbeFocus> {
+        let reply = match self.pending.as_ref()?.try_recv() {
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err("Navigation worker disconnected.".into()),
+            Ok(reply) => reply,
+        };
+        self.pending = None;
+        match reply {
+            Ok(JumpReply::Targets(targets)) => self.targets = targets,
+            Ok(JumpReply::Open(target)) => return Some(target),
+            Err(message) => {
+                self.targets.clear();
+                self.message = message;
+            }
+        }
+        None
+    }
+
+    fn show(
+        &mut self,
+        ui: &mut Ui,
+        engine: &Arc<RwLock<GentleEngine>>,
+        audit: &Arc<LiveProbeAudit>,
+        clicked: Option<usize>,
+    ) -> Option<ProbeFocus> {
+        // Discard the previous receiver before polling, even if its answer is already queued.
+        if let Some(i) = clicked {
+            self.choose(i);
+            let id = audit.report().rows[i].feature_id.clone();
+            let audit = audit.clone();
+            let engine = engine.clone();
+            self.start(move || {
+                let location = audit.checked_location(&id)?;
+                let engine = engine.read().map_err(|_| "Cannot read project")?;
+                engine
+                    .probe_navigation_targets(&location, &audit.report().request.genome_id)
+                    .map(JumpReply::Targets)
+            });
+        }
+        if let Some(i) = self.row {
+            let report = audit.report();
+            let row = &report.rows[i];
+            ui.strong(format!(
+                "Additional annotation: {} / {} / {} | Matched",
+                row.feature_id, report.request.genome_id, report.request.column
+            ))
+            .on_hover_text(format!(
+                "{}\n{}\nOriginal assignment: {}",
+                report.request.coordinates_path, report.coordinates_sha256, row.original_token
+            ));
+        }
+        if self.pending.is_some() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Checking files and project...");
+                if ui.button("Stop waiting").clicked() {
+                    self.stop();
+                }
+            });
+            if let Some(target) = self.poll() {
+                return Some(target);
+            }
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if !self.message.is_empty() {
+            ui.colored_label(ui.visuals().warn_fg_color, &self.message);
+        }
+        if self.pending.is_none() && !self.targets.is_empty() {
+            ui.small("Exon overlap is positional only. Junction edges do not prove splicing.");
+            let i = self.row?;
+            let row = &audit.report().rows[i];
+            if let Some(target) =
+                target_buttons(ui, ("audit_targets", &row.feature_id), &self.targets)
+            {
+                let engine = engine.clone();
+                let audit = audit.clone();
+                self.start(move || Self::confirm(&engine, &audit, i, target));
+                ui.ctx().request_repaint();
+            }
+        }
+        None
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn checked(dir: &Path) -> (GeneHeatmapReport, Arc<LiveProbeAudit>) {
+        let mut req = GentleEngine::synthetic_probe_audit(dir);
+        let input = req.probe_audit.take().unwrap();
+        let report = GentleEngine::inspect_gene_heatmap(&req).unwrap();
+        let audit = LiveProbeAudit::check(&report, &input).unwrap();
+        (report, Arc::new(audit))
+    }
+
+    #[test]
+    fn g14_inspector_follows_the_exact_probe_line_not_its_name_or_row_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut report, audit) = checked(dir.path());
+        let cell = ((2, None), 0);
+        let mut other = report.rows[2].probes[0].clone();
+        other.annotation_sha256 = "different annotation".into();
+        report.rows[2].probes.insert(0, other);
+        let first = probe_line(&report, cell, audit.report(), 0).unwrap();
+        assert_eq!(first, ((2, Some(1)), 0));
+        assert_eq!(
+            probe_line(&report, first, audit.report(), 1),
+            Some(((2, Some(2)), 0))
+        );
+        assert!(probe_line(&report, ((2, None), 1), audit.report(), 0).is_none());
+        assert!(probe_line(&report, ((1, None), 0), audit.report(), 0).is_none());
+        let mut other_group = audit.report().clone();
+        other_group.group = "Another group".into();
+        assert!(probe_line(&report, cell, &other_group, 0).is_none());
+        let mut other_contrast = audit.report().clone();
+        other_contrast.contrast_sha256 = "replaced".into();
+        assert!(probe_line(&report, cell, &other_contrast, 0).is_none());
+        report.columns[0].sha256 = "replaced".into();
+        assert!(probe_line(&report, cell, audit.report(), 0).is_none());
+    }
+
+    #[test]
+    fn g14_inspector_drops_late_jumps_on_stop_probe_and_cell_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (report, audit) = checked(dir.path());
+        let mut panel = AuditPanel::default();
+        panel.select(Some(((2, Some(0)), 0)), &report);
+        panel.result = Some(audit.clone());
+        let jump = &mut panel.navigation;
+        jump.choose(0);
+        let (tx, rx) = std::sync::mpsc::channel();
+        jump.pending = Some(rx);
+        assert!(tx.send(Err("already queued".into())).is_ok());
+        jump.choose(1);
+        assert!(jump.poll().is_none() && jump.message.is_empty());
+        let (tx, rx) = std::sync::mpsc::channel();
+        jump.pending = Some(rx);
+        jump.stop();
+        assert!(tx.send(Err("late".into())).is_err());
+        assert!(jump.row.is_none() && jump.targets.is_empty());
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        jump.pending = Some(rx);
+        panel.select(Some(((2, Some(1)), 0)), &report);
+        assert!(tx.send(Err("late".into())).is_err());
+        assert!(Arc::ptr_eq(panel.result.as_ref().unwrap(), &audit));
+        let (tx, rx) = std::sync::mpsc::channel();
+        panel.navigation.pending = Some(rx);
+        panel.select(Some(((2, None), 1)), &report);
+        assert!(tx.send(Err("late".into())).is_err());
+        assert!(panel.result.is_none());
+    }
+
+    #[test]
+    fn g14_inspector_rechecks_sources_and_project_before_opening_a_chosen_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, audit) = checked(dir.path());
+        let engine = GentleEngine::synthetic_probe_project();
+        let loc = audit.checked_location("c2").unwrap();
+        let input = &audit.report().request;
+        let targets = engine
+            .probe_navigation_targets(&loc, &input.genome_id)
+            .unwrap();
+        let target = targets
+            .into_iter()
+            .find(|t| t.seq_id == "b" && t.start == 10)
+            .unwrap();
+        let dna = engine.state().sequences["b"].clone();
+        let before = serde_json::to_value(engine.state()).unwrap();
+        let engine = Arc::new(RwLock::new(engine));
+        let JumpReply::Open(focus) =
+            ProbeJump::confirm(&engine, &audit, 1, target.clone()).unwrap()
+        else {
+            panic!("Expected a verified jump")
+        };
+        assert!(focus.description.contains("C / Sample 0 / c2"));
+        let mut window = crate::window::Window::new_dna(dna, "b".into(), engine.clone());
+        window.focus_heatmap_probe(focus);
+        assert_eq!(window.selection_range_0based(), Some((10, 11)));
+        assert_eq!(
+            serde_json::to_value(engine.read().unwrap().state()).unwrap(),
+            before
+        );
+        let replaced = RwLock::new(GentleEngine::synthetic_probe_project());
+        assert!(ProbeJump::confirm(&replaced, &audit, 1, target.clone()).is_err());
+        std::fs::write(&input.coordinates_path, "replaced").unwrap();
+        assert!(ProbeJump::confirm(&engine, &audit, 1, target).is_err());
+    }
+
     #[test]
     fn g13_inspector_binds_results_to_gene_and_column_and_discards_late_replies() {
         let dir = tempfile::tempdir().unwrap();
-        let req = GentleEngine::synthetic_probe_audit(dir.path());
-        let mut report = GentleEngine::inspect_gene_heatmap(&req).unwrap();
+        let (report, audit) = checked(dir.path());
         let mut panel = AuditPanel::default();
-        panel.select(Some((2, 0)), &report);
-        panel.result = report.probe_audit.take().map(|a| *a);
+        panel.select(Some(((2, None), 0)), &report);
+        panel.result = Some(audit);
         panel.original = "mapping.tsv".into();
-        panel.select(Some((2, 0)), &report);
-        assert_eq!(panel.result.as_ref().unwrap().rows.len(), 2);
-        panel.select(Some((0, 0)), &report);
+        panel.select(Some(((2, None), 0)), &report);
+        assert_eq!(panel.result.as_ref().unwrap().report().rows.len(), 2);
+        panel.select(Some(((0, None), 0)), &report);
         assert!(panel.result.is_none());
         assert_eq!(panel.original, "mapping.tsv");
         let (tx, rx) = std::sync::mpsc::channel();
         panel.pending = Some(rx);
         panel.confirmed = true;
-        panel.select(Some((0, 1)), &report);
+        panel.select(Some(((0, None), 1)), &report);
         assert!(tx.send(Err("late".into())).is_err());
         assert!(!panel.confirmed && panel.pending.is_none() && panel.original.is_empty());
     }
