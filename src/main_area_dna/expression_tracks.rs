@@ -162,7 +162,7 @@ impl TrackView {
             let [r, g, b] = color.unwrap_or([226, 230, 233]);
             let fill = Color32::from_rgb(r, g, b);
             let hit = |rect: Rect, part: usize| {
-                let id = ui.id().with(("expression", band.lane, glyph.mark, part));
+                let id = ui.scope_id().with(("expression", band.lane, glyph.mark, part));
                 let response = ui
                     .interact(rect, id, Sense::click())
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
