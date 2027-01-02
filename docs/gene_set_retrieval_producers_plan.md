@@ -1075,25 +1075,152 @@ comparison to complete the remaining checks:
 
 ## G16 Offline Acceptance
 
-**Pending (Main thread).** Record the SHA, platform and named `g16_`
-results: eight engine regressions, one parser, one direct CLI and one MCP
-test. Include the CLI binary target, check the glossary and parity matrix,
-and rerun G15 after the shared projection change.
+2027-01-02, macOS 27.3 (26C62), arm64. G16 `e628922d` entered
+`main` via `7c2bb60f37bf4cd04e62f52894d36c2cfa44847d`. Separate checkout,
+private Cargo target/build directories, desktop defaults, one build job,
+incremental and debug information off. No result from the concurrently
+running main-checkout Nextest is included.
 
-1. Reuse the G13 mapping, a matching supplement, the anchored project and
-   G9 comparison. Run [expression-map](protocol.md#expression-map-replay-g16)
-   with `--group First --probe-audit @audit.json --column Up --column Down`
-   and an explicit sequence ID. Repeat with the individual reports.
-   Compare the structured CLI and MCP results, then the raw CLI SVG/TSV
-   with MCP's corresponding field, using identical range and scale.
-2. Compare the SVG to G15 for the same project and view. Inspect both
-   orientations, one visible junction edge, clipped intervals, a fully
-   cropped-out mark and an assignment conflict in JSON and TSV. Verify
-   that a feature-ID-only match never draws a mark.
-3. Check rejection of an altered original, changed pinned supplement,
-   wrong genome, unknown column and unverified sequence. Compare project
-   and source hashes before and after each read-only replay. No downloads,
-   fitting or additional array processing.
+- Initial run: `ef6f97f51f7e51f8521b12c558d095b463a10ad8` (merge plus the
+  G15 compile repair). G16 11/11, G14 8/8, glossary 17/17, desktop check,
+  CLI/MCP build and parity matrix passed. Two G15 headless tests failed
+  on dropped egui texture updates. See [G15](#g15-offline-acceptance).
+- `python3 -B scripts/generate_capability_maturity.py --check` reproduced
+  four stale glossary digests. The bundled catalog and the cloning, PCR
+  primer design and TSS collection projections still named the pre-G16
+  glossary (`bb4be5b4`). Regeneration with `--write` changed just those
+  four hashes to `47073d96`; the same check passed.
+- Final verification: `13e987db10f16a76bb90c2ab49cc0abe0e6cccb0` including
+  the test-only delta handling and four refreshed digests. **11/11 G16**
+  (eight engine, one shell, one MCP, one CLI), **11/11 G15** plus the
+  G16 overlap, **8/8 G14** and **17/17 glossary**; no ignored tests.
+  Test names were matched to the functions in source. Desktop check,
+  binary build and parity matrix passed. The macOS linker warned about
+  `__eh_frame` size, not a link failure.
+
+```sh
+cargo test --locked --offline --lib --bin gentle_cli g16_
+cargo test --locked --offline --lib g15_
+cargo test --locked --offline --lib g14_
+cargo test --locked --offline --lib engine_shell::tests::glossary_ -- --test-threads=1
+cargo check --locked --offline
+cargo build --locked --offline --bin gentle_cli --bin gentle_mcp --bin gentle_examples_docs
+cargo run --locked --offline --bin gentle_examples_docs -- parity-matrix-check
+```
+
+G16 cases:
+
+```text
+g16_cli_maps_local_reports_and_prints_only_the_requested_projection
+g16_keeps_omissions_in_tables_without_drawing_unverified_positions
+g16_local_and_genomic_coordinates_keep_junction_source_order_on_either_strand
+g16_mcp_matches_shell_for_three_formats_and_preserves_saved_project
+g16_operation_preserves_project_and_returns_contrasts_in_source_order
+g16_rejects_ambiguous_sources_columns_and_invalid_display_parameters_at_engine_boundary
+g16_rejects_unknown_unverified_or_incompatible_windows_and_stale_annotations
+g16_saved_comparison_replays_without_source_reports_and_with_independent_scale
+g16_shell_requires_explicit_target_columns_and_exactly_one_source
+g16_svg_matches_g15_projection_for_the_same_view_and_scale
+g16_tsv_keeps_true_zero_distinct_from_missing_adjusted_p
+```
+
+### Process replay
+
+Replayed [expression-map](protocol.md#expression-map-replay-g16) on the
+saved synthetic G13 project, First / G01 / Up, using the G9 comparison
+and, separately, its three embedded G6 reports (Down, Up, File).
+Recovered individual report bytes without reserialization and checked
+each against its saved SHA-256. The comparison path uses embedded
+snapshots, not the original external paths. The selected columns are
+two directions of Control, **not two independent contrasts**.
+
+Example with paths shortened:
+
+```sh
+gentle_cli --state G13.gentle.json gene-sets expression-map Forward \
+  --comparison G9.json --group First --probe-audit @audit.json \
+  --column Up --column Down --range 15..26 --scale-max 4 --format svg
+```
+
+For the second form, replace `--comparison G9.json` with
+`--report Down 'Down individual.json' --report Up 'Up individual.json' --report File 'File individual.json'`. The audit names G3Toy, original CRLF mapping,
+supplement pinned by SHA-256, one-based inclusive coordinates and the
+Up / G01 cell. Sent the equivalent request to a separate `gentle_mcp`
+process via stdio `op`, `InspectGeneExpressionMap`, `confirm: true`.
+Compared parsed reports, not the transport envelopes. For each TSV/SVG,
+compared CLI stdout byte-for-byte to the MCP field and the remaining MCP
+fields to JSON. Reports retained Down, Up source order.
+
+| Local range (inclusive) | Observed placement |
+| --- | --- |
+| Forward 1..300 | p01 14..16; p02 edges 80, 21 |
+| Reverse 1..300 | p01 285..287; p02 edges 221, 280 |
+| Forward 15..26 / Reverse 265..286 | p01 clipped, p02 second edge only (21 / 280) |
+| Forward 80..80 / Reverse 221..221 | p01 outside, p02 first edge only |
+| Forward 87..119 / Reverse 180..199 | Both outside; no glyph, full coordinates retained in tables |
+
+p01 and p02 retained logFC 2 and 1 and adjusted p 0.01 and 0.05.
+Checked both local and genomic coordinates, DNA, mapping, supplement,
+report and contrast digests, and all 39 TSV fields against JSON.
+Parsed SVG lane captions, positions, edge counts, connecting lines,
+colours at limits 2 and 4 and source hashes. Independently rendered
+the full forward map and cropped reverse map with librsvg.
+
+**Negative controls, both source forms:** a changed original or pinned
+supplement, wrong genome, unknown column, unverified DNA or incompatible
+File mapping failed on both interfaces. ID-only p02 was unplaced and
+absent from SVG. With two conflicting assignments, both rows kept their
+measurements and reasons without coordinates; SVG was refused rather
+than drawing an unsupported location. With both probes merely outside
+the view, SVG succeeded with empty lanes.
+
+### Additional contrasts and G15 comparison
+
+The second synthetic project used the existing G15 test helpers
+`synthetic_probe_project`, `synthetic_probe_audit` and `freeze_test_heatmap`.
+Tested Target / C, Sample 0 and Sample 2 (time 0 and time 2) on
+assembly.1 chr7:101..200, sequences a (+) and b (-).
+
+- c1 (104..106, logFC +2) mapped to 4..6 and 95..97. c2 (190 then 111,
+  logFC -2) mapped to 90 then 11 and 11 then 90. Crops 6..11 and 90..95
+  clipped c1 and showed only the second c2 edge. At scale 2, the positive
+  and negative colours were `#a7252e` and `#1b4f97` respectively.
+- An alternate supplement placed c2 at 105..108, overlapping c1.
+  Both views separated the four marks across the two lanes. Opposing
+  values were retained, not averaged.
+- Sample 1 controls: B / p2 at 102..103 had logFC 0, adjusted p 0.01
+  (neutral fill). D / d at 104..105 retained logFC 0.5 but no adjusted p
+  (JSON null, empty TSV field, grey crossed mark, tooltip NA).
+
+A temporary test on the final source plus a test-only hook ran once
+(`cargo test --locked --offline --lib qa_compare_g15_desktop_replay -- --nocapture --test-threads=1`,
+1/1; hook removed). It loaded both projects, opened their saved comparisons,
+projected the gene heatmap, checked the live probe audit, resolved the
+target, called the G15 track projection and `export_expression_svg`, and
+compared with G16 at identical range, columns and scale. Serialized engine
+state was unchanged. All **17/17 SVGs** (nine G13, eight additional)
+also matched the unmodified CLI and MCP binaries byte-for-byte for both
+source forms. All 48 SVG probe tooltips matched JSON logFC and adjusted p.
+This tests the interactive view's export path, **not** native GUI operation.
+
+### Read-only result and limits
+
+On the final SHA, 120 paired CLI/MCP calls: 58 successful pairs and 14
+expected refusals on G13, plus 48 successful pairs on the second project.
+SHA-256 before and after each process agreed for the projects, comparisons,
+individual reports, audit requests and mapping inputs. Negative cases
+used separate files.
+
+| File | SHA-256 before and after |
+| --- | --- |
+| G13.gentle.json | `b19b5775585f3708fba1c8ec3616e363e69f22fbca7e98574f027229d8dc37fe` |
+| G9.json | `9071733479ab6627dabea5afc3e1a7e17b58ae93eb24efce47413363c72c5388` |
+| Tracks.gentle.json | `d4cfa2f280d1e6788b23e6244192d5b634f72da1fc9615c190d0e4cd3b6e190c` |
+| Tracks.json | `e672d44d5c78904ec7e0f0279de4a4419bcad69e9154e2c45ec958b3247b1d53` |
+
+No G16 output discrepancy found in these synthetic cases. No downloads,
+new statistics or array reprocessing. Native G15 interaction, authentic
+expression-map replay and Windows/Linux checks remain open.
 
 ## Accepted Design
 

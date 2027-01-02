@@ -18,7 +18,9 @@
   Select an existing DNA window, gene and contrasts. SVG draws the
   selected range; JSON and TSV retain measurements, source digests and
   reasons for absent marks. No array reanalysis or project edits.
-  [Offline checks](gene_set_retrieval_producers_plan.md#g16-offline-acceptance) pending.
+  [Offline macOS checks](gene_set_retrieval_producers_plan.md#g16-offline-acceptance)
+  passed for the saved synthetic cases. The bundled capability catalogs
+  now reference the G16 glossary. Windows and Linux remain open.
 
 ## 2027-01-02 - Restore Desired Construct Cartoon in native Help
 
