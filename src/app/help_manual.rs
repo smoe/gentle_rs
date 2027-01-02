@@ -38,6 +38,23 @@ pub(super) struct ManualBook {
     pub root: Option<PathBuf>,
 }
 
+// Only hide a complete block of web bookmark stubs. A literal marker in a
+// Markdown example or a missing end marker must not truncate an offline book.
+fn legacy_link_range(index: &str) -> Option<Range<usize>> {
+    let mut start = None;
+    for (event, span) in Parser::new(index).into_offset_iter() {
+        if !matches!(event, Event::Start(Tag::HtmlBlock)) {
+            continue;
+        }
+        match index[span.clone()].trim() {
+            "<!-- manual-legacy:start -->" => start = Some(span.start),
+            "<!-- manual-legacy:end -->" => return start.map(|offset| offset..span.end),
+            _ => {}
+        }
+    }
+    None
+}
+
 impl ManualBook {
     pub fn embedded(sources: &[ManualSource]) -> Self {
         Self::from_texts(sources, sources.iter().map(|source| source.markdown.to_owned()).collect(), None)
@@ -47,16 +64,14 @@ impl ManualBook {
         assert_eq!(sources.len(), texts.len(), "one text per manual source");
         let mut markdown = String::new();
         let mut documents = Vec::new();
-        for (source, text) in sources.iter().zip(texts) {
-            // Compatibility stubs are for old web bookmarks. The native reader
-            // routes those aliases directly, so they must not crowd its tree/search.
-            let text = if source.id == "index" {
-                text.split("<!-- manual-legacy:start -->").next().unwrap_or(&text)
-            } else {
-                &text
-            };
+        for (source, mut text) in sources.iter().zip(texts) {
+            if source.id == "index"
+                && let Some(range) = legacy_link_range(&text)
+            {
+                text.replace_range(range, "");
+            }
             let start = markdown.len();
-            markdown.push_str(text);
+            markdown.push_str(&text);
             markdown.push_str("\n\n");
             documents.push(ManualDocument {
                 path: source.path.to_string(),
@@ -430,6 +445,32 @@ impl ManualPages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_index_preserves_searchable_sections_after_legacy_links() {
+        let text = concat!(
+            "# Manual\n\n```md\n<!-- manual-legacy:start -->\n```\n\nKeep this example.\n\n",
+            "<!-- manual-legacy:start -->\n## Old bookmark\n<!-- manual-legacy:end -->\n",
+            "\n## Later section\n\nSearchable text.\n"
+        );
+        for path in ["docs/gui.md", "docs/cli.md"] {
+            let sources = [ManualSource {
+                id: "index", path, title: "Manual", group: "Start here", markdown: "",
+            }];
+            for newline in ["\n", "\r\n"] {
+                let input = text.replace('\n', newline);
+                let book = ManualBook::from_texts(&sources, vec![input], None);
+                assert!(book.markdown.contains("Keep this example."));
+                assert!(!book.markdown.contains("Old bookmark"));
+                let pages = ManualPages::from_book(&book);
+                let page = pages.page_for_document(path, "later-section").unwrap();
+                let line = book.markdown.lines().position(|s| s == "Searchable text.").unwrap();
+                assert_eq!(pages.page_for_line(line + 1), page);
+                assert!(pages.pages[page].markdown.contains("Searchable text."));
+            }
+        }
+        assert!(legacy_link_range("<!-- manual-legacy:start -->\n## Still here").is_none());
+    }
 
     #[test]
     fn manual_book_scopes_duplicate_fragments_and_references_to_their_file() {

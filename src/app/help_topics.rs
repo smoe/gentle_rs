@@ -34,6 +34,7 @@ help_topics! {
     GenomeInspector => ("reference-genomes-main-menu", "prepared-references"),
     GenomeTracks => ("reference-genomes-main-menu", "import-genome-tracks"),
     GenomeCaches => ("reference-genomes-main-menu", "clear-caches"),
+    DesiredConstruct => ("desired-construct-cartoon", ""),
     Gibson => ("gibson-workspace", ""),
     Rack => ("rack-view", ""),
     RackLabels => ("rack-view", ""),

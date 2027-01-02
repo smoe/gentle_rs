@@ -86,5 +86,5 @@ These topic links do not imply identical feature coverage across interfaces.
 
 ---
 
-[GUI Manual](../gui.md) | [Previous: Patterns And gRNA Setup](patterns-and-grna-setup.md) | [Next: Gibson Workspace](gibson-workspace.md)
+[GUI Manual](../gui.md) | [Previous: Patterns And gRNA Setup](patterns-and-grna-setup.md) | [Next: Desired Construct Cartoon](desired-construct-cartoon.md)
 <!-- manual-page-nav:end -->

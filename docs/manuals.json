@@ -280,6 +280,13 @@
           "path": "docs/gui/routine-assistant.md"
         },
         {
+          "id": "desired-construct-cartoon",
+          "title": "Desired Construct Cartoon",
+          "group": "Primers cloning and experiment planning",
+          "path": "docs/gui/desired-construct-cartoon.md",
+          "no_counterpart_reason": "The interactive target editor is available in the GUI. See the [target contract](../protocol.md#desired-construct-intent-contract) for the underlying data."
+        },
+        {
           "id": "gibson-workspace",
           "title": "Gibson Workspace",
           "group": "Primers cloning and experiment planning",
@@ -994,6 +1001,12 @@
           "heading": "### Export the Native TSS View",
           "path": "docs/gui/tss--regulatory-dna-display.md",
           "fragment": "export-the-native-tss-view"
+        },
+        {
+          "anchor": "desired-construct-cartoon",
+          "heading": "## Desired Construct Cartoon",
+          "path": "docs/gui/desired-construct-cartoon.md",
+          "fragment": "desired-construct-cartoon"
         }
       ]
     },

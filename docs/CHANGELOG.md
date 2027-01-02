@@ -1,5 +1,12 @@
 # GENtle Changelog
 
+## 2027-01-02 - Restore Desired Construct Cartoon in native Help
+
+- [Desired Construct Cartoon](gui/desired-construct-cartoon.md) now has its own
+  chapter, a window Help button and a redirect from the old manual bookmark.
+  GUI and CLI Help hide only the legacy link block, not subsequent text.
+  The manual checker rejects new content appended after that block.
+
 ## 2027-01-02 - Preserve requirement text while choosing a project sequence
 
 - The Desired Construct editor keeps each component's semantic text during a

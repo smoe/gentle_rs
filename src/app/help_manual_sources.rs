@@ -308,6 +308,13 @@ pub(super) const GUI_SOURCES: &[ManualSource] = &[
         markdown: include_str!("../../docs/gui/routine-assistant.md"),
     },
     ManualSource {
+        id: "desired-construct-cartoon",
+        path: "docs/gui/desired-construct-cartoon.md",
+        title: "Desired Construct Cartoon",
+        group: "Primers cloning and experiment planning",
+        markdown: include_str!("../../docs/gui/desired-construct-cartoon.md"),
+    },
+    ManualSource {
         id: "gibson-workspace",
         path: "docs/gui/gibson-workspace.md",
         title: "Gibson Workspace",
@@ -967,6 +974,11 @@ pub(super) const GUI_ALIASES: &[ManualAlias] = &[
         anchor: "export-the-native-tss-view",
         path: "docs/gui/tss--regulatory-dna-display.md",
         fragment: "export-the-native-tss-view",
+    },
+    ManualAlias {
+        anchor: "desired-construct-cartoon",
+        path: "docs/gui/desired-construct-cartoon.md",
+        fragment: "desired-construct-cartoon",
     },
 ];
 

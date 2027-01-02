@@ -372,7 +372,10 @@ impl DesiredConstructUiState {
     }
 
     fn render(&mut self, ui: &mut egui::Ui, engine: &Arc<RwLock<GentleEngine>>) {
-        ui.heading("Desired Construct Cartoon");
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Desired Construct Cartoon");
+            help_topics::button(ui, HelpTopic::DesiredConstruct);
+        });
         ui.label("Intent cartoon → constraint contract → candidate plan. A complete-looking cartoon is not evidence or execution readiness.");
         ui.separator();
         ui.horizontal_wrapped(|ui| {

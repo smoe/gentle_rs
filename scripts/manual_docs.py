@@ -146,7 +146,10 @@ def validate(root, catalog):
             relative = PurePosixPath(path)
             if relative.is_absolute() or ".." in relative.parts or not path.startswith("docs/"):
                 raise ValueError(f"Unsafe manual path: {path}")
-            anchors[path] = {row[3] for row in heading_rows((root / path).read_text(encoding="utf-8"))}
+            text = (root / path).read_text(encoding="utf-8")
+            if path == book["index"] and text.partition(LEGACY_END)[2].strip():
+                raise ValueError(f"{path}: move content after {LEGACY_END} into a catalogued chapter")
+            anchors[path] = {row[3] for row in heading_rows(text)}
         legacy = [entry["anchor"] for entry in book["legacy"]]
         if len(legacy) != len(set(legacy)):
             raise ValueError("Duplicate legacy fragment")

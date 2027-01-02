@@ -142,6 +142,15 @@ fn embedded_manual_child_and_legacy_links_work_without_source_files() {
     assert_eq!(app.logical_help_document_path().as_deref(), Some("docs/gui.md"));
     app.open_help_markdown_link("gui/primer-qpcr-and-sequence-specific-rt-design.md").unwrap();
     assert!(app.help_source_markdown(HelpDoc::Gui).starts_with("## Primer, qPCR"));
+    app.open_help_markdown_link("../gui.md#desired-construct-cartoon").unwrap();
+    let cartoon = "docs/gui/desired-construct-cartoon.md";
+    assert_eq!(app.logical_help_document_path().as_deref(), Some(cartoon));
+    app.open_help_markdown_link("../gui.md").unwrap();
+    app.help_search_query = "Open **Desired Construct Cartoon**".into();
+    app.refresh_help_search_matches();
+    assert!(!app.help_search_matches.is_empty());
+    assert_eq!(app.logical_help_document_path().as_deref(), Some(cartoon));
+    assert!(app.active_help_copyable_text().contains(&app.help_search_query));
     assert_eq!(serde_json::to_value(app.engine.read().unwrap().state()).unwrap(), before);
     assert!(!app.show_agent_assistant_dialog);
 }

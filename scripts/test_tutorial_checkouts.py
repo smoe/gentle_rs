@@ -719,6 +719,15 @@ class TutorialCheckoutTests(unittest.TestCase):
             for relative, expected in manual_docs.generated(target).items():
                 self.assertEqual((target / relative).read_bytes(), expected, relative)
                 self.assertNotIn(b"\r", expected, relative)
+            for book in manual_docs.books(catalog):
+                index = target / book["index"]
+                original = index.read_bytes()
+                index.write_bytes(original + b"\n## Unlisted chapter\n")
+                with self.subTest(mode=mode, index=index), self.assertRaisesRegex(
+                    ValueError, "into a catalogued chapter"
+                ):
+                    manual_docs.generated(target)
+                index.write_bytes(original)
         attributes = (checker.ROOT / ".gitattributes").read_bytes()
         for number, (rule, relative) in enumerate((
             (b"docs/gui/*.md text eol=lf", "docs/gui/rna-read-panel.md"),
