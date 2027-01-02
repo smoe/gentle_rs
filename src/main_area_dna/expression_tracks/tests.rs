@@ -48,9 +48,10 @@ fn g15_local_pan_and_redraw_use_the_visible_range_without_writing_the_project() 
     let revision = engine.read().unwrap().execution_revision();
     area.set_linear_viewport(10, 10);
     let ctx = egui::Context::default();
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
         area.render_expression_tracks(ui, 30.0, 430.0, 500.0);
     });
+    output.textures_delta.clear();
     let view = area.expression_tracks.as_ref().unwrap();
     assert_eq!(view.geometry, Some((10, 10, 400.0_f32.to_bits())));
     assert_eq!(view.bands.len(), 2);
@@ -61,9 +62,10 @@ fn g15_local_pan_and_redraw_use_the_visible_range_without_writing_the_project() 
     );
     assert_eq!(revision, engine.read().unwrap().execution_revision());
     engine.write().unwrap().state_mut().sequences.remove("b");
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
         area.render_expression_tracks(ui, 30.0, 430.0, 500.0);
     });
+    output.textures_delta.clear();
     assert!(area.expression_tracks.is_none());
 }
 
@@ -93,7 +95,8 @@ fn g15_stopping_discards_staged_svg_and_existing_destinations_are_protected() {
     assert!(!path.exists() && !staged.exists());
     std::fs::write(&path, "keep").unwrap();
     let staged = stage(view);
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| view.poll(ui));
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| view.poll(ui));
+    output.textures_delta.clear();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep");
     assert!(!staged.exists());
     assert!(view.status.contains("Choose a new SVG"));
