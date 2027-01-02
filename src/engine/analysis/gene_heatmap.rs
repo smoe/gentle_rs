@@ -14,6 +14,8 @@ use GeneHeatmapStatus as State;
 
 #[path = "gene_heatmap_display.rs"]
 mod display;
+#[path = "gene_expression_map.rs"]
+mod expression_map;
 #[cfg(test)]
 #[path = "gene_heatmap_tests.rs"]
 mod tests;

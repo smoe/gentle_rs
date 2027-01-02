@@ -1462,6 +1462,7 @@ fn tool_command_paths(name: &str) -> &'static [&'static str] {
             "gene-sets compare-groups",
             "gene-sets heatmap",
             "gene-sets gene-heatmap",
+            "gene-sets expression-map",
             "taxonomy resolve",
             "taxonomy fetch",
             "codon-optimization prepare",
@@ -5754,6 +5755,50 @@ mod tests {
         assert!(report["tsv"].as_str().unwrap().contains("\nHit\tid_only\ttrue\t1\t1\t1\t1\t"));
         assert_eq!(fs::read(path).unwrap(), before);
         assert_eq!(fs::read_to_string(catalog).unwrap(), gmt);
+    }
+
+    #[test]
+    fn g16_mcp_matches_shell_for_three_formats_and_preserves_saved_project() {
+        use crate::engine::GentleEngine;
+        use crate::engine_shell::{execute_shell_command, parse_shell_line, quote_shell_arg};
+
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("unchanged project.json");
+        let path = state.to_str().unwrap();
+        let mut engine = GentleEngine::synthetic_probe_project();
+        engine.state().save_to_path(path).unwrap();
+        let before = fs::read(&state).unwrap();
+        let source = GentleEngine::synthetic_probe_audit(dir.path());
+        let file = GentleEngine::freeze_test_heatmap(dir.path(), &source.reports);
+        let audit = source.probe_audit.unwrap();
+        let payload = dir.path().join("Probe audit.json");
+        fs::write(&payload, serde_json::to_vec(&audit).unwrap()).unwrap();
+        for format in ["json", "tsv", "svg"] {
+            let command = parse_shell_line(&format!(
+                "gene-sets expression-map b --comparison {} --group Target --probe-audit {} \
+                 --column {} --column {} --range 11..11 --scale-max 4 --format {format}",
+                quote_shell_arg(file.to_str().unwrap()),
+                quote_shell_arg(&format!("@{}", payload.display())),
+                quote_shell_arg("Sample 2"), quote_shell_arg("Sample 0")
+            )).unwrap();
+            let run = execute_shell_command(&mut engine, &command).unwrap();
+            assert!(!run.state_changed);
+            let mut args = json!({"operation":{"InspectGeneExpressionMap":{"seq_id":"b","request":{
+                "comparison":file,"group":"Target","probe_audit":audit,
+                "columns":["Sample 2","Sample 0"],"range_1based":[11,11],"scale_max":4.0,
+                "format":format
+            }}}});
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            args["confirm"] = json!(true);
+            let response = op_tool_result(path, &args);
+            assert_ne!(response["isError"], true, "{response}");
+            let report = &response["structuredContent"]["result"]["gene_expression_map"];
+            assert_eq!(report, &run.output["result"]["gene_expression_map"]);
+            assert_eq!(report["lanes"][0]["probes"][1]["placement"], "first_edge_only");
+            args["operation"]["InspectGeneExpressionMap"]["seq_id"] = json!("c");
+            assert_eq!(op_tool_result(path, &args)["isError"], true);
+            assert_eq!(fs::read(&state).unwrap(), before);
+        }
     }
 
     #[test]

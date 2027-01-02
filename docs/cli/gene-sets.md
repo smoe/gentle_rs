@@ -17,6 +17,7 @@ These topic links do not imply identical feature coverage across interfaces.
     - `gene-sets compare-groups --limma @REQUEST.json` (inspect the selection, optionally add groups as below)
     - `gene-sets heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) [--view groups|shared-genes] [--metric fold|adjusted-p] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]`
+    - `gene-sets expression-map SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--range START..END] [--scale-max N] [--format json|tsv|svg]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group LABEL SOURCE [--group LABEL SOURCE ...] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets compare-groups FOREGROUND BACKGROUND --group-catalog FILE --member-kind gene_id|symbol --provider-id ID --provider-version VERSION [--list-id ID ...] [--genome ID] [--enrichment hypergeometric-bh] [--format json|tsv]`
     - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--output OUTPUT.json]`
@@ -359,6 +360,38 @@ These topic links do not imply identical feature coverage across interfaces.
     To repeat against identical coordinate bytes, copy `coordinates_sha256`
     from the audit into `expected_coordinates_sha256` in the request.
     See [file requirements and outcomes](../protocol.md#additional-probe-annotation-g13).
+- `gene-sets expression-map SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--range START..END] [--scale-max N] [--format json|tsv|svg]`
+  - **Map stored expression values (G16).** Which parts of the loaded
+    sequence did the probes for `GENE_A` cover in Early and Late? Use
+    the G13 `audit.json` above. Name the linear DNA sequence in the
+    project explicitly. Its verified anchor must match the declared genome.
+    For example, with a window named `locus` at least 500 bases long:
+
+    ```bash
+    gentle_cli --state project.gentle.json gene-sets expression-map locus \
+      --comparison experiment.gentle-heatmap.json --group "Cell cycle" \
+      --probe-audit @audit.json --column Early --column Late > map.json
+    gentle_cli --state project.gentle.json gene-sets expression-map locus \
+      --comparison experiment.gentle-heatmap.json --group "Cell cycle" \
+      --probe-audit @audit.json --column Early --column Late \
+      --range 101..500 --scale-max 3 --format svg > map.svg
+    gentle_cli --state project.gentle.json gene-sets expression-map locus \
+      --report Early early.json --report Late late.json --group "Cell cycle" \
+      --probe-audit @audit.json --column Early --column Late \
+      --range 101..500 --scale-max 3 --format tsv > map.tsv
+    ```
+
+    The range counts bases **within the loaded sequence**, starting at 1
+    and including both ends. Omit it for the whole sequence. Each `--column`
+    names a comparison label, not a contrast formula. Tracks follow the
+    original comparison order. `--scale-max` changes only the colour scale
+    (default 2, range 0.01 to 1000).
+
+    Inspect `result.gene_expression_map.lanes[].probes[]` or the TSV if
+    a mark is missing. A probe outside the crop is different from one
+    without a confirmed position. A junction can have just one visible
+    edge. The command never adds annotations or recalculates expression.
+    See [coordinates, exclusions and MCP](../protocol.md#expression-map-replay-g16).
 - `gene-sets produce direct-list --cache CACHE.json_or_tsv [--query LIST_ID] [--genome GENOME_ID] [--provider-id ID] [--provider-version VERSION] [--cache-version VERSION] [--organism NAME|--taxon-id N|--namespace NAMESPACE] [--filter FIELD=VALUE] [--output OUTPUT.json]`
   - Reads a local direct gene-list cache and emits a
     `gentle.gene_set_resolution.v1` report with

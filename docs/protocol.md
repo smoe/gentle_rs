@@ -4028,6 +4028,68 @@ track is a snapshot, not a live file watcher. Never follow saved limma paths.
   selects the exact column and probe key, not another report with the
   same labels. Ordinary G14 navigation remains available without tracks.
 
+### Expression map replay G16
+
+`gene-sets expression-map SEQ_ID` and `InspectGeneExpressionMap` return
+`result.gene_expression_map` (`gentle.gene_expression_map.v1`). This is
+a read-only projection of [saved measurements](#saved-gene-heatmap-g8)
+through [G13](#additional-probe-annotation-g13) and the [G15 mapping and
+SVG renderer](#expression-tracks-g15). No open inspector or stored audit
+is required. Example MCP `op` arguments (project selected by the host):
+
+```json
+{
+  "confirm": true,
+  "operation": {
+    "InspectGeneExpressionMap": {
+      "seq_id": "locus",
+      "request": {
+        "comparison": "experiment.gentle-heatmap.json",
+        "group": "Cell cycle",
+        "probe_audit": {
+          "column": "Early", "gene_id": "GENE_A",
+          "original_path": "original_mapping.tsv",
+          "coordinates_path": "additional_positions.tsv",
+          "genome_id": "assembly.1", "coordinate_system": "one_based_inclusive"
+        },
+        "columns": ["Early", "Late"], "range_1based": [101, 500],
+        "scale_max": 3, "format": "svg"
+      }
+    }
+  }
+}
+```
+
+- Supply exactly one `comparison` or 2 to 64 `reports` (`{label,path}`).
+  Select 1 to 64 distinct exact `columns` in that comparison; output
+  follows source order. The audit column identifies the checked probes
+  and need not be displayed. Re-read both supplied annotations; pin
+  `expected_coordinates_sha256` for byte-identical supplementary evidence.
+  Never open annotation paths from the saved analysis. A mismatched
+  mapping, gene key or genome, or an unverified target, fails the request.
+- The default range is the entire named linear sequence, independent
+  of the saved pan/zoom. Both `range_1based` and `local_1based` count from
+  its first displayed DNA base, **not** from the crop. The genomic anchor
+  and probe positions are 1-based inclusive. `interval` endpoints ascend;
+  `junction` retains the two source edges even when local positions descend.
+  `scale_max` (default 2; 0.01 to 1000) limits colour only.
+- `visible`, `clipped_interval`, `first_edge_only`, `second_edge_only`
+  and `outside_view` retain full local coordinates. `other_contig` and
+  `outside_sequence` have no local position. `not_audited`,
+  `not_corroborated` and `assignment_mismatch` supply no coordinates.
+  Read `audit_status` and `audit_reason` separately from `placement`
+  and the saved measurement `call`. The checked column's evidence is
+  not proof that a different assignment in another column matches.
+- JSON (default) includes the DNA digest, anchor, audit source hashes,
+  per-lane report and contrast hashes, cell status and individual values.
+  TSV has one row per lane and probe, or a cell-status row with blank
+  probe fields for an empty lane. Missing numbers are blank, not zero.
+  SVG requires at least one corroborated probe in the loaded sequence,
+  not necessarily within the crop. It rechecks both files before drawing.
+  CLI emits the requested TSV or SVG directly; shell/MCP retain the
+  structured result with an additional `tsv` or `svg` field. No file
+  writes by the operation, new statistics or inference of splicing.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

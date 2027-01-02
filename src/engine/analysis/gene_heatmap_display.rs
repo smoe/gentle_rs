@@ -14,7 +14,7 @@ fn error(e: impl std::fmt::Display) -> EngineError {
 }
 
 // Keep TSV enum fields identical to the JSON contract, not Rust debug names.
-fn code(value: Option<impl serde::Serialize>) -> Result<String, EngineError> {
+pub(super) fn code(value: Option<impl serde::Serialize>) -> Result<String, EngineError> {
     match serde_json::to_value(value).map_err(error)? {
         serde_json::Value::String(name) => Ok(name),
         serde_json::Value::Null => Ok(String::new()),
@@ -22,7 +22,7 @@ fn code(value: Option<impl serde::Serialize>) -> Result<String, EngineError> {
     }
 }
 
-fn unique_labels<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), EngineError> {
+pub(super) fn unique_labels<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), EngineError> {
     let mut seen = BTreeMap::new();
     for id in ids {
         if seen.insert(text(id), id).is_some_and(|prev| prev != id) {

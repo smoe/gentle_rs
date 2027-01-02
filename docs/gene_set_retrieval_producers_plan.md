@@ -938,6 +938,28 @@ native Inspector and linear map checks at 1280x800 and 1920x1080:
    neither may publish or overwrite. Clear tracks, reopen, compare the
    project, undo history, dirty flag and input hashes with the baseline.
 
+## G16 Offline Acceptance
+
+**Pending (Main thread).** Record the SHA, platform and named `g16_`
+results: eight engine regressions, one parser, one direct CLI and one MCP
+test. Include the CLI binary target, check the glossary and parity matrix,
+and rerun G15 after the shared projection change.
+
+1. Reuse the G13 mapping, a matching supplement, the anchored project and
+   G9 comparison. Run [expression-map](protocol.md#expression-map-replay-g16)
+   with `--group First --probe-audit @audit.json --column Up --column Down`
+   and an explicit sequence ID. Repeat with the individual reports.
+   Compare the structured CLI and MCP results, then the raw CLI SVG/TSV
+   with MCP's corresponding field, using identical range and scale.
+2. Compare the SVG to G15 for the same project and view. Inspect both
+   orientations, one visible junction edge, clipped intervals, a fully
+   cropped-out mark and an assignment conflict in JSON and TSV. Verify
+   that a feature-ID-only match never draws a mark.
+3. Check rejection of an altered original, changed pinned supplement,
+   wrong genome, unknown column and unverified sequence. Compare project
+   and source hashes before and after each read-only replay. No downloads,
+   fitting or additional array processing.
+
 ## Accepted Design
 
 ### Producers Stay Above Resolution

@@ -12,6 +12,8 @@ use std::fs;
 
 #[path = "gene_expression_tracks_tests.rs"]
 mod tracks;
+#[path = "gene_expression_map_tests.rs"]
+mod maps;
 
 fn annotated(dir: &Path, rows: &str) -> (GeneHeatmapColumn, LimmaFeature) {
     let path = dir.join("features with spaces.tsv");
@@ -72,7 +74,6 @@ fn anchored() -> GentleEngine {
     engine
 }
 
-#[cfg(feature = "desktop-gui")]
 impl GentleEngine {
     pub(crate) fn synthetic_probe_project() -> Self {
         anchored()

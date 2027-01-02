@@ -1,11 +1,14 @@
 //! G15: read-only projection of saved G8 measurements through one live G13 mapping.
 //! Local coordinates are 0-based half-open. Junctions have two distinct bases, not a span.
 
-use super::{GentleEngine, LiveProbeAudit, ProbeFocus, ProbeGeometry};
+use super::{
+    GentleEngine, LiveProbeAudit, ProbeFocus, ProbeGeometry, SequenceGenomeAnchorSummary, contig,
+};
+use gentle_protocol::gene_expression_map::ProbePlacement;
 use gentle_protocol::gene_heatmap::{GeneHeatmapReport, ProbeAnnotationStatus};
 use gentle_protocol::gene_set_groups::LimmaFeatureStatus;
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::sync::{Arc, Weak};
 
 /// A window-local snapshot, never a DNA feature or an input to a statistical test.
@@ -19,7 +22,8 @@ pub struct ExpressionTracks {
     pub audit: Arc<LiveProbeAudit>,
     pub source: Weak<GeneHeatmapReport>,
     project: (u64, u64),
-    dna_sha256: String,
+    pub(crate) anchor: SequenceGenomeAnchorSummary,
+    pub(crate) dna_sha256: String,
 }
 
 #[derive(Debug)]
@@ -31,6 +35,7 @@ pub struct ExpressionLane {
     pub report_sha256: String,
     pub marks: Vec<ExpressionMark>,
     pub omitted: usize,
+    pub(crate) omissions: BTreeMap<String, ProbePlacement>,
 }
 
 impl ExpressionLane {
@@ -59,6 +64,30 @@ pub struct ExpressionMark {
 pub enum LocalMark {
     Interval(usize, usize),
     Junction(usize, usize),
+}
+
+impl LocalMark {
+    pub(crate) fn placement(self, start: usize, end: usize) -> ProbePlacement {
+        use ProbePlacement::*;
+        match self {
+            Self::Interval(a, b) if b <= start || a >= end => OutsideView,
+            Self::Interval(a, b) if a < start || b > end => ClippedInterval,
+            Self::Interval(..) => Visible,
+            Self::Junction(a, b) => match ((start..end).contains(&a), (start..end).contains(&b)) {
+                (true, true) => Visible,
+                (true, false) => FirstEdgeOnly,
+                (false, true) => SecondEdgeOnly,
+                (false, false) => OutsideView,
+            },
+        }
+    }
+
+    pub(crate) fn one_based(self) -> ProbeGeometry {
+        match self {
+            Self::Interval(a, b) => ProbeGeometry::Interval(a + 1, b),
+            Self::Junction(a, b) => ProbeGeometry::Junction(a + 1, b + 1),
+        }
+    }
 }
 
 impl ExpressionMark {
@@ -119,15 +148,38 @@ impl LiveProbeAudit {
         report: &Arc<GeneHeatmapReport>,
         columns: &BTreeSet<usize>,
     ) -> Result<ExpressionTracks, String> {
+        if !target.matches_loaded_sequence(engine) {
+            return Err("DNA target changed. Find the probe again.".into());
+        }
+        let tracks = self.project_window(
+            engine,
+            &target.seq_id,
+            report,
+            columns,
+            Some(&target.dna_sha256),
+        )?;
+        if tracks.lanes.iter().all(|l| l.marks.is_empty()) {
+            return Err("No corroborated probes in this window for the selected columns".into());
+        }
+        Ok(tracks)
+    }
+
+    /// CLI/MCP name the window directly. Only the GUI has an already checked
+    /// focus digest. Preserve non-mappable rows for the tabular audit.
+    pub(crate) fn project_window(
+        self: &Arc<Self>,
+        engine: &GentleEngine,
+        seq_id: &str,
+        report: &Arc<GeneHeatmapReport>,
+        columns: &BTreeSet<usize>,
+        checked_digest: Option<&str>,
+    ) -> Result<ExpressionTracks, String> {
         let audit = self.report();
         let input = &audit.request;
         if columns.is_empty() {
             return Err("Select at least one contrast column".into());
         }
-        if !target.matches_loaded_sequence(engine) {
-            return Err("DNA target changed. Find the probe again.".into());
-        }
-        let dna = &engine.state.sequences[&target.seq_id];
+        let dna = engine.state.sequences.get(seq_id).ok_or("DNA not loaded")?;
         if dna.is_circular() || dna.is_protein_sequence() {
             return Err("Expression tracks require linear DNA".into());
         }
@@ -148,12 +200,14 @@ impl LiveProbeAudit {
             .iter()
             .find(|r| r.gene_id == input.gene_id)
             .ok_or("Unknown gene")?;
-        let anchors = engine.list_sequence_genome_anchor_summaries();
-        let mut matches = anchors.iter().filter(|a| a.seq_id == target.seq_id);
-        let anchor = matches.next().ok_or("Missing genome anchor")?;
-        if matches.next().is_some()
-            || anchor.genome_id != input.genome_id
+        let anchor = engine
+            .sequence_genome_anchor_summary(seq_id)
+            .map_err(|e| e.message)?;
+        if anchor.genome_id != input.genome_id
             || anchor.anchor_verified != Some(true)
+            || !matches!(anchor.strand, Some('+' | '-'))
+            || anchor.start_1based == 0
+            || contig(&anchor.chromosome).is_empty()
             || anchor
                 .end_1based
                 .checked_sub(anchor.start_1based)
@@ -169,22 +223,34 @@ impl LiveProbeAudit {
             let column = &report.columns[col];
             let cell = row.cells.get(col).ok_or("Missing gene cell")?;
             let mut marks = Vec::new();
+            let mut omissions = BTreeMap::new();
             for f in &cell.features {
                 let Ok(index) = audit
                     .rows
                     .binary_search_by(|p| p.feature_id.cmp(&f.feature_id))
                 else {
+                    omissions.insert(f.feature_id.clone(), ProbePlacement::NotAudited);
                     continue;
                 };
                 let proof = &audit.rows[index];
-                if proof.status != ProbeAnnotationStatus::Matched
-                    || f.gene_id.as_ref() != Some(&row.gene_id)
+                if proof.status != ProbeAnnotationStatus::Matched {
+                    omissions.insert(f.feature_id.clone(), ProbePlacement::NotCorroborated);
+                    continue;
+                }
+                if f.gene_id.as_ref() != Some(&row.gene_id)
                     || !matches!(f.annotations.as_slice(), [t] if t == &proof.original_token)
                 {
+                    omissions.insert(f.feature_id.clone(), ProbePlacement::AssignmentMismatch);
                     continue;
                 }
                 let location = self.matched_location(&f.feature_id)?;
-                let Some(parts) = location.local_segments(anchor) else {
+                let Some(parts) = location.local_segments(&anchor) else {
+                    let reason = if contig(&anchor.chromosome) != location.chromosome {
+                        ProbePlacement::OtherContig
+                    } else {
+                        ProbePlacement::OutsideSequence
+                    };
+                    omissions.insert(f.feature_id.clone(), reason);
                     continue;
                 };
                 let (local, positions) = match location.geometry {
@@ -217,15 +283,13 @@ impl LiveProbeAudit {
                 contrast: contrast.into(),
                 contrast_sha256: contrast_digest.into(),
                 report_sha256: column.sha256.clone(),
-                omitted: cell.features.len() - marks.len(),
+                omitted: omissions.len(),
+                omissions,
                 marks,
             });
         }
-        if lanes.iter().all(|l| l.marks.is_empty()) {
-            return Err("No corroborated probes in this window for the selected columns".into());
-        }
         Ok(ExpressionTracks {
-            seq_id: target.seq_id.clone(),
+            seq_id: seq_id.to_owned(),
             gene: row.gene_id.clone(),
             genome: input.genome_id.clone(),
             scale: report.scale_max,
@@ -233,7 +297,11 @@ impl LiveProbeAudit {
             audit: self.clone(),
             source: Arc::downgrade(report),
             project: (engine.instance_id(), engine.structural_revision()),
-            dna_sha256: target.dna_sha256.clone(),
+            anchor,
+            dna_sha256: checked_digest.map_or_else(
+                || crate::digest_utils::sha256_prefixed_bytes(dna.forward_bytes()),
+                str::to_owned,
+            ),
         })
     }
 }
@@ -293,13 +361,15 @@ impl ExpressionTracks {
         for (i, lane) in self.lanes.iter().enumerate() {
             let mut glyphs = Vec::new();
             for (j, mark) in lane.marks.iter().enumerate() {
+                if mark.local.placement(start, end) == ProbePlacement::OutsideView {
+                    continue;
+                }
                 let (l, r, edges) = match mark.local {
-                    LocalMark::Interval(a, b) if a < end && b > start => {
+                    LocalMark::Interval(a, b) => {
                         let l = x(a.max(start));
                         let r = x(b.min(end)).max(l + 4.0).min(width);
                         (l.min((r - 4.0).max(0.0)), r, [None; 2])
                     }
-                    LocalMark::Interval(..) => continue,
                     LocalMark::Junction(a, b) => {
                         let edges = [edge(a), edge(b)];
                         let (l, r) = match edges {

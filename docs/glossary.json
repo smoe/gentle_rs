@@ -3075,6 +3075,14 @@
          "usage": "gene-sets gene-heatmap (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL [--probe-audit JSON_OR_@FILE] [--sort gene-id|selected-first|conflicts-first] [--filter all|selected|multiple|conflicts|missing] [--search TEXT] [--scale-max N] [--format json|tsv|svg]"
       },
       {
+         "aliases": ["gene_sets expression-map", "genesets expression-map"],
+         "engine_operations": ["InspectGeneExpressionMap"],
+         "interfaces": ["cli-shell", "gui-shell", "cli-direct", "mcp-op"],
+         "path": "gene-sets expression-map",
+         "summary": "Map saved probe measurements for one gene and selected contrasts to an explicitly named, verified linear DNA window. Export SVG or inspect placements and omissions as JSON or TSV without refitting.",
+         "usage": "gene-sets expression-map SEQ_ID (--comparison PATH | --report LABEL PATH --report LABEL PATH [--report LABEL PATH ...]) --group LABEL --probe-audit JSON_OR_@FILE --column LABEL [--column LABEL ...] [--range START..END] [--scale-max N] [--format json|tsv|svg]"
+      },
+      {
          "aliases": [
             "gene_sets promoter-cohort",
             "genesets promoter-cohort",
