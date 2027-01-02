@@ -102,6 +102,9 @@ impl HeatmapView {
                 }
             });
         });
+        if apply || export.is_some() || self.pending.is_some() || view.draft != view.report.options {
+            view.probe_audit.clear_navigation();
+        }
         if back {
             self.genes = None;
             self.status.clear();
@@ -126,8 +129,18 @@ impl HeatmapView {
         } else {
             view.show(ui);
             if view.draft == view.report.options && self.pending.is_none() {
-                view.probe_audit.show(ui, &view.report, view.selection);
+                let audited = view.probe_audit.show(ui, engine, &view.report, &mut view.selection);
+                if let Some(((r, Some(_)), _)) = view.selection
+                    && !view.expanded.contains(&r)
+                {
+                    view.toggle(r);
+                }
                 self.focus = view.locator.show(ui, engine, &view.report, view.selection);
+                if self.focus.is_some() {
+                    view.probe_audit.clear_navigation();
+                } else {
+                    self.focus = audited;
+                }
             }
         }
     }

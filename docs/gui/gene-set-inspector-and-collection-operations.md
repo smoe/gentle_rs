@@ -157,9 +157,23 @@ These topic links do not imply identical feature coverage across interfaces.
     Missing, conflicting, ambiguous or invalid rows have no accepted position.
     Hover for details. **Copy audit JSON** includes both paths and checksums.
     Changing cells or choosing **Stop waiting** discards late results.
-    This [G13 check](../protocol.md#additional-probe-annotation-g13) neither
-    places features on the map nor changes the original navigation below.
-  - To locate a feature, select a single assigned probe in the gene heatmap.
+    The [G13 check](../protocol.md#additional-probe-annotation-g13) alone
+    does not open a window or change the original annotation.
+  - To follow a **Matched** row, choose **Find in DNA** next to that probe.
+    The heatmap selects its measurement or annotation row. Choose another
+    probe in the list to switch. A matching feature ID alone is insufficient.
+    Hover over **Additional annotation** to check the coordinate source
+    and original assignment. Both files are checked again before the
+    search and before opening a target. If either changed, review the
+    files and run **Check assignments** again.
+  - Choose the DNA window and local interval, individual junction edge or
+    overlapping exon segment. Only verified windows covering the complete
+    interval or both edges qualify. The two edges can be inspected separately;
+    their order is not a donor/acceptor prediction. **Stop waiting** discards
+    a pending jump. [G14](../protocol.md#supplementary-probe-navigation-g14)
+    selects bases without adding an annotation or changing a saved view.
+  - If the **original** mapping already contains positions, select a single
+    assigned probe in the gene heatmap.
     Expand a multi-probe gene first. Use **Choose original annotation TSV...**
     and supply the feature annotation used for that contrast, not the limma
     values or a CEL file. **Reuse annotation TSV** is available for the same

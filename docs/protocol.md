@@ -3974,6 +3974,30 @@ Rust request literals use `probe_audit: None` for the ordinary heatmap.
    not combine partial rows. Invalid files, checksum failures and invalid
    selections fail the request rather than becoming negative matches.
 
+### Supplementary probe navigation G14
+
+**Find in DNA** is an explicit, read-only Inspector action after a live
+[G13 check](#additional-probe-annotation-g13). Only `matched` rows qualify.
+Even a `feature_id_only` row with coordinates cannot open a target. A
+copied audit or a report with an embedded audit cannot authorize a jump.
+There is no new wire format, automatic file lookup or change to CLI/MCP output.
+
+- Select the exact gene, column and probe. The heatmap line uses the
+  original G6 mapping digest, even if a different column uses the same
+  feature ID with another mapping. The location cites the **additional**
+  TSV digest. Both files are rehashed outside the project lock before
+  listing targets and again on target choice. Recheck assignments after
+  a source changes; no implicit rebinding.
+- Reuse [G10](#probe-navigation-g10) for verified, fully covering project
+  windows, orientation, individual junction edges and exact local exon
+  segments. Present all choices; never navigate to the first by default.
+  Check project revision, sequence and any exon fingerprint before opening
+  and again when applying the focus, including after a deferred window load.
+  Switching probes or stopping the wait discards outstanding replies.
+- Genome identity in the TSV remains a declaration. Selection is geometric:
+  no new annotation, transcript assignment, splicing inference or evidence
+  of differential expression follows from the overlap.
+
 ### Sequence collection subjects
 
 Gene sets are one source of a broader protocol subject: an auditable collection

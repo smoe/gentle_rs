@@ -225,35 +225,43 @@ impl Locator {
             ui.ctx().request_repaint();
             return None;
         }
-        if self.targets.is_empty() {
-            return None;
-        }
-        ui.small("Choose a DNA window and interval (local positions, 1-based inclusive).");
-        let mut focus = None;
-        let h = ui.spacing().interact_size.y;
-        ScrollArea::vertical()
-            .id_salt(("probe_targets", key))
-            .max_height(155.0)
-            .show_rows(ui, h, self.targets.len(), |ui, range| {
-                for target in &self.targets[range] {
-                    let text = format!(
-                        "{}  |  {}  |  {}..{}",
-                        target.seq_id,
-                        target.description,
-                        target.start + 1,
-                        target.end_exclusive
-                    );
-                    if ui
-                        .add(egui::Button::new(&text).truncate())
-                        .on_hover_text(text)
-                        .clicked()
-                    {
-                        focus = Some(target.clone());
-                    }
-                }
-            });
-        focus
+        target_buttons(ui, ("probe_targets", key), &self.targets)
     }
+}
+
+pub(super) fn target_buttons(
+    ui: &mut Ui,
+    id: impl std::hash::Hash,
+    targets: &[ProbeFocus],
+) -> Option<ProbeFocus> {
+    if targets.is_empty() {
+        return None;
+    }
+    ui.small("Choose a DNA window and interval (local positions, 1-based inclusive).");
+    let mut focus = None;
+    let h = ui.spacing().interact_size.y;
+    ScrollArea::vertical()
+        .id_salt(id)
+        .max_height(155.0)
+        .show_rows(ui, h, targets.len(), |ui, range| {
+            for target in &targets[range] {
+                let text = format!(
+                    "{}  |  {}  |  {}..{}",
+                    target.seq_id,
+                    target.description,
+                    target.start + 1,
+                    target.end_exclusive
+                );
+                if ui
+                    .add(egui::Button::new(&text).truncate())
+                    .on_hover_text(text)
+                    .clicked()
+                {
+                    focus = Some(target.clone());
+                }
+            }
+        });
+    focus
 }
 
 #[cfg(test)]

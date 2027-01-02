@@ -18,6 +18,9 @@ mod tests;
 
 #[path = "gene_probe_annotation.rs"]
 mod annotation;
+pub use annotation::LiveProbeAudit;
+
+const ANNOTATION_LIMIT: u64 = 256 * 1024 * 1024;
 
 /// A single unambiguous row, not a reconstruction from a gene name or gene bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +47,15 @@ pub struct ProbeFocus {
 }
 
 impl ProbeFocus {
+    /// Reject a stale choice before asking the UI to open a DNA window.
+    pub fn matches_loaded_sequence(&self, engine: &GentleEngine) -> bool {
+        engine
+            .state
+            .sequences
+            .get(&self.seq_id)
+            .is_some_and(|dna| self.matches(engine, &self.seq_id, dna))
+    }
+
     /// Check again after window creation, including a delayed DNA load.
     pub fn matches(&self, engine: &GentleEngine, window_id: &str, dna: &DNAsequence) -> bool {
         self.project == (engine.instance_id(), engine.execution_revision())
@@ -107,12 +119,11 @@ fn read_annotation_bytes(path: &Path) -> Result<Vec<u8>, String> {
     if !path.is_file() {
         return Err("Choose a local annotation TSV".into());
     }
-    const LIMIT: u64 = 256 * 1024 * 1024;
     let mut bytes = Vec::new();
     std::fs::File::open(path)
-        .and_then(|f| f.take(LIMIT + 1).read_to_end(&mut bytes))
+        .and_then(|f| f.take(ANNOTATION_LIMIT + 1).read_to_end(&mut bytes))
         .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > LIMIT {
+    if bytes.len() as u64 > ANNOTATION_LIMIT {
         return Err("Annotation exceeds 256 MiB".into());
     }
     Ok(bytes)

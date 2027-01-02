@@ -3,6 +3,9 @@
 use super::*;
 use crate::engine::PROVENANCE_METADATA_KEY;
 use gb_io::seq::{Feature, Location};
+use gentle_protocol::gene_heatmap::{
+    GeneHeatmapReport, ProbeAnnotationRequest, ProbeAnnotationStatus,
+};
 use gentle_protocol::gene_set_heatmap::{HeatmapMetric, HeatmapSource};
 use serde_json::json;
 use std::fs;
@@ -66,6 +69,13 @@ fn anchored() -> GentleEngine {
     engine
 }
 
+#[cfg(feature = "desktop-gui")]
+impl GentleEngine {
+    pub(crate) fn synthetic_probe_project() -> Self {
+        anchored()
+    }
+}
+
 const INTERVAL: &str = "p1\tA\t7\t104\t106\t+\tEX1\tNA\tNA\tassembly.1\r\np2\tB\t7\t160\t170\t-\tEX2\tNA\tNA\tassembly.1\r\n";
 
 fn location() -> ProbeLocation {
@@ -78,6 +88,161 @@ fn location() -> ProbeLocation {
         genome_id: Some("assembly.1".into()),
         geometry: ProbeGeometry::Interval(104, 106),
     }
+}
+
+// Combine G13's temporary gene mapping and separate coordinate TSV with
+// the same forward, reverse and unverified project windows used by G10.
+fn supplementary(dir: &Path) -> (GeneHeatmapReport, Box<ProbeAnnotationRequest>) {
+    let mut req = GentleEngine::synthetic_probe_audit(dir);
+    let input = req.probe_audit.take().unwrap();
+    (GentleEngine::inspect_gene_heatmap(&req).unwrap(), input)
+}
+
+#[test]
+fn g14_matched_probes_offer_both_orientations_and_exact_exon_segments_without_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let (report, input) = supplementary(dir.path());
+    let audit = LiveProbeAudit::check(&report, &input).unwrap();
+    let engine = anchored();
+    let before = json!(engine.state());
+    let revision = engine.execution_revision();
+    assert!(audit.checked_location("C1").is_err());
+    let loc = audit.checked_location("c1").unwrap();
+    assert_eq!(loc.annotation_sha256, audit.report().coordinates_sha256);
+    assert_eq!(
+        report.columns[0].annotation_sha256.as_ref(),
+        Some(&audit.report().original_sha256)
+    );
+    assert_ne!(loc.annotation_sha256, audit.report().original_sha256);
+    assert!(engine.probe_navigation_targets(&loc, "assembly.2").is_err());
+    let targets = engine
+        .probe_navigation_targets(&loc, &input.genome_id)
+        .unwrap();
+    assert_eq!(
+        targets
+            .iter()
+            .map(|t| (t.seq_id.as_str(), t.start, t.end_exclusive))
+            .collect::<Vec<_>>(),
+        [("a", 3, 6), ("a", 0, 8), ("b", 94, 97)]
+    );
+    assert!(targets[1].description.contains("EX1"));
+    assert!(
+        targets
+            .iter()
+            .all(|target| target.matches_loaded_sequence(&engine))
+    );
+    assert_eq!(json!(engine.state()), before);
+    assert_eq!(engine.execution_revision(), revision);
+    assert_eq!(engine.history_summary().undo_count, 0);
+}
+
+#[test]
+fn g14_junction_preserves_source_order_and_requires_both_edges_in_one_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let (report, input) = supplementary(dir.path());
+    let engine = anchored();
+    let audit = LiveProbeAudit::check(&report, &input).unwrap();
+    let loc = audit.checked_location("c2").unwrap();
+    assert_eq!(loc.geometry, ProbeGeometry::Junction(190, 111));
+    let targets = engine
+        .probe_navigation_targets(&loc, &input.genome_id)
+        .unwrap();
+    assert_eq!(
+        targets
+            .iter()
+            .map(|t| (t.seq_id.as_str(), t.start, t.end_exclusive))
+            .collect::<Vec<_>>(),
+        [("a", 89, 90), ("a", 10, 11), ("b", 10, 11), ("b", 89, 90)]
+    );
+    fs::write(&input.coordinates_path,
+        "feature_id\tgene_id\tchrom\tjunction_start_edge\tjunction_stop_edge\nc2\tC\tchr7\t201\t111\n"
+    ).unwrap();
+    let refreshed = LiveProbeAudit::check(&report, &input).unwrap();
+    let partial = refreshed.checked_location("c2").unwrap();
+    assert!(
+        engine
+            .probe_navigation_targets(&partial, &input.genome_id)
+            .is_err()
+    );
+}
+
+#[test]
+fn g14_copied_audit_cannot_promote_feature_only_or_unresolved_rows_to_targets() {
+    use ProbeAnnotationStatus::*;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut report, input) = supplementary(dir.path());
+    let mut copied = GentleEngine::audit_gene_probes(&report, &input).unwrap();
+    assert_eq!(copied.rows[0].status, Matched);
+    copied.request.coordinates_path = "must not be followed.tsv".into();
+    report.probe_audit = Some(Box::new(copied));
+    for (rows, expected) in [
+        ("c1\tNA\t7\t104\t106\n", FeatureIdOnly),
+        ("other\tC\t7\t104\t106\n", Missing),
+        ("c1\tC\t7\t104\t106\nc1\tC\t7\t105\t106\n", Ambiguous),
+        ("c1\tOTHER\t7\t104\t106\n", Conflict),
+        ("c1\tC\t7\t106\t104\n", Invalid),
+    ] {
+        fs::write(
+            &input.coordinates_path,
+            format!("feature_id\tgene_id\tchrom\tstart\tstop\n{rows}"),
+        )
+        .unwrap();
+        let audit = LiveProbeAudit::check(&report, &input).unwrap();
+        let row = &audit.report().rows[0];
+        assert_eq!(row.status, expected);
+        assert_eq!(row.coordinates.is_some(), expected == FeatureIdOnly);
+        assert!(audit.checked_location("c1").is_err(), "{expected:?}");
+    }
+}
+
+#[test]
+fn g14_rechecks_both_file_digests_even_after_targets_were_offered() {
+    let dir = tempfile::tempdir().unwrap();
+    let (report, input) = supplementary(dir.path());
+    let audit = LiveProbeAudit::check(&report, &input).unwrap();
+    let engine = anchored();
+    let loc = audit.checked_location("c1").unwrap();
+    assert!(
+        engine
+            .probe_navigation_targets(&loc, &input.genome_id)
+            .is_ok()
+    );
+    for path in [&input.coordinates_path, &input.original_path] {
+        let original = fs::read_to_string(path).unwrap();
+        let changed = if original.contains("\r\n") {
+            original.replace("\r\n", "\n")
+        } else {
+            original.replace('\n', "\r\n")
+        };
+        fs::write(path, changed).unwrap();
+        assert!(audit.recheck_sources().is_err());
+        assert!(audit.checked_location("c1").is_err());
+        fs::remove_file(path).unwrap();
+        assert!(audit.recheck_sources().is_err());
+        fs::write(path, original).unwrap();
+        audit.recheck_sources().unwrap();
+    }
+}
+
+#[test]
+fn g14_rejects_replaced_projects_sequences_and_changed_exons() {
+    let dir = tempfile::tempdir().unwrap();
+    let (report, input) = supplementary(dir.path());
+    let audit = LiveProbeAudit::check(&report, &input).unwrap();
+    let mut engine = anchored();
+    let loc = audit.checked_location("c1").unwrap();
+    let targets = engine
+        .probe_navigation_targets(&loc, &input.genome_id)
+        .unwrap();
+    assert!(!targets[0].matches_loaded_sequence(&anchored()));
+    let mut dna = engine.state().sequences["a"].clone();
+    dna.features_mut()[0].location = Location::simple_range(0, 9);
+    assert!(!targets[1].matches(&engine, "a", &dna));
+    engine.state_mut().sequences.insert(
+        "a".into(),
+        DNAsequence::from_sequence(&"T".repeat(100)).unwrap(),
+    );
+    assert!(!targets[0].matches_loaded_sequence(&engine));
 }
 
 #[test]

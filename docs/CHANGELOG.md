@@ -1,5 +1,13 @@
 # GENtle Changelog
 
+## 2027-01-01 - Follow Matched Probes From The Gene Heatmap To Project DNA
+
+- [G14](protocol.md#supplementary-probe-navigation-g14) lets the Inspector
+  follow a corroborated G13 assignment to a chosen DNA window, interval,
+  junction edge or overlapping exon segment. Both annotation files are
+  checked again before navigation. ID-only matches remain inspection-only.
+  No new annotation or array analysis. Regression runs and native review pending.
+
 ## 2027-01-01 - Check Additional Probe Coordinates Without Replacing The Mapping
 
 - [G13](protocol.md#additional-probe-annotation-g13) checks a second local
